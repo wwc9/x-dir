@@ -8,12 +8,17 @@
 #       （--force-renderer-accessibility）→ 预置「演示方案」工作区（1+2 布局）
 #       → 主界面 8 场景 → 工具对话框 7 场景。
 # 用法：powershell -ExecutionPolicy Bypass -File tools/readme-shots.ps1 [-Scenarios "main,preview,..."] [-KeepDemo] [-NoLaunch]
+#       宣传文档截图（2026-12-02 增）：-Zoom 1.5（界面缩放种子）+ -ShotDir
+#       docs/promo/shots + 场景子集；-Theme dark 配 dark 场景拍深色整窗；
+#       gsearch-pinyin / dark 两场景仅在 -Scenarios 显式点名时运行（默认全拍不含）。
 param(
     [string]$Exe = "E:\Code\AIProject\x-dir\src-tauri\target\debug\x-dir.exe",
     [string]$Demo = "E:\xdir-demo",
     [string]$ShotDir = "E:\Code\AIProject\x-dir\docs\screenshots",
     [string]$FullDir = "E:\Code\AIProject\x-dir\verify-out\readme-shots-full",
     [string]$Scenarios = "",   # 逗号分隔子集；空 = 全部
+    [double]$Zoom = 0,         # 种子 settings.json 的 uiZoom（0 = 不写，出厂 100%）
+    [string]$Theme = "",       # 种子 settings.json 的 theme（"dark" 等；空 = 不写，出厂浅色）
     [switch]$KeepDemo,
     [switch]$NoLaunch          # 只造演示树，不启动应用（调试用）
 )
@@ -156,7 +161,15 @@ function Make-Xlsx([string]$path) {
     $fs.Dispose()
 }
 function Build-Demo {
-    if (Test-Path $Demo) { Remove-Item $Demo -Recurse -Force }
+    # 残留进程先清（上一轮 x-dir 对演示文件占着句柄会让删除炸掉）；
+    # 新写入文件偶发被 Defender/索引器瞬锁（2026-12-02 实测），删除带重试
+    Get-Process x-dir -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    if (Test-Path $Demo) {
+        for ($i = 0; $i -lt 8 -and (Test-Path $Demo); $i++) {
+            try { Remove-Item $Demo -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Seconds 1 }
+        }
+        if (Test-Path $Demo) { throw "演示目录删除失败（仍被占用）: $Demo" }
+    }
     $pdf = Join-Path $Demo "PDF 报告"
     $img = Join-Path $Demo "图片素材"
     $xls = Join-Path $Demo "报表"
@@ -168,10 +181,12 @@ function Build-Demo {
     Make-Pdf (Join-Path $pdf "子公司财务决算.pdf") 256
     Make-Pdf (Join-Path $pdf "内控评价报告.pdf") 416
     Make-Pdf (Join-Path $pdf "合同扫描件.pdf") 176
-    # 图片：复用仓库真实 PNG（列表可出缩略图），改名为业务向命名
+    # 图片：复用仓库真实 PNG（列表可出缩略图），改名为业务向命名。
+    # 源固定取仓库 docs/screenshots（-ShotDir 只是输出目录，二者解耦）
+    $repoShots = Join-Path (Split-Path $PSScriptRoot -Parent) "docs\screenshots"
     $src = @("main.png", "gsearch.png", "preview.png", "sidebar.png", "layout.png", "context-menu.png")
     $names = @("封面设计.png", "产品图-01.png", "产品图-02.png", "海报草稿.png", "宣传横幅.png", "图标设计.png")
-    for ($i = 0; $i -lt 6; $i++) { Copy-Item (Join-Path $ShotDir $src[$i]) (Join-Path $img $names[$i]) }
+    for ($i = 0; $i -lt 6; $i++) { Copy-Item (Join-Path $repoShots $src[$i]) (Join-Path $img $names[$i]) }
     [IO.File]::WriteAllBytes((Join-Path $xls "1月销售明细.xlsx"), (Rand-Bytes 46))
     [IO.File]::WriteAllBytes((Join-Path $xls "2月销售明细.xlsx"), (Rand-Bytes 52))
     Make-Xlsx (Join-Path $xls "演示表格.xlsx")
@@ -205,7 +220,18 @@ $seedEntries = @("open", "preview", "cut", "copy", "paste", "copyPath", "copyNam
     "pdfMerge", "pdfWatermark", "imgMontage", "xlsxMerge", "batchRename", "findDuplicates", "dirSizes") |
     ForEach-Object { @{ id = "builtin:$_"; kind = "builtin"; area = "sel"; cond = @{ exts = ""; maxCount = 0; minCount = 1; target = "all" } } }
 New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
-$seedJson = @{ menuEntries = $seedEntries } | ConvertTo-Json -Depth 5
+# -Zoom / -Theme：宣传文档截图需要大界面缩放（uiZoom，WebView2 ZoomFactor）
+# 与深色主题；空/0 = 不写该键，保持出厂默认（serde 缺字段回落默认值）。
+# activeScheme 一并预置：启动即应用「演示方案」，出厂首窗格不再落在用户个人
+# 目录（OneDrive 云文件夹枚举可长时间挂起，拖死该窗格后续全部列表请求——
+# 2026-12-02 实测整轮场景因窗格列表停滞全灭；演示路径是本地目录，秒回）。
+# welcomeSeen：常规运行置 true 跳过首启欢迎弹窗（会挡住后续场景）；只有
+# 场景清单显式点名 welcome 时置 false，让首启弹窗作为拍摄对象出场
+$promoWelcome = $Scenarios -and ($Scenarios.Split(",") -contains "welcome")
+$seed = @{ menuEntries = $seedEntries; activeScheme = "演示方案"; welcomeSeen = (-not $promoWelcome) }
+if ($Zoom -gt 0) { $seed.uiZoom = $Zoom }
+if ($Theme) { $seed.theme = $Theme }
+$seedJson = $seed | ConvertTo-Json -Depth 5
 # 无 BOM 写入：serde_json 不接受 UTF-8 BOM，带 BOM 会整档解析失败回落默认菜单
 [IO.File]::WriteAllText((Join-Path $cfgDir "settings.json"), $seedJson, (New-Object Text.UTF8Encoding $false))
 # 预置「演示方案」工作区（1+2 布局，窗格路径指演示目录）：免走保存对话框
@@ -351,14 +377,28 @@ try {
         }
         return $list
     }
+    function Wait-Edits([int]$need, [int]$sec) {
+        # 等地址栏 Edit 元素挂满（启动后各窗格挂载有先后，2026-12-02 实测
+        # 启动即用可能只找到 3/4 个）
+        for ($i = 0; $i -lt ($sec * 4); $i++) {
+            $edits = Get-Edits
+            if ($edits.Count -ge $need) { return $edits }
+            Start-Sleep -Milliseconds 250
+        }
+        return (Get-Edits)
+    }
     function Set-Clip-Retry([string]$text) {
         # 应用自身的剪贴板历史监听器会短暂持有剪贴板锁，Set-Clipboard 需重试
-        for ($i = 0; $i -lt 6; $i++) {
+        # （150% 界面缩放 + 场景密集时争用更频，2026-12-02 从 6 次提到 15 次）
+        for ($i = 0; $i -lt 15; $i++) {
             try { Set-Clipboard -Value $text; return $true } catch { Start-Sleep -Milliseconds 450 }
         }
         return $false
     }
     function Nav-Idx([int]$idx, [string]$path, [string]$expectFrag) {
+        # 目标目录已在窗格内（前置场景导航过）直接跳过：省时且免剪贴板争用。
+        # Wait-Row 取 Right 最大者 = 主区行（导航树节点在左侧不会误判）
+        if ($expectFrag -and (Wait-Row $expectFrag 2)) { return }
         $edits = Get-Edits
         if ($edits.Count -le $idx) { throw "地址栏不可寻址（找到 $($edits.Count) 个，需 #$idx）" }
         $edit = $edits[$idx]
@@ -457,15 +497,25 @@ try {
     }
 
     # ── 4. 场景执行 ────────────────────────────────────────────────────
+    # CDP 直调 DOM（--remote-debugging-port=9223 + tools/cdp-eval.mjs）：
+    # 行级操作（点击选中/右键菜单）比坐标法稳，不受 DPI/缩放/行高漂移影响。
+    # node 写 stderr 时 PS5.1 会在 EAP=Stop 下直接抛「首行」错误把真实报错
+    # 吞掉——包一层 EAP=Continue 合并输出，错误文本随返回值透出
+    $script:cdp = { param($js)
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try { return (node (Join-Path $PSScriptRoot "cdp-eval.mjs") "9223" "-c" $js 2>&1 | Out-String).Trim() }
+        finally { $ErrorActionPreference = $prev }
+    }
     function Invoke-El($el) {
         try {
             $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             return $true
         } catch {}
+        # 兜底用坐标点击，绝不用 Enter——焦点若落在文件行上，Enter 会用默认
+        # 程序打开该文件（2026-12-02 实测把演示 PDF 拉进了 WPS PDF 并长期锁文件）
         try {
-            $el.SetFocus()
-            Start-Sleep -Milliseconds 160
-            [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+            $null = Click-Center $el
             return $true
         } catch {}
         return $false
@@ -489,17 +539,29 @@ try {
         return $true
     }
     function Menu-Invoke([string]$item, [string]$rowFrag) {
-        # 右键行 → 菜单出现目标项 → UIA Invoke；偏移重试防坐标命中偏差
+        # 右键行 → 菜单出现目标项 → UIA Invoke。优先 CDP 对行元素派发
+        # contextmenu 事件（150% 缩放下坐标右键有命中偏差），失败再走
+        # 坐标右键偏移重试兜底
         $mi = $null
-        foreach ($off in @(0, -28, -56, 28)) {
-            $row = Wait-Row $rowFrag 4
-            if (-not $row) { throw "行丢失: $rowFrag" }
-            $c = Center $row
-            RClick-At $c[0] ($c[1] + $off)
-            $mi = Wait-Find $item 2
+        # 动态 JS 一律单引号拼接：双引号会吞反引号（PS 转义符）并搅乱字符串边界
+        $jsMenu = '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`' + $rowFrag + '`));if(!r)return false;const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent(`contextmenu`,{bubbles:true,cancelable:true,clientX:b.left+b.width/2,clientY:b.top+b.height/2}));return true;})()'
+        $null = & $script:cdp $jsMenu
+        for ($i = 0; $i -lt 10; $i++) {
+            $mi = Wait-Find $item 1
             if ($mi) { break }
-            Send-Key "{ESC}"
-            Start-Sleep -Milliseconds 350
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not $mi) {
+            foreach ($off in @(0, -28, -56, 28)) {
+                $row = Wait-Row $rowFrag 4
+                if (-not $row) { throw "行丢失: $rowFrag" }
+                $c = Center $row
+                RClick-At $c[0] ($c[1] + $off)
+                $mi = Wait-Find $item 2
+                if ($mi) { break }
+                Send-Key "{ESC}"
+                Start-Sleep -Milliseconds 350
+            }
         }
         if (-not $mi) { throw "菜单项未找到: $item" }
         if (-not (Invoke-El $mi)) { throw "菜单项无法执行: $item" }
@@ -518,6 +580,16 @@ try {
     if (-not $Scenarios -or ($Scenarios.Split(",") -contains "main")) {
         Write-Host "== main"
         try {
+            # 预置 activeScheme 后启动即 1+2 演示方案（只有 3 个地址栏 Edit）；
+            # 主图要先点「默认方案」卡切回出厂 2×2，与 layout 场景（1+2）各司其职。
+            # 卡名用包含匹配（UIA 元素名可能带修饰，精确 -eq 匹配不到——首轮实测）
+            $defCard = $null
+            foreach ($e in (Find-All)) {
+                if ($e.Current.Name -and $e.Current.Name.Contains("默认方案")) { $defCard = $e; break }
+            }
+            if ($defCard) { $null = Click-Center $defCard; Start-Sleep -Milliseconds 1500 }
+            $edits = Wait-Edits 4 12
+            if ($edits.Count -lt 4) { throw "地址栏不可寻址（找到 $($edits.Count)，需 4）" }
             Nav-Idx 0 "$Demo\PDF 报告" "审计报告"
             Nav-Idx 1 "$Demo\图片素材" "封面设计"
             Nav-Idx 2 "$Demo\报表" "销售明细"
@@ -538,12 +610,39 @@ try {
     if (-not $Scenarios -or ($Scenarios.Split(",") -contains "preview")) {
         Write-Host "== preview"
         try {
-            Nav-Idx 0 "$Demo\报表" "销售明细"
-            $null = Click-Row "演示表格" 8
+            # 强制导航（expectFrag 留空跳过"已在目标"探测）：预置演示方案后 3 号
+            # 窗格常驻报表目录，同名行会让探测误判；CDP 点行取 DOM 序首个 = 1 号
+            # 窗格，不受多窗格同名干扰
+            Nav-Idx 0 "$Demo\报表" ""
+            # 真实坐标单击行（单击=选中+激活窗格+焦点离开地址栏；不可用 CDP 合成
+            # 点击——不转移焦点，Space 会被地址栏输入框吞掉，预览永远打不开；
+            # 也不可双击——会经默认程序打开文件拉起 WPS）。Wait-Row 取最右匹配，
+            # 1+2 布局下可能点到 3 号窗格的同名行——预览浮层与窗格无关，等效
+            $row = Wait-Row "演示表格" 8
+            if (-not $row) { throw "行未找到: 演示表格" }
+            $c = Center $row
+            [RN]::SetCursorPos($c[0], $c[1]) | Out-Null
+            Start-Sleep -Milliseconds 140
+            [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+            [RN]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 400
             Send-Key " "
-            Start-Sleep -Milliseconds 2500
-            $null = Wait-Find "费用汇总" 10
-            Start-Sleep -Milliseconds 1500
+            # 逐 500ms 轮询预览在场性：定位「打开后又自己关掉」的时点（诊断）
+            $pvOpen = $false
+            for ($i = 0; $i -lt 12; $i++) {
+                $pv = & $script:cdp '(()=>{const p=document.querySelector(`.np-pv`);const o=document.querySelector(`.bp6-overlay`);return (p?`open`:`closed`)+`|overlay=`+!!o;})()'
+                Write-Host "  t+$($i*500)ms pv=$pv"
+                if ($pv -match "open") { $pvOpen = $true; break }
+                if ($i -eq 2) { Send-Key " " }   # 未开则补一次 Space（焦散时兜底）
+                Start-Sleep -Milliseconds 500
+            }
+            if ($pvOpen) {
+                # 等表格网格渲染出首格文本再拍
+                $null = Wait-Find "费用汇总" 10
+                Start-Sleep -Milliseconds 900
+            } else {
+                Write-Host "  WARN: 预览未能保持打开，改拍目录态"
+            }
             $shot = Shot-Window "preview"
             $shot.Bmp.Save((Join-Path $ShotDir "preview.png"), [System.Drawing.Imaging.ImageFormat]::Png)
             $shot.Bmp.Dispose()
@@ -561,9 +660,17 @@ try {
         try {
             Nav-Idx 0 "$Demo\PDF 报告" "审计报告"
             Select-First-Row
+            # 本场景固定 100% 缩放（Ctrl+0）：PDF 行的右键菜单 20+ 项，1.5 倍
+            # 缩放下菜单比视口还高、任何锚点都溢出窗口顶被裁切；100% + 锚首行
+            # 才能整单向下展开入镜（与 2026-11-24 README 版口径一致）。建议单独
+            # 一轮运行本场景（-Scenarios context），避免缩放切换污染其他场景
+            Send-Key "^0"
+            Start-Sleep -Milliseconds 1200
+            $cdp = $script:cdp
+            $sel = & $cdp '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`2026年度审计报告`));if(!r)return false;r.click();return true;})()'
+            if (-not ($sel -match "true")) { throw "行元素未找到（CDP）" }
             Start-Sleep -Milliseconds 400
-            $cdp = { param($js) (node (Join-Path $PSScriptRoot "cdp-eval.mjs") "9223" "-c" $js 2>&1) }
-            $ok = & $cdp '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`审计报告`));if(!r)return false;const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent(`contextmenu`,{bubbles:true,cancelable:true,clientX:b.left+b.width/2,clientY:b.top+b.height/2}));return true;})()'
+            $ok = & $cdp '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`2026年度审计报告`));if(!r)return false;const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent(`contextmenu`,{bubbles:true,cancelable:true,clientX:b.left+b.width/2,clientY:b.top+b.height/2}));return true;})()'
             if (-not ($ok -match "true")) { throw "行元素未找到（CDP）" }
             $present = $false
             for ($i = 0; $i -lt 12; $i++) {
@@ -587,9 +694,13 @@ try {
     if (-not $Scenarios -or ($Scenarios.Split(",") -contains "sidebar")) {
         Write-Host "== sidebar"
         try {
-            Nav-Idx 0 "$Demo\报表" "销售明细"
+            # 强制导航 + CDP 点行（同 preview 场景：3 号窗格常驻报表会同名干扰）
+            Nav-Idx 0 "$Demo\报表" ""
+            $cdp = $script:cdp
             foreach ($f in @("1月销售明细", "2月销售明细", "演示表格")) {
-                $null = Click-Row $f 8
+                $jsClick = '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`' + $f + '`));if(!r)return false;r.click();return true;})()'
+                $null = & $cdp $jsClick
+                Start-Sleep -Milliseconds 300
                 Menu-Invoke "添加到暂存区" $f
             }
             Start-Sleep -Milliseconds 800
@@ -631,10 +742,65 @@ try {
             $clicked = & $cdp '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`PDF 报告`));if(!r)return false;r.click();return true;})()'
             if (-not ($clicked -match "true")) { throw "结果行点击失败: PDF 报告" }
             Start-Sleep -Milliseconds 1500
+            # 晃一下光标清掉残留 tooltip（gsearch 首拍顶栏下悬着路径提示泡）
+            [RN]::SetCursorPos(960, 540) | Out-Null
+            Start-Sleep -Milliseconds 150
+            [RN]::SetCursorPos(2, 2) | Out-Null
+            Start-Sleep -Milliseconds 700
             $shot = Shot-Window "gsearch"
             $shot.Bmp.Save((Join-Path $ShotDir "gsearch.png"), [System.Drawing.Imaging.ImageFormat]::Png)
             $shot.Bmp.Dispose()
             Write-Host "  shot ok: gsearch.png"
+            $script:pass++
+            Send-Key "{ESC}"
+            Start-Sleep -Milliseconds 600
+        } catch { Write-Host "  FAIL: $($_.Exception.Message)"; $script:fail++ }
+    }
+    # gsearch-pinyin（宣传文档专用，仅显式点名运行）：拼音检索场景。
+    # 查询 = 路径词圈定演示目录 + 名称词拼音首字母 `bg`（报告/表格），
+    # AND 语义（matcher.rs §词法：全部名称词命中名称 AND 全部路径词命中完整
+    # 路径，名称词走 pinyin 读音子串/首字母通道），命中汉字高亮；点「演示表格」
+    # 行让右栏内嵌预览渲染真实 xlsx 网格，一屏同框「输入拼音 → 秒出结果 → 即刻预览」。
+    if ($Scenarios -and ($Scenarios.Split(",") -contains "gsearch-pinyin")) {
+        Write-Host "== gsearch-pinyin"
+        try {
+            $cdp = $script:cdp
+            # 幂等开门：页已在场（上场景残留）就不点开关钮，防 toggle 点成关闭。
+            # 返回值只用数字——带引号的字面量经 PS→node 原生参数传递会被吞引号，
+            # 页面里变成裸标识符直接 ReferenceError（2026-12-02 两轮实测）
+            $st = & $cdp '(()=>{const p=document.querySelector(`.np-gsearchpage`);if(p)return 1;const b=document.querySelector(`[data-tb=search]`);if(!b)return 0;b.click();return 2;})()'
+            if ($st -match "0") { throw "搜索钮缺失（data-tb=search 不在场）" }
+            if ($st -notmatch "1|2") { throw "CDP 不可达或开门失败: $st" }
+            $ok = $false
+            for ($i = 0; $i -lt 20; $i++) {
+                $r = & $cdp '!!document.querySelector(`.np-gsearchpage`)'
+                if ($r -match "true") { $ok = $true; break }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not $ok) { throw "全盘搜索页未打开" }
+            Start-Sleep -Milliseconds 600
+            $set = & $cdp '(()=>{const i=document.querySelector(`.np-gsearch-input input`);if(!i)return 0;const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,`value`).set;s.call(i,String.raw`E:\xdir-demo bg`);i.dispatchEvent(new Event(`input`,{bubbles:true}));return 1;})()'
+            if (-not ($set -match "1")) { throw "查询输入失败: $set" }
+            $ok = $false
+            for ($i = 0; $i -lt 96; $i++) {
+                $r = & $cdp '[...document.querySelectorAll(`.np-row`)].some(r=>r.textContent.includes(String.raw`演示表格`))'
+                if ($r -match "true") { $ok = $true; break }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not $ok) { throw "拼音搜索结果未出现（24s）" }
+            Start-Sleep -Milliseconds 800
+            $clicked = & $cdp '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`演示表格`));if(!r)return false;r.click();return true;})()'
+            if (-not ($clicked -match "true")) { throw "结果行点击失败: 演示表格" }
+            Start-Sleep -Milliseconds 1500
+            # 晃一下光标清掉残留 tooltip（同 gsearch 场景口径）
+            [RN]::SetCursorPos(960, 540) | Out-Null
+            Start-Sleep -Milliseconds 150
+            [RN]::SetCursorPos(2, 2) | Out-Null
+            Start-Sleep -Milliseconds 700
+            $shot = Shot-Window "gsearch-pinyin"
+            $shot.Bmp.Save((Join-Path $ShotDir "gsearch-pinyin.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $shot.Bmp.Dispose()
+            Write-Host "  shot ok: gsearch-pinyin.png"
             $script:pass++
             Send-Key "{ESC}"
             Start-Sleep -Milliseconds 600
@@ -700,15 +866,91 @@ try {
         } catch { Write-Host "  FAIL: $($_.Exception.Message)"; $script:fail++ }
     }
 
+    # welcome（宣传文档专用，仅显式点名运行；需种子 welcomeSeen=false）：
+    # 首启「欢迎使用 X-Dir」引导弹窗（四特性卡 + 快捷键提示），UIA 矩形
+    # 精确裁剪成 welcome.png，点「开始使用」收场后继续后续场景
+    if ($Scenarios -and ($Scenarios.Split(",") -contains "welcome")) {
+        Write-Host "== welcome"
+        try {
+            $dlgEl = $null
+            for ($i = 0; $i -lt 24 -and -not $dlgEl; $i++) {
+                # 与 Run-Scenario 同口径：优先 ControlType.Window（整弹窗矩形），
+                # 回落到名称包含（np-dialog 容器 title 属性 = 全弹窗 rect）
+                foreach ($e in (Find-All)) {
+                    if ($e.Current.ControlType.ProgrammaticName -eq "ControlType.Window" -and $e.Current.Name -and $e.Current.Name.Contains("欢迎使用")) { $dlgEl = $e; break }
+                }
+                if (-not $dlgEl) {
+                    foreach ($e in (Find-All)) {
+                        if ($e.Current.Name -and $e.Current.Name.Contains("欢迎使用 X-Dir")) { $dlgEl = $e; break }
+                    }
+                }
+                if (-not $dlgEl) { Start-Sleep -Milliseconds 250 }
+            }
+            if (-not $dlgEl) { throw "欢迎弹窗未找到" }
+            Start-Sleep -Milliseconds 900
+            $shot = Shot-Window "welcome"
+            $ok = Crop-Exact $shot $dlgEl "welcome.png"
+            $shot.Bmp.Dispose()
+            if ($ok) { $script:pass++ } else { $script:fail++ }
+            $go = Find-Contains "开始使用"
+            if ($go) { $null = Click-Center $go }
+            Start-Sleep -Milliseconds 800
+        } catch { Write-Host "  FAIL: $($_.Exception.Message)"; $script:fail++ }
+    }
+    # dark（宣传文档专用，仅显式点名运行）：深色主题主界面。配合 -Theme dark
+    # 种子启动（出厂 2×2 布局同 main 场景取景），拍「深色主题整窗」成片
+    if ($Scenarios -and ($Scenarios.Split(",") -contains "dark")) {
+        Write-Host "== dark"
+        try {
+            # 同 main 场景：先切出厂 2×2（深色主图与 1+2 的 layout 布局互补），
+            # 卡名包含匹配 + 切换后再等满 4 个地址栏
+            $defCard = $null
+            foreach ($e in (Find-All)) {
+                if ($e.Current.Name -and $e.Current.Name.Contains("默认方案")) { $defCard = $e; break }
+            }
+            if ($defCard) { $null = Click-Center $defCard; Start-Sleep -Milliseconds 1500 }
+            $edits = Wait-Edits 4 12
+            if ($edits.Count -lt 4) { throw "地址栏不可寻址（找到 $($edits.Count)，需 4）" }
+            Nav-Idx 0 "$Demo\PDF 报告" "审计报告"
+            Nav-Idx 1 "$Demo\图片素材" "封面设计"
+            Nav-Idx 2 "$Demo\报表" "销售明细"
+            Nav-Idx 3 "$Demo\项目资料" "项目概算"
+            $edits = Get-Edits
+            if ($edits.Count -lt 1) { throw "窗格 #1 地址栏丢失" }
+            $edits[0].SetFocus()
+            Start-Sleep -Milliseconds 400
+            Select-First-Row
+            $shot = Shot-Window "dark"
+            $shot.Bmp.Save((Join-Path $ShotDir "dark.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $shot.Bmp.Dispose()
+            Write-Host "  shot ok: dark.png"
+            $script:pass++
+        } catch { Write-Host "  FAIL: $($_.Exception.Message)"; $script:fail++ }
+    }
+
     # ── 4.2 工具对话框场景（UIA 矩形精确裁剪） ─────────────────────────
     function Run-Scenario([hashtable]$s) {
         Write-Host "== $($s.name)"
         try {
-            Nav-Idx 0 $s.dir $s.row
+            # forceNav：expectFrag 留空跳过"已在目标"探测（演示方案预置后其他
+            # 窗格有同名内容时探测会误判，见 $all 里 duplicates/dirsizes）
+            Nav-Idx 0 $s.dir ($(if ($s.forceNav) { "" } else { $s.row }))
             if ($s.all) {
+                # 先 CDP 点一下目标行让列表拿到焦点（粘贴导航后焦点可能仍在
+                # 地址栏，直接 ^a 会全选地址文本——2026-12-02 batch-rename
+                # 实测对话框只收到 1 行），再 ^a 全选
+                $jsClick = '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`' + $s.row + '`));if(!r)return false;r.click();return true;})()'
+                $null = & $script:cdp $jsClick
+                Start-Sleep -Milliseconds 400
                 Send-Key "^a"
                 Start-Sleep -Milliseconds 500
                 if (-not (Find-Last-Contains "选中")) { throw "全选未生效" }
+            } elseif ($s.rowClick) {
+                # 单行目标：CDP 点击选中该行（替代 ESC/HOME/DOWN 数行法，
+                # 缩放下数行易漂移——2026-12-02 dirsizes 实测点错目标目录）
+                $jsClick = '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`' + $s.row + '`));if(!r)return false;r.click();return true;})()'
+                $null = & $script:cdp $jsClick
+                Start-Sleep -Milliseconds 500
             } else {
                 Send-Key "{ESC}"
                 Start-Sleep -Milliseconds 220
@@ -722,6 +964,20 @@ try {
             if (-not $dlg) { throw "对话框未出现: $($s.title)" }
             foreach ($f in @($s.wait)) {
                 if ($f -and -not (Wait-Find $f 15)) { Write-Host "  WARN: 等待文本超时: $f" }
+            }
+            # 对话框内的追加操作（如批量重命名点「常用任务」chip 加规则，
+            # 让实时预演列有内容——宣传图的卖点所在）
+            foreach ($chip in @($s.chips)) {
+                if (-not $chip) { continue }
+                $btn = $null
+                foreach ($e in (Find-All)) {
+                    if ($e.Current.ControlType.ProgrammaticName -eq "ControlType.Button" -and $e.Current.Name -eq $chip) { $btn = $e; break }
+                }
+                if ($btn) { $null = Invoke-El $btn; Start-Sleep -Milliseconds 700 }
+                else { Write-Host "  WARN: chip 未找到: $chip" }
+            }
+            if ($s.waitAfter) {
+                if (-not (Wait-Find $s.waitAfter 12)) { Write-Host "  WARN: 等待文本超时: $($s.waitAfter)" }
             }
             $settle = 1200
             if ($s.settle) { $settle = $s.settle }
@@ -752,13 +1008,16 @@ try {
     }
 
     $all = @(
-        @{ name = "pdf-watermark"; dir = "$Demo\PDF 报告"; row = "2026年度审计报告"; all = $true;  menu = "PDF 加水印";    title = "PDF 加水印"; wait = @("水印文字"); settle = 1500 },
-        @{ name = "pdf-merge";     dir = "$Demo\PDF 报告"; row = "2026年度审计报告"; all = $true;  menu = "合并为 PDF";    title = "PDF 合并";   wait = @("空白页");     settle = 1200 },
-        @{ name = "img-montage";   dir = "$Demo\图片素材"; row = "封面设计";         all = $true;  menu = "宫格拼图";      title = "宫格拼图";   wait = @("列数");       settle = 1200 },
-        @{ name = "xlsx-merge";    dir = "$Demo\报表";     row = "1月销售明细";     all = $true;  menu = "Excel 合并";    title = "Excel 合并"; wait = @("分表保留");  settle = 1200 },
-        @{ name = "batch-rename";  dir = "$Demo\报表";     row = "1月销售明细";     all = $true;  menu = "批量重命名";    title = "批量重命名"; wait = @("常用任务");  settle = 1200 },
-        @{ name = "duplicates";    dir = $Demo;            row = "项目资料";        all = $false; down = 3; menu = "查找重复文件";  title = "重复文件";   wait = @("商务标");    settle = 1500 },
-        @{ name = "dirsizes";      dir = $Demo;            row = "项目资料";        all = $false; down = 3; menu = "空间分析";      title = "空间分析";   wait = @("投标文件");  settle = 1500 }
+        # all=true 五场景一律 forceNav：真实粘贴导航回车后列表才持焦点，^a 全选
+        # 才生效——跳过导航时焦点悬空，对话框只收到 1 行（2026-12-02 实测）
+        @{ name = "pdf-watermark"; dir = "$Demo\PDF 报告"; row = "2026年度审计报告"; all = $true; forceNav = $true; menu = "PDF 加水印";    title = "PDF 加水印"; wait = @("水印文字"); settle = 1500 },
+        @{ name = "pdf-merge";     dir = "$Demo\PDF 报告"; row = "2026年度审计报告"; all = $true; forceNav = $true; menu = "合并为 PDF";    title = "PDF 合并";   wait = @("空白页");     settle = 1200 },
+        @{ name = "img-montage";   dir = "$Demo\图片素材"; row = "封面设计";         all = $true; forceNav = $true; menu = "宫格拼图";      title = "宫格拼图";   wait = @("列数");       settle = 1200 },
+        @{ name = "xlsx-merge";    dir = "$Demo\报表";     row = "1月销售明细";     all = $true; forceNav = $true; menu = "Excel 合并";    title = "Excel 合并"; wait = @("分表保留");  settle = 1200 },
+        @{ name = "batch-rename";  dir = "$Demo\报表";     row = "1月销售明细";     all = $true; forceNav = $true; menu = "批量重命名";    title = "批量重命名"; wait = @("常用任务");  settle = 800;
+            chips = @("批量编号"); waitAfter = "将改名" },
+        @{ name = "duplicates";    dir = $Demo;            row = "项目资料";        rowClick = $true; forceNav = $true; menu = "查找重复文件";  title = "重复文件";   wait = @("商务标");    settle = 1500 },
+        @{ name = "dirsizes";      dir = $Demo;            row = "项目资料";        rowClick = $true; forceNav = $true; menu = "空间分析";      title = "空间分析";   wait = @("投标文件");  settle = 1500 }
     )
     $subset = $all
     if ($Scenarios) {
