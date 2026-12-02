@@ -3,9 +3,9 @@
 > 本文是对外宣传的单一母本：既是图文版产品亮点页，也是宣传视频的分镜脚本——
 > 每个「镜头」给出卖点文案、实机截图、录屏操作路径、旁白建议与时长，可直接
 > 按镜录制或喂给视频生成流程。截图全部为 **界面缩放 150% 的实机采集**
-> （本目录 `shots/`），演示数据为手册同款虚构目录（`X-Dir 演示` 树），不含真实文件。
+> （`docs/promo/shots/`），演示数据为手册同款虚构目录（`xdir-demo` 树），不含真实文件。
 >
-> 配套教程：完整图文讲解见 [docs/manual/](../manual/README.md)，每个镜头文末都附对应章节。
+> 配套教程：完整图文讲解见 [docs/manual/](docs/manual/README.md)，每个镜头文末都附对应章节。
 
 ---
 
@@ -35,7 +35,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 
 ### 镜头 0 · 主界面：一个窗口，四个工作台
 
-![主界面 2×2 四窗格](shots/main.png)
+![主界面 2×2 四窗格](docs/promo/shots/main.png)
 
 - **字幕**：`X-Dir —— 把文件管理器装进一个窗口`
 - **画面**：出厂 2×2 布局，四个窗格各自浏览演示目录的不同子目录；顶栏灵动岛回显
@@ -44,7 +44,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **旁白**：这就是 X-Dir。每个窗格都有独立的标签页、地址栏、视图和排序——
   左边看合同，右边看报表，互不打架。
 - **时长**：5 s
-- **延伸教程**：[02 界面总览](../manual/basics/02-interface.md)
+- **延伸教程**：[02 界面总览](docs/manual/basics/02-interface.md)
 
 ---
 
@@ -52,7 +52,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 
 ### 镜头 1 · 任意分割 + 一键布局方案
 
-![布局方案 1+2 三窗格](shots/layout.png)
+![布局方案 1+2 三窗格](docs/promo/shots/layout.png)
 
 - **字幕**：`任意分裂 · 16 种预设网格 · 布局方案一键恢复`
 - **画面**：1+2 三窗格「演示方案」整体恢复——左列 PDF 报告，右侧上下分别是
@@ -62,13 +62,13 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **旁白**：摆好的窗格组合存成方案，下次一键原样恢复——列宽、路径都记得住。
   复制移动还有专属通道：`Ctrl+Shift+C/X` 直达目标窗格。
 - **时长**：8 s
-- **延伸教程**：[03 窗格与布局](../manual/basics/03-panes-layout.md) · [06 边栏与暂存区](../manual/basics/06-sidebar.md)
+- **延伸教程**：[03 窗格与布局](docs/manual/basics/03-panes-layout.md) · [06 边栏与暂存区](docs/manual/basics/06-sidebar.md)
 
 ### 镜头 2 · 全盘秒搜：输拼音首字母，结果立刻出来
 
-![全盘搜索：路径圈定 + 结果 + 右栏预览](shots/gsearch.png)
+![全盘搜索：路径圈定 + 结果 + 右栏预览](docs/promo/shots/gsearch.png)
 
-![拼音首字母检索，命中汉字高亮](shots/gsearch-pinyin.png)
+![拼音首字母检索，命中汉字高亮](docs/promo/shots/gsearch-pinyin.png)
 
 - **字幕**：`Everything 式秒搜 · 拼音首字母/全拼 · ext: size: dm: 查询语法`
 - **画面**：全盘搜索页输入路径词圈定范围，状态栏实时回显「已扫描 400 万+ 项 ·
@@ -79,11 +79,11 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **旁白**：名字检索带拼音：`bg` 就是「报告」，`xs` 就是「销售」。提权开启索引模式后，
   458 万条目 0.3 秒返回；不提权也自动回落多线程遍历，一样能用。
 - **时长**：10 s
-- **延伸教程**：[09 全盘搜索](../manual/basics/09-search.md)
+- **延伸教程**：[09 全盘搜索](docs/manual/basics/09-search.md)
 
 ### 镜头 3 · 按一下空格，什么文件都能看
 
-![Space 快速预览 Excel 表格](shots/preview.png)
+![Space 快速预览 Excel 表格](docs/promo/shots/preview.png)
 
 - **字幕**：`Space 预览：PDF · Office · 图片 · 表格 · 代码 · 压缩包 · 字体`
 - **画面**：报表目录选中 `演示表格.xlsx` 按空格——表格网格原地展开（费用汇总/
@@ -93,13 +93,13 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **旁白**：四十多种格式，空格即看：Word/Excel/PPT 纯 Rust 抽取文本，
   PDF 逐页虚拟渲染，压缩包直接看清单——预览不落临时文件。
 - **时长**：8 s
-- **延伸教程**：[10 快速预览](../manual/basics/10-preview.md)
+- **延伸教程**：[10 快速预览](docs/manual/basics/10-preview.md)
 
 ### 镜头 4 · 右键菜单：79 项功能排兵布阵
 
-![右键菜单（数据驱动、可定制）](shots/context-menu.png)
+![右键菜单（数据驱动、可定制）](docs/promo/shots/context-menu.png)
 
-![定制页：启用菜单 + 功能库 79 项 + 窗格工具栏](shots/customize.png)
+![定制页：启用菜单 + 功能库 79 项 + 窗格工具栏](docs/promo/shots/customize.png)
 
 - **字幕**：`右键即达 · 条件可见性 · 拖拽编排`
 - **画面**：右键 PDF 文件，菜单从基础操作到 12 项 PDF 工具整列展开；定制页里
@@ -109,18 +109,18 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **旁白**：菜单不是写死的：79 项功能进功能库，按「选中什么文件、选中几个」
   决定出现谁；想常用就拖到菜单顶层或窗格工具栏。
 - **时长**：8 s
-- **延伸教程**：[08 右键菜单与定制](../manual/basics/08-customize.md)
+- **延伸教程**：[08 右键菜单与定制](docs/manual/basics/08-customize.md)
 
 ### 镜头 5 · 暂存区：跨窗格搬运的中转站
 
-![暂存区收 3 个文件 + 布局方案卡](shots/sidebar.png)
+![暂存区收 3 个文件 + 布局方案卡](docs/promo/shots/sidebar.png)
 
 - **字幕**：`暂存区 · 拖进来集中暂存 · 拖出去落格即移动`
 - **画面**：三个表格文件先收进暂存区，再一次性拖去目标窗格；暂存跨会话保留。
 - **录屏路径**：依次右键三个文件「添加到暂存区」→ 从暂存区整体拖到另一窗格。
 - **旁白**：东一个西一个要归拢的文件，先扔暂存区攒一批，一次拖走。
 - **时长**：6 s
-- **延伸教程**：[06 边栏与暂存区](../manual/basics/06-sidebar.md)
+- **延伸教程**：[06 边栏与暂存区](docs/manual/basics/06-sidebar.md)
 
 ---
 
@@ -130,7 +130,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 
 ### 镜头 6 · PDF 全家桶（12 项）
 
-![PDF 加水印：占位符 + 四种中文字体 + 九宫格定位](shots/tool-pdf-watermark.png)
+![PDF 加水印：占位符 + 四种中文字体 + 九宫格定位](docs/promo/shots/tool-pdf-watermark.png)
 
 - **字幕**：`PDF 合并 / 拆分 / 提取 / 旋转 / 压缩 / 水印 / 加密 —— 右键即达`
 - **画面**：多选 4 份 PDF 右键「PDF 加水印」——水印文字支持 `[原文件名]`、`[页码]`
@@ -140,11 +140,11 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **旁白**：批量合同加 confidential、扫描件补页码、几十份报告一次合并——
   不装 Acrobat，右键就办了。
 - **时长**：12 s
-- **延伸教程**：[PDF 处理 12 篇](../manual/tools/pdf/merge.md)
+- **延伸教程**：[PDF 处理 12 篇](docs/manual/tools/pdf/merge.md)
 
 ### 镜头 7 · 批量重命名：规则 + 实时预演
 
-![批量重命名：批量编号规则 + 新文件名实时预演](shots/tool-batch-rename.png)
+![批量重命名：批量编号规则 + 新文件名实时预演](docs/promo/shots/tool-batch-rename.png)
 
 - **字幕**：`批量重命名 · 规则流水线 · 改名前先看结果`
 - **画面**：三个表格文件全选进对话框，点「批量编号」常用任务，右列立刻预演出
@@ -153,13 +153,13 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
   讲两句 → 点「应用」。
 - **旁白**：规则从上到下流水线生效，改名前每一行都先看到结果——手滑不了。
 - **时长**：8 s
-- **延伸教程**：[批量重命名](../manual/tools/office/batch-rename.md)
+- **延伸教程**：[批量重命名](docs/manual/tools/office/batch-rename.md)
 
 ### 镜头 8 · 办公与表格批处理
 
-![宫格拼图：多图一击拼合](shots/tool-img-montage.png)
+![宫格拼图：多图一击拼合](docs/promo/shots/tool-img-montage.png)
 
-![Excel 合并：多表合一、分表保留](shots/tool-xlsx-merge.png)
+![Excel 合并：多表合一、分表保留](docs/promo/shots/tool-xlsx-merge.png)
 
 - **字幕**：`Excel/CSV 合并拆分 · Office 转 PDF · 图片压缩拼图 · 格式转换`
 - **画面**：宫格拼图对话框（列数/格子/间距/填充/底色/输出一路可选，输出路径
@@ -169,13 +169,13 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **旁白**：月度报表合并成年表、散图拼长图、Office 批量转 PDF、图片批量压缩——
   都是选中、右键、确认，三步。
 - **时长**：10 s
-- **延伸教程**：[办公与表格](../manual/tools/office/xlsx-merge.md) · [图片处理](../manual/tools/images/montage.md)
+- **延伸教程**：[办公与表格](docs/manual/tools/office/xlsx-merge.md) · [图片处理](docs/manual/tools/images/montage.md)
 
 ### 镜头 9 · 磁盘治理：重复文件与空间分析
 
-![空间分析：TreeMap 色块下钻 + 体积条](shots/tool-dirsizes.png)
+![空间分析：TreeMap 色块下钻 + 体积条](docs/promo/shots/tool-dirsizes.png)
 
-![查找重复文件：SHA-256 成组](shots/tool-duplicates.png)
+![查找重复文件：SHA-256 成组](docs/promo/shots/tool-duplicates.png)
 
 - **字幕**：`空间分析下钻 · 重复文件 SHA-256 成组 · 空文件清理 · 文件夹比较`
 - **画面**：项目资料目录的空间分析——色块按体积铺排、逐层下钻；查找重复文件把
@@ -184,7 +184,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
   → 指着重复组讲删留策略。
 - **旁白**：哪个子目录吃掉了硬盘、哪些文件是双胞胎——两把扫帚，右键开工。
 - **时长**：10 s
-- **延伸教程**：[磁盘工具 5 篇](../manual/tools/disk/dir-sizes.md)
+- **延伸教程**：[磁盘工具 5 篇](docs/manual/tools/disk/dir-sizes.md)
 
 ---
 
@@ -192,7 +192,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 
 ### 镜头 10 · 首启引导：打开就懂
 
-![欢迎使用 X-Dir：四特性卡引导（深色主题）](shots/welcome.png)
+![欢迎使用 X-Dir：四特性卡引导（深色主题）](docs/promo/shots/welcome.png)
 
 - **字幕**：`首次启动 · 四张卡片讲清核心`
 - **画面**：全新配置首启弹出「欢迎使用 X-Dir」（深色主题）：多窗格 / 空格预览 /
@@ -200,13 +200,13 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **录屏路径**：全新目录首启 → 停留扫过四卡 → 点「开始使用」。
 - **旁白**：第一次打开不用读文档——四张卡片，把最值钱的四个习惯教给你。
 - **时长**：5 s
-- **延伸教程**：[01 安装与启动](../manual/basics/01-install.md)
+- **延伸教程**：[01 安装与启动](docs/manual/basics/01-install.md)
 
 ### 镜头 11 · 定制与主题：150% 缩放也清晰，深色模式一键切
 
-![设置面板：外观 150% 界面缩放 + 极光毛玻璃](shots/settings.png)
+![设置面板：外观 150% 界面缩放 + 极光毛玻璃](docs/promo/shots/settings.png)
 
-![深色主题主界面](shots/dark.png)
+![深色主题主界面](docs/promo/shots/dark.png)
 
 - **字幕**：`界面缩放 50%–300% · 深浅主题圆形扩散切换 · 窗口毛玻璃可调`
 - **画面**：设置 → 外观：界面缩放 150%、强调色七选一、窗口毛玻璃 + 背景图案
@@ -215,7 +215,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
   切换动画。
 - **旁白**：高分屏缩放到 300% 一样锐利；毛玻璃浓度、圆角、间距全是你的。
 - **时长**：8 s
-- **延伸教程**：[13 设置与配置](../manual/basics/13-settings.md) · [14 快捷键速查](../manual/basics/14-shortcuts.md)
+- **延伸教程**：[13 设置与配置](docs/manual/basics/13-settings.md) · [14 快捷键速查](docs/manual/basics/14-shortcuts.md)
 
 ### 结尾镜头 · 下载引导（纯字幕卡）
 
@@ -246,18 +246,18 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 
 | 镜头 | 截图 | 教程章节 |
 |---|---|---|
-| 0 主界面 | `shots/main.png` | [02 界面总览](../manual/basics/02-interface.md) |
-| 1 布局方案 | `shots/layout.png` | [03 窗格与布局](../manual/basics/03-panes-layout.md) |
-| 2 全盘搜索 | `shots/gsearch.png` · `shots/gsearch-pinyin.png` | [09 全盘搜索](../manual/basics/09-search.md) |
-| 3 快速预览 | `shots/preview.png` | [10 快速预览](../manual/basics/10-preview.md) |
-| 4 右键菜单 | `shots/context-menu.png` · `shots/customize.png` | [08 右键菜单与定制](../manual/basics/08-customize.md) |
-| 5 暂存区 | `shots/sidebar.png` | [06 边栏与暂存区](../manual/basics/06-sidebar.md) |
-| 6 PDF 工具 | `shots/tool-pdf-watermark.png` | [PDF 处理](../manual/tools/pdf/merge.md) |
-| 7 批量重命名 | `shots/tool-batch-rename.png` | [批量重命名](../manual/tools/office/batch-rename.md) |
-| 8 办公图片 | `shots/tool-img-montage.png` · `shots/tool-xlsx-merge.png` | [Excel 合并](../manual/tools/office/xlsx-merge.md) · [宫格拼图](../manual/tools/images/montage.md) |
-| 9 磁盘工具 | `shots/tool-dirsizes.png` · `shots/tool-duplicates.png` | [空间分析](../manual/tools/disk/dir-sizes.md) · [查找重复文件](../manual/tools/disk/duplicates.md) |
-| 10 欢迎引导 | `shots/welcome.png` | [01 安装与启动](../manual/basics/01-install.md) |
-| 11 定制主题 | `shots/settings.png` · `shots/dark.png` | [13 设置与配置](../manual/basics/13-settings.md) |
+| 0 主界面 | `docs/promo/shots/main.png` | [02 界面总览](docs/manual/basics/02-interface.md) |
+| 1 布局方案 | `docs/promo/shots/layout.png` | [03 窗格与布局](docs/manual/basics/03-panes-layout.md) |
+| 2 全盘搜索 | `docs/promo/shots/gsearch.png` · `docs/promo/shots/gsearch-pinyin.png` | [09 全盘搜索](docs/manual/basics/09-search.md) |
+| 3 快速预览 | `docs/promo/shots/preview.png` | [10 快速预览](docs/manual/basics/10-preview.md) |
+| 4 右键菜单 | `docs/promo/shots/context-menu.png` · `docs/promo/shots/customize.png` | [08 右键菜单与定制](docs/manual/basics/08-customize.md) |
+| 5 暂存区 | `docs/promo/shots/sidebar.png` | [06 边栏与暂存区](docs/manual/basics/06-sidebar.md) |
+| 6 PDF 工具 | `docs/promo/shots/tool-pdf-watermark.png` | [PDF 处理](docs/manual/tools/pdf/merge.md) |
+| 7 批量重命名 | `docs/promo/shots/tool-batch-rename.png` | [批量重命名](docs/manual/tools/office/batch-rename.md) |
+| 8 办公图片 | `docs/promo/shots/tool-img-montage.png` · `docs/promo/shots/tool-xlsx-merge.png` | [Excel 合并](docs/manual/tools/office/xlsx-merge.md) · [宫格拼图](docs/manual/tools/images/montage.md) |
+| 9 磁盘工具 | `docs/promo/shots/tool-dirsizes.png` · `docs/promo/shots/tool-duplicates.png` | [空间分析](docs/manual/tools/disk/dir-sizes.md) · [查找重复文件](docs/manual/tools/disk/duplicates.md) |
+| 10 欢迎引导 | `docs/promo/shots/welcome.png` | [01 安装与启动](docs/manual/basics/01-install.md) |
+| 11 定制主题 | `docs/promo/shots/settings.png` · `docs/promo/shots/dark.png` | [13 设置与配置](docs/manual/basics/13-settings.md) |
 
 ## 附：截图采集口径
 
