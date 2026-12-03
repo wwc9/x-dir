@@ -10189,6 +10189,68 @@ button.np-cal-ym:hover {
 .np-heat-legend .np-heat-cell {
   display: inline-block;
 }
+/* ── Top 环形排行：径向弧条图（左）+ 排名清单（右）── */
+.np-rad-flex {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.np-rad-chart {
+  width: 216px;
+  height: 216px;
+  flex: none;
+  position: relative;
+}
+.np-rad-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.np-rad-svg path:hover {
+  filter: brightness(1.08);
+}
+.np-rad-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.np-rad-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  padding: 2px 6px;
+  border-radius: var(--np-radius);
+  transition: background 0.12s ease;
+}
+.np-rad-row:hover {
+  background: var(--np-hover);
+}
+.np-rad-rank {
+  width: 18px;
+  text-align: center;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  font-variant-numeric: tabular-nums;
+}
+.np-rad-row.is-top .np-rad-rank {
+  color: var(--np-accent);
+  font-weight: 600;
+}
+.np-rad-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+}
+.np-rad-count {
+  font-size: var(--np-font-ui);
+  font-weight: 500;
+  color: var(--np-fg);
+  font-variant-numeric: tabular-nums;
+}
 /* ── 功能分组占比：环形图（左）+ 图例（右）── */
 .np-share-flex {
   flex: 1 1 auto;

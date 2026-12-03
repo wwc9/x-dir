@@ -24,13 +24,12 @@ import {
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
   Cell,
   Pie,
   PieChart,
   ResponsiveContainer,
+  Sector,
   Tooltip,
   XAxis,
   YAxis,
@@ -148,6 +147,29 @@ export function StatsPage() {
   const tops = stats ? topTools(stats, TOP_N) : [];
   const trend = stats ? lastNDays(stats, TREND_DAYS, today) : [];
   const groups = stats ? groupTotals(stats) : [];
+  // 夜莺玫瑰扇形：角度 = 占比，半径随次数递增（0.58–1.0 × 基准半径，双重编码）
+  const maxGroup = groups.length ? Math.max(...groups.map((g) => g.count)) : 1;
+  // eslint 不在工具链内；shape 回调入参为 recharts 内部扇区属性，宽化收窄
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const roseShape = (props: any) => {
+    const count = Number(props?.payload?.count ?? 0);
+    const outer = Number(props?.outerRadius ?? 88);
+    const { payload: _payload, ...rest } = props ?? {};
+    return (
+      <Sector
+        {...rest}
+        outerRadius={Math.round(outer * (0.58 + 0.42 * (count / maxGroup)))}
+      />
+    );
+  };
+  const maxTop = tops[0]?.count ?? 1;
+  // 环形排行几何：rank1 最外环向内排布，弧长 = 次数/maxTop × 360°（精确满圈）
+  const RAD_OUTER = 104;
+  const RAD_BAND = 11;
+  const radBands = tops.map((r, i) => {
+    const outer = RAD_OUTER - i * RAD_BAND;
+    return { r, inner: outer - (RAD_BAND - 2), outer, sweep: (r.count / maxTop) * 360 };
+  });
   // 热力图窗口 = 完整保留窗口（2026-12-03 用户定案「默认展示完整的方格和
   // 横纵坐标」，撤上一轮的成长窗口收缩）；0 永久 → 365 一年视图）
   const heatDays = keepDays > 0 ? Math.min(keepDays, 365) : 365;
@@ -343,42 +365,66 @@ export function StatsPage() {
                   </ResponsiveContainer>
                 </div>
               </div>
-              {/* 最常用 Top 排行：recharts 纵向条形（前三 accent 实色，其余淡染） */}
+              {/* 最常用 Top 排行：环形排行（自绘扇形——recharts 极坐标域自动加
+                  padding 致最长弧不满圈，角度自算精确满圈；SVG data-tip 与空间
+                  分析树图同通道），色 = 组，中心 = 累计总量；右侧排名清单给精确值 */}
               <div className="np-stats-panel np-stats-cell is-7">
                 {secTitle(
                   t2("最常用功能"),
                   t2("共 {n} 项用过", { n: Object.keys(stats.byTool).length }),
                 )}
-                <div className="np-stats-chart">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={tops.map((r) => ({ ...r, label: t2(r.label) }))}
-                      layout="vertical"
-                      margin={{ top: 0, right: 40, bottom: 0, left: 0 }}
-                    >
-                      <XAxis type="number" hide />
-                      <YAxis
-                        type="category"
-                        dataKey="label"
-                        width={148}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <Tooltip cursor={false} formatter={fmtCount} />
-                      <Bar dataKey="count" barSize={13} radius={[0, 4, 4, 0]}>
-                        {tops.map((r, i) => (
-                          <Cell
-                            key={r.key}
-                            fill={
-                              i < 3
-                                ? "var(--np-accent)"
-                                : "color-mix(in srgb, var(--np-accent) 52%, transparent)"
-                            }
-                          />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
+                <div className="np-rad-flex">
+                  <div className="np-rad-chart">
+                    <svg viewBox="0 0 220 220" className="np-rad-svg">
+                      {radBands.map(({ r, inner, outer }) => (
+                        <Sector
+                          key={`${r.key}-bg`}
+                          cx={110}
+                          cy={110}
+                          innerRadius={inner}
+                          outerRadius={outer}
+                          startAngle={90}
+                          endAngle={90 - 360}
+                          fill="var(--np-surface-2)"
+                        />
+                      ))}
+                      {radBands.map(({ r, inner, outer, sweep }) => (
+                        <Sector
+                          key={r.key}
+                          cx={110}
+                          cy={110}
+                          innerRadius={inner}
+                          outerRadius={outer}
+                          startAngle={90}
+                          endAngle={90 - sweep}
+                          fill={GROUP_COLORS[r.group]}
+                          cornerRadius={5}
+                          data-tip={`${t2(r.label)} · ${t2("{n} 次", { n: r.count.toLocaleString() })}`}
+                        />
+                      ))}
+                    </svg>
+                    <div className="np-share-center">
+                      <span className="np-stats-card-num">{total.toLocaleString()}</span>
+                      <span className="np-stats-card-label">{t2("累计使用")}</span>
+                    </div>
+                  </div>
+                  <div className="np-rad-list">
+                    {tops.map((r, i) => (
+                      <div
+                        key={r.key}
+                        className={`np-rad-row${i < 3 ? " is-top" : ""}`}
+                        data-tip={t2(GROUP_LABELS[r.group])}
+                      >
+                        <span className="np-rad-rank">{i + 1}</span>
+                        <span
+                          className="np-stats-legend-dot"
+                          style={{ background: GROUP_COLORS[r.group] }}
+                        />
+                        <span className="np-rad-name np-ellipsis">{t2(r.label)}</span>
+                        <span className="np-rad-count">{r.count.toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
               {/* 功能分组占比：recharts 环形图（轨道底环 + --np-tag-* 六色 +
@@ -394,22 +440,23 @@ export function StatsPage() {
                         <Pie
                           data={[{ v: 1 }]}
                           dataKey="v"
-                          innerRadius={52}
-                          outerRadius={80}
-                          cornerRadius={3}
+                          innerRadius={40}
+                          outerRadius={88}
+                          cornerRadius={4}
                           strokeWidth={0}
                           fill="var(--np-surface-2)"
                           isAnimationActive={false}
                           tooltipType="none"
                         />
                         <Pie
+                          shape={roseShape}
                           data={groups.map((g) => ({ ...g, name: t2(GROUP_LABELS[g.group]) }))}
                           dataKey="count"
                           nameKey="name"
-                          innerRadius={56}
-                          outerRadius={84}
+                          innerRadius={40}
+                          outerRadius={88}
                           paddingAngle={2}
-                          cornerRadius={3}
+                          cornerRadius={4}
                           strokeWidth={0}
                         >
                           {groups.map((g) => (
