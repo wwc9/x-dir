@@ -25,11 +25,6 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
-  PolarAngleAxis,
-  PolarGrid,
-  PolarRadiusAxis,
-  Radar,
-  RadarChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -42,11 +37,12 @@ import { confirmDialog, useUi } from "../stores/ui";
 import { t, useT } from "../lib/i18n";
 import {
   activeDays,
-  groupTotals,
   heatGrid,
   lastNDays,
   rangeTotal,
   daysAgo,
+  recentTools,
+  statDef,
   STAT_DEFS,
   streakDays,
   type StatGroup,
@@ -146,7 +142,8 @@ export function StatsPage() {
 
   const tops = stats ? topTools(stats, TOP_N) : [];
   const trend = stats ? lastNDays(stats, TREND_DAYS, today) : [];
-  const groups = stats ? groupTotals(stats) : [];
+  const recents = stats ? recentTools(stats, 8) : [];
+  const now = Date.now();
   const maxTop = tops[0]?.count ?? 1;
   // 热力图窗口 = 完整保留窗口（2026-12-03 用户定案「默认展示完整的方格和
   // 横纵坐标」，撤上一轮的成长窗口收缩）；0 永久 → 365 一年视图）
@@ -371,32 +368,25 @@ export function StatsPage() {
                   ))}
                 </div>
               </div>
-              {/* 功能分组构成（2026-12-03 用户定案撤占比环形图，改分组雷达）：
-                  6 组辐条闭合成使用构成形状——平环比不了组间量级，雷达可以 */}
+              {/* 最近使用动态（2026-12-03 用户定案撤分组构成雷达）：按最近使用
+                  倒序的工具清单——回答「我最近在用什么」，每次完成工具即刷新 */}
               <div className="np-stats-panel np-stats-cell is-5">
-                {secTitle(
-                  t2("功能分组构成"),
-                  t2("{n} 组 · 雷达对比", { n: groups.length }),
-                )}
-                <div className="np-stats-chart">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <RadarChart
-                      data={groups.map((g) => ({ ...g, name: t2(GROUP_LABELS[g.group]) }))}
-                      outerRadius="72%"
-                    >
-                      <PolarGrid stroke="var(--np-border)" />
-                      <PolarAngleAxis dataKey="name" tickLine={false} />
-                      <PolarRadiusAxis tickCount={4} tickLine={false} axisLine={false} />
-                      <Tooltip formatter={fmtCount} />
-                      <Radar
-                        dataKey="count"
-                        stroke="var(--np-accent)"
-                        strokeWidth={2}
-                        fill="var(--np-accent)"
-                        fillOpacity={0.16}
-                      />
-                    </RadarChart>
-                  </ResponsiveContainer>
+                {secTitle(t2("最近使用"))}
+                <div className="np-recent-list">
+                  {recents.map((r) => {
+                    const d = daysAgo(r.last, now);
+                    return (
+                      <div key={r.key} className="np-recent-row">
+                        <span className="np-recent-name np-ellipsis">{t2(statDef(r.key)?.label ?? r.key)}</span>
+                        <span className="np-recent-count">
+                          {t2("{n} 次", { n: r.count.toLocaleString() })}
+                        </span>
+                        <span className="np-recent-when">
+                          {d === null ? "—" : d === 0 ? t2("今天") : d === 1 ? t2("昨天") : t2("{n} 天前", { n: d })}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
               </div>

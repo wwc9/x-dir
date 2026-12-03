@@ -12,6 +12,8 @@ import {
   JOB_MODE_KEYS,
   lastNDays,
   rangeTotal,
+  recentTools,
+  statDef,
   streakDays,
   STAT_DEFS,
   topTools,
@@ -106,6 +108,23 @@ describe("Top 排行与分组占比", () => {
       { group: "global", count: 20, pct: 20 },
     ]);
     expect(groupTotals(st({}))).toEqual([]);
+  });
+});
+
+describe("最近使用动态（recentTools）", () => {
+  it("按最近使用倒序、无 lastUsed 或零次工具不入列、截断 Top n", () => {
+    const s = st({
+      byTool: { pdfMerge: 10, zip: 3, gsearch: 5, legacy: 1 },
+      lastUsed: { pdfMerge: 300, zip: 500, gsearch: 400, legacy: 900, noCount: 999 },
+    });
+    const list = recentTools(s, 2);
+    // 按 lastUsed 倒序：legacy 900 > zip 500 > gsearch 400 > pdfMerge 300，截断 2 条
+    expect(list.map((r) => r.key)).toEqual(["legacy", "zip"]);
+    expect(list[0]).toMatchObject({ count: 1, last: 900 });
+    expect(list[1]).toMatchObject({ count: 3, last: 500 });
+    expect(recentTools(s, 10)).toHaveLength(4); // legacy 有 lastUsed 也有 count → 入列
+    expect(statDef("pdfMerge")?.label).toBe("合并为 PDF");
+    expect(statDef("nope")).toBeUndefined();
   });
 });
 

@@ -228,6 +228,28 @@ export function topTools(s: ToolStats, n: number): TopEntry[] {
     }));
 }
 
+export interface RecentEntry {
+  key: string;
+  count: number;
+  /** 最近使用 epoch ms */
+  last: number;
+}
+
+/** 按最近使用倒序的动态清单（「我最近在用什么」）：只含有记录的工具，
+ *  同刻按 key 稳定排序 */
+export function recentTools(s: ToolStats, n: number): RecentEntry[] {
+  return Object.keys(s.lastUsed)
+    .filter((k) => (s.lastUsed[k] ?? 0) > 0 && (s.byTool[k] ?? 0) > 0)
+    .map((k) => ({ key: k, count: s.byTool[k] ?? 0, last: s.lastUsed[k] ?? 0 }))
+    .sort((a, b) => b.last - a.last || a.key.localeCompare(b.key))
+    .slice(0, n);
+}
+
+/** 统计键 → 定义（页面渲染标签/分组用；未知键返回 undefined） */
+export function statDef(key: string): StatDef | undefined {
+  return DEF_BY_KEY.get(key);
+}
+
 export interface GroupTotal {
   group: StatGroup;
   count: number;
