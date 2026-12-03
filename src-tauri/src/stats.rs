@@ -66,13 +66,7 @@ fn ensure_object(doc: &mut Value, today: &str) {
 
 /// 单工具条目归一（旧档 byTool 值为纯次数 number，v2 起为 {c,f,b} 对象）：
 /// 返回 (次数, 文件数, 字节)，并在需要时原位升级为对象形态
-fn entry_upsert(
-    m: &mut Map<String, Value>,
-    key: &str,
-    count: i64,
-    files: i64,
-    bytes: i64,
-) {
+fn entry_upsert(m: &mut Map<String, Value>, key: &str, count: i64, files: i64, bytes: i64) {
     let cur = m.get(key);
     let (c, f, b) = match cur {
         Some(Value::Number(n)) => (n.as_i64().unwrap_or(0), 0, 0), // 旧档 number → 升级
@@ -183,9 +177,7 @@ pub fn bump(
         d.insert(today.to_string(), json!(cur + 1));
     }
     if let Some(d) = ts.get_mut("dailyTool").and_then(Value::as_object_mut) {
-        let day = d
-            .entry(today.to_string())
-            .or_insert_with(|| json!({}));
+        let day = d.entry(today.to_string()).or_insert_with(|| json!({}));
         if let Some(inner) = day.as_object_mut() {
             entry_upsert(inner, key, 1, files, bytes);
         }
@@ -269,9 +261,36 @@ mod tests {
     #[test]
     fn bump_creates_and_accumulates() {
         let mut doc = json!({});
-        assert!(bump(&mut doc, "pdfMerge", true, 180, 1000, "2026-12-03", 3, 4096));
-        assert!(bump(&mut doc, "pdfMerge", true, 180, 2000, "2026-12-03", 2, 1024));
-        assert!(bump(&mut doc, "imgCompress", true, 180, 3000, "2026-12-03", 0, 0));
+        assert!(bump(
+            &mut doc,
+            "pdfMerge",
+            true,
+            180,
+            1000,
+            "2026-12-03",
+            3,
+            4096
+        ));
+        assert!(bump(
+            &mut doc,
+            "pdfMerge",
+            true,
+            180,
+            2000,
+            "2026-12-03",
+            2,
+            1024
+        ));
+        assert!(bump(
+            &mut doc,
+            "imgCompress",
+            true,
+            180,
+            3000,
+            "2026-12-03",
+            0,
+            0
+        ));
         let ts = doc.get(FIELD).unwrap();
         assert_eq!(ts["byTool"]["pdfMerge"]["c"], 2);
         assert_eq!(ts["byTool"]["pdfMerge"]["f"], 5);
@@ -306,7 +325,16 @@ mod tests {
     #[test]
     fn bump_disabled_or_empty_key_writes_nothing() {
         let mut doc = json!({});
-        assert!(!bump(&mut doc, "pdfMerge", false, 180, 1, "2026-12-03", 0, 0));
+        assert!(!bump(
+            &mut doc,
+            "pdfMerge",
+            false,
+            180,
+            1,
+            "2026-12-03",
+            0,
+            0
+        ));
         assert!(!bump(&mut doc, "", true, 180, 1, "2026-12-03", 0, 0));
         assert!(doc.get(FIELD).is_none());
     }

@@ -1252,6 +1252,43 @@ fn persisted_win_size() -> (f64, f64) {
     (w.clamp(WIN_MIN_W, WIN_MAX_W), h.clamp(WIN_MIN_H, WIN_MAX_H))
 }
 
+/// 呼出尺寸安全钳制（2026-12-03 用户报「一激活剪贴板又占满整屏」）：持久化
+/// 尺寸曾把「撑满工作区」态的尺寸当普通值落盘，读回被保存侧钳制上限
+/// （1200×1500）钉死——实拍毒值恰好 = 上限值本身，而上限逻辑高比多数屏幕
+/// 还高，呼出链路又对目标屏无约束 = 必然占满整屏。定案：呼出前按目标屏
+/// 工作区钳到 90% 宽 / 80% 高（「撑满」语义由顶栏最大化按钮专门承担，浮窗
+/// 常驻尺寸不应到屏级）；钳后值回写 settings.json 自愈毒值，下次呼出即正常。
+/// 返回 None = 未越界不动（±0.5px 容忍物理/逻辑换算抖动）
+fn cap_to_workarea(pw: u32, ph: u32, wa_w: f64, wa_h: f64) -> Option<(u32, u32)> {
+    let (cap_w, cap_h) = (wa_w * 0.9, wa_h * 0.8);
+    if pw as f64 <= cap_w + 0.5 && ph as f64 <= cap_h + 0.5 {
+        return None;
+    }
+    Some((
+        (pw as f64).min(cap_w).round() as u32,
+        (ph as f64).min(cap_h).round() as u32,
+    ))
+}
+
+/// 光标点所在显示器工作区（物理 px，rcWork 扣任务栏）；呼出钳制与定位用
+#[cfg(windows)]
+fn workarea_at_point(x: i32, y: i32) -> Option<(i32, i32)> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    };
+    let hmon = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) };
+    let mut mi = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    if !unsafe { GetMonitorInfoW(hmon, &mut mi) }.as_bool() {
+        return None;
+    }
+    let r = mi.rcWork;
+    Some((r.right - r.left, r.bottom - r.top))
+}
+
 /// 停靠位（同 shot：虚拟桌面外，保持合成器在场防闪白，绝不用 hide()）
 fn park_position() -> PhysicalPosition<i32> {
     PhysicalPosition::new(-32700, -32700)
@@ -1437,11 +1474,13 @@ pub(crate) fn close_clip_window(app: &AppHandle) {
 pub(crate) fn park_clip_window(app: &AppHandle) {
     CLIPHIST_OPEN.store(false, Ordering::SeqCst);
     if let Some(w) = app.get_webview_window("cliphist") {
-        // 最大化态关窗：复位默认尺寸（停靠位只挪位置，不还原尺寸——不复位
-        // 的话下次呼出仍是撑满态）
+        // 最大化态关窗：复位到持久化尺寸（用户拖拽调过的值）——不复位的话
+        // 下次呼出仍是撑满态，复位成出厂默认（旧实现 460×540）则会冲掉
+        // 用户自定义尺寸（2026-12-03）
         if CLIPHIST_MAXED.swap(false, Ordering::SeqCst) {
             *CLIPHIST_RESTORE.lock().unwrap_or_else(|p| p.into_inner()) = None;
-            let _ = w.set_size(tauri::LogicalSize::new(WIN_W as f64, WIN_H as f64));
+            let (lw, lh) = persisted_win_size();
+            let _ = w.set_size(tauri::LogicalSize::new(lw, lh));
             let _ = w.set_resizable(true);
         }
         let _ = w.set_position(park_position());
@@ -1482,9 +1521,26 @@ pub fn toggle_clip_window(app: &AppHandle) {
         {
             // 实际窗口尺寸（用户可拖边调整，不再恒为默认值）
             let sz = w.inner_size().unwrap_or_default();
-            let (pw, ph) = (sz.width as i32, sz.height as i32);
-            let x = mon.x + (mon.w as i32 - pw).max(0) / 2;
-            let y = mon.y + (mon.h as i32 - ph).max(0) * 2 / 5;
+            let (mut pw, mut ph) = (sz.width, sz.height);
+            // 呼出安全钳制（见 cap_to_workarea）：持久化尺寸可能超目标屏
+            // 工作区（毒值/换显示器），超限即缩并把钳后值回写 settings
+            // （自愈，见 cap_to_workarea 文档）
+            #[cfg(windows)]
+            if let Some((wa_w, wa_h)) =
+                workarea_at_point(cur.x.round() as i32, cur.y.round() as i32)
+                && let Some((nw, nh)) = cap_to_workarea(pw, ph, wa_w as f64, wa_h as f64)
+            {
+                let _ = w.set_size(tauri::PhysicalSize::new(nw, nh));
+                let scale = w.scale_factor().unwrap_or(1.0);
+                let _ = crate::commands::config_cmds::cliphist_save_size_blocking(
+                    nw as f64 / scale,
+                    nh as f64 / scale,
+                );
+                pw = nw;
+                ph = nh;
+            }
+            let x = mon.x + (mon.w as i32 - pw as i32).max(0) / 2;
+            let y = mon.y + (mon.h as i32 - ph as i32).max(0) * 2 / 5;
             let _ = w.set_position(PhysicalPosition::new(x, y));
         }
         // 记录呼出时刻（看门狗宽限基准，先于 show/set_focus）
@@ -2047,6 +2103,40 @@ mod tests {
         assert_eq!(normalize_ocr_spaces("   "), "");
         // 全角空格（U+3000）是显式排版意图：不碰
         assert_eq!(normalize_ocr_spaces("汉\u{3000}汉"), "汉\u{3000}汉");
+    }
+
+    /// 呼出安全钳制（2026-12-03「一激活占满整屏」）：毒值 1200×1500（= 保存
+    /// 侧钳制上限）在工作区 1920×1040 上钳到 90% 宽 / 80% 高；未越界原样
+    /// 不动（None）；单轴越界只缩该轴
+    #[test]
+    fn cap_to_workarea_clamps_oversize_only() {
+        // 毒值高度超限（1200 宽未超 1728 上限）：只钳高
+        assert_eq!(
+            cap_to_workarea(1200, 1500, 1920.0, 1040.0),
+            Some((1200, 832))
+        );
+        // 双轴全超（撑满态尺寸落在比屏幕更大的域）：两轴同时钳
+        assert_eq!(
+            cap_to_workarea(2400, 1500, 1920.0, 1040.0),
+            Some((1728, 832))
+        );
+        // 合法拖拽尺寸：不动
+        assert_eq!(cap_to_workarea(460, 540, 1920.0, 1040.0), None);
+        // 单轴越界：只缩该轴，另一轴保留
+        assert_eq!(cap_to_workarea(460, 1500, 1920.0, 1040.0), Some((460, 832)));
+        assert_eq!(
+            cap_to_workarea(2400, 800, 1920.0, 1040.0),
+            Some((1728, 800))
+        );
+        // 恰在上限内（0.5px 抖动容忍）：不动；超 1px：钳回上限
+        assert_eq!(cap_to_workarea(1728, 832, 1920.0, 1040.0), None);
+        assert_eq!(
+            cap_to_workarea(1729, 832, 1920.0, 1040.0),
+            Some((1728, 832))
+        );
+        // 极小工作区：钳后值仍落在 min 尺寸域之上（上限远高于 min）
+        let (w, h) = cap_to_workarea(1200, 1500, 800.0, 600.0).expect("越界必缩");
+        assert!(w >= WIN_MIN_W as u32 && h >= WIN_MIN_H as u32);
     }
 
     fn mem_db() -> Connection {

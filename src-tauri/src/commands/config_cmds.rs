@@ -68,7 +68,8 @@ pub async fn cliphist_save_size(width: f64, height: f64) -> Result<(), String> {
         .map_err(|e| format!("保存线程失败：{e}"))?
 }
 
-fn cliphist_save_size_blocking(width: f64, height: f64) -> Result<(), String> {
+/// pub(crate)：呼出安全钳制（cliphist::toggle_clip_window）就地回写自愈毒值
+pub(crate) fn cliphist_save_size_blocking(width: f64, height: f64) -> Result<(), String> {
     let mut v = load_settings_doc().unwrap_or_else(|| serde_json::json!({}));
     let obj = v.as_object_mut().ok_or("settings.json 结构异常")?;
     obj.insert(
