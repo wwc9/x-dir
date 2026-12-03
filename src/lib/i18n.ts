@@ -25,6 +25,7 @@ export const EN: Record<string, string> = {
   "活跃天数": "Active days",
   "连续使用": "Day streak",
   "最常用功能": "Most used",
+  "共 {n} 项用过": "{n} tools used",
   "昨天": "Yesterday",
   "{n} 天前": "{n} days ago",
   "{n} 次": "{n} uses",
