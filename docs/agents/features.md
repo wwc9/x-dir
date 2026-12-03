@@ -572,7 +572,7 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 **组件与模块**：`lib/island.ts`（通道仲裁纯函数 `resolveIsland`/`summarizeJobs` 配单测）+ `stores/island.ts` + `components/IslandPill.tsx`（TitleBar 挂载）。
 
-- **顶栏布局 = grid 1fr auto 1fr 三段居中**：左 = 品牌 + 三组图标（2026-11-14 用户定案，每组三个、组分隔线分簇）：弹层组（浏览记录/收藏/布局预设）| 视图与捕获组（导航树/全盘搜索/截图）| 会话工具组（剪贴板/工作日历/定制）；中 = 岛严格水平居中；右 = 设置/关于 + 系统态（缩放/主题/语言）+ 窗口控制；段容器与段首/段尾弹性补白均带拖拽区（拖动窗口/双击最大化）。
+- **顶栏布局 = grid 1fr auto 1fr 三段居中**：左 = 品牌 + 三组图标（2026-11-14 用户定案，每组三个、组分隔线分簇）：弹层组（浏览记录/收藏/布局预设）| 视图与捕获组（导航树/全盘搜索/截图）| 会话工具组（剪贴板/工作日历/定制；2026-12-03 用户需求「使用统计顶栏入口」起第 4 钮 = 使用统计，3/3/3 定案在会话组修订为 3+4）；中 = 岛严格水平居中；右 = 设置/关于 + 系统态（缩放/主题/语言）+ 窗口控制；段容器与段首/段尾弹性补白均带拖拽区（拖动窗口/双击最大化）。
 - 空闲回落 = 活动窗格路径 pill（静态态 `pointer-events:none` 透传拖拽区，有选中带「已选 N 项」后缀）；**空闲态不做轮播**。
 - 通道优先级（高→低）：任务 > 交换窗格模式 > 全盘搜索进行中 > 事件回执（全部 toast 路由至此，同文本去重，驻留 `DENSITY.islandReceiptMs`）> 剪贴板持有（纯指示不响应点击）> 路径；回执 1s 心跳驱动过期。
 
@@ -667,7 +667,7 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 ### 12.11 工具使用统计（2026-12-03 用户需求「为工具增加一个统计功能，让用户了解自己使用工具的情况」）
 
-**组件与模块**：`components/StatsPage.tsx`（整页 `np-menupage` 壳，App.tsx 条件挂载）+ `lib/toolStats.ts`（统计键/分组定义表 + 页面聚合纯函数，配 vitest）+ Rust `stats.rs`（bump/prune/snapshot 纯函数配 cargo test）+ 命令 `stats_bump`/`stats_get`/`stats_reset`（config_cmds）。指标/图表/入口定案经用户四选：**范围 = 工具箱 + 全局功能；指标 = 次数与 Top 排行 + 近 30 天每日趋势 + 分组占比与活跃度（处理文件量落选不展示、结构不存）；图表 = 零依赖自绘 np-token；入口 = 二级整页 + 顶栏「更多」菜单恒在项**。
+**组件与模块**：`components/StatsPage.tsx`（整页 `np-menupage` 壳，App.tsx 条件挂载）+ `lib/toolStats.ts`（统计键/分组定义表 + 页面聚合纯函数，配 vitest）+ Rust `stats.rs`（bump/prune/snapshot 纯函数配 cargo test）+ 命令 `stats_bump`/`stats_get`/`stats_reset`（config_cmds）。指标/图表/入口定案经用户四选：**范围 = 工具箱 + 全局功能；指标 = 次数与 Top 排行 + 近 30 天每日趋势 + 分组占比与活跃度（处理文件量落选不展示、结构不存）；图表 = 零依赖自绘 np-token；入口 = 二级整页 + 顶栏会话工具组第 4 钮**（用户报告「开发环境中没有看到」当日修正：首版入口只放「更多」菜单，而更多钮仅在快捷组收纳档 ≤900 出现，宽窗口下无入口可见——会话工具组自 2026-11-14 的 3/3/3 定案改为 3+4，更多菜单恒在项保留作收纳档接管）。
 
 - **数据本体 = settings.json `toolStats` 字段，Rust 端独有写权（多 WebView 写入安全的定案关键）**：主窗/截图覆盖窗/结果窗是独立 WebView、剪贴板拾取在 Rust 监听线程——四处写入统一汇到 `stats::record` 读改写单通道（读档 → 判开关与保留天数 → bump → `write_settings_doc` 原子落盘），前端 store 不持有该字段（`toPlain` 不含、`Settings` 类型不含），`save_settings` 经 **`PATCH_OWNED_KEYS` 回填磁盘值**防整对象覆盖回滚（同 cliphistWinW/H / windowState 口径）；读取走 `stats_get`（统计页挂载拉取，含缺字段归一化不落盘）。
 - **结构 = 聚合计数无明细事件流（体积有界）**：`{v:1, firstDay 首次使用日, byTool 键→累计次数, lastUsed 键→最近使用 epoch ms, daily 日期键(本地 YYYY-MM-DD)→次数}`；daily 按保留天数滚动懒裁剪（`toolStatsKeepDays` 90/180 默认/365/0 永久，Rust 写入时读档执行；`shift_day` 日历日位移配测试）。

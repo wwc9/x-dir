@@ -79,9 +79,10 @@ const TB_FLOOR = 250; // 物理下限：更多钮自身隐藏
 /** 自绘顶栏（2026-11-11 方案 A 三段居中定案）：三段网格挂 np-tb-grid 内衬层
  *  （2026-11-18 改：容器查询不能样式化容器自身，且中岛撤收后右轨 1fr 转
  *  auto、左轨独享全部余量——旧 1fr auto 1fr 的空轨白吃一半余量，深水档左段
- *  提前挤爆）——左 = 品牌 + 三组（每组三个图标，2026-11-14 用户定案）：弹层
+ *  提前挤爆）——左 = 品牌 + 三组（每组三个图标，2026-11-14 用户定案；会话
+ *  工具组 2026-12-03 用户需求「使用统计顶栏入口」起为四钮）：弹层
  *  组（浏览记录/收藏/布局预设）| 视图与捕获组（导航树/全盘搜索/截图）| 会话
- *  工具组（剪贴板/工作日历/定制）；中 = 灵动岛居中于左右按钮群之间的空白区
+ *  工具组（剪贴板/工作日历/定制/使用统计）；中 = 灵动岛居中于左右按钮群之间的空白区
  *  （2026-11-24 用户定案，auto 1fr auto 三段网格，非窗口正中）；右 = 设置/关于 +
  *  系统态（缩放/主题/语言）+ 窗口控制。高缩放渐进收纳口径单源 index.css
  *  「顶栏渐进收纳」段：分组分隔线挂同名 data-tb 随组同收（孤儿线防护），
@@ -116,6 +117,7 @@ export function TitleBar() {
   const gsearchHotkey = useSettings((s) => s.gsearchHotkey);
   // 工作日历（2026-11-13）：开合态 + 热键键位（tooltip 键帽随设置实时跟随）
   const calendarOpen = useUi((s) => s.calendarOpen);
+  const statsOpen = useUi((s) => s.statsOpen);
   const calendarEnabled = useSettings((s) => s.calendarEnabled);
   const calendarHotkey = useSettings((s) => s.calendarHotkey);
   const t = useT();
@@ -562,6 +564,24 @@ export function TitleBar() {
           menuPage
             ? useUi.getState().closeMenuPage()
             : useUi.getState().openMenuPage()
+        }
+      />
+
+      {/* 使用统计（2026-12-03 用户需求「顶栏入口」：常驻第 4 钮——更多菜单
+          仅在快捷组收纳档（≤900）后出现，宽窗口下原本无入口可见；≤900 收纳
+          后由更多菜单恒在项接管）。会话工具组自本钮起 3→4 */}
+      <Button
+        minimal
+        size="small"
+        icon={ic(ChartColumn)}
+        data-tb="quick"
+        active={statsOpen}
+        aria-label={t("使用统计")}
+        data-tip={t("使用统计")}
+        onClick={() =>
+          statsOpen
+            ? useUi.getState().closeStatsPage()
+            : useUi.getState().openStatsPage()
         }
       />
 
