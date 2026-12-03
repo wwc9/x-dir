@@ -10036,7 +10036,11 @@ button.np-cal-ym:hover {
   background: var(--np-surface);
   border: 1px solid var(--np-border);
   border-radius: var(--np-radius-pane);
-  padding: 12px 16px 14px;
+  /* 四边统一 14px（2026-12-03 用户反馈「窗格四周间距统一、内部空白不能太大）；
+     flex 列 + 网格行拉伸 = 配对面板等高，图表容器 flex 填充不留底部空档 */
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
 }
 .np-stats-sec-title {
   display: flex;
@@ -10054,6 +10058,11 @@ button.np-cal-ym:hover {
   font-variant-numeric: tabular-nums;
 }
 /* ── recharts 作用域覆盖（文字/网格/tooltip 全部落 np-token）── */
+/* 图表容器在等高面板内弹性填充（ResponsiveContainer height=100%） */
+.np-stats-chart {
+  flex: 1 1 auto;
+  min-height: 150px;
+}
 .np-stats-chart .recharts-cartesian-axis-tick text,
 .np-stats-chart .recharts-polar-angle-axis-tick text {
   fill: var(--np-muted);
@@ -10080,11 +10089,12 @@ button.np-cal-ym:hover {
   color: var(--np-fg) !important;
   font-variant-numeric: tabular-nums;
 }
-.np-stats-topchart .recharts-bar-rectangle:last-of-type path {
-  /* 末位（排行第一）高亮由 Cell 顺序决定，无需额外规则——占位保留语义注释 */
-}
 /* ── 使用动态热力图（GitHub 风格：周列 × 周一..周日，accent 四档梯度）── */
 .np-heat-scroll {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   overflow-x: auto;
   padding-bottom: 4px;
 }
@@ -10110,27 +10120,37 @@ button.np-cal-ym:hover {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 .np-heat-months {
-  display: grid;
+  display: flex;
   gap: 3px;
   height: 14px;
 }
 .np-heat-months span {
+  flex: 1 1 0;
+  min-width: 0;
   font-size: var(--np-font-sm);
   color: var(--np-muted);
   white-space: nowrap;
 }
+/* 格子列弹性铺满面板宽（GitHub 同源做法）：列 flex 均分，格子正方形自适应，
+   一年视图列多时 min-width 兜底触发横向滚动 */
 .np-heat-grid {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(7, 12px);
+  display: flex;
   gap: 3px;
 }
+.np-heat-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 0;
+  min-width: 9px;
+}
 .np-heat-cell {
-  width: 12px;
-  height: 12px;
+  width: 100%;
+  aspect-ratio: 1 / 1;
   border-radius: 3px;
   background: var(--np-surface-2);
 }
@@ -10150,21 +10170,26 @@ button.np-cal-ym:hover {
   background: transparent;
 }
 .np-heat-legend {
-  display: flex;
+  margin-left: auto;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 4px;
-  margin-top: 8px;
   font-size: var(--np-font-sm);
   color: var(--np-muted);
+}
+.np-heat-legend .np-heat-cell {
+  width: 12px;
+  display: inline-block;
 }
 .np-heat-legend .np-heat-cell {
   display: inline-block;
 }
 /* ── 功能分组占比：环形图（左）+ 图例（右）── */
 .np-share-flex {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 24px;
 }
 .np-stats-cell.is-5 .np-share-flex {

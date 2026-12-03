@@ -250,12 +250,21 @@ export function StatsPage() {
                   趋势 / 占比；容器 ≤840px 退化为单列 */}
               <div className="np-stats-grid">
               {/* 使用动态：GitHub 风格热力图（格子自绘 + heatGrid 纯函数算档；
-                  窗口 = 成长窗口；一年视图格子区横向滚动） */}
+                  格子列弹性铺满面板宽；少→多图例驻标题行右端不留底部空档） */}
               <div className="np-stats-panel np-stats-cell is-7">
-                {secTitle(
-                  t2("使用动态"),
-                  t2("{n} 次", { n: rangeTotal(stats, heatDays, today).toLocaleString() }),
-                )}
+                <div className="np-stats-sec-title">
+                  {t2("使用动态")}
+                  <span className="np-stats-sec-sub">
+                    {t2("{n} 次", { n: rangeTotal(stats, heatDays, today).toLocaleString() })}
+                  </span>
+                  <span className="np-heat-legend">
+                    <span>{t2("少")}</span>
+                    {[0, 1, 2, 3, 4].map((l) => (
+                      <span key={l} className={`np-heat-cell is-l${l}`} />
+                    ))}
+                    <span>{t2("多")}</span>
+                  </span>
+                </div>
                 <div className="np-heat-scroll">
                 <div className="np-heat">
                   <div className="np-heat-wd" aria-hidden>
@@ -264,37 +273,26 @@ export function StatsPage() {
                     ))}
                   </div>
                   <div className="np-heat-body">
-                    <div
-                      className="np-heat-months"
-                      style={{ gridTemplateColumns: `repeat(${heat.length}, 12px)` }}
-                    >
+                    <div className="np-heat-months">
                       {monthMarks.map((m, i) => (
                         <span key={i}>{m ?? ""}</span>
                       ))}
                     </div>
-                    <div
-                      className="np-heat-grid"
-                      style={{ gridTemplateColumns: `repeat(${heat.length}, 12px)` }}
-                    >
-                      {heat.map((col) =>
-                        col.map((cell) => (
-                          <span
-                            key={cell.date}
-                            className={`np-heat-cell is-l${cell.level}${cell.future ? " is-future" : ""}`}
-                            data-tip={`${cell.date} · ${t2("{n} 次", { n: cell.count })}`}
-                          />
-                        )),
-                      )}
+                    <div className="np-heat-grid">
+                      {heat.map((col, ci) => (
+                        <span key={ci} className="np-heat-col">
+                          {col.map((cell) => (
+                            <span
+                              key={cell.date}
+                              className={`np-heat-cell is-l${cell.level}${cell.future ? " is-future" : ""}`}
+                              data-tip={`${cell.date} · ${t2("{n} 次", { n: cell.count })}`}
+                            />
+                          ))}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 </div>
-                </div>
-                <div className="np-heat-legend">
-                  <span>{t2("少")}</span>
-                  {[0, 1, 2, 3, 4].map((l) => (
-                    <span key={l} className={`np-heat-cell is-l${l}`} />
-                  ))}
-                  <span>{t2("多")}</span>
                 </div>
               </div>
               {/* 近 30 天趋势：recharts 面积图（accent 渐变填充） */}
@@ -304,8 +302,8 @@ export function StatsPage() {
                   t2("{n} 次", { n: rangeTotal(stats, TREND_DAYS, today).toLocaleString() }),
                 )}
                 <div className="np-stats-chart">
-                  <ResponsiveContainer width="100%" height={180}>
-                    <AreaChart data={trend} margin={{ top: 6, right: 8, bottom: 0, left: -18 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={trend} margin={{ top: 6, right: 4, bottom: 0, left: -22 }}>
                       <defs>
                         <linearGradient id="gs-area-fill" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor="var(--np-accent)" stopOpacity={0.32} />
@@ -342,8 +340,8 @@ export function StatsPage() {
                   t2("最常用功能"),
                   t2("共 {n} 项用过", { n: Object.keys(stats.byTool).length }),
                 )}
-                <div className="np-stats-chart np-stats-topchart">
-                  <ResponsiveContainer width="100%" height={Math.max(150, tops.length * 30 + 24)}>
+                <div className="np-stats-chart">
+                  <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={tops.map((r) => ({ ...r, label: t2(r.label) }))}
                       layout="vertical"

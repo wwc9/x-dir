@@ -256,6 +256,7 @@ export const useUi = create<UiStore>()((set, get) => ({
   statsOpen: false,
 
 
+
   aboutOpen: false,
   welcomeOpen: false,
   updateCheck: null,
