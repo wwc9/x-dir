@@ -9918,7 +9918,8 @@ button.np-cal-ym:hover {
 .np-stats-manage {
   display: flex;
   align-items: center;
-  gap: var(--np-gutter);
+  /* 与全页 10px 间距节奏一致（开关轨道↔文字为 Blueprint 默认 0.5em） */
+  gap: 10px;
   margin-left: auto;
 }
 /* 管理区三控件（Switch / NpSelect / 清空钮）统一 24px 控件行垂直中线 */
@@ -9926,9 +9927,6 @@ button.np-cal-ym:hover {
   font-size: var(--np-font-ui);
   min-height: var(--np-ctl-h);
   margin-bottom: 0;
-}
-.np-stats-manage .bp6-switch .bp6-control-indicator {
-  margin-top: 0;
 }
 .np-stats-wrap {
   width: 100%;
