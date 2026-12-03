@@ -154,17 +154,26 @@ export function StatsPage() {
   const heat = stats ? heatGrid(stats.daily, heatDays, today) : [];
   // 月份标签：列首（周一）跨月变化处标注（zh "12月" / en "Dec"，Intl 随语言）
   const monthMarks = useMemo(() => {
+    // 月份轴：列首跨月标注；跨年列带年份（「2025年11月」/「Nov 2025」，
+    // Intl 生成不入词条），避免长窗口跨年月份歧义
     const marks: (string | null)[] = [];
-    let prev = "";
+    let prevM = -1;
+    let prevY = 0;
+    const loc = lang === "en" ? "en-US" : "zh-CN";
     for (const col of heat) {
       const dt = new Date(col[0]!.date);
-      const m = `${dt.getMonth() + 1}`;
-      const label =
-        m !== prev
-          ? dt.toLocaleString(lang === "en" ? "en-US" : "zh-CN", { month: "short" })
-          : null;
+      const m = dt.getMonth() + 1;
+      const y = dt.getFullYear();
+      let label: string | null = null;
+      if (m !== prevM) {
+        label =
+          prevY !== 0 && y !== prevY
+            ? dt.toLocaleString(loc, { month: "short", year: "numeric" })
+            : dt.toLocaleString(loc, { month: "short" });
+      }
       marks.push(label);
-      prev = m;
+      prevM = m;
+      prevY = y;
     }
     return marks;
   }, [heat, lang]);

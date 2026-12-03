@@ -10100,19 +10100,25 @@ button.np-cal-ym:hover {
   display: flex;
   gap: 8px;
 }
+/* 纵坐标（周标签）：与格子列共用同一拉伸高度 + 同构 flex 行距——
+   格子正方自适应后行距随之变化，标签必须 flex 逐行等分才能逐行对齐 */
 .np-heat-wd {
   display: flex;
   flex-direction: column;
   gap: 3px;
   /* 顶部对齐月份标签行（14px + 3px gap） */
   padding-top: 17px;
+  width: 30px;
+  flex: none;
 }
 .np-heat-wd span {
-  height: 12px;
-  line-height: 12px;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   font-size: var(--np-font-sm);
   color: var(--np-muted);
-  width: 30px;
 }
 .np-heat-body {
   display: flex;
@@ -10129,6 +10135,7 @@ button.np-cal-ym:hover {
 .np-heat-months span {
   flex: 1 1 0;
   min-width: 0;
+  text-align: left;
   font-size: var(--np-font-sm);
   color: var(--np-muted);
   white-space: nowrap;
