@@ -24,11 +24,10 @@ import {
 import { api, type FileEntry } from "../lib/ipc";
 import { enqueueDelete } from "../lib/operations";
 import { loadDialogPrefs, saveDialogPrefs } from "../lib/dialogPrefs";
-import { parentPath } from "../lib/path";
-import { getList } from "../lib/listRegistry";
 import { fileIcon } from "../lib/fileIcons";
 import { PREVIEW_LABELS, previewKind, type PreviewKind } from "../lib/previewKind";
 import { SEARCHABLE_KINDS, type PreviewSearchCtl } from "../lib/previewSearch";
+import { revealInActivePane } from "../lib/reveal";
 import { DENSITY } from "../lib/tokens";
 import { useLayout } from "../stores/layout";
 import { useClipboard } from "../stores/clipboard";
@@ -273,34 +272,10 @@ export function QuickPreviewHost() {
   }
 
   function reveal(en: FileEntry) {
-    const parent = parentPath(en.path);
-    if (!parent) return;
-    const pane = useLayout.getState().activePane();
-    const tabId = pane?.tabs[pane.activeTab]?.id;
-    if (!tabId) return;
     close();
-    // 已在该目录时 navigate 自动 no-op（不产生重复历史）
-    usePanes.getState().navigate(tabId, parent);
-    // 同目录（最常见）：条目已在内存，直接选中 + 滚动定位（按路径匹配）
-    const cur = getList(tabId);
-    if (cur?.getSnapshot().entries.some((e) => e.path === en.path)) {
-      cur.revealEntry(en.path);
-      return;
-    }
-    // 跨目录：navigate 会清空选中，故在其后立即设置（选中先行，不依赖分页加载）；
-    // 滚动定位等首屏数据到位后补做（大目录里目标可能不在已加载页，3s 内没到就放弃，
-    // 保留选中态由状态条提示）
-    usePanes.getState().setSelected(tabId, [en.path], en.path);
-    const t0 = Date.now();
-    const timer = window.setInterval(() => {
-      const l = getList(tabId);
-      if (l?.getSnapshot().entries.some((e) => e.path === en.path)) {
-        window.clearInterval(timer);
-        l!.revealEntry(en.path);
-      } else if (Date.now() - t0 > 3000) {
-        window.clearInterval(timer);
-      }
-    }, 80);
+    // 定位编排抽至 lib/reveal 与全盘搜索共用（同目录直定位；跨目录导航 +
+    // 选中先行 + 条目随分页到达后补滚动，时序口径单一来源）
+    revealInActivePane(en);
   }
 
   const footerLeft = (): string => {

@@ -34,6 +34,7 @@ import {
   type GsColKey,
 } from "../lib/columns";
 import { parentPath } from "../lib/path";
+import { revealInActivePane } from "../lib/reveal";
 import { DENSITY } from "../lib/tokens";
 import { dfsPanes } from "../lib/layoutTree";
 import { enqueueDelete, transfer } from "../lib/operations";
@@ -350,10 +351,11 @@ export function GlobalSearchPage() {
     close();
   }
 
-  /** 在活动标签中打开所在文件夹 */
+  /** 在活动标签中打开所在文件夹并选中定位该条目（2026-12-03 用户需求「右键菜单
+   *  要支持定位到文件或者文件夹位置」：不止导航到父目录，还要亮出该条目） */
   function reveal(e: FileEntry) {
-    navigateTo(parentPath(e.path) ?? e.path);
     close();
+    revealInActivePane(e);
   }
 
   /** 多选批量删除到回收站：确认后走任务引擎（灵动岛进度 + 回执 + 选中修剪 +

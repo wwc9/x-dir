@@ -292,7 +292,7 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 - 返回钮定稿 = 28px 高 pill 全圆角、sel 淡染底 + accent 箭头文字（`np-menupage-back`，与定制页共用）。
 - **整页互斥**：`openGlobalSearch`/`openMenuPage` 互斥（打开其一即关另一页）；`ui.exitPages()` 供顶栏主界面类按钮先回主界面再执行动作；顶栏两页按钮带 active 态且再点即关；系统级热键在定制页内 = 切换到全盘搜索页（`openGlobalSearch` 整页互斥同前）。
 - 列头点击排序（名称/位置/大小/修改时间，同列再点反向，类型列不可排）；**mtime 列逐级隐藏**（面板 <`GS_MTIME_MIN`=660 隐藏，`gsMtimeVisible` 三方同源：visibleColWidths/表头/行）；**列宽 Explorer 口径**（`detailsContentWidth` 撑 min-width，放不下 `.np-gsearch-list` 横滚 + onScroll transform 同步平移）；列宽/面板宽寄存 settings（`gsearchColWidths` / `gsearchPreviewWidth` / `gsearchPreview`）。
-- **多选与批量**：行点击单选/Ctrl 翻选/Shift 锚点范围，Shift+↑↓ 扩展，Ctrl+A（输入框空时）全选，Esc 先清多选再关页面；多选按路径存（排序/过滤下稳定）；右键在选集内 = 批量菜单（复制完整路径 / 复制·移动到窗格 ▸ / 删除到回收站）；**Ctrl+Enter** = 打开所在文件夹；状态栏"已选 N 项"。
+- **多选与批量**：行点击单选/Ctrl 翻选/Shift 锚点范围，Shift+↑↓ 扩展，Ctrl+A（输入框空时）全选，Esc 先清多选再关页面；多选按路径存（排序/过滤下稳定）；右键在选集内 = 批量菜单（复制完整路径 / 复制·移动到窗格 ▸ / 删除到回收站）；**Ctrl+Enter** = 打开所在文件夹；状态栏"已选 N 项"。**打开所在文件夹 = 真定位（2026-12-03 用户需求「搜索条右键菜单要支持定位到文件或者文件夹位置」）**：右键单项「打开所在文件夹」/ 多选「打开所在文件夹（首项）」/ Ctrl+Enter / 预览头定位钮统一走 `lib/reveal.ts::revealInActivePane`（该编排此前内联在快速预览 reveal 中，本次抽出与全盘搜索同源共用，配 vitest）——活动标签导航到父目录后**选中该条目并滚动到可见**（文件与文件夹同口径）：同目录直接 revealEntry；跨目录 navigate 会清选中，须其后立即置选（选中先行，不依赖分页加载），80ms 轮询条目到达后补滚动定位，3s 未到放弃（保留选中态由状态条提示）。
 - **结果二次过滤**：过滤行右端定宽输入框，纯客户端按名称/拼音首字母子串收窄已加载结果（不重新搜索），状态条回显"过滤后 N/M"，越界选中自动钳制末项。
 - **内嵌预览右栏**：渲染核心 = `preview/PreviewBody.tsx`（与 QuickPreview 共用，容器无关）；单击选中后预览、双击/Enter 打开，悬浮不高亮选中。
 - **防抖自适应**：索引就绪 120ms，否则 300ms；仅类型预设无输入词也允许搜索；输入框占位回显语法。
