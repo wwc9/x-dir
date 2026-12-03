@@ -152,6 +152,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     // toolStats 不在 toPlain——Rust 端独有写权，save_settings 经补丁键保磁盘值
     toolStatsEnabled: s.toolStatsEnabled,
     toolStatsKeepDays: s.toolStatsKeepDays,
+    toolStatsRange: s.toolStatsRange,
   };
 }
 
@@ -533,6 +534,9 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       merged.toolStatsEnabled = DEFAULT_SETTINGS.toolStatsEnabled;
     if (![90, 180, 365, 0].includes(merged.toolStatsKeepDays))
       merged.toolStatsKeepDays = DEFAULT_SETTINGS.toolStatsKeepDays;
+    // 展示时间范围白名单（0 = 窗口内全部）
+    if (![30, 90, 180, 0].includes(merged.toolStatsRange))
+      merged.toolStatsRange = DEFAULT_SETTINGS.toolStatsRange;
     // 分类/着色维度/定期模板（2026-11-13 增强批）：脏档回落默认
     if (!Array.isArray(merged.calendarCategories)) merged.calendarCategories = DEFAULT_SETTINGS.calendarCategories;
     if (merged.calendarColorBy !== "category") merged.calendarColorBy = "status";

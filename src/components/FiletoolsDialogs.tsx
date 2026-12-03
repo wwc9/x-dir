@@ -83,7 +83,7 @@ export function HashCalcDialog({
       if (idx >= entries.length) {
         if (live && !counted.current) {
           counted.current = true;
-          bumpTool("hashCalc");
+          bumpTool("hashCalc", entries.length);
         }
         live && setBusy(false);
         return;
@@ -242,7 +242,7 @@ export function HashVerifyDialog({ path, onDone }: { path: string; onDone(): voi
       (r) => {
         if (!live) return;
         setReport(r);
-        bumpTool("hashVerify");
+        bumpTool("hashVerify", r.total);
       },
       (e) => live && setError(String(e)),
     );
@@ -400,7 +400,7 @@ export function TouchDialog({
             `${t2("{n} 项失败", { n: r.failed.length })}：${r.failed[0].message}`,
             "error",
           );
-        bumpTool("fileTouch");
+        bumpTool("fileTouch", r.applied);
         onDone();
       })
       .catch((e) => {

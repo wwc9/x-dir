@@ -70,7 +70,7 @@ export function DuplicateDialog({ dir, onDone }: { dir: string; onDone(): void }
       (gs) => {
         if (!live) return;
         setGroups(gs);
-        bumpTool("findDuplicates");
+        bumpTool("findDuplicates", gs.length);
         // 默认保留每组第一份（按路径排序后），其余副本入选删除清单
         const s = new Set<string>();
         for (const g of gs) g.paths.slice(1).forEach((p) => s.add(p));
@@ -193,7 +193,7 @@ export function EmptyScanDialog({ dir, onDone }: { dir: string; onDone(): void }
       (r) => {
         if (!live) return;
         setScan(r);
-        bumpTool("findEmpty");
+        bumpTool("findEmpty", r.emptyFiles.length + r.emptyDirs.length);
         setSel(new Set([...r.emptyFiles, ...r.emptyDirs]));
       },
       (e) => live && setError(String(e)),

@@ -186,7 +186,8 @@ export const useJobs = create<JobsStore>()((set, get) => ({
       // copy/move/delete 不在统计范围 = 映射表无此模式）
       if (!d.cancelled && !d.failed?.length) {
         const statKey = JOB_MODE_KEYS[info?.mode ?? ""];
-        if (statKey) bumpTool(statKey);
+        // 成果量指标：任务登记时的 totalFiles/totalBytes 随完成上报
+        if (statKey) bumpTool(statKey, info?.totalFiles ?? 0, info?.totalBytes ?? 0);
       }
       set((s) => {
         const jobs = { ...s.jobs };

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   activeDays,
+  aggDailyTool,
   dayKey,
   daysAgo,
   groupTotals,
@@ -11,22 +12,24 @@ import {
   heatLevel,
   JOB_MODE_KEYS,
   lastNDays,
+  normEntry,
+  outcomeFromAgg,
+  rangeDaysOf,
   rangeTotal,
-  recentTools,
-  statDef,
   streakDays,
   STAT_DEFS,
-  topTools,
+  topFromAgg,
   totalBumps,
-  type ToolStats,
 } from "../toolStats";
+import type { ToolStats } from "../ipc";
 
 const st = (over: Partial<ToolStats>): ToolStats => ({
-  v: 1,
+  v: 2,
   firstDay: "2026-12-01",
   byTool: {},
   lastUsed: {},
   daily: {},
+  dailyTool: {},
   ...over,
 });
 
@@ -80,27 +83,27 @@ describe("趋势与活跃度", () => {
 });
 
 describe("Top 排行与分组占比", () => {
-  it("totalBumps 求和；topTools 次数降序并携带分组与标签，未知键过滤", () => {
+  it("totalBumps 求和（兼容旧档 number 条目经 normEntry 归一）", () => {
     const s = st({
-      byTool: { pdfMerge: 12, imgCompress: 20, legacyKey: 5, zip: 12 },
-      lastUsed: { pdfMerge: 100 },
+      byTool: {
+        pdfMerge: { c: 12, f: 0, b: 0 },
+        imgCompress: { c: 20, f: 0, b: 0 },
+        legacyKey: { c: 5, f: 0, b: 0 },
+        zip: { c: 12, f: 0, b: 0 },
+      },
     });
     expect(totalBumps(s)).toBe(49);
-    const top = topTools(s, 10);
-    expect(top.map((t) => t.key)).toEqual(["imgCompress", "pdfMerge", "zip"]);
-    expect(top[0]).toMatchObject({ group: "img", label: "图片压缩", count: 20, last: 0 });
-    expect(top[1]).toMatchObject({ last: 100 });
-    expect(top.map((t) => t.key)).not.toContain("legacyKey");
-  });
-
-  it("topTools 截断 Top n，同次数按键名稳定排序", () => {
-    const s = st({ byTool: { zip: 12, pdfMerge: 12, imgCompress: 3 } });
-    const top = topTools(s, 2);
-    expect(top.map((t) => t.key)).toEqual(["pdfMerge", "zip"]);
+    // 旧档兼容口径单独锁定：纯次数 number 归一为条目
+    expect(normEntry(5)).toEqual({ c: 5, f: 0, b: 0 });
   });
 
   it("groupTotals 汇总占比（一位小数），零数据出空表", () => {
-    const s = st({ byTool: { pdfMerge: 30, pdfSplit: 10, imgCompress: 40, gsearch: 20 } });
+    const s = st({
+      byTool: {
+        pdfMerge: { c: 30, f: 0, b: 0 }, pdfSplit: { c: 10, f: 0, b: 0 },
+        imgCompress: { c: 40, f: 0, b: 0 }, gsearch: { c: 20, f: 0, b: 0 },
+      },
+    });
     const g = groupTotals(s);
     expect(g).toEqual([
       { group: "img", count: 40, pct: 40 },
@@ -111,20 +114,49 @@ describe("Top 排行与分组占比", () => {
   });
 });
 
-describe("最近使用动态（recentTools）", () => {
-  it("按最近使用倒序、无 lastUsed 或零次工具不入列、截断 Top n", () => {
+describe("时间范围与按工具聚合", () => {
+  it("rangeDaysOf：0 = 保留窗口（上限 365），显式档取小", () => {
+    expect(rangeDaysOf(0, 180)).toBe(180);
+    expect(rangeDaysOf(0, 0)).toBe(365);
+    expect(rangeDaysOf(30, 180)).toBe(30);
+    expect(rangeDaysOf(365, 90)).toBe(90);
+  });
+
+  it("aggDailyTool：窗口外日期不计，同工具跨日累加", () => {
     const s = st({
-      byTool: { pdfMerge: 10, zip: 3, gsearch: 5, legacy: 1 },
-      lastUsed: { pdfMerge: 300, zip: 500, gsearch: 400, legacy: 900, noCount: 999 },
+      dailyTool: {
+        "2026-12-01": { pdfMerge: { c: 3, f: 12, b: 4096 } },
+        "2026-12-03": { pdfMerge: { c: 2, f: 4, b: 1024 }, zip: { c: 1, f: 1, b: 8 } },
+        "2026-11-20": { pdfMerge: { c: 99, f: 99, b: 99 } }, // 窗口外
+      },
     });
-    const list = recentTools(s, 2);
-    // 按 lastUsed 倒序：legacy 900 > zip 500 > gsearch 400 > pdfMerge 300，截断 2 条
-    expect(list.map((r) => r.key)).toEqual(["legacy", "zip"]);
-    expect(list[0]).toMatchObject({ count: 1, last: 900 });
-    expect(list[1]).toMatchObject({ count: 3, last: 500 });
-    expect(recentTools(s, 10)).toHaveLength(4); // legacy 有 lastUsed 也有 count → 入列
-    expect(statDef("pdfMerge")?.label).toBe("合并为 PDF");
-    expect(statDef("nope")).toBeUndefined();
+    const agg = aggDailyTool(s, 5, "2026-12-03");
+    const pdf = agg.find((a) => a.key === "pdfMerge")!;
+    expect(pdf).toMatchObject({ c: 5, f: 16, b: 5120 });
+    expect(agg.find((a) => a.key === "zip")).toMatchObject({ c: 1, f: 1, b: 8 });
+  });
+
+  it("topFromAgg：零次过滤、次数降序、截断", () => {
+    const agg = [
+      { key: "zip", c: 3, f: 0, b: 0 },
+      { key: "pdfMerge", c: 9, f: 0, b: 0 },
+      { key: "shot", c: 0, f: 0, b: 0 },
+      { key: "imgCompress", c: 9, f: 0, b: 0 },
+    ];
+    expect(topFromAgg(agg, 10).map((a) => a.key)).toEqual(["imgCompress", "pdfMerge", "zip"]);
+    expect(topFromAgg(agg, 2)).toHaveLength(2);
+  });
+
+  it("outcomeFromAgg：零处理量工具不入明细，字节降序，总量正确", () => {
+    const agg = [
+      { key: "imgCompress", c: 64, f: 64, b: 1_200_000 },
+      { key: "pdfMerge", c: 86, f: 3200, b: 300_000 },
+      { key: "gsearch", c: 128, f: 0, b: 0 },
+    ];
+    const o = outcomeFromAgg(agg);
+    expect(o.files).toBe(3264);
+    expect(o.bytes).toBe(1_500_000);
+    expect(o.items.map((a) => a.key)).toEqual(["imgCompress", "pdfMerge"]);
   });
 });
 

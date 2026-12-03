@@ -139,8 +139,10 @@ fn save_settings_blocking(json: Value) -> Result<(), String> {
 /// lib/toolStats.ts；写入 = stats::record 读改写（开关/保留天数读档裁决，
 /// 与 save_settings 并发窗口同补丁键口径）。失败静默——统计永不影响主流程
 #[tauri::command]
-pub async fn stats_bump(key: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::stats::record(&key))
+pub async fn stats_bump(key: String, files: Option<i64>, bytes: Option<i64>) -> Result<(), String> {
+    let files = files.unwrap_or(0);
+    let bytes = bytes.unwrap_or(0);
+    tauri::async_runtime::spawn_blocking(move || crate::stats::record(&key, files, bytes))
         .await
         .map_err(|e| format!("统计写入线程失败：{e}"))
 }

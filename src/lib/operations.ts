@@ -946,8 +946,8 @@ export async function organizeEntries(entries: FileEntry[], dir: string, mode: "
         .toast(t("归组“{key}”失败：{e}", { key, e: String(e) }), "error");
     }
   }
-  // 工具统计：归类执行完成计一次（同组免移动的早退不算）
-  bumpTool("organizeBy");
+  // 工具统计：归类执行完成计一次（同组免移动的早退不算），带处理文件量
+  bumpTool("organizeBy", files.length);
 }
 
 /** 执行导出文件清单（2026-11-10 参数面板定案）：免保存框直写当前文件夹，
@@ -968,7 +968,7 @@ export async function runExportListing(
     );
     const name = fileNameOf(r.path);
     useUi.getState().toast(t("清单已导出：{name}（{n} 项）", { name, n: r.count }));
-    bumpTool("exportList");
+    bumpTool("exportList", r.count);
   } catch (e) {
     useUi.getState().toast(t("导出失败：{e}", { e: String(e) }), "error");
   }
@@ -1014,7 +1014,7 @@ export async function createLinks(
   }
   if (ok) {
     useUi.getState().toast(t("已创建 {n} 个链接", { n: ok }));
-    bumpTool("createLink");
+    bumpTool("createLink", ok);
     onDone();
   }
 }
@@ -1051,7 +1051,7 @@ export async function applyRenames(
   const ok = results.filter((r) => r.ok);
   const failed = results.filter((r) => !r.ok);
   if (ok.length) {
-    bumpTool("batchRename");
+    bumpTool("batchRename", ok.length);
     // 撤销记录：from 源原路径、to 实际落点（Rust 回执直供，含大小写折叠语义）
     useUndo.getState().push({
       kind: "rename",

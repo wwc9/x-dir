@@ -12,7 +12,7 @@
 //! 的单一来源在前端 `lib/toolStats.ts`（页面渲染用）；本模块只管计数与裁剪。
 //! 纯函数（bump/prune/snapshot）配 cargo test。
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// settings.json 中的字段名（前端 Settings 类型不含此字段，只读走 stats_get）
 pub const FIELD: &str = "toolStats";
@@ -35,7 +35,7 @@ fn now_ms() -> i64 {
 }
 
 fn empty(today: &str) -> Value {
-    json!({"v": 1, "firstDay": today, "byTool": {}, "lastUsed": {}, "daily": {}})
+    json!({"v": 2, "firstDay": today, "byTool": {}, "lastUsed": {}, "daily": {}, "dailyTool": {}})
 }
 
 /// 归一化：根非对象 / toolStats 缺失或非对象 / 子字段缺失一律补默认
@@ -56,11 +56,36 @@ fn ensure_object(doc: &mut Value, today: &str) {
     if t.get("firstDay").and_then(Value::as_str).is_none() {
         t.insert("firstDay".into(), json!(today));
     }
-    for f in ["byTool", "lastUsed", "daily"] {
+    for f in ["byTool", "lastUsed", "daily", "dailyTool"] {
         if !t.get(f).map(Value::is_object).unwrap_or(false) {
             t.insert(f.into(), json!({}));
         }
     }
+}
+
+/// 单工具条目归一（旧档 byTool 值为纯次数 number，v2 起为 {c,f,b} 对象）：
+/// 返回 (次数, 文件数, 字节)，并在需要时原位升级为对象形态
+fn entry_upsert(
+    m: &mut Map<String, Value>,
+    key: &str,
+    count: i64,
+    files: i64,
+    bytes: i64,
+) {
+    let cur = m.get(key);
+    let (c, f, b) = match cur {
+        Some(Value::Number(n)) => (n.as_i64().unwrap_or(0), 0, 0), // 旧档 number → 升级
+        Some(Value::Object(o)) => (
+            o.get("c").and_then(Value::as_i64).unwrap_or(0),
+            o.get("f").and_then(Value::as_i64).unwrap_or(0),
+            o.get("b").and_then(Value::as_i64).unwrap_or(0),
+        ),
+        _ => (0, 0, 0),
+    };
+    m.insert(
+        key.to_string(),
+        json!({"c": c + count, "f": f + files, "b": b + bytes}),
+    );
 }
 
 /// YYYY-MM-DD 位移 n 天（本地日历日；用于裁剪边界）
@@ -84,33 +109,53 @@ fn shift_day(today: &str, days: i64) -> String {
     }
 }
 
-/// daily 滚动窗口裁剪（keep_days <= 0 = 永久保留）：键早于「今日往前
-/// keep_days 天」即删除（边界日保留）
+/// daily / dailyTool 滚动窗口裁剪（keep_days <= 0 = 永久保留）：键早于
+/// 「今日往前 keep_days 天」即删除（边界日保留）；dailyTool 清空的日期壳一并移除
 pub fn prune(doc: &mut Value, keep_days: i64, today: &str) {
     if keep_days <= 0 {
         return;
     }
-    let Some(d) = doc
+    let cutoff = shift_day(today, -keep_days);
+    let prune_map = |m: &mut Map<String, Value>| {
+        let dead: Vec<String> = m
+            .keys()
+            .filter(|k| k.as_str() < cutoff.as_str())
+            .cloned()
+            .collect();
+        for k in dead {
+            m.remove(&k);
+        }
+    };
+    if let Some(d) = doc
         .get_mut(FIELD)
         .and_then(|t| t.get_mut("daily"))
         .and_then(Value::as_object_mut)
-    else {
-        return;
-    };
-    let cutoff = shift_day(today, -keep_days);
-    let dead: Vec<String> = d
-        .keys()
-        .filter(|k| k.as_str() < cutoff.as_str())
-        .cloned()
-        .collect();
-    for k in dead {
-        d.remove(&k);
+    {
+        prune_map(d);
+    }
+    if let Some(dt) = doc
+        .get_mut(FIELD)
+        .and_then(|t| t.get_mut("dailyTool"))
+        .and_then(Value::as_object_mut)
+    {
+        prune_map(dt);
+        let empty_days: Vec<String> = dt
+            .iter()
+            .filter(|(_, v)| !v.is_object() || v.as_object().is_none_or(|o| o.is_empty()))
+            .map(|(k, _)| k.clone())
+            .collect();
+        for k in empty_days {
+            dt.remove(&k);
+        }
     }
 }
 
-/// 计一次：开关关闭或键为空 = 不写返回 false；否则累加 byTool/daily、
-/// 覆写 lastUsed，顺带懒裁剪 daily 超窗项，返回 true（调用方落盘）。
-/// firstDay 只在缺失时补今日，绝不重置（保留「首次使用至今」口径）
+/// 计一次：开关关闭或键为空 = 不写返回 false；否则累加 byTool/dailyTool/
+/// daily（byTool 条目兼容旧档 number 形态自动升级为 {c,f,b}）、覆写 lastUsed，
+/// 顺带懒裁剪 daily/dailyTool 超窗项，返回 true（调用方落盘）。
+/// firstDay 只在缺失时补今日，绝不重置（保留「首次使用至今」口径）。
+/// files/bytes = 本次处理的文件数与字节数（成果量指标；分析类工具传 0）
+#[allow(clippy::too_many_arguments)] // 纯函数入参固定八项，打包结构体反而模糊
 pub fn bump(
     doc: &mut Value,
     key: &str,
@@ -118,6 +163,8 @@ pub fn bump(
     keep_days: i64,
     now_ms: i64,
     today: &str,
+    files: i64,
+    bytes: i64,
 ) -> bool {
     if !enabled || key.is_empty() {
         return false;
@@ -125,8 +172,7 @@ pub fn bump(
     ensure_object(doc, today);
     let ts = doc.get_mut(FIELD).unwrap().as_object_mut().unwrap();
     if let Some(d) = ts.get_mut("byTool").and_then(Value::as_object_mut) {
-        let cur = d.get(key).and_then(Value::as_i64).unwrap_or(0);
-        d.insert(key.to_string(), json!(cur + 1));
+        entry_upsert(d, key, 1, files, bytes);
     }
     if let Some(d) = ts.get_mut("lastUsed").and_then(Value::as_object_mut) {
         d.insert(key.to_string(), json!(now_ms));
@@ -134,6 +180,14 @@ pub fn bump(
     if let Some(d) = ts.get_mut("daily").and_then(Value::as_object_mut) {
         let cur = d.get(today).and_then(Value::as_i64).unwrap_or(0);
         d.insert(today.to_string(), json!(cur + 1));
+    }
+    if let Some(d) = ts.get_mut("dailyTool").and_then(Value::as_object_mut) {
+        let day = d
+            .entry(today.to_string())
+            .or_insert_with(|| json!({}));
+        if let Some(inner) = day.as_object_mut() {
+            entry_upsert(inner, key, 1, files, bytes);
+        }
     }
     prune(doc, keep_days, today);
     true
@@ -150,7 +204,7 @@ pub fn snapshot(doc: &Value, today: &str) -> Value {
 /// （spawn_blocking 包裹）与剪贴板监听线程共用；RMW 与 save_settings 的并发
 /// 窗口同既有补丁键口径（低频小字段写入，与 cliphistWinW/H 同风险等级）。
 /// 失败仅记日志——统计永不影响主流程
-pub fn record(key: &str) {
+pub fn record(key: &str, files: i64, bytes: i64) {
     let mut doc = crate::config::load_settings_doc().unwrap_or_else(|| json!({}));
     let enabled = doc
         .get("toolStatsEnabled")
@@ -160,7 +214,16 @@ pub fn record(key: &str) {
         .get("toolStatsKeepDays")
         .and_then(Value::as_i64)
         .unwrap_or(KEEP_DAYS_DEFAULT);
-    if !bump(&mut doc, key, enabled, keep, now_ms(), &today_str()) {
+    if !bump(
+        &mut doc,
+        key,
+        enabled,
+        keep,
+        now_ms(),
+        &today_str(),
+        files,
+        bytes,
+    ) {
         return;
     }
     if let Err(e) = crate::config::write_settings_doc(&doc) {
@@ -185,41 +248,66 @@ mod tests {
     #[test]
     fn bump_creates_and_accumulates() {
         let mut doc = json!({});
-        assert!(bump(&mut doc, "pdfMerge", true, 180, 1000, "2026-12-03"));
-        assert!(bump(&mut doc, "pdfMerge", true, 180, 2000, "2026-12-03"));
-        assert!(bump(&mut doc, "imgCompress", true, 180, 3000, "2026-12-03"));
+        assert!(bump(&mut doc, "pdfMerge", true, 180, 1000, "2026-12-03", 3, 4096));
+        assert!(bump(&mut doc, "pdfMerge", true, 180, 2000, "2026-12-03", 2, 1024));
+        assert!(bump(&mut doc, "imgCompress", true, 180, 3000, "2026-12-03", 0, 0));
         let ts = doc.get(FIELD).unwrap();
-        assert_eq!(ts["byTool"]["pdfMerge"], 2);
-        assert_eq!(ts["byTool"]["imgCompress"], 1);
+        assert_eq!(ts["byTool"]["pdfMerge"]["c"], 2);
+        assert_eq!(ts["byTool"]["pdfMerge"]["f"], 5);
+        assert_eq!(ts["byTool"]["pdfMerge"]["b"], 5120);
+        assert_eq!(ts["byTool"]["imgCompress"]["c"], 1);
         assert_eq!(ts["daily"]["2026-12-03"], 3);
+        assert_eq!(ts["dailyTool"]["2026-12-03"]["pdfMerge"]["c"], 2);
+        assert_eq!(ts["dailyTool"]["2026-12-03"]["pdfMerge"]["f"], 5);
         assert_eq!(ts["lastUsed"]["pdfMerge"], 2000);
         // firstDay 只补首次
         assert_eq!(ts["firstDay"], "2026-12-03");
     }
 
     #[test]
+    fn bump_upgrades_legacy_number_entries() {
+        // 旧档 byTool 值为纯次数 number：首次 bump 自动升级为 {c,f,b} 并累加
+        let mut doc = json!({"toolStats": {"v": 1, "firstDay": "2026-01-01",
+            "byTool": {"pdfMerge": 7}, "lastUsed": {}, "daily": {}}});
+        bump(&mut doc, "pdfMerge", true, 180, 1, "2026-12-03", 4, 2048);
+        assert_eq!(doc[FIELD]["byTool"]["pdfMerge"]["c"], 8);
+        assert_eq!(doc[FIELD]["byTool"]["pdfMerge"]["f"], 4);
+        assert_eq!(doc[FIELD]["byTool"]["pdfMerge"]["b"], 2048);
+    }
+
+    #[test]
     fn bump_first_day_survives_existing() {
-        let mut doc = json!({"toolStats": {"v": 1, "firstDay": "2026-01-01", "byTool": {}, "lastUsed": {}, "daily": {}}});
-        bump(&mut doc, "zip", true, 180, 1, "2026-12-03");
+        let mut doc = json!({"toolStats": {"v": 1, "firstDay": "2026-01-01", "byTool": {}, "lastUsed": {}, "daily": {}, "dailyTool": {}}});
+        bump(&mut doc, "zip", true, 180, 1, "2026-12-03", 0, 0);
         assert_eq!(doc[FIELD]["firstDay"], "2026-01-01");
     }
 
     #[test]
     fn bump_disabled_or_empty_key_writes_nothing() {
         let mut doc = json!({});
-        assert!(!bump(&mut doc, "pdfMerge", false, 180, 1, "2026-12-03"));
-        assert!(!bump(&mut doc, "", true, 180, 1, "2026-12-03"));
+        assert!(!bump(&mut doc, "pdfMerge", false, 180, 1, "2026-12-03", 0, 0));
+        assert!(!bump(&mut doc, "", true, 180, 1, "2026-12-03", 0, 0));
         assert!(doc.get(FIELD).is_none());
     }
 
     #[test]
     fn bump_repairs_broken_doc() {
         let mut doc = json!({"toolStats": "garbage"});
-        bump(&mut doc, "zip", true, 180, 1, "2026-12-03");
-        assert_eq!(doc[FIELD]["byTool"]["zip"], 1);
+        bump(&mut doc, "zip", true, 180, 1, "2026-12-03", 0, 0);
+        assert_eq!(doc[FIELD]["byTool"]["zip"]["c"], 1);
         let mut doc2 = json!("not even an object");
-        bump(&mut doc2, "zip", true, 180, 1, "2026-12-03");
-        assert_eq!(doc2[FIELD]["byTool"]["zip"], 1);
+        bump(&mut doc2, "zip", true, 180, 1, "2026-12-03", 0, 0);
+        assert_eq!(doc2[FIELD]["byTool"]["zip"]["c"], 1);
+    }
+
+    #[test]
+    fn prune_drops_empty_daily_tool_days() {
+        let mut doc = json!({"toolStats": {"daily": {"2026-02-28": 1, "2026-03-01": 1},
+            "dailyTool": {"2026-02-28": {"zip": {"c": 1, "f": 0, "b": 0}}, "2026-03-01": {}}}});
+        prune(&mut doc, 1, "2026-03-01");
+        let dt = doc[FIELD]["dailyTool"].as_object().unwrap();
+        assert!(dt.contains_key("2026-02-28")); // 边界日有数据 → 保留
+        assert!(!dt.contains_key("2026-03-01")); // 窗口内但空壳日期 → 删除
     }
 
     #[test]

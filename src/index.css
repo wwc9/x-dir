@@ -10256,6 +10256,24 @@ button.np-cal-ym:hover {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* ── 处理成果：两枚 KPI（处理文件/字节）+ 分工具明细 ── */
+.np-outcome-head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.np-outcome-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-lg);
+}
+.np-outcome-kpi .np-stats-card-num {
+  font-size: 18px;
+}
 /* ── 最近使用动态：按最近使用倒序的工具清单 ── */
 .np-recent-list {
   display: flex;

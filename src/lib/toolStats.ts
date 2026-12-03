@@ -12,7 +12,7 @@
 // 口径：只记「成功完成」（job-done ok / api 成功回调），取消与失败不计；
 // 聚合计数不存明细事件流，daily 按保留天数滚动裁剪，体积有界。
 
-import { api } from "./ipc";
+import { api, type ToolStatEntry, type ToolStats } from "./ipc";
 
 export type StatGroup = "pdf" | "img" | "office" | "organize" | "tool" | "global";
 
@@ -90,6 +90,11 @@ export const STAT_DEFS: StatDef[] = [
 
 const DEF_BY_KEY = new Map(STAT_DEFS.map((d) => [d.key, d]));
 
+/** 统计键 → 定义（页面渲染标签/分组用；未知键返回 undefined） */
+export function statDef(key: string): StatDef | undefined {
+  return DEF_BY_KEY.get(key);
+}
+
 /** 任务引擎 JobMode → 统计键（copy/move/delete 不统计 = 文件操作定案范围外；
  *  pdfMerge 与「按文件夹合并」共用 pdfmerge 通道统一计 pdfMerge，
  *  extract 与「解压到…」共用 extract 通道统一计 extract） */
@@ -125,14 +130,7 @@ export const JOB_MODE_KEYS: Record<string, string> = {
   imgmontage: "imgMontage",
 };
 
-/** 统计数据快照（api.statsGet 返回；Rust 侧同构镜像） */
-export interface ToolStats {
-  v: 1;
-  firstDay: string;
-  byTool: Record<string, number>;
-  lastUsed: Record<string, number>;
-  daily: Record<string, number>;
-}
+
 
 /** 本地时区日期键 "YYYY-MM-DD"（与 Rust 端 today_str 同格式） */
 export function dayKey(d: Date): string {
@@ -140,7 +138,7 @@ export function dayKey(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-function dayShift(today: string, delta: number): string {
+export function dayShift(today: string, delta: number): string {
   const [y, m, d] = today.split("-").map(Number);
   const dt = new Date(y!, m! - 1, d!);
   dt.setDate(dt.getDate() + delta);
@@ -148,15 +146,16 @@ function dayShift(today: string, delta: number): string {
 }
 
 /** 上报一次成功完成（fire-and-forget：统计永不阻塞主流程、失败静默）。
+ *  files/bytes = 本次处理文件数与字节数（成果量指标；分析类工具不传）。
  *  Rust 端按档内开关与保留天数裁决落盘，前端不做门控（口径单一来源在后端） */
-export function bumpTool(key: string): void {
-  api.statsBump(key).catch(() => undefined);
+export function bumpTool(key: string, files = 0, bytes = 0): void {
+  api.statsBump(key, files, bytes).catch(() => undefined);
 }
 
-/** 累计总次数 */
+/** 累计总次数（全时段） */
 export function totalBumps(s: ToolStats): number {
   let n = 0;
-  for (const k of Object.keys(s.byTool)) n += s.byTool[k] ?? 0;
+  for (const k of Object.keys(s.byTool)) n += normEntry(s.byTool[k]).c;
   return n;
 }
 
@@ -198,56 +197,82 @@ export function streakDays(s: ToolStats, today: string): number {
   return n;
 }
 
-export interface TopEntry {
+/** 聚合结果 → 成果量指标（处理文件/字节总量 + 分工具明细，字节降序） */
+/** 展示时间范围的有效天数：range 0 = 保留窗口内全部（keepDays 0 永久 →
+ *  365 一年上限），range > 0 取 min(range, cap) */
+export function rangeDaysOf(range: number, keepDays: number): number {
+  const cap = keepDays > 0 ? Math.min(keepDays, 365) : 365;
+  return range > 0 ? Math.min(range, cap) : cap;
+}
+
+/** 单工具条目归一（旧档 byTool 值为纯次数 number，v2 起为 {c,f,b}） */
+export function normEntry(v: unknown): ToolStatEntry {
+  if (typeof v === "number") return { c: v, f: 0, b: 0 };
+  const o = (v ?? {}) as Partial<ToolStatEntry>;
+  return { c: o.c ?? 0, f: o.f ?? 0, b: o.b ?? 0 };
+}
+
+export interface AggEntry {
   key: string;
-  group: StatGroup;
-  label: string;
-  count: number;
-  /** 最近使用（epoch ms，0 = 未知） */
-  last: number;
+  c: number;
+  f: number;
+  b: number;
 }
 
-/** 最常用 Top n（次数降序，同次按键名稳定排序） */
-export function topTools(s: ToolStats, n: number): TopEntry[] {
-  return Object.keys(s.byTool)
-    .map((key) => ({
-      key,
-      count: s.byTool[key] ?? 0,
-      def: DEF_BY_KEY.get(key),
-      last: s.lastUsed[key] ?? 0,
-    }))
-    .filter((x) => x.def && x.count > 0)
-    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
-    .slice(0, n)
-    .map((x) => ({
-      key: x.key,
-      group: x.def!.group,
-      label: x.def!.label,
-      count: x.count,
-      last: x.last,
-    }));
+/** 范围内按工具聚合 dailyTool（时间范围切换的数据源）：滚动窗口含今日，
+ *  日期键为本地 YYYY-MM-DD 字符串，可直接字典序比较 */
+export function aggDailyTool(
+  s: ToolStats,
+  days: number,
+  today: string,
+): AggEntry[] {
+  const acc = new Map<string, AggEntry>();
+  const start = dayShift(today, -(days - 1));
+  for (const [day, tools] of Object.entries(s.dailyTool)) {
+    if (day < start || day > today) continue;
+    for (const [key, raw] of Object.entries(tools)) {
+      const e = normEntry(raw);
+      const cur = acc.get(key);
+      if (cur) {
+        cur.c += e.c;
+        cur.f += e.f;
+        cur.b += e.b;
+      } else {
+        acc.set(key, { key, ...e });
+      }
+    }
+  }
+  return [...acc.values()];
 }
 
-export interface RecentEntry {
-  key: string;
-  count: number;
-  /** 最近使用 epoch ms */
-  last: number;
-}
-
-/** 按最近使用倒序的动态清单（「我最近在用什么」）：只含有记录的工具，
- *  同刻按 key 稳定排序 */
-export function recentTools(s: ToolStats, n: number): RecentEntry[] {
-  return Object.keys(s.lastUsed)
-    .filter((k) => (s.lastUsed[k] ?? 0) > 0 && (s.byTool[k] ?? 0) > 0)
-    .map((k) => ({ key: k, count: s.byTool[k] ?? 0, last: s.lastUsed[k] ?? 0 }))
-    .sort((a, b) => b.last - a.last || a.key.localeCompare(b.key))
+/** 聚合结果 → Top 排行（次数降序，同值按键稳定排序） */
+export function topFromAgg(agg: AggEntry[], n: number): AggEntry[] {
+  return agg
+    .filter((a) => a.c > 0)
+    .sort((a, b) => b.c - a.c || a.key.localeCompare(b.key))
     .slice(0, n);
 }
 
-/** 统计键 → 定义（页面渲染标签/分组用；未知键返回 undefined） */
-export function statDef(key: string): StatDef | undefined {
-  return DEF_BY_KEY.get(key);
+export interface OutcomeTotals {
+  files: number;
+  bytes: number;
+  /** 有文件处理记录的工具明细（按字节降序） */
+  items: AggEntry[];
+}
+
+/** 聚合结果 → 成果量指标（处理文件/字节总量 + 分工具明细，字节降序） */
+export function outcomeFromAgg(agg: AggEntry[]): OutcomeTotals {
+  let files = 0;
+  let bytes = 0;
+  const items: AggEntry[] = [];
+  for (const a of agg) {
+    if (a.f <= 0 && a.b <= 0) continue;
+    files += a.f;
+    bytes += a.b;
+    items.push(a);
+  }
+  items.sort((a, b) => b.b - a.b || b.f - a.f || a.key.localeCompare(b.key));
+  return { files, bytes, items };
 }
 
 export interface GroupTotal {
@@ -262,7 +287,7 @@ export function groupTotals(s: ToolStats): GroupTotal[] {
   const totals = new Map<StatGroup, number>();
   let all = 0;
   for (const def of STAT_DEFS) {
-    const c = s.byTool[def.key] ?? 0;
+    const c = normEntry(s.byTool[def.key]).c;
     if (c <= 0) continue;
     totals.set(def.group, (totals.get(def.group) ?? 0) + c);
     all += c;

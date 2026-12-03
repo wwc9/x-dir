@@ -36,20 +36,22 @@ import { useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
 import { t, useT } from "../lib/i18n";
 import {
-  activeDays,
   heatGrid,
   lastNDays,
+  rangeDaysOf,
   rangeTotal,
   daysAgo,
-  recentTools,
+  outcomeFromAgg,
   statDef,
+  topFromAgg,
+  aggDailyTool,
   STAT_DEFS,
   streakDays,
-  type StatGroup,
-  topTools,
   totalBumps,
   dayKey,
+  type StatGroup,
 } from "../lib/toolStats";
+import { formatBytes } from "../lib/format";
 import { AppIcon, ic } from "./AppIcon";
 import { NpSelect } from "./NpSelect";
 import { DENSITY } from "../lib/tokens";
@@ -65,8 +67,9 @@ const GROUP_LABELS: Record<StatGroup, string> = {
 };
 
 const KEEP_OPTIONS = [90, 180, 365, 0];
+/** 展示时间范围档位（天；0 = 保留窗口内全部） */
+const RANGE_OPTIONS = [30, 90, 180, 0];
 
-const TREND_DAYS = 30;
 const TOP_N = 8;
 
 /** 图表 tooltip 计数格式（labelFormatter 已出日期，系列名留空）。
@@ -130,25 +133,27 @@ export function StatsPage() {
   };
 
   const total = stats ? totalBumps(stats) : 0;
+  // 展示时间范围（2026-12-03 用户需求「统计数据支持切换展示时间」）：
+  // 作用于热力图/趋势/Top 排行/处理成果四个时间敏感面板
+  const range = useSettings((s) => s.toolStatsRange);
+  const rangeDays = rangeDaysOf(range, keepDays);
   const cards = useMemo(() => {
     if (!stats) return [];
+    const rangeLabel = range === 0 ? t2("窗口内全部") : t2("近 {n} 天", { n: range });
     return [
       { icon: MousePointerClick, label: t2("累计使用"), value: total },
-      { icon: CalendarDays, label: t2("近 30 天"), value: rangeTotal(stats, 30, today) },
-      { icon: Activity, label: t2("活跃天数"), value: activeDays(stats) },
+      { icon: CalendarDays, label: rangeLabel, value: rangeTotal(stats, rangeDays, today) },
+      { icon: Activity, label: t2("活跃天数"), value: lastNDays(stats, rangeDays, today).filter((d) => d.count > 0).length },
       { icon: Flame, label: t2("连续使用"), value: streakDays(stats, today) },
     ];
-  }, [stats, today, total, t2]);
+  }, [stats, today, total, t2, range, rangeDays]);
 
-  const tops = stats ? topTools(stats, TOP_N) : [];
-  const trend = stats ? lastNDays(stats, TREND_DAYS, today) : [];
-  const recents = stats ? recentTools(stats, 8) : [];
-  const now = Date.now();
-  const maxTop = tops[0]?.count ?? 1;
-  // 热力图窗口 = 完整保留窗口（2026-12-03 用户定案「默认展示完整的方格和
-  // 横纵坐标」，撤上一轮的成长窗口收缩）；0 永久 → 365 一年视图）
-  const heatDays = keepDays > 0 ? Math.min(keepDays, 365) : 365;
-  const heat = stats ? heatGrid(stats.daily, heatDays, today) : [];
+  const heat = stats ? heatGrid(stats.daily, rangeDays, today) : [];
+  const agg = stats ? aggDailyTool(stats, rangeDays, today) : [];
+  const tops = topFromAgg(agg, TOP_N);
+  const maxTop = tops[0]?.c ?? 1;
+  const outcome = outcomeFromAgg(agg);
+  const trend = stats ? lastNDays(stats, rangeDays, today) : [];
   // 月份标签：列首（周一）跨月变化处标注（zh "12月" / en "Dec"，Intl 随语言）
   const monthMarks = useMemo(() => {
     // 月份轴：列首跨月标注；跨年列带年份（「2025年11月」/「Nov 2025」，
@@ -190,12 +195,21 @@ export function StatsPage() {
           <span>{t2("返回主界面")}</span>
         </button>
         <span className="np-menupage-title">{t2("使用统计")}</span>
-        {/* 管理区：开关 / 保留天数 / 清空（数据本体在 settings.json toolStats） */}
+        {/* 管理区：开关 / 展示时间范围 / 保留天数 / 清空（数据本体在 settings.json toolStats） */}
         <div className="np-stats-manage">
           <Switch
             checked={statsEnabled}
             label={t2("记录工具使用")}
             onChange={(e) => useSettings.getState().update({ toolStatsEnabled: e.currentTarget.checked })}
+          />
+          <NpSelect<number>
+            value={range}
+            data-tip={t2("切换统计数据的展示时间范围")}
+            options={RANGE_OPTIONS.map((d) => ({
+              value: d,
+              label: d === 0 ? t2("窗口内全部") : t2("近 {n} 天", { n: d }),
+            }))}
+            onChange={(v) => useSettings.getState().update({ toolStatsRange: v })}
           />
           <NpSelect<number>
             value={keepDays}
@@ -261,7 +275,7 @@ export function StatsPage() {
                 <div className="np-stats-sec-title">
                   {t2("使用动态")}
                   <span className="np-stats-sec-sub">
-                    {t2("{n} 次", { n: rangeTotal(stats, heatDays, today).toLocaleString() })}
+                    {t2("{n} 次", { n: rangeTotal(stats, rangeDays, today).toLocaleString() })}
                   </span>
                   <span className="np-heat-legend">
                     <span>{t2("少")}</span>
@@ -304,8 +318,8 @@ export function StatsPage() {
               {/* 近 30 天趋势：recharts 面积图（accent 渐变填充） */}
               <div className="np-stats-panel np-stats-cell is-5">
                 {secTitle(
-                  t2("近 30 天每日使用"),
-                  t2("{n} 次", { n: rangeTotal(stats, TREND_DAYS, today).toLocaleString() }),
+                  t2("近 {n} 天每日使用", { n: rangeDays }),
+                  t2("{n} 次", { n: rangeTotal(stats, rangeDays, today).toLocaleString() }),
                 )}
                 <div className="np-stats-chart">
                   <ResponsiveContainer width="100%" height="100%">
@@ -353,41 +367,56 @@ export function StatsPage() {
                     <div
                       key={r.key}
                       className={`np-glow-row${i < 3 ? " is-top" : ""}`}
-                      data-tip={t2(GROUP_LABELS[r.group])}
+                      data-tip={t2(GROUP_LABELS[statDef(r.key)?.group ?? "global"])}
                     >
                       <span className="np-glow-rank">{i + 1}</span>
-                      <span className="np-glow-name np-ellipsis">{t2(r.label)}</span>
+                      <span className="np-glow-name np-ellipsis">
+                        {t2(statDef(r.key)?.label ?? r.key)}
+                      </span>
                       <span className="np-glow-track">
                         <span
                           className="np-glow-fill"
-                          style={{ width: `${Math.max(4, (r.count / maxTop) * 100)}%` }}
+                          style={{ width: `${Math.max(4, (r.c / maxTop) * 100)}%` }}
                         />
                       </span>
-                      <span className="np-glow-val">{r.count.toLocaleString()}</span>
+                      <span className="np-glow-val">{r.c.toLocaleString()}</span>
                     </div>
                   ))}
                 </div>
               </div>
-              {/* 最近使用动态（2026-12-03 用户定案撤分组构成雷达）：按最近使用
-                  倒序的工具清单——回答「我最近在用什么」，每次完成工具即刷新 */}
+              {/* 处理成果（2026-12-03 用户定案换最近使用清单）：范围内处理
+                  文件数与字节总量 + 分工具明细（字节降序）——「用了多少次」
+                  升级为「干了多少活、省了多少空间」 */}
               <div className="np-stats-panel np-stats-cell is-5">
-                {secTitle(t2("最近使用"))}
-                <div className="np-recent-list">
-                  {recents.map((r) => {
-                    const d = daysAgo(r.last, now);
-                    return (
-                      <div key={r.key} className="np-recent-row">
-                        <span className="np-recent-name np-ellipsis">{t2(statDef(r.key)?.label ?? r.key)}</span>
-                        <span className="np-recent-count">
-                          {t2("{n} 次", { n: r.count.toLocaleString() })}
-                        </span>
-                        <span className="np-recent-when">
-                          {d === null ? "—" : d === 0 ? t2("今天") : d === 1 ? t2("昨天") : t2("{n} 天前", { n: d })}
-                        </span>
-                      </div>
-                    );
-                  })}
+                {secTitle(t2("处理成果"))}
+                <div className="np-outcome-head">
+                  <div className="np-outcome-kpi">
+                    <span className="np-stats-card-num">{outcome.files.toLocaleString()}</span>
+                    <span className="np-stats-card-label">{t2("处理文件数")}</span>
+                  </div>
+                  <div className="np-outcome-kpi">
+                    <span className="np-stats-card-num">{formatBytes(outcome.bytes)}</span>
+                    <span className="np-stats-card-label">{t2("处理字节量")}</span>
+                  </div>
                 </div>
+                <div className="np-recent-list">
+                  {outcome.items.slice(0, TOP_N).map((r) => (
+                    <div key={r.key} className="np-recent-row">
+                      <span className="np-recent-name np-ellipsis">
+                        {t2(statDef(r.key)?.label ?? r.key)}
+                      </span>
+                      <span className="np-recent-count">
+                        {t2("{n} 个文件", { n: r.f.toLocaleString() })}
+                      </span>
+                      <span className="np-recent-when">{formatBytes(r.b)}</span>
+                    </div>
+                  ))}
+                </div>
+                {outcome.items.length === 0 && (
+                  <div className="np-stats-foot">
+                    {t2("所选时间范围内没有产生文件处理的记录")}
+                  </div>
+                )}
               </div>
               </div>
               {/* 首次使用轻引导（2026-12-03 用户点名场景）：数据尚少时一句

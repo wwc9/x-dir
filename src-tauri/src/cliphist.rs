@@ -1016,7 +1016,7 @@ fn handle_clipboard_change(app: &AppHandle) {
         let _ = cleanup(&conn, capacity, keep_days, now);
     }
     // 工具使用统计：新条目入库成功 = 剪贴板拾取 +1（开关由 stats::record 读档裁决）
-    crate::stats::record("cliphist");
+    crate::stats::record("cliphist", 1, 0);
     let _ = app.emit("cliphist-updated", ());
 }
 

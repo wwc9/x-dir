@@ -601,16 +601,28 @@ export interface Settings {
   toolStatsEnabled: boolean;
   /** daily 滚动窗口保留天数（0 = 永久；Rust 端写入时读档裁剪） */
   toolStatsKeepDays: number;
+  /** 统计页展示时间范围（天；0 = 保留窗口内全部，默认） */
+  toolStatsRange: number;
+}
+
+/** 单工具统计条目：次数 / 处理文件数 / 处理字节数（成果量指标） */
+export interface ToolStatEntry {
+  c: number;
+  f: number;
+  b: number;
 }
 
 /** 工具使用统计快照（stats_get 返回；Rust stats.rs 同构镜像，
- *  聚合纯函数与键定义在 lib/toolStats.ts） */
+ *  聚合纯函数与键定义在 lib/toolStats.ts）。旧档 byTool 值为纯次数
+ *  number（读端 normEntry 归一） */
 export interface ToolStats {
-  v: 1;
+  v: 2;
   firstDay: string;
-  byTool: Record<string, number>;
+  byTool: Record<string, ToolStatEntry>;
   lastUsed: Record<string, number>;
   daily: Record<string, number>;
+  /** 按日按工具（时间范围切换的数据源；随保留窗口裁剪） */
+  dailyTool: Record<string, Record<string, ToolStatEntry>>;
 }
 
 /** 自定义右键命令：占位符 %f=全部选中路径（逐个引号包裹） %n=首项文件名 %d=所在目录；
@@ -764,6 +776,7 @@ export const DEFAULT_SETTINGS: Settings = {
   welcomeSeen: false,
   toolStatsEnabled: true,
   toolStatsKeepDays: 180,
+  toolStatsRange: 0,
 };
 export const PAGE_SIZE = 500;
 
@@ -1210,7 +1223,8 @@ export const api = {
   openConfigFolder: () => cmd<string>("open_config_folder"),
   /** 工具使用统计：上报一次成功完成（键单一来源 lib/toolStats.ts；失败由
    *  调用方静默）与读取快照（统计整页挂载拉取）；清空 = 移除 toolStats 字段 */
-  statsBump: (key: string) => cmd<void>("stats_bump", { key }),
+  statsBump: (key: string, files?: number, bytes?: number) =>
+    cmd<void>("stats_bump", { key, files, bytes }),
   statsGet: () => cmd<ToolStats>("stats_get"),
   statsReset: () => cmd<void>("stats_reset"),
   /** 快速预览：按编码探测读文本（上限 8MB = 后端 TEXT_READ_CAP；maxBytes 为 u32 勿传更大值） */
