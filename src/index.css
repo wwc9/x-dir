@@ -10035,6 +10035,13 @@ button.np-cal-ym:hover {
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
+/* 计量单位小字（2026-12-03 用户反馈「没有计量单位」）：跟随数字基线 */
+.np-stats-card-unit {
+  margin-left: 4px;
+  font-size: var(--np-font-sm);
+  font-weight: 400;
+  color: var(--np-muted);
+}
 .np-stats-card-label {
   font-size: var(--np-font-sm);
   color: var(--np-muted);

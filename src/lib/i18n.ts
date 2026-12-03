@@ -25,6 +25,7 @@ export const EN: Record<string, string> = {
   "连续使用": "Day streak",
   "最常用功能": "Most used",
   "最近使用": "Recently used",
+  "次": "uses",
   "切换统计数据的展示时间范围": "Switch the display time range of stats data",
   "处理成果": "Output",
   "处理文件数": "Files processed",

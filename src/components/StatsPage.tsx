@@ -141,10 +141,10 @@ export function StatsPage() {
     if (!stats) return [];
     const rangeLabel = range === 0 ? t2("窗口内全部") : t2("近 {n} 天", { n: range });
     return [
-      { icon: MousePointerClick, label: t2("累计使用"), value: total },
-      { icon: CalendarDays, label: rangeLabel, value: rangeTotal(stats, rangeDays, today) },
-      { icon: Activity, label: t2("活跃天数"), value: lastNDays(stats, rangeDays, today).filter((d) => d.count > 0).length },
-      { icon: Flame, label: t2("连续使用"), value: streakDays(stats, today) },
+      { icon: MousePointerClick, label: t2("累计使用"), value: total, unit: t2("次") },
+      { icon: CalendarDays, label: rangeLabel, value: rangeTotal(stats, rangeDays, today), unit: t2("次") },
+      { icon: Activity, label: t2("活跃天数"), value: lastNDays(stats, rangeDays, today).filter((d) => d.count > 0).length, unit: t2("天") },
+      { icon: Flame, label: t2("连续使用"), value: streakDays(stats, today), unit: t2("天") },
     ];
   }, [stats, today, total, t2, range, rangeDays]);
 
@@ -259,7 +259,10 @@ export function StatsPage() {
                       <AppIcon icon={c.icon} size={DENSITY.iconMd} />
                     </span>
                     <span className="np-stats-card-text">
-                      <span className="np-stats-card-num">{c.value.toLocaleString()}</span>
+                      <span className="np-stats-card-num">
+                        {c.value.toLocaleString()}
+                        <span className="np-stats-card-unit">{c.unit}</span>
+                      </span>
                       <span className="np-stats-card-label">{c.label}</span>
                     </span>
                   </div>
