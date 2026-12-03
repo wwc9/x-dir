@@ -36,6 +36,7 @@
 | React | MIT | UI 库 |
 | Blueprint.js v6 | Apache-2.0 | UI 组件库（唯一 UI 基座） |
 | TanStack Virtual | MIT | 虚拟滚动（性能铁律核心） |
+| recharts | MIT | 统计页图表（趋势面积图 / Top 排行条形 / 分组占比环形，2026-12-03 用户复选专业图表套件引入；热力图仍自绘——recharts 无日历热力图图型） |
 | react-resizable-panels | MIT | 窗格分割 |
 | lucide-react | ISC | 图标库（唯一图标来源，经 AppIcon 渲染） |
 | pdf.js | Apache-2.0 | PDF 渲染 / 文本层 / 预览内查找 |

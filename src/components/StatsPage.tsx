@@ -1,14 +1,16 @@
 // 工具使用统计整页（2026-12-03 用户需求「为工具增加一个统计功能，让用户了解
-// 自己使用工具的情况」；指标与图表定案经用户四选：范围 = 工具箱 + 全局功能；
-// 指标 = 次数与 Top 排行 / 近 30 天每日趋势 / 分组占比与活跃度；图表 = 零依赖
-// 自绘 np-token；入口 = 二级整页 + 顶栏会话工具组第 4 钮）。
-// 视觉定稿（同日用户反馈「不够美观/没对齐/不现代」打磨批）：内容区 max-width
-// 居中、数字卡 = 图标底座 + hover 浮起、分区卡片化（surface 面板容器）、
-// 条形无描边填充 + 排名前三 accent、柱状日期轴 + 今日高亮、图例网格对齐。
+// 自己使用工具的情况」；指标定案经用户四选：范围 = 工具箱 + 全局功能；指标 =
+// 次数与 Top 排行 / 近 30 天每日趋势 / 分组占比与活跃度；入口 = 二级整页 +
+// 顶栏会话工具组第 4 钮）。
+// 图表定案修订（同日用户看过自绘版后拍板「使用专业的图表套件」+「加一个类似
+// github 热力图的显示使用动态」）：趋势/排行/占比换 recharts（MIT，§3.1 台账），
+// 热力图 recharts 无此图型 = 格子网格自绘（档位纯函数 heatGrid 配 vitest）。
+// 数字卡保留 HTML 卡（图标底座 + hover 浮起）。图表文字/tooltip 全部经
+// .np-stats-chart 作用域 CSS 覆盖到 np-token（禁裸值）。
 // np-menupage 壳（与定制页/日历页同构，整页互斥）。数据 = settings.json
 // toolStats（Rust 端独有写权）：挂载 api.statsGet 拉取；页头管理区 = 开关 /
-// 保留天数（普通设置字段，走 settings store）+ 清空（stats_reset，二次确认）。
-import { useEffect, useMemo, useState } from "react";
+// 保留天数（普通设置字段）+ 清空（stats_reset，二次确认）。
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, Switch } from "@blueprintjs/core";
 import {
   Activity,
@@ -19,6 +21,20 @@ import {
   SearchX,
   Trash2,
 } from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 import { api, type ToolStats } from "../lib/ipc";
 import { useSettings } from "../stores/settings";
@@ -28,6 +44,7 @@ import {
   activeDays,
   GROUP_COLORS,
   groupTotals,
+  heatGrid,
   lastNDays,
   rangeTotal,
   daysAgo,
@@ -56,17 +73,37 @@ const KEEP_OPTIONS = [90, 180, 365, 0];
 
 const TREND_DAYS = 30;
 const TOP_N = 8;
-/** 趋势日期轴刻度（列下标）：首列 / 每周 / 末列，与柱同构 flex 对齐 */
-const AXIS_TICKS = [0, 7, 14, 21, TREND_DAYS - 1];
+/** 热力图窗口 = 保留天数（0 = 永久 → 一年视图，与 GitHub 同量级） */
+const HEAT_MAX_DAYS = 365;
+
+/** 图表 tooltip 计数格式（labelFormatter 已出日期，系列名留空）。
+ *  item.payload 可取条目附加字段（Top 排行附最近使用相对日） */
+function useCountFormatter() {
+  const t2 = useT();
+  return (v: unknown, _n: unknown, item: unknown) => {
+    let extra = "";
+    const last = (item as { payload?: { last?: number } } | undefined)?.payload?.last;
+    if (last) {
+      const d = daysAgo(last, Date.now());
+      extra =
+        d === null
+          ? ""
+          : ` · ${d === 0 ? t2("今天") : d === 1 ? t2("昨天") : t2("{n} 天前", { n: d })}`;
+    }
+    return [`${t2("{n} 次", { n: Number(v).toLocaleString() })}${extra}`, ""] as [string, string];
+  };
+}
 
 export function StatsPage() {
   const t2 = useT();
   const close = useUi((s) => s.closeStatsPage);
   const statsEnabled = useSettings((s) => s.toolStatsEnabled);
   const keepDays = useSettings((s) => s.toolStatsKeepDays);
+  const lang = useSettings((s) => s.lang);
   const [stats, setStats] = useState<ToolStats | null>(null);
   // 今日键取整页挂载时刻（常驻应用跨零点后重开页面即刷新，同日历页口径）
   const today = useMemo(() => dayKey(new Date()), []);
+  const fmtCount = useCountFormatter();
 
   useEffect(() => {
     api
@@ -112,9 +149,32 @@ export function StatsPage() {
 
   const tops = stats ? topTools(stats, TOP_N) : [];
   const trend = stats ? lastNDays(stats, TREND_DAYS, today) : [];
-  const trendMax = Math.max(1, ...trend.map((d) => d.count));
   const groups = stats ? groupTotals(stats) : [];
-  const now = Date.now();
+  const heatDays = keepDays > 0 ? Math.min(keepDays, HEAT_MAX_DAYS) : HEAT_MAX_DAYS;
+  const heat = stats ? heatGrid(stats.daily, heatDays, today) : [];
+  // 月份标签：列首（周一）跨月变化处标注（zh "12月" / en "Dec"，Intl 随语言）
+  const monthMarks = useMemo(() => {
+    const marks: (string | null)[] = [];
+    let prev = "";
+    for (const col of heat) {
+      const dt = new Date(col[0]!.date);
+      const m = `${dt.getMonth() + 1}`;
+      const label =
+        m !== prev
+          ? dt.toLocaleString(lang === "en" ? "en-US" : "zh-CN", { month: "short" })
+          : null;
+      marks.push(label);
+      prev = m;
+    }
+    return marks;
+  }, [heat, lang]);
+
+  const secTitle = (text: string, sub?: ReactNode) => (
+    <div className="np-stats-sec-title">
+      {text}
+      {sub != null && <span className="np-stats-sec-sub">{sub}</span>}
+    </div>
+  );
 
   return (
     <section className="np-menupage">
@@ -185,97 +245,179 @@ export function StatsPage() {
                   </div>
                 ))}
               </div>
-              {/* 最常用 Top 排行：排名（前三 accent）+ 无描边填充条 */}
+              {/* 使用动态：GitHub 风格热力图（recharts 无此图型，格子自绘 +
+                  heatGrid 纯函数算档；窗口 = 保留天数，永久档一年视图） */}
               <div className="np-stats-panel">
-                <div className="np-stats-sec-title">
-                  {t2("最常用功能")}
-                  <span className="np-stats-sec-sub">
-                    {t2("共 {n} 项用过", { n: Object.keys(stats?.byTool ?? {}).length })}
-                  </span>
-                </div>
-                <div className="np-stats-top">
-                  {tops.map((r, i) => {
-                    const max = tops[0]?.count || 1;
-                    const d = daysAgo(r.last, now);
-                    return (
-                      <div
-                        key={r.key}
-                        className={`np-stats-top-row${i < 3 ? " is-top" : ""}`}
-                        data-tip={t2(GROUP_LABELS[r.group])}
-                      >
-                        <span className="np-stats-top-rank">{i + 1}</span>
-                        <span className="np-stats-top-label np-ellipsis">{t2(r.label)}</span>
-                        <span className="np-stats-top-bar">
+                {secTitle(
+                  t2("使用动态"),
+                  t2("{n} 次", { n: rangeTotal(stats, heatDays, today).toLocaleString() }),
+                )}
+                <div className="np-heat">
+                  <div className="np-heat-wd" aria-hidden>
+                    <span />
+                    <span>{t2("一")}</span>
+                    <span />
+                    <span>{t2("三")}</span>
+                    <span />
+                    <span>{t2("五")}</span>
+                    <span />
+                  </div>
+                  <div className="np-heat-body">
+                    <div
+                      className="np-heat-months"
+                      style={{ gridTemplateColumns: `repeat(${heat.length}, 12px)` }}
+                    >
+                      {monthMarks.map((m, i) => (
+                        <span key={i}>{m ?? ""}</span>
+                      ))}
+                    </div>
+                    <div
+                      className="np-heat-grid"
+                      style={{ gridTemplateColumns: `repeat(${heat.length}, 12px)` }}
+                    >
+                      {heat.map((col) =>
+                        col.map((cell) => (
                           <span
-                            className="np-stats-top-fill"
-                            style={{ width: `${Math.max(4, Math.round((r.count / max) * 100))}%` }}
+                            key={cell.date}
+                            className={`np-heat-cell is-l${cell.level}${cell.future ? " is-future" : ""}`}
+                            data-tip={`${cell.date} · ${t2("{n} 次", { n: cell.count })}`}
                           />
-                        </span>
-                        <span className="np-stats-top-count">{r.count.toLocaleString()}</span>
-                        <span className="np-stats-top-last">
-                          {d === null ? "—" : d === 0 ? t2("今天") : d === 1 ? t2("昨天") : t2("{n} 天前", { n: d })}
-                        </span>
-                      </div>
-                    );
-                  })}
+                        )),
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="np-heat-legend">
+                  <span>{t2("少")}</span>
+                  {[0, 1, 2, 3, 4].map((l) => (
+                    <span key={l} className={`np-heat-cell is-l${l}`} />
+                  ))}
+                  <span>{t2("多")}</span>
                 </div>
               </div>
-              {/* 近 30 天每日趋势：日期轴 + 今日高亮（悬停列亮显回显次数） */}
+              {/* 近 30 天趋势：recharts 面积图（accent 渐变填充 + 今日活跃收尾） */}
               <div className="np-stats-panel">
-                <div className="np-stats-sec-title">
-                  {t2("近 30 天每日使用")}
-                  <span className="np-stats-sec-sub">
-                    {t2("{n} 次", { n: rangeTotal(stats, TREND_DAYS, today).toLocaleString() })}
-                  </span>
-                </div>
-                <div className="np-stats-trend">
-                  {trend.map((d, i) => (
-                    <span
-                      key={d.day}
-                      className={`np-stats-trend-col${i === trend.length - 1 ? " is-today" : ""}${d.count > 0 ? "" : " is-zero"}`}
-                      style={{ height: `${Math.max(2, Math.round((d.count / trendMax) * 96))}%` }}
-                      data-tip={`${d.day} · ${t2("{n} 次", { n: d.count })}`}
-                    />
-                  ))}
-                </div>
-                <div className="np-stats-axis">
-                  {trend.map((d, i) => (
-                    <span key={d.day}>{AXIS_TICKS.includes(i) ? d.day.slice(5) : ""}</span>
-                  ))}
+                {secTitle(
+                  t2("近 30 天每日使用"),
+                  t2("{n} 次", { n: rangeTotal(stats, TREND_DAYS, today).toLocaleString() }),
+                )}
+                <div className="np-stats-chart">
+                  <ResponsiveContainer width="100%" height={180}>
+                    <AreaChart data={trend} margin={{ top: 6, right: 8, bottom: 0, left: -18 }}>
+                      <defs>
+                        <linearGradient id="gs-area-fill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="var(--np-accent)" stopOpacity={0.32} />
+                          <stop offset="100%" stopColor="var(--np-accent)" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} stroke="var(--np-border)" strokeDasharray="3 4" />
+                      <XAxis
+                        dataKey="day"
+                        ticks={trend.filter((_, i) => i % 7 === 0 || i === trend.length - 1).map((d) => d.day)}
+                        tickFormatter={(d: string) => d.slice(5)}
+                        tickLine={false}
+                        axisLine={{ stroke: "var(--np-border)" }}
+                        tickMargin={6}
+                      />
+                      <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={46} />
+                      <Tooltip formatter={fmtCount} />
+                      <Area
+                        type="monotone"
+                        dataKey="count"
+                        stroke="var(--np-accent)"
+                        strokeWidth={2}
+                        fill="url(#gs-area-fill)"
+                        dot={false}
+                        activeDot={{ r: 3, strokeWidth: 0 }}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
                 </div>
               </div>
-              {/* 功能分组占比：堆叠条 + 网格图例（色 = --np-tag-* 六色） */}
+              {/* 最常用 Top 排行：recharts 纵向条形（前三 accent 实色，其余淡染） */}
               <div className="np-stats-panel">
-                <div className="np-stats-sec-title">{t2("功能分组占比")}</div>
-                <div className="np-stats-share">
-                  {groups.map((g) => (
-                    <span
-                      key={g.group}
-                      className="np-stats-share-seg"
-                      style={{
-                        flexGrow: g.count,
-                        background: GROUP_COLORS[g.group],
-                      }}
-                      data-tip={`${t2(GROUP_LABELS[g.group])} · ${t2("{n} 次", { n: g.count })}`}
-                    />
-                  ))}
+                {secTitle(
+                  t2("最常用功能"),
+                  t2("共 {n} 项用过", { n: Object.keys(stats.byTool).length }),
+                )}
+                <div className="np-stats-chart np-stats-topchart">
+                  <ResponsiveContainer width="100%" height={Math.max(150, tops.length * 30 + 24)}>
+                    <BarChart
+                      data={tops.map((r) => ({ ...r, label: t2(r.label) }))}
+                      layout="vertical"
+                      margin={{ top: 0, right: 40, bottom: 0, left: 0 }}
+                    >
+                      <XAxis type="number" hide />
+                      <YAxis
+                        type="category"
+                        dataKey="label"
+                        width={148}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <Tooltip cursor={false} formatter={fmtCount} />
+                      <Bar dataKey="count" barSize={13} radius={[0, 4, 4, 0]}>
+                        {tops.map((r, i) => (
+                          <Cell
+                            key={r.key}
+                            fill={
+                              i < 3
+                                ? "var(--np-accent)"
+                                : "color-mix(in srgb, var(--np-accent) 52%, transparent)"
+                            }
+                          />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
                 </div>
-                <div className="np-stats-legend">
-                  {groups.map((g) => (
-                    <span key={g.group} className="np-stats-legend-item">
-                      <span className="np-stats-legend-dot" style={{ background: GROUP_COLORS[g.group] }} />
-                      {t2(GROUP_LABELS[g.group])}
-                      <span className="np-stats-legend-num">
-                        {t2("{n} 次", { n: g.count.toLocaleString() })} · {g.pct}%
+              </div>
+              {/* 功能分组占比：recharts 环形图（--np-tag-* 六色）+ 中心总量 + 图例 */}
+              <div className="np-stats-panel">
+                {secTitle(t2("功能分组占比"))}
+                <div className="np-share-flex">
+                  <div className="np-share-donut np-stats-chart">
+                    <ResponsiveContainer width="100%" height={172}>
+                      <PieChart>
+                        <Tooltip formatter={fmtCount} />
+                        <Pie
+                          data={groups.map((g) => ({ ...g, name: t2(GROUP_LABELS[g.group]) }))}
+                          dataKey="count"
+                          nameKey="name"
+                          innerRadius={56}
+                          outerRadius={84}
+                          paddingAngle={2}
+                          cornerRadius={3}
+                          strokeWidth={0}
+                        >
+                          {groups.map((g) => (
+                            <Cell key={g.group} fill={GROUP_COLORS[g.group]} />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="np-share-center">
+                      <span className="np-stats-card-num">{total.toLocaleString()}</span>
+                      <span className="np-stats-card-label">{t2("累计使用")}</span>
+                    </div>
+                  </div>
+                  <div className="np-stats-legend">
+                    {groups.map((g) => (
+                      <span key={g.group} className="np-stats-legend-item">
+                        <span className="np-stats-legend-dot" style={{ background: GROUP_COLORS[g.group] }} />
+                        {t2(GROUP_LABELS[g.group])}
+                        <span className="np-stats-legend-num">
+                          {t2("{n} 次", { n: g.count.toLocaleString() })} · {g.pct}%
+                        </span>
                       </span>
-                    </span>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </div>
               {/* 尾注：口径说明（辅助档 muted） */}
               <div className="np-stats-foot">
                 {t2("统计口径：只记成功完成（取消与失败不计）；数据保存在集中配置 settings.json，随配置导出/导入迁移")}
-                {stats && stats.firstDay ? ` · ${t2("首次使用 {d}", { d: stats.firstDay })}` : ""}
+                {stats.firstDay ? ` · ${t2("首次使用 {d}", { d: stats.firstDay })}` : ""}
                 {` · ${t2("共 {n} 项功能在统计范围内", { n: STAT_DEFS.length })}`}
               </div>
             </>

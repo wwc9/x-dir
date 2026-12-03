@@ -9910,10 +9910,11 @@ button.np-cal-ym:hover {
   color: var(--np-fg);
 }
 
-/* ═══ 工具使用统计整页（np-menupage 壳；2026-12-03 用户需求；同日「不够美观/
-   没对齐/不现代」反馈视觉重塑定稿）：内容区 max-width 居中 + 分区卡片化 +
-   数字卡图标底座 + 无描边填充条 + 日期轴今日高亮；颜色全部走 token
-   （accent / --np-tag-* 六色 / color-mix 派生淡染，禁裸色值）═══ */
+/* ═══ 工具使用统计整页（np-menupage 壳；2026-12-03 用户需求）。
+   图表定案修订（用户看过自绘版后拍板）：趋势/排行/占比 = recharts（MIT，
+   opensource.md §3.1 台账），使用动态热力图 = 格子网格自绘（recharts 无此
+   图型）。recharts 文字/tooltip 经 .np-stats-chart 作用域覆盖到 np-token；
+   热力图档位色 = accent color-mix 梯度，禁裸色值 ═══ */
 .np-stats-manage {
   display: flex;
   align-items: center;
@@ -10027,133 +10028,147 @@ button.np-cal-ym:hover {
   color: var(--np-muted);
   font-variant-numeric: tabular-nums;
 }
-/* ── Top 排行：排名（前三 accent）+ 名称 + 无描边填充条 + 次数 + 最近使用 ── */
-.np-stats-top {
+/* ── recharts 作用域覆盖（文字/网格/tooltip 全部落 np-token）── */
+.np-stats-chart .recharts-cartesian-axis-tick text,
+.np-stats-chart .recharts-polar-angle-axis-tick text {
+  fill: var(--np-muted);
+  font-size: var(--np-font-sm);
+  font-variant-numeric: tabular-nums;
+}
+.np-stats-chart .recharts-cartesian-axis-tick-value text {
+  fill: var(--np-muted);
+}
+.np-stats-chart .recharts-default-tooltip {
+  background: var(--np-surface) !important;
+  border: 1px solid var(--np-border) !important;
+  border-radius: var(--np-radius-lg) !important;
+  box-shadow: var(--np-shadow) !important;
+  padding: 6px 10px !important;
+  font-size: var(--np-font-sm) !important;
+  color: var(--np-fg) !important;
+}
+.np-stats-chart .recharts-tooltip-label {
+  color: var(--np-muted) !important;
+  font-variant-numeric: tabular-nums;
+}
+.np-stats-chart .recharts-tooltip-item {
+  color: var(--np-fg) !important;
+  font-variant-numeric: tabular-nums;
+}
+.np-stats-topchart .recharts-bar-rectangle:last-of-type path {
+  /* 末位（排行第一）高亮由 Cell 顺序决定，无需额外规则——占位保留语义注释 */
+}
+/* ── 使用动态热力图（GitHub 风格：周列 × 周一..周日，accent 四档梯度）── */
+.np-heat {
+  display: flex;
+  gap: 8px;
+}
+.np-heat-wd {
   display: flex;
   flex-direction: column;
+  gap: 3px;
+  /* 顶部对齐月份标签行（14px + 3px gap） */
+  padding-top: 17px;
 }
-.np-stats-top-row {
-  display: grid;
-  grid-template-columns: 18px minmax(120px, 200px) minmax(0, 1fr) 64px 84px;
-  align-items: center;
-  gap: 10px;
-  min-height: 28px;
-  padding: 2px 6px;
-  border-radius: var(--np-radius);
-  transition: background 0.12s ease;
-}
-.np-stats-top-row:hover {
-  background: var(--np-hover);
-}
-.np-stats-top-rank {
+.np-heat-wd span {
+  height: 12px;
+  line-height: 12px;
   font-size: var(--np-font-sm);
   color: var(--np-muted);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+  width: 16px;
 }
-.np-stats-top-row.is-top .np-stats-top-rank {
-  color: var(--np-accent);
-  font-weight: 600;
-}
-.np-stats-top-label {
-  font-size: var(--np-font-ui);
-  color: var(--np-fg);
-}
-.np-stats-top-bar {
-  height: 14px;
-  background: var(--np-surface-2);
-  border-radius: var(--np-radius);
-  overflow: hidden;
-}
-.np-stats-top-fill {
-  display: block;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--np-accent) 62%, transparent),
-    var(--np-accent)
-  );
-  border-radius: inherit;
-}
-.np-stats-top-count {
-  text-align: right;
-  font-size: var(--np-font-ui);
-  font-weight: 500;
-  color: var(--np-fg);
-  font-variant-numeric: tabular-nums;
-}
-.np-stats-top-last {
-  text-align: right;
-  font-size: var(--np-font-sm);
-  color: var(--np-muted);
-  font-variant-numeric: tabular-nums;
-}
-/* ── 近 30 天柱状：底部基线 + 今日 accent 实色 + 悬停亮显 + 日期轴刻度 ── */
-.np-stats-trend {
+.np-heat-body {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   gap: 3px;
-  height: 96px;
-  padding: 4px 6px 0;
-  border-bottom: 1px solid var(--np-border);
-}
-.np-stats-trend-col {
-  flex: 1 1 0;
-  min-width: 3px;
-  background: color-mix(in srgb, var(--np-accent) 55%, transparent);
-  border-radius: 3px 3px 0 0;
-  transition: background 0.12s ease;
-}
-.np-stats-trend-col:hover {
-  background: var(--np-accent);
-}
-.np-stats-trend-col.is-today {
-  background: var(--np-accent);
-}
-.np-stats-trend-col.is-zero {
-  background: var(--np-surface-2);
-}
-.np-stats-axis {
-  display: flex;
-  gap: 3px;
-  padding: 4px 6px 0;
-}
-.np-stats-axis span {
-  flex: 1 1 0;
   min-width: 0;
-  text-align: center;
+}
+.np-heat-months {
+  display: grid;
+  gap: 3px;
+  height: 14px;
+}
+.np-heat-months span {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-/* ── 分组占比：堆叠条 + 网格图例（色 = --np-tag-* 六色，与日历分类同源）── */
-.np-stats-share {
-  display: flex;
-  height: 18px;
+.np-heat-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 12px);
+  gap: 3px;
+}
+.np-heat-cell {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
   background: var(--np-surface-2);
-  border-radius: var(--np-radius);
-  overflow: hidden;
 }
-.np-stats-share-seg {
-  display: block;
-  min-width: 4px;
-  transition: filter 0.12s ease;
+.np-heat-cell.is-l1 {
+  background: color-mix(in srgb, var(--np-accent) 28%, var(--np-surface-2));
 }
-.np-stats-share-seg:hover {
-  filter: brightness(1.12);
+.np-heat-cell.is-l2 {
+  background: color-mix(in srgb, var(--np-accent) 50%, var(--np-surface-2));
+}
+.np-heat-cell.is-l3 {
+  background: color-mix(in srgb, var(--np-accent) 75%, var(--np-surface-2));
+}
+.np-heat-cell.is-l4 {
+  background: var(--np-accent);
+}
+.np-heat-cell.is-future {
+  background: transparent;
+}
+.np-heat-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
+.np-heat-legend .np-heat-cell {
+  display: inline-block;
+}
+/* ── 功能分组占比：环形图（左）+ 图例（右）── */
+.np-share-flex {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.np-share-donut {
+  position: relative;
+  width: 208px;
+  flex: none;
+}
+.np-share-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+}
+.np-share-center .np-stats-card-num {
+  font-size: 18px;
 }
 .np-stats-legend {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 6px 18px;
-  margin-top: 10px;
+  flex: 1;
+  align-content: center;
 }
 .np-stats-legend-item {
   display: flex;
   align-items: center;
   gap: 7px;
   width: 100%;
-  min-height: 20px;
+  min-height: 22px;
   font-size: var(--np-font-ui);
   color: var(--np-fg);
 }

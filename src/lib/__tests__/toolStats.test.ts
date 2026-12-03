@@ -7,6 +7,8 @@ import {
   dayKey,
   daysAgo,
   groupTotals,
+  heatGrid,
+  heatLevel,
   JOB_MODE_KEYS,
   lastNDays,
   rangeTotal,
@@ -112,5 +114,46 @@ describe("定义表一致性", () => {
     const keys = new Set(STAT_DEFS.map((d) => d.key));
     expect(keys.size).toBe(STAT_DEFS.length);
     for (const k of Object.values(JOB_MODE_KEYS)) expect(keys.has(k)).toBe(true);
+  });
+});
+
+describe("使用动态热力图（heatGrid / heatLevel）", () => {
+  it("网格按周列铺开，末列为今天所在周且未来格标 future", () => {
+    // 2026-12-03 是周四（dow=3）：本周列 = 周一 11-30 .. 周日 12-06，其中 05/06 为 future
+    const grid = heatGrid({ "2026-12-03": 6, "2026-12-01": 2 }, 14, "2026-12-03");
+    expect(grid.length).toBe(2);
+    expect(grid.length * grid[0]!.length).toBe(14);
+    const last = grid[grid.length - 1]!;
+    expect(last[0]!.date).toBe("2026-11-30"); // 周一
+    expect(last[3]!.date).toBe("2026-12-03"); // 今天
+    expect(last[3]!.future).toBe(false);
+    expect(last[4]!.future).toBe(true);
+    expect(last[6]!.future).toBe(true);
+  });
+
+  it("档位阈值分母下限 8：小数据期不单日顶格", () => {
+    // max=6 → base=8 → 阈值 [1,2,4,6]：6 次落 level4？6 >= 6 → level4。
+    // 修正：base=8 时 0.75 档 = 6，max=6 恰好顶格；用 max=5 验证 5 < 6 只到 level3
+    const t = [1, 2, 4, 6];
+    expect(heatLevel(0, t)).toBe(0);
+    expect(heatLevel(1, t)).toBe(1);
+    expect(heatLevel(3, t)).toBe(2);
+    expect(heatLevel(5, t)).toBe(3);
+    expect(heatLevel(6, t)).toBe(4);
+  });
+
+  it("大分母四分位档位", () => {
+    const grid = heatGrid(
+      { "2026-12-01": 1, "2026-12-02": 10, "2026-12-03": 40 },
+      7,
+      "2026-12-03",
+    );
+    const col = grid[grid.length - 1]!;
+    expect(col[0]!.date).toBe("2026-11-30");
+    expect(col[0]!.level).toBe(0); // 周一无记录
+    expect(col[1]!.level).toBe(1); // 12-01 = 1 次
+    expect(col[2]!.level).toBe(2); // 12-02 = 10 次（≥ 25% 分位 10 → 第 2 档）
+    expect(col[3]!.level).toBe(4); // 12-03 = 40 次
+    expect(col[4]!.future).toBe(true);
   });
 });

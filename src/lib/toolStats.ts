@@ -263,3 +263,65 @@ export function daysAgo(last: number, now: number): number | null {
   );
   return Math.max(0, days);
 }
+
+/* ── 使用动态热力图（GitHub 风格，2026-12-03 用户需求「加一个类似 github
+   热力图的显示使用动态」；recharts 无日历热力图，格子网格自绘 + 纯函数算档）── */
+
+export const HEAT_LEVELS = 4;
+
+export interface HeatCell {
+  date: string;
+  count: number;
+  /** 0 = 无使用；1-4 = 相对档位（accent 递进） */
+  level: 0 | 1 | 2 | 3 | 4;
+  /** 今天之后的未来占位格（渲染为透明） */
+  future: boolean;
+}
+
+/** 档位阈值：分母下限 8——小数据期（max < 8）单日顶格全深，动态感尽失 */
+function levelThresholds(max: number): number[] {
+  const base = Math.max(max, 8);
+  return [1, Math.ceil(base * 0.25), Math.ceil(base * 0.5), Math.ceil(base * 0.75)];
+}
+
+export function heatLevel(count: number, thresholds: number[]): 0 | 1 | 2 | 3 | 4 {
+  if (count <= 0) return 0;
+  if (count >= thresholds[3]!) return 4;
+  if (count >= thresholds[2]!) return 3;
+  if (count >= thresholds[1]!) return 2;
+  return 1;
+}
+
+/** 周列网格（列 = 周、行 = 周一..周日，末列为今天所在周；未来日期标 future）。
+ *  days 取保留窗口（0 = 永久 → 365 上限，与 GitHub 一年视图同量级） */
+export function heatGrid(
+  daily: Record<string, number>,
+  days: number,
+  today: string,
+): HeatCell[][] {
+  const [ty, tm, td] = today.split("-").map(Number);
+  const t = new Date(ty!, tm! - 1, td!);
+  const dow = (t.getDay() + 6) % 7; // 0 = 周一
+  const weeks = Math.ceil(days / 7);
+  const max = Math.max(0, ...Object.keys(daily).map((k) => daily[k] ?? 0));
+  const thresholds = levelThresholds(max);
+  const grid: HeatCell[][] = [];
+  for (let w = 0; w < weeks; w++) {
+    const col: HeatCell[] = [];
+    for (let d = 0; d < 7; d++) {
+      const dt = new Date(t);
+      dt.setDate(t.getDate() - dow - (weeks - 1 - w) * 7 + d);
+      const date = dayKey(dt);
+      const count = daily[date] ?? 0;
+      const future = dt > t;
+      col.push({
+        date,
+        count,
+        level: future ? 0 : heatLevel(count, thresholds),
+        future,
+      });
+    }
+    grid.push(col);
+  }
+  return grid;
+}
