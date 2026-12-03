@@ -9,7 +9,6 @@ import {
   groupTotals,
   heatGrid,
   heatLevel,
-  heatWindowDays,
   JOB_MODE_KEYS,
   lastNDays,
   rangeTotal,
@@ -158,18 +157,4 @@ describe("使用动态热力图（heatGrid / heatLevel）", () => {
     expect(col[4]!.future).toBe(true);
   });
 
-  it("heatWindowDays：首用起步 28 天成长窗，老用户钳到保留窗口", () => {
-    // 首用当天（新用户）：28 天窗（cap 更小时随 cap）
-    expect(heatWindowDays("2026-12-03", "2026-12-03", 180)).toBe(28);
-    expect(heatWindowDays(undefined, "2026-12-03", 180)).toBe(28);
-    expect(heatWindowDays("2026-12-03", "2026-12-03", 90)).toBe(28);
-    // 首用 10 天：仍在 28 天下限
-    expect(heatWindowDays("2026-11-23", "2026-12-03", 180)).toBe(28);
-    // 首用 100 天：钳到保留窗口 180 以内 = 100？非——used=100 < 180 且 > 28 → 100
-    expect(heatWindowDays("2026-08-25", "2026-12-03", 180)).toBe(101);
-    // 首用超一年 & 永久档：cap 365
-    expect(heatWindowDays("2025-01-01", "2026-12-03", 0)).toBe(365);
-    // 首用超保留窗口：cap 90
-    expect(heatWindowDays("2026-01-01", "2026-12-03", 90)).toBe(90);
-  });
 });

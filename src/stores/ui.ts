@@ -255,6 +255,7 @@ export const useUi = create<UiStore>()((set, get) => ({
   calendarOpen: false,
   statsOpen: false,
 
+
   aboutOpen: false,
   welcomeOpen: false,
   updateCheck: null,

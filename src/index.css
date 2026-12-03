@@ -10104,7 +10104,7 @@ button.np-cal-ym:hover {
   line-height: 12px;
   font-size: var(--np-font-sm);
   color: var(--np-muted);
-  width: 16px;
+  width: 30px;
 }
 .np-heat-body {
   display: flex;

@@ -45,7 +45,6 @@ import {
   GROUP_COLORS,
   groupTotals,
   heatGrid,
-  heatWindowDays,
   lastNDays,
   rangeTotal,
   daysAgo,
@@ -149,10 +148,9 @@ export function StatsPage() {
   const tops = stats ? topTools(stats, TOP_N) : [];
   const trend = stats ? lastNDays(stats, TREND_DAYS, today) : [];
   const groups = stats ? groupTotals(stats) : [];
-  // 热力图窗口 = 成长窗口（2026-12-03 用户反馈「没有多少统计数据时图表展示
-  // 尴尬」：新用户铺满保留窗口 = 整片灰格，改自首用起 28 天起步、随使用时长
-  // 自然成长到保留窗口）
-  const heatDays = stats ? heatWindowDays(stats.firstDay, today, keepDays) : 28;
+  // 热力图窗口 = 完整保留窗口（2026-12-03 用户定案「默认展示完整的方格和
+  // 横纵坐标」，撤上一轮的成长窗口收缩）；0 永久 → 365 一年视图）
+  const heatDays = keepDays > 0 ? Math.min(keepDays, 365) : 365;
   const heat = stats ? heatGrid(stats.daily, heatDays, today) : [];
   // 月份标签：列首（周一）跨月变化处标注（zh "12月" / en "Dec"，Intl 随语言）
   const monthMarks = useMemo(() => {
@@ -261,13 +259,9 @@ export function StatsPage() {
                 <div className="np-heat-scroll">
                 <div className="np-heat">
                   <div className="np-heat-wd" aria-hidden>
-                    <span />
-                    <span>{t2("一")}</span>
-                    <span />
-                    <span>{t2("三")}</span>
-                    <span />
-                    <span>{t2("五")}</span>
-                    <span />
+                    {["周一", "周二", "周三", "周四", "周五", "周六", "周日"].map((d) => (
+                      <span key={d}>{t2(d)}</span>
+                    ))}
                   </div>
                   <div className="np-heat-body">
                     <div
