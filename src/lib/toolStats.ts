@@ -292,6 +292,26 @@ export function heatLevel(count: number, thresholds: number[]): 0 | 1 | 2 | 3 | 
   return 1;
 }
 
+/** 热力图窗口天数：上限 = 保留窗口（0 永久 → 365 一年视图）；下限 = 28 天——
+ *  首次使用的用户若直接铺满保留窗口，整片灰格毫无动态感（2026-12-03 用户
+ *  反馈「没有多少统计数据时图表展示尴尬」），窗口自首次使用起成长、满 4 周
+ *  后随使用时长自然伸展至保留窗口 */
+export function heatWindowDays(
+  firstDay: string | undefined,
+  today: string,
+  keepDays: number,
+): number {
+  const cap = keepDays > 0 ? Math.min(keepDays, 365) : 365;
+  if (!firstDay) return Math.min(28, cap);
+  const parse = (s: string) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return new Date(y!, m! - 1, d!).getTime();
+  };
+  const used = Math.round((parse(today) - parse(firstDay)) / 86_400_000) + 1;
+  if (used <= 0) return Math.min(28, cap);
+  return Math.min(cap, Math.max(28, used));
+}
+
 /** 周列网格（列 = 周、行 = 周一..周日，末列为今天所在周；未来日期标 future）。
  *  days 取保留窗口（0 = 永久 → 365 上限，与 GitHub 一年视图同量级） */
 export function heatGrid(

@@ -45,6 +45,7 @@ import {
   GROUP_COLORS,
   groupTotals,
   heatGrid,
+  heatWindowDays,
   lastNDays,
   rangeTotal,
   daysAgo,
@@ -73,8 +74,6 @@ const KEEP_OPTIONS = [90, 180, 365, 0];
 
 const TREND_DAYS = 30;
 const TOP_N = 8;
-/** 热力图窗口 = 保留天数（0 = 永久 → 一年视图，与 GitHub 同量级） */
-const HEAT_MAX_DAYS = 365;
 
 /** 图表 tooltip 计数格式（labelFormatter 已出日期，系列名留空）。
  *  item.payload 可取条目附加字段（Top 排行附最近使用相对日） */
@@ -150,7 +149,10 @@ export function StatsPage() {
   const tops = stats ? topTools(stats, TOP_N) : [];
   const trend = stats ? lastNDays(stats, TREND_DAYS, today) : [];
   const groups = stats ? groupTotals(stats) : [];
-  const heatDays = keepDays > 0 ? Math.min(keepDays, HEAT_MAX_DAYS) : HEAT_MAX_DAYS;
+  // 热力图窗口 = 成长窗口（2026-12-03 用户反馈「没有多少统计数据时图表展示
+  // 尴尬」：新用户铺满保留窗口 = 整片灰格，改自首用起 28 天起步、随使用时长
+  // 自然成长到保留窗口）
+  const heatDays = stats ? heatWindowDays(stats.firstDay, today, keepDays) : 28;
   const heat = stats ? heatGrid(stats.daily, heatDays, today) : [];
   // 月份标签：列首（周一）跨月变化处标注（zh "12月" / en "Dec"，Intl 随语言）
   const monthMarks = useMemo(() => {
@@ -245,13 +247,18 @@ export function StatsPage() {
                   </div>
                 ))}
               </div>
-              {/* 使用动态：GitHub 风格热力图（recharts 无此图型，格子自绘 +
-                  heatGrid 纯函数算档；窗口 = 保留天数，永久档一年视图） */}
-              <div className="np-stats-panel">
+              {/* 双列网格（2026-12-03 用户反馈「图表都占满整个宽度没有必要，
+                  热力图用一半宽度就够」）：宽列 = 热力图 / Top 排行，窄列 =
+                  趋势 / 占比；容器 ≤840px 退化为单列 */}
+              <div className="np-stats-grid">
+              {/* 使用动态：GitHub 风格热力图（格子自绘 + heatGrid 纯函数算档；
+                  窗口 = 成长窗口；一年视图格子区横向滚动） */}
+              <div className="np-stats-panel np-stats-cell is-7">
                 {secTitle(
                   t2("使用动态"),
                   t2("{n} 次", { n: rangeTotal(stats, heatDays, today).toLocaleString() }),
                 )}
+                <div className="np-heat-scroll">
                 <div className="np-heat">
                   <div className="np-heat-wd" aria-hidden>
                     <span />
@@ -287,6 +294,7 @@ export function StatsPage() {
                     </div>
                   </div>
                 </div>
+                </div>
                 <div className="np-heat-legend">
                   <span>{t2("少")}</span>
                   {[0, 1, 2, 3, 4].map((l) => (
@@ -295,8 +303,8 @@ export function StatsPage() {
                   <span>{t2("多")}</span>
                 </div>
               </div>
-              {/* 近 30 天趋势：recharts 面积图（accent 渐变填充 + 今日活跃收尾） */}
-              <div className="np-stats-panel">
+              {/* 近 30 天趋势：recharts 面积图（accent 渐变填充） */}
+              <div className="np-stats-panel np-stats-cell is-5">
                 {secTitle(
                   t2("近 30 天每日使用"),
                   t2("{n} 次", { n: rangeTotal(stats, TREND_DAYS, today).toLocaleString() }),
@@ -335,7 +343,7 @@ export function StatsPage() {
                 </div>
               </div>
               {/* 最常用 Top 排行：recharts 纵向条形（前三 accent 实色，其余淡染） */}
-              <div className="np-stats-panel">
+              <div className="np-stats-panel np-stats-cell is-7">
                 {secTitle(
                   t2("最常用功能"),
                   t2("共 {n} 项用过", { n: Object.keys(stats.byTool).length }),
@@ -372,14 +380,27 @@ export function StatsPage() {
                   </ResponsiveContainer>
                 </div>
               </div>
-              {/* 功能分组占比：recharts 环形图（--np-tag-* 六色）+ 中心总量 + 图例 */}
-              <div className="np-stats-panel">
+              {/* 功能分组占比：recharts 环形图（轨道底环 + --np-tag-* 六色 +
+                  中心累计总量）+ 图例竖排——单组满环有轨道衬托不再突兀 */}
+              <div className="np-stats-panel np-stats-cell is-5">
                 {secTitle(t2("功能分组占比"))}
                 <div className="np-share-flex">
                   <div className="np-share-donut np-stats-chart">
                     <ResponsiveContainer width="100%" height={172}>
                       <PieChart>
                         <Tooltip formatter={fmtCount} />
+                        {/* 轨道底环：单组满环/多组扇区空隙都有容器衬托（不入 tooltip） */}
+                        <Pie
+                          data={[{ v: 1 }]}
+                          dataKey="v"
+                          innerRadius={52}
+                          outerRadius={80}
+                          cornerRadius={3}
+                          strokeWidth={0}
+                          fill="var(--np-surface-2)"
+                          isAnimationActive={false}
+                          tooltipType="none"
+                        />
                         <Pie
                           data={groups.map((g) => ({ ...g, name: t2(GROUP_LABELS[g.group]) }))}
                           dataKey="count"
@@ -414,6 +435,14 @@ export function StatsPage() {
                   </div>
                 </div>
               </div>
+              </div>
+              {/* 首次使用轻引导（2026-12-03 用户点名场景）：数据尚少时一句
+                  muted 提示替代图表空旷感 */}
+              {total < 15 && (
+                <div className="np-stats-foot">
+                  {t2("刚开始记录——多用几天工具，这里的动态会越来越有意思")}
+                </div>
+              )}
               {/* 尾注：口径说明（辅助档 muted） */}
               <div className="np-stats-foot">
                 {t2("统计口径：只记成功完成（取消与失败不计）；数据保存在集中配置 settings.json，随配置导出/导入迁移")}

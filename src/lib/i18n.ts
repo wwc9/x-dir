@@ -26,6 +26,7 @@ export const EN: Record<string, string> = {
   "连续使用": "Day streak",
   "最常用功能": "Most used",
   "使用动态": "Usage activity",
+  "刚开始记录——多用几天工具，这里的动态会越来越有意思": "Just started recording — the activity map fills in as you use more tools",
   "一": "Mon",
   "三": "Wed",
   "五": "Fri",
