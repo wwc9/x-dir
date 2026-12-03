@@ -228,7 +228,8 @@ New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
 # welcomeSeen：常规运行置 true 跳过首启欢迎弹窗（会挡住后续场景）；只有
 # 场景清单显式点名 welcome 时置 false，让首启弹窗作为拍摄对象出场
 $promoWelcome = $Scenarios -and ($Scenarios.Split(",") -contains "welcome")
-$seed = @{ menuEntries = $seedEntries; activeScheme = "演示方案"; welcomeSeen = (-not $promoWelcome) }
+# confirmClosePane=false：split 场景要连按 Ctrl+Shift+W 收窗格，预置关掉确认弹窗
+$seed = @{ menuEntries = $seedEntries; activeScheme = "演示方案"; welcomeSeen = (-not $promoWelcome); confirmClosePane = $false }
 if ($Zoom -gt 0) { $seed.uiZoom = $Zoom }
 if ($Theme) { $seed.theme = $Theme }
 $seedJson = $seed | ConvertTo-Json -Depth 5
@@ -399,37 +400,59 @@ try {
         # 目标目录已在窗格内（前置场景导航过）直接跳过：省时且免剪贴板争用。
         # Wait-Row 取 Right 最大者 = 主区行（导航树节点在左侧不会误判）
         if ($expectFrag -and (Wait-Row $expectFrag 2)) { return }
-        $edits = Get-Edits
-        if ($edits.Count -le $idx) { throw "地址栏不可寻址（找到 $($edits.Count) 个，需 #$idx）" }
-        $edit = $edits[$idx]
-        # 路径经剪贴板粘贴：SendKeys 会丢中文路径中的空格；粘贴后轮询目标可见
-        $edit.SetFocus()
-        Start-Sleep -Milliseconds 450
-        if (-not (Set-Clip-Retry $path)) { throw "剪贴板持续被锁" }
-        Start-Sleep -Milliseconds 250
-        Send-Key "^a"
-        Send-Key "^v"
-        Start-Sleep -Milliseconds 250
-        Send-Key "{ENTER}"
-        Start-Sleep -Milliseconds 1300
-        if ($expectFrag) {
-            for ($i = 0; $i -lt 16; $i++) {
-                if (Find-Last-Contains $expectFrag) { return }
+        $leaf = Split-Path $path -Leaf
+        # 导航生效验证：无 frag 时读地址栏 Edit 值（ValuePattern；收起态输入框
+        # 恒持当前路径，UIA 转储可证）——粘贴静默失败曾让后续场景整段错位
+        # （2026-12-04 split/duplicates 两轮实测）；有 frag 走既有 frag 等待
+        $verify = {
+            param([int]$waitMs)
+            $end = [DateTime]::Now.AddMilliseconds($waitMs)
+            while ([DateTime]::Now -lt $end) {
+                try {
+                    $e2 = (Get-Edits)
+                    if ($e2.Count -gt $idx) {
+                        $val = $e2[$idx].GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+                        if ($val -and ($val.Contains($path) -or $val.Contains($leaf))) { return $true }
+                    }
+                } catch {}
                 Start-Sleep -Milliseconds 400
             }
-            # 未见目标：整体重试一次（粘贴/回车偶发丢失）
-            Write-Host "  retry nav: $path"
-            $edits = Get-Edits
-            if ($edits.Count -le $idx) { throw "地址栏不可寻址(重试)" }
-            $edits[$idx].SetFocus()
+            return $false
+        }
+        $navOnce = {
+            $e3 = (Get-Edits)
+            if ($e3.Count -le $idx) { return $false }
+            $e3[$idx].SetFocus()
             Start-Sleep -Milliseconds 450
-            if (-not (Set-Clip-Retry $path)) { throw "剪贴板持续被锁(重试)" }
+            if (-not (Set-Clip-Retry $path)) { throw "剪贴板持续被锁" }
             Start-Sleep -Milliseconds 250
             Send-Key "^a"
             Send-Key "^v"
             Start-Sleep -Milliseconds 250
             Send-Key "{ENTER}"
-            Start-Sleep -Milliseconds 1500
+            return $true
+        }
+            if (-not (& $navOnce)) { throw "地址栏不可寻址（导航时）" }
+            Start-Sleep -Milliseconds 1300
+            if ($expectFrag) {
+                for ($i = 0; $i -lt 16; $i++) {
+                    if (Find-Last-Contains $expectFrag) { return }
+                    Start-Sleep -Milliseconds 400
+                }
+            } else {
+                if (& $verify 5000) { return }
+            }
+        # 未见目标：整体重试一次（粘贴/回车偶发丢失）
+        Write-Host "  retry nav: $path"
+        if (-not (& $navOnce)) { throw "地址栏不可寻址(重试)" }
+        Start-Sleep -Milliseconds 1500
+        if ($expectFrag) {
+            for ($i = 0; $i -lt 10; $i++) {
+                if (Find-Last-Contains $expectFrag) { return }
+                Start-Sleep -Milliseconds 400
+            }
+        } else {
+            $null = & $verify 6000
         }
     }
     # ── 截图（DWM 扩展框架边界 + 圆角蒙版，2026-11-24 无黑边口径） ──────
@@ -582,14 +605,30 @@ try {
         try {
             # 预置 activeScheme 后启动即 1+2 演示方案（只有 3 个地址栏 Edit）；
             # 主图要先点「默认方案」卡切回出厂 2×2，与 layout 场景（1+2）各司其职。
-            # 卡名用包含匹配（UIA 元素名可能带修饰，精确 -eq 匹配不到——首轮实测）
-            $defCard = $null
-            foreach ($e in (Find-All)) {
-                if ($e.Current.Name -and $e.Current.Name.Contains("默认方案")) { $defCard = $e; break }
+            # 卡名包含匹配 + 点后验证（地址栏 Edit ≥4）+ 失败重试：首启时序下
+            # 卡元素可能晚挂载/点击偶发落空（2026-12-04 实测一轮全灭于此）
+            $okCard = $false
+            for ($attempt = 0; $attempt -lt 3 -and -not $okCard; $attempt++) {
+                $defCard = $null
+                for ($i = 0; $i -lt 12 -and -not $defCard; $i++) {
+                    foreach ($e in (Find-All)) {
+                        if ($e.Current.Name -and $e.Current.Name.Contains("默认方案")) { $defCard = $e; break }
+                    }
+                    if (-not $defCard) { Start-Sleep -Milliseconds 250 }
+                }
+                if (-not $defCard) { break }
+                $null = Click-Center $defCard
+                Start-Sleep -Milliseconds 1500
+                if ((Get-Edits).Count -ge 4) { $okCard = $true }
             }
-            if ($defCard) { $null = Click-Center $defCard; Start-Sleep -Milliseconds 1500 }
-            $edits = Wait-Edits 4 12
-            if ($edits.Count -lt 4) { throw "地址栏不可寻址（找到 $($edits.Count)，需 4）" }
+            if (-not $okCard) {
+                try {
+                    $shotF = Shot-Window "main-FAIL"
+                    $shotF.Bmp.Save((Join-Path $FullDir "full-main-FAIL.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+                    $shotF.Bmp.Dispose()
+                } catch {}
+                throw "默认方案卡未生效（重试 3 轮地址栏仍不足 4 个，诊断帧 full-main-FAIL.png）"
+            }
             Nav-Idx 0 "$Demo\PDF 报告" "审计报告"
             Nav-Idx 1 "$Demo\图片素材" "封面设计"
             Nav-Idx 2 "$Demo\报表" "销售明细"
@@ -626,15 +665,38 @@ try {
             [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
             [RN]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
             Start-Sleep -Milliseconds 400
-            Send-Key " "
-            # 逐 500ms 轮询预览在场性：定位「打开后又自己关掉」的时点（诊断）
+            # 过程前帧：行已选中、预览未开（镜头 3「空格前 → 空格后」对比用）
+            $row = Wait-Row "演示表格" 6
+            if (-not $row) { throw "行未找到: 演示表格" }
+            $c = Center $row
+            [RN]::SetCursorPos($c[0], $c[1]) | Out-Null
+            Start-Sleep -Milliseconds 140
+            [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+            [RN]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 400
+            $shot = Shot-Window "preview-before"
+            $shot.Bmp.Save((Join-Path $ShotDir "preview-before.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $shot.Bmp.Dispose()
+            Write-Host "  shot ok: preview-before.png"
+            # 3 轮尝试：点行 → Space → 轮询 .np-pv 在场。偶发首击只激活未选中、
+            # 或 Space 被焦点处吞掉时，下一轮补点补键（2026-12-04 实测必要）
             $pvOpen = $false
-            for ($i = 0; $i -lt 12; $i++) {
-                $pv = & $script:cdp '(()=>{const p=document.querySelector(`.np-pv`);const o=document.querySelector(`.bp6-overlay`);return (p?`open`:`closed`)+`|overlay=`+!!o;})()'
-                Write-Host "  t+$($i*500)ms pv=$pv"
-                if ($pv -match "open") { $pvOpen = $true; break }
-                if ($i -eq 2) { Send-Key " " }   # 未开则补一次 Space（焦散时兜底）
-                Start-Sleep -Milliseconds 500
+            for ($attempt = 1; $attempt -le 3 -and -not $pvOpen; $attempt++) {
+                $row = Wait-Row "演示表格" 6
+                if (-not $row) { throw "行未找到: 演示表格" }
+                $c = Center $row
+                [RN]::SetCursorPos($c[0], $c[1]) | Out-Null
+                Start-Sleep -Milliseconds 140
+                [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+                [RN]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+                Start-Sleep -Milliseconds 400
+                Send-Key " "
+                for ($i = 0; $i -lt 6; $i++) {
+                    $pv = & $script:cdp '(()=>{const p=document.querySelector(`.np-pv`);return p?`open`:`closed`;})()'
+                    Write-Host "  try$attempt t+$($i*500)ms pv=$pv"
+                    if ($pv -match "open") { $pvOpen = $true; break }
+                    Start-Sleep -Milliseconds 500
+                }
             }
             if ($pvOpen) {
                 # 等表格网格渲染出首格文本再拍
@@ -730,6 +792,11 @@ try {
             }
             if (-not $ok) { throw "全盘搜索页未打开" }
             Start-Sleep -Milliseconds 600
+            # 过程前帧：搜索页刚开、查询为空（镜头 2「输入前 → 输入后」对比用）
+            $shot = Shot-Window "gsearch-empty"
+            $shot.Bmp.Save((Join-Path $ShotDir "gsearch-empty.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $shot.Bmp.Dispose()
+            Write-Host "  shot ok: gsearch-empty.png"
             $null = & $cdp '(()=>{const i=document.querySelector(`.np-gsearch-input input`);if(!i)return false;const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,`value`).set;s.call(i,String.raw`E:\xdir-demo`);i.dispatchEvent(new Event(`input`,{bubbles:true}));return true;})()'
             $ok = $false
             for ($i = 0; $i -lt 96; $i++) {
@@ -810,9 +877,15 @@ try {
     if (-not $Scenarios -or ($Scenarios.Split(",") -contains "customize")) {
         Write-Host "== customize"
         try {
+            # 预清 ESC（上一场景可能残留搜索页/浮层，定制钮只在主界面顶栏）
+            Send-Key "{ESC}"
+            Start-Sleep -Milliseconds 600
             $btn = $null
-            foreach ($e in (Find-All)) {
-                if ($e.Current.ControlType.ProgrammaticName -eq "ControlType.Button" -and $e.Current.Name -eq "定制") { $btn = $e; break }
+            for ($i = 0; $i -lt 12 -and -not $btn; $i++) {
+                foreach ($e in (Find-All)) {
+                    if ($e.Current.ControlType.ProgrammaticName -eq "ControlType.Button" -and $e.Current.Name -eq "定制") { $btn = $e; break }
+                }
+                if (-not $btn) { Start-Sleep -Milliseconds 250 }
             }
             if (-not $btn) { throw "定制按钮未找到" }
             if (-not (Invoke-El $btn)) { throw "定制按钮无法执行" }
@@ -832,9 +905,14 @@ try {
     if (-not $Scenarios -or ($Scenarios.Split(",") -contains "settings")) {
         Write-Host "== settings"
         try {
+            Send-Key "{ESC}"
+            Start-Sleep -Milliseconds 600
             $btn = $null
-            foreach ($e in (Find-All)) {
-                if ($e.Current.ControlType.ProgrammaticName -eq "ControlType.Button" -and $e.Current.Name -eq "设置") { $btn = $e; break }
+            for ($i = 0; $i -lt 12 -and -not $btn; $i++) {
+                foreach ($e in (Find-All)) {
+                    if ($e.Current.ControlType.ProgrammaticName -eq "ControlType.Button" -and $e.Current.Name -eq "设置") { $btn = $e; break }
+                }
+                if (-not $btn) { Start-Sleep -Milliseconds 250 }
             }
             if (-not $btn) { throw "设置按钮未找到" }
             if (-not (Invoke-El $btn)) { throw "设置按钮无法执行" }
@@ -928,6 +1006,86 @@ try {
         } catch { Write-Host "  FAIL: $($_.Exception.Message)"; $script:fail++ }
     }
 
+    # split（宣传文档专用，仅显式点名运行）：窗格分裂三连拍。
+    # 点「默认方案」切 2×2 → 逐个激活右侧窗格按 Ctrl+Shift+W 关掉收成单窗格
+    # → 拍 split-1 → Ctrl+Shift+V 纵向分裂成左右两栏（新窗格同路径，再导航去
+    # 图片素材展示「各看各的」）拍 split-2 → 激活新窗格 Ctrl+Shift+H 横向再分
+    # 拍 split-3。三帧构成「1 → 2 → 3 窗格」的分裂过程组（镜头 1）。
+    # 注意：分裂/关窗热键在地址栏输入框聚焦时不生效，热键前必须真实点击行把
+    # 焦点交回列表（2026-12-02 实测）。
+    if ($Scenarios -and ($Scenarios.Split(",") -contains "split")) {
+        Write-Host "== split"
+        try {
+            $defCard = $null
+            foreach ($e in (Find-All)) {
+                if ($e.Current.Name -and $e.Current.Name.Contains("默认方案")) { $defCard = $e; break }
+            }
+            if ($defCard) { $null = Click-Center $defCard; Start-Sleep -Milliseconds 1200 }
+            $null = Wait-Edits 4 12
+            # 收成单窗格：CDP 逐个点各窗格工具栏最右侧的「关闭窗格」钮。
+            # 不用 Ctrl+Shift+W——debug 构建 WebView2 浏览器加速键未禁用
+            # （lib.rs 仅 release 关），Ctrl+Shift+W 被当成 Chromium「关窗口」
+            # 加速键吞掉，页面永远收不到（2026-12-04 实测三连按无一关窗）
+            for ($i = 0; $i -lt 3; $i++) {
+                $jsClose = '(()=>{const bs=[...document.querySelectorAll(`button[data-tip]`)].filter(x=>(x.dataset.tip||``).includes(String.raw`关闭窗格`));if(bs.length<=1)return 0;bs[bs.length-1].click();return bs.length;})()'
+                $rClose = & $script:cdp $jsClose
+                Write-Host "  close#$i -> $rClose"
+                Start-Sleep -Milliseconds 900
+            }
+            $edits = Wait-Edits 1 8
+            if ($edits.Count -gt 1) { throw "收窗格未生效（仍剩 $($edits.Count) 个地址栏）" }
+            Nav-Idx 0 "$Demo\报表" ""
+            Select-First-Row
+            Start-Sleep -Milliseconds 400
+            # 晃一下光标清掉行悬停 tooltip（split-2 曾在状态栏悬着路径泡）
+            [RN]::SetCursorPos(960, 540) | Out-Null
+            Start-Sleep -Milliseconds 150
+            [RN]::SetCursorPos(2, 2) | Out-Null
+            Start-Sleep -Milliseconds 700
+            $shot = Shot-Window "split-1"
+            $shot.Bmp.Save((Join-Path $ShotDir "split-1.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $shot.Bmp.Dispose()
+            Write-Host "  shot ok: split-1.png"
+            # Ctrl+Shift+V：纵向分裂（左右两栏，新窗格继承同路径）
+            Send-Key "^+v"
+            Start-Sleep -Milliseconds 1400
+            $null = Wait-Edits 2 8
+            Nav-Idx 1 "$Demo\图片素材" "封面设计"
+            # 晃一下光标清掉行悬停 tooltip（split-2 曾在状态栏悬着路径泡）
+            [RN]::SetCursorPos(960, 540) | Out-Null
+            Start-Sleep -Milliseconds 150
+            [RN]::SetCursorPos(2, 2) | Out-Null
+            Start-Sleep -Milliseconds 700
+            $shot = Shot-Window "split-2"
+            $shot.Bmp.Save((Join-Path $ShotDir "split-2.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $shot.Bmp.Dispose()
+            Write-Host "  shot ok: split-2.png"
+            # 激活右栏（真实点击其行）→ Ctrl+Shift+H：横向再分（上下两层）
+            $row = Wait-Row "封面设计" 8
+            if (-not $row) { throw "行未找到: 封面设计" }
+            $c = Center $row
+            [RN]::SetCursorPos($c[0], $c[1]) | Out-Null
+            Start-Sleep -Milliseconds 140
+            [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+            [RN]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 300
+            Send-Key "^+h"
+            Start-Sleep -Milliseconds 1400
+            # 晃一下光标清掉行悬停 tooltip（split-2 曾在状态栏悬着路径泡）
+            [RN]::SetCursorPos(960, 540) | Out-Null
+            Start-Sleep -Milliseconds 150
+            [RN]::SetCursorPos(2, 2) | Out-Null
+            Start-Sleep -Milliseconds 700
+            $shot = Shot-Window "split-3"
+            $shot.Bmp.Save((Join-Path $ShotDir "split-3.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $shot.Bmp.Dispose()
+            Write-Host "  shot ok: split-3.png"
+            $script:pass++
+            Send-Key "{ESC}"
+            Start-Sleep -Milliseconds 500
+        } catch { Write-Host "  FAIL: $($_.Exception.Message)"; $script:fail++ }
+    }
+
     # ── 4.2 工具对话框场景（UIA 矩形精确裁剪） ─────────────────────────
     function Run-Scenario([hashtable]$s) {
         Write-Host "== $($s.name)"
@@ -947,9 +1105,21 @@ try {
                 if (-not (Find-Last-Contains "选中")) { throw "全选未生效" }
             } elseif ($s.rowClick) {
                 # 单行目标：CDP 点击选中该行（替代 ESC/HOME/DOWN 数行法，
-                # 缩放下数行易漂移——2026-12-02 dirsizes 实测点错目标目录）
-                $jsClick = '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`' + $s.row + '`));if(!r)return false;r.click();return true;})()'
-                $null = & $script:cdp $jsClick
+                # 缩放下数行易漂移——2026-12-02 dirsizes 实测点错目标目录）。
+                # 点击结果必须验证：目标行不在场 = 上一步强制导航没生效，
+                # 重新导航一轮再点（2026-12-04 duplicates 实测导航静默失败后
+                # 兜底右键点到了导航树节点）
+                $rClick = "0"
+                for ($rc = 0; $rc -lt 2 -and -not ($rClick -match "1"); $rc++) {
+                    $jsClick = '(()=>{const r=[...document.querySelectorAll(`.np-row`)].find(x=>x.textContent.includes(String.raw`' + $s.row + '`));if(!r)return 0;r.click();return 1;})()'
+                    $rClick = & $script:cdp $jsClick
+                    if (-not ($rClick -match "1")) {
+                        Write-Host "  rowClick miss（$rClick），重导航后再点"
+                        Nav-Idx 0 $s.dir ""
+                        Start-Sleep -Milliseconds 500
+                    }
+                }
+                if (-not ($rClick -match "1")) { throw "目标行点击失败: $($s.row)" }
                 Start-Sleep -Milliseconds 500
             } else {
                 Send-Key "{ESC}"
@@ -965,6 +1135,20 @@ try {
             foreach ($f in @($s.wait)) {
                 if ($f -and -not (Wait-Find $f 15)) { Write-Host "  WARN: 等待文本超时: $f" }
             }
+            # 对话框元素先寻位：preShot / 主拍 / drill 三帧共用同一裁剪矩形
+            $dlgEl = $null
+            foreach ($e in (Find-All)) {
+                if ($e.Current.ControlType.ProgrammaticName -eq "ControlType.Window" -and $e.Current.Name -and $e.Current.Name.Contains($s.title)) { $dlgEl = $e; break }
+            }
+            if (-not $dlgEl) { $dlgEl = Find-Contains $s.title }
+            if (-not $dlgEl) { throw "对话框元素未找到: $($s.title)" }
+            # 过程前帧（preShot）：对话框刚开、参数默认态——与填参后/加规则后
+            # 的主拍构成前后对比（镜头 6/7 的过程感）
+            if ($s.preShot) {
+                $shotB = Shot-Window "$($s.name)-before"
+                $okB = Crop-Exact $shotB $dlgEl "tool-$($s.name)-before.png"
+                $shotB.Bmp.Dispose()
+            }
             # 对话框内的追加操作（如批量重命名点「常用任务」chip 加规则，
             # 让实时预演列有内容——宣传图的卖点所在）
             foreach ($chip in @($s.chips)) {
@@ -979,19 +1163,35 @@ try {
             if ($s.waitAfter) {
                 if (-not (Wait-Find $s.waitAfter 12)) { Write-Host "  WARN: 等待文本超时: $($s.waitAfter)" }
             }
+            # 参数填写（fillText）：CDP 找值含 $s.fillTarget 的输入框，替换为
+            # $s.fillText（如 PDF 加水印的水印文字占位符 → 自定义文字）
+            if ($s.fillText) {
+                $jsFill = '(()=>{const i=[...document.querySelectorAll(`input`)].find(x=>x.value.includes(String.raw`' + $s.fillTarget + '`));if(!i)return 0;const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,`value`).set;s.call(i,String.raw`' + $s.fillText + '`);i.dispatchEvent(new Event(`input`,{bubbles:true}));return 1;})()'
+                $rFill = & $script:cdp $jsFill
+                if (-not ($rFill -match "1")) { Write-Host "  WARN: 参数填写失败: $rFill" }
+                Start-Sleep -Milliseconds 900
+            }
             $settle = 1200
             if ($s.settle) { $settle = $s.settle }
             Start-Sleep -Milliseconds $settle
             $shot = Shot-Window $s.name
-            $dlgEl = $null
-            foreach ($e in (Find-All)) {
-                if ($e.Current.ControlType.ProgrammaticName -eq "ControlType.Window" -and $e.Current.Name -and $e.Current.Name.Contains($s.title)) { $dlgEl = $e; break }
-            }
-            if (-not $dlgEl) { $dlgEl = Find-Contains $s.title }
-            if (-not $dlgEl) { throw "对话框元素未找到: $($s.title)" }
             $ok = Crop-Exact $shot $dlgEl "tool-$($s.name).png"
             $shot.Bmp.Dispose()
             if ($ok) { $script:pass++ } else { $script:fail++ }
+            # 下钻帧（drill）：空间分析点色块钻进子目录后的第二拍
+            if ($s.drill) {
+                $jsDrill = '(()=>{const b=[...document.querySelectorAll(`.np-dsiz-tm .np-dsiz-cell`)].find(x=>x.textContent.includes(String.raw`' + $s.drill + '`));if(!b)return 0;b.click();return 1;})()'
+                $rDrill = & $script:cdp $jsDrill
+                if (-not ($rDrill -match "1")) { Write-Host "  WARN: 色块点击失败: $rDrill" }
+                # 等下钻后的子项内容出现（返回上一级钮是 data-tip，UIA 无名不可等）
+                if (Wait-Find "竣工图纸" 8) {
+                    Start-Sleep -Milliseconds 900
+                    $shotD = Shot-Window "$($s.name)-drill"
+                    $okD = Crop-Exact $shotD $dlgEl "tool-$($s.name)-drill.png"
+                    $shotD.Bmp.Dispose()
+                    if ($okD) { Write-Host "  shot ok: tool-$($s.name)-drill.png" }
+                } else { Write-Host "  WARN: 下钻未生效（竣工图纸未出现）" }
+            }
         } catch {
             Write-Host "  FAIL: $($_.Exception.Message)"
             try {
@@ -1010,14 +1210,16 @@ try {
     $all = @(
         # all=true 五场景一律 forceNav：真实粘贴导航回车后列表才持焦点，^a 全选
         # 才生效——跳过导航时焦点悬空，对话框只收到 1 行（2026-12-02 实测）
-        @{ name = "pdf-watermark"; dir = "$Demo\PDF 报告"; row = "2026年度审计报告"; all = $true; forceNav = $true; menu = "PDF 加水印";    title = "PDF 加水印"; wait = @("水印文字"); settle = 1500 },
+        @{ name = "pdf-watermark"; dir = "$Demo\PDF 报告"; row = "2026年度审计报告"; all = $true; forceNav = $true; menu = "PDF 加水印";    title = "PDF 加水印"; wait = @("水印文字"); settle = 1500;
+            preShot = $true; fillTarget = "原文件名"; fillText = "内部资料·禁止外传" },
         @{ name = "pdf-merge";     dir = "$Demo\PDF 报告"; row = "2026年度审计报告"; all = $true; forceNav = $true; menu = "合并为 PDF";    title = "PDF 合并";   wait = @("空白页");     settle = 1200 },
         @{ name = "img-montage";   dir = "$Demo\图片素材"; row = "封面设计";         all = $true; forceNav = $true; menu = "宫格拼图";      title = "宫格拼图";   wait = @("列数");       settle = 1200 },
         @{ name = "xlsx-merge";    dir = "$Demo\报表";     row = "1月销售明细";     all = $true; forceNav = $true; menu = "Excel 合并";    title = "Excel 合并"; wait = @("分表保留");  settle = 1200 },
         @{ name = "batch-rename";  dir = "$Demo\报表";     row = "1月销售明细";     all = $true; forceNav = $true; menu = "批量重命名";    title = "批量重命名"; wait = @("常用任务");  settle = 800;
-            chips = @("批量编号"); waitAfter = "将改名" },
+            preShot = $true; chips = @("批量编号"); waitAfter = "将改名" },
         @{ name = "duplicates";    dir = $Demo;            row = "项目资料";        rowClick = $true; forceNav = $true; menu = "查找重复文件";  title = "重复文件";   wait = @("商务标");    settle = 1500 },
-        @{ name = "dirsizes";      dir = $Demo;            row = "项目资料";        rowClick = $true; forceNav = $true; menu = "空间分析";      title = "空间分析";   wait = @("投标文件");  settle = 1500 }
+        @{ name = "dirsizes";      dir = $Demo;            row = "项目资料";        rowClick = $true; forceNav = $true; menu = "空间分析";      title = "空间分析";   wait = @("投标文件");  settle = 1500;
+            drill = "验收资料" }
     )
     $subset = $all
     if ($Scenarios) {
