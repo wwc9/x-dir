@@ -9922,11 +9922,21 @@ button.np-cal-ym:hover {
   gap: 10px;
   margin-left: auto;
 }
-/* 管理区三控件（Switch / NpSelect / 清空钮）统一 24px 控件行垂直中线 */
+/* 管理区三控件（Switch / NpSelect / 清空钮）统一 24px 控件行垂直中线。
+   Blueprint .bp6-control 默认 block + padding-left 2em + 轨道 -3px 上移，
+   在居中行里下垂/错位（2026-12-03 用户实拍「记录工具使用按钮没对齐」）——
+   配方同 np-search-row 穿透子文件夹开关（2026-11-03 实拍验证）：24px 行内
+   flex 居中 + 清零微调，轨道↔文字恢复 Blueprint 自然间距 */
 .np-stats-manage .bp6-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: var(--np-ctl-h);
+  margin: 0;
   font-size: var(--np-font-ui);
-  min-height: var(--np-ctl-h);
-  margin-bottom: 0;
+}
+.np-stats-manage .bp6-switch .bp6-control-indicator {
+  margin-top: 0;
 }
 .np-stats-wrap {
   width: 100%;
