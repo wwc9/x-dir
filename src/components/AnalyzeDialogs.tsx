@@ -14,6 +14,7 @@ import {
 } from "../lib/ipc";
 import { formatBytes } from "../lib/format";
 import { buildDupCsv, dupWaste } from "../lib/listing";
+import { bumpTool } from "../lib/toolStats";
 import { extOf, fileIcon } from "../lib/fileIcons";
 import { treemap } from "../lib/treemap";
 import { fileNameOf, joinPath } from "../lib/path";
@@ -69,6 +70,7 @@ export function DuplicateDialog({ dir, onDone }: { dir: string; onDone(): void }
       (gs) => {
         if (!live) return;
         setGroups(gs);
+        bumpTool("findDuplicates");
         // 默认保留每组第一份（按路径排序后），其余副本入选删除清单
         const s = new Set<string>();
         for (const g of gs) g.paths.slice(1).forEach((p) => s.add(p));
@@ -191,6 +193,7 @@ export function EmptyScanDialog({ dir, onDone }: { dir: string; onDone(): void }
       (r) => {
         if (!live) return;
         setScan(r);
+        bumpTool("findEmpty");
         setSel(new Set([...r.emptyFiles, ...r.emptyDirs]));
       },
       (e) => live && setError(String(e)),
@@ -308,7 +311,11 @@ export function DirSizeDialog({ dir, onDone }: { dir: string; onDone(): void }) 
     setError("");
     setSel(new Set());
     api.dirSizes(cwd).then(
-      (r) => live && setRows(r),
+      (r) => {
+        if (!live) return;
+        setRows(r);
+        bumpTool("dirSizes");
+      },
       (e) => live && setError(String(e)),
     );
     return () => {
@@ -564,6 +571,7 @@ export function CompareDialog({
       (r) => {
         if (!live) return;
         setRes(r);
+        bumpTool("compareFolders");
         setSelA(new Set(r.aOnly.map((i) => i.rel)));
         setSelB(new Set(r.bOnly.map((i) => i.rel)));
         setSelD(new Set(r.differ.map((i) => i.rel)));

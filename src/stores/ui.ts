@@ -195,6 +195,8 @@ interface UiStore {
   menuPage: boolean;
   /** 工作日历整页（系统热键/顶栏按钮唤起，Esc 返回；2026-11-13 新功能） */
   calendarOpen: boolean;
+  /** 工具使用统计整页（顶栏「更多」菜单唤起，Esc 返回；2026-12-03 新功能） */
+  statsOpen: boolean;
   /** 关于浮窗（Dialog）：工具简介/开源地址/作者 + 更新检查（顶栏信息钮与启动检查共用） */
   aboutOpen: boolean;
   /** 欢迎引导浮窗（2026-11-25）：首次启动自动弹（settings.welcomeSeen 门闸），
@@ -228,6 +230,8 @@ interface UiStore {
   closeMenuPage(): void;
   openCalendar(): void;
   closeCalendar(): void;
+  openStatsPage(): void;
+  closeStatsPage(): void;
   openAbout(): void;
   closeAbout(): void;
   openWelcome(): void;
@@ -249,6 +253,7 @@ export const useUi = create<UiStore>()((set, get) => ({
   settingsTab: null,
   menuPage: false,
   calendarOpen: false,
+  statsOpen: false,
   aboutOpen: false,
   welcomeOpen: false,
   updateCheck: null,
@@ -296,17 +301,17 @@ export const useUi = create<UiStore>()((set, get) => ({
   },
 
   openGlobalSearch() {
-    // 整页互斥（2026-10-16 定案）：打开全盘搜索即退出定制页
-    set({ globalSearch: true, menuPage: false });
+    // 整页互斥（2026-10-16 定案）：打开全盘搜索即退出其余整页
+    set({ globalSearch: true, menuPage: false, calendarOpen: false, statsOpen: false });
   },
 
   closeGlobalSearch() {
     set({ globalSearch: false });
   },
 
-  /** 退出全部整页（全盘搜索/定制/工作日历互斥）：顶栏主界面类按钮先回主界面再执行动作 */
+  /** 退出全部整页（全盘搜索/定制/工作日历/使用统计互斥）：顶栏主界面类按钮先回主界面再执行动作 */
   exitPages() {
-    set({ menuPage: false, globalSearch: false, calendarOpen: false });
+    set({ menuPage: false, globalSearch: false, calendarOpen: false, statsOpen: false });
   },
 
   openSettings(tab) {
@@ -318,8 +323,8 @@ export const useUi = create<UiStore>()((set, get) => ({
   },
 
   openMenuPage() {
-    // 整页互斥：打开定制即退出全盘搜索
-    set({ menuPage: true, globalSearch: false });
+    // 整页互斥：打开定制即退出其余整页
+    set({ menuPage: true, globalSearch: false, calendarOpen: false, statsOpen: false });
   },
 
   closeMenuPage() {
@@ -328,11 +333,20 @@ export const useUi = create<UiStore>()((set, get) => ({
 
   openCalendar() {
     // 整页互斥：打开工作日历即退出全盘搜索/定制页
-    set({ calendarOpen: true, globalSearch: false, menuPage: false });
+    set({ calendarOpen: true, globalSearch: false, menuPage: false, statsOpen: false });
   },
 
   closeCalendar() {
     set({ calendarOpen: false });
+  },
+
+  openStatsPage() {
+    // 整页互斥：打开使用统计即退出其余整页
+    set({ statsOpen: true, globalSearch: false, menuPage: false, calendarOpen: false });
+  },
+
+  closeStatsPage() {
+    set({ statsOpen: false });
   },
 
   openAbout() {

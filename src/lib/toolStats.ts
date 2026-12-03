@@ -1,0 +1,265 @@
+// 工具使用统计（2026-12-03 用户需求「为工具增加一个统计功能，让用户了解自己
+// 使用工具的情况」；指标与图表定案经用户四选：范围 = 工具箱 + 全局功能；指标 =
+// 次数与 Top 排行 / 近 30 天每日趋势 / 分组占比与活跃度；图表 = 零依赖自绘；
+// 入口 = 二级整页 + 顶栏「更多」菜单）。
+//
+// 数据本体 settings.json `toolStats` 由 Rust 端独有写权（config_cmds
+// PATCH_OWNED_KEYS + `stats_bump` 读改写，前端 store 不持有——主窗/截图窗/
+// 剪贴板监听线程多端写入都汇到同一 RMW 通道，见 src-tauri/src/stats.rs）。
+// 前端本文件只做两件事：① 上报（bumpTool，fire-and-forget，失败静默）；
+// ② 页面聚合纯函数（排行/趋势/占比/活跃度，配 vitest）。
+//
+// 口径：只记「成功完成」（job-done ok / api 成功回调），取消与失败不计；
+// 聚合计数不存明细事件流，daily 按保留天数滚动裁剪，体积有界。
+
+import { api } from "./ipc";
+
+export type StatGroup = "pdf" | "img" | "office" | "organize" | "tool" | "global";
+
+export interface StatDef {
+  /** 稳定统计键（settings.json 持久化，改名 = 旧数据悬空） */
+  key: string;
+  group: StatGroup;
+  /** 中文源串（EN 词条同名收录；多数复用既有功能名词条） */
+  label: string;
+}
+
+/** 分组 → 占比条/图例色（--np-tag-* 六色，与日历分类同 token 源，禁裸色值） */
+export const GROUP_COLORS: Record<StatGroup, string> = {
+  pdf: "var(--np-tag-blue)",
+  img: "var(--np-tag-green)",
+  office: "var(--np-tag-purple)",
+  organize: "var(--np-tag-orange)",
+  tool: "var(--np-tag-yellow)",
+  global: "var(--np-tag-red)",
+};
+
+/** 统计键定义表（全量：任务引擎 27 模式 + 非任务工具 11 + 全局功能 4） */
+export const STAT_DEFS: StatDef[] = [
+  // ── PDF（任务引擎 pdf*）──
+  { key: "pdfMerge", group: "pdf", label: "合并为 PDF" },
+  { key: "pdfSplit", group: "pdf", label: "PDF 拆分" },
+  { key: "pdfExtract", group: "pdf", label: "PDF 提取页" },
+  { key: "pdfRemove", group: "pdf", label: "PDF 删除页" },
+  { key: "pdfRotate", group: "pdf", label: "PDF 旋转" },
+  { key: "pdfCompress", group: "pdf", label: "PDF 轻压缩" },
+  { key: "pdfWatermark", group: "pdf", label: "PDF 加水印" },
+  { key: "pdfInsertBlank", group: "pdf", label: "PDF 插入空白页" },
+  { key: "pdfToPng", group: "pdf", label: "PDF 转图片" },
+  { key: "pdfEncrypt", group: "pdf", label: "PDF 加密" },
+  { key: "pdfDecrypt", group: "pdf", label: "PDF 解密" },
+  // ── 图片处理（img*）──
+  { key: "imgCompress", group: "img", label: "图片压缩" },
+  { key: "imgWatermark", group: "img", label: "图片加水印" },
+  { key: "imgConvert", group: "img", label: "图片格式转换" },
+  { key: "imgResize", group: "img", label: "图片尺寸调整" },
+  { key: "imgMontage", group: "img", label: "宫格拼图" },
+  // ── 办公与表格 ──
+  { key: "officeToPdf", group: "office", label: "转为 PDF" },
+  { key: "officeClean", group: "office", label: "清理隐私属性" },
+  { key: "officeToTxt", group: "office", label: "导出文本 TXT" },
+  { key: "csvConvert", group: "office", label: "编码转换" },
+  { key: "eolConvert", group: "office", label: "行尾转换" },
+  { key: "csvMerge", group: "office", label: "CSV 合并" },
+  { key: "xlsxMerge", group: "office", label: "Excel 合并" },
+  { key: "xlsxSplit", group: "office", label: "Excel 拆分" },
+  { key: "textMerge", group: "office", label: "文本合并" },
+  { key: "exportList", group: "office", label: "导出文件清单" },
+  // ── 整理（压缩解压 + 归类查重）──
+  { key: "zip", group: "organize", label: "压缩" },
+  { key: "extract", group: "organize", label: "解压" },
+  { key: "organizeBy", group: "organize", label: "按规则归类" },
+  { key: "findDuplicates", group: "organize", label: "查找重复文件" },
+  { key: "findEmpty", group: "organize", label: "清理空文件/空文件夹" },
+  { key: "dirSizes", group: "organize", label: "空间分析" },
+  { key: "compareFolders", group: "organize", label: "文件夹比较" },
+  // ── 工具 ──
+  { key: "batchRename", group: "tool", label: "批量重命名" },
+  { key: "hashCalc", group: "tool", label: "计算校验值" },
+  { key: "hashVerify", group: "tool", label: "校验核对" },
+  { key: "fileTouch", group: "tool", label: "修改时间与属性" },
+  { key: "createLink", group: "tool", label: "创建链接" },
+  { key: "fileSplit", group: "tool", label: "文件分割" },
+  { key: "fileCombine", group: "tool", label: "文件合并" },
+  // ── 全局功能 ──
+  { key: "gsearch", group: "global", label: "全盘搜索" },
+  { key: "shot", group: "global", label: "截图" },
+  { key: "cliphist", group: "global", label: "剪贴板拾取" },
+  { key: "preview", group: "global", label: "快速预览" },
+];
+
+const DEF_BY_KEY = new Map(STAT_DEFS.map((d) => [d.key, d]));
+
+/** 任务引擎 JobMode → 统计键（copy/move/delete 不统计 = 文件操作定案范围外；
+ *  pdfMerge 与「按文件夹合并」共用 pdfmerge 通道统一计 pdfMerge，
+ *  extract 与「解压到…」共用 extract 通道统一计 extract） */
+export const JOB_MODE_KEYS: Record<string, string> = {
+  pdfmerge: "pdfMerge",
+  pdfsplit: "pdfSplit",
+  pdfextract: "pdfExtract",
+  pdfremove: "pdfRemove",
+  pdfrotate: "pdfRotate",
+  pdfcompress: "pdfCompress",
+  pdfwatermark: "pdfWatermark",
+  pdfinsertblank: "pdfInsertBlank",
+  pdfencrypt: "pdfEncrypt",
+  pdfdecrypt: "pdfDecrypt",
+  pdftopng: "pdfToPng",
+  officetopdf: "officeToPdf",
+  cleanmeta: "officeClean",
+  officetotext: "officeToTxt",
+  convertenc: "csvConvert",
+  converteol: "eolConvert",
+  split: "fileSplit",
+  combine: "fileCombine",
+  mergecsv: "csvMerge",
+  mergetexts: "textMerge",
+  mergexlsx: "xlsxMerge",
+  xlsxsplits: "xlsxSplit",
+  zip: "zip",
+  extract: "extract",
+  imgcompress: "imgCompress",
+  imgwatermark: "imgWatermark",
+  imgconvert: "imgConvert",
+  imgresize: "imgResize",
+  imgmontage: "imgMontage",
+};
+
+/** 统计数据快照（api.statsGet 返回；Rust 侧同构镜像） */
+export interface ToolStats {
+  v: 1;
+  firstDay: string;
+  byTool: Record<string, number>;
+  lastUsed: Record<string, number>;
+  daily: Record<string, number>;
+}
+
+/** 本地时区日期键 "YYYY-MM-DD"（与 Rust 端 today_str 同格式） */
+export function dayKey(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function dayShift(today: string, delta: number): string {
+  const [y, m, d] = today.split("-").map(Number);
+  const dt = new Date(y!, m! - 1, d!);
+  dt.setDate(dt.getDate() + delta);
+  return dayKey(dt);
+}
+
+/** 上报一次成功完成（fire-and-forget：统计永不阻塞主流程、失败静默）。
+ *  Rust 端按档内开关与保留天数裁决落盘，前端不做门控（口径单一来源在后端） */
+export function bumpTool(key: string): void {
+  api.statsBump(key).catch(() => undefined);
+}
+
+/** 累计总次数 */
+export function totalBumps(s: ToolStats): number {
+  let n = 0;
+  for (const k of Object.keys(s.byTool)) n += s.byTool[k] ?? 0;
+  return n;
+}
+
+/** 近 n 天（含今日）总次数 */
+export function rangeTotal(s: ToolStats, n: number, today: string): number {
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += s.daily[dayShift(today, -i)] ?? 0;
+  return sum;
+}
+
+/** 近 n 天逐日序列（升序，含今日；无记录日补 0——趋势柱不断档） */
+export function lastNDays(
+  s: ToolStats,
+  n: number,
+  today: string,
+): { day: string; count: number }[] {
+  const out: { day: string; count: number }[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const day = dayShift(today, -i);
+    out.push({ day, count: s.daily[day] ?? 0 });
+  }
+  return out;
+}
+
+/** 活跃天数 = daily 窗口内有记录的天数（受保留天数窗口约束，页面文案注明） */
+export function activeDays(s: ToolStats): number {
+  return Object.keys(s.daily).length;
+}
+
+/** 连续使用天数：今天有记录自今天起算，否则自昨天起算（今天刚开始用不算断签），
+ *  往回数连续非零日 */
+export function streakDays(s: ToolStats, today: string): number {
+  let start = s.daily[today] ? 0 : -1;
+  let n = 0;
+  while (s.daily[dayShift(today, start)] && n < 3650) {
+    n++;
+    start--;
+  }
+  return n;
+}
+
+export interface TopEntry {
+  key: string;
+  group: StatGroup;
+  label: string;
+  count: number;
+  /** 最近使用（epoch ms，0 = 未知） */
+  last: number;
+}
+
+/** 最常用 Top n（次数降序，同次按键名稳定排序） */
+export function topTools(s: ToolStats, n: number): TopEntry[] {
+  return Object.keys(s.byTool)
+    .map((key) => ({
+      key,
+      count: s.byTool[key] ?? 0,
+      def: DEF_BY_KEY.get(key),
+      last: s.lastUsed[key] ?? 0,
+    }))
+    .filter((x) => x.def && x.count > 0)
+    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+    .slice(0, n)
+    .map((x) => ({
+      key: x.key,
+      group: x.def!.group,
+      label: x.def!.label,
+      count: x.count,
+      last: x.last,
+    }));
+}
+
+export interface GroupTotal {
+  group: StatGroup;
+  count: number;
+  /** 占累计次数百分比（0-100，一位小数；总数 0 = 0） */
+  pct: number;
+}
+
+/** 分组汇总（次数降序；分组名经 i18n 在渲染端翻译，此处只出 id 与数值） */
+export function groupTotals(s: ToolStats): GroupTotal[] {
+  const totals = new Map<StatGroup, number>();
+  let all = 0;
+  for (const def of STAT_DEFS) {
+    const c = s.byTool[def.key] ?? 0;
+    if (c <= 0) continue;
+    totals.set(def.group, (totals.get(def.group) ?? 0) + c);
+    all += c;
+  }
+  const out: GroupTotal[] = [];
+  for (const [group, count] of totals) {
+    out.push({ group, count, pct: all ? Math.round((count / all) * 1000) / 10 : 0 });
+  }
+  return out.sort((a, b) => b.count - a.count || a.group.localeCompare(b.group));
+}
+
+/** 最近使用距今天数（0 = 今天；纯函数，短语翻译在渲染端做：0→今天 / 1→昨天 /
+ *  其余→「{n} 天前」，避免 lib 内嵌模板拼接） */
+export function daysAgo(last: number, now: number): number | null {
+  if (!last) return null;
+  const days = Math.round(
+    (new Date(dayKey(new Date(now))).getTime() -
+      new Date(dayKey(new Date(last))).getTime()) /
+      86_400_000,
+  );
+  return Math.max(0, days);
+}

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 
 import { api } from "../lib/ipc";
+import { bumpTool } from "../lib/toolStats";
 import { AppIcon } from "../components/AppIcon";
 import { GifPlayer } from "./GifPlayer";
 
@@ -127,6 +128,7 @@ export function ShotResult({ boot }: { boot: ResultBoot }) {
         } else if (action === "save") {
           const saved = await api.shotResultSave(boot.file, isGif ? "gif" : undefined);
           if (saved) {
+            bumpTool("shot"); // 工具统计：GIF/长图落盘 = 一次截图完成
             setTip(`已保存 ${saved.split(/[\\/]/).pop()}`);
             setBusy("");
             setTimeout(() => void win.close().catch(() => undefined), 1400);

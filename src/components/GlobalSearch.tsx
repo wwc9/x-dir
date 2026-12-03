@@ -35,6 +35,7 @@ import {
 } from "../lib/columns";
 import { parentPath } from "../lib/path";
 import { revealInActivePane } from "../lib/reveal";
+import { bumpTool } from "../lib/toolStats";
 import { DENSITY } from "../lib/tokens";
 import { dfsPanes } from "../lib/layoutTree";
 import { enqueueDelete, transfer } from "../lib/operations";
@@ -288,6 +289,7 @@ export function GlobalSearchPage() {
           setRes(r);
           setSel(0);
           setLoading(false);
+          bumpTool("gsearch"); // 工具统计：一次有效搜索计一次
           if (query.trim()) {
             const s = useSettings.getState();
             s.update({ recentSearches: pushSearchHistory(s.recentSearches, query) });

@@ -13,6 +13,7 @@ import { api, THIS_PC } from "../lib/ipc";
 import {
   CalendarDays,
   Camera,
+  ChartColumn,
   ClipboardList,
   Copy,
   Ellipsis,
@@ -754,6 +755,14 @@ export function TitleBar() {
                   setMoreOpen(false);
                   if (menuPage) useUi.getState().closeMenuPage();
                   else useUi.getState().openMenuPage();
+                }}
+              />
+              <MenuItem
+                icon={ic(ChartColumn)}
+                text={t("使用统计")}
+                onClick={() => {
+                  setMoreOpen(false);
+                  useUi.getState().openStatsPage();
                 }}
               />
             </Menu>

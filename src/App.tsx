@@ -49,6 +49,7 @@ import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { MenuEditorPage } from "./components/MenuEditorPage";
 import { CalendarPage } from "./components/CalendarPage";
+import { StatsPage } from "./components/StatsPage";
 
 export default function App() {
   const tree = useLayout((s) => s.tree);
@@ -56,6 +57,7 @@ export default function App() {
   const menuPage = useUi((s) => s.menuPage);
   const gsearchOpen = useUi((s) => s.globalSearch);
   const calendarOpen = useUi((s) => s.calendarOpen);
+  const statsOpen = useUi((s) => s.statsOpen);
 
   // 启动：加载设置 → 恢复上次会话（--bench 模式则开 2×5 压测布局）→ 初始化布局/事件/快捷键（§6.9）
   useEffect(() => {
@@ -194,6 +196,7 @@ export default function App() {
               ui.menuPage ||
               ui.globalSearch ||
               ui.calendarOpen ||
+              ui.statsOpen ||
               ui.aboutOpen
             )
               return;
@@ -296,6 +299,7 @@ export default function App() {
                 ui.menuPage ||
                 ui.globalSearch ||
                 ui.calendarOpen ||
+                ui.statsOpen ||
                 ui.aboutOpen
               ) {
                 return; // 有界面占用：只留角标，用户点关于钮仍可见新版提示
@@ -400,6 +404,8 @@ export default function App() {
           <GlobalSearchPage />
         ) : calendarOpen ? (
           <CalendarPage />
+        ) : statsOpen ? (
+          <StatsPage />
         ) : (
           <>
             <Sidebar />

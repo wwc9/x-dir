@@ -101,6 +101,9 @@ const PATCH_OWNED_KEYS: &[&str] = &[
     // 主窗几何（winstate.rs 关窗/退出钩子直写）：前端 store 持有启动时副本，
     // 整对象覆盖会把上次会话的尺寸位置回滚——与 cliphistWinW/H 同理
     "windowState",
+    // 工具使用统计数据（stats.rs record 读改写，前端/截图窗/剪贴板线程多端
+    // 写入）：前端 store 只经 stats_get 读、永不写，save_settings 保磁盘值
+    crate::stats::FIELD,
 ];
 
 #[tauri::command]
@@ -130,6 +133,37 @@ fn save_settings_blocking(json: Value) -> Result<(), String> {
         }
     }
     write_settings_doc(&merged)
+}
+
+/// 工具使用统计上报一次（2026-12-03 用户需求）：键与口径单一来源
+/// lib/toolStats.ts；写入 = stats::record 读改写（开关/保留天数读档裁决，
+/// 与 save_settings 并发窗口同补丁键口径）。失败静默——统计永不影响主流程
+#[tauri::command]
+pub async fn stats_bump(key: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::stats::record(&key))
+        .await
+        .map_err(|e| format!("统计写入线程失败：{e}"))
+}
+
+/// 读取统计快照（统计整页挂载时拉取；含缺字段归一化，不落盘）
+#[tauri::command]
+pub async fn stats_get() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        Ok(crate::stats::snapshot(
+            &load_settings_doc().unwrap_or_else(|| serde_json::json!({})),
+            &crate::stats::today_str(),
+        ))
+    })
+    .await
+    .map_err(|e| format!("统计读取线程失败：{e}"))?
+}
+
+/// 清空统计数据（统计页「清空」钮，confirmDialog 二次确认后调用）
+#[tauri::command]
+pub async fn stats_reset() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(crate::stats::reset)
+        .await
+        .map_err(|e| format!("统计清空线程失败：{e}"))?
 }
 
 #[tauri::command]

@@ -595,6 +595,22 @@ export interface Settings {
   /** 首次启动欢迎引导（2026-11-25）：已看过 = true 不再自动弹出；设置 →
    *  配置页「重新查看欢迎引导」可重开 */
   welcomeSeen: boolean;
+  /** ── 工具使用统计（2026-12-03，数据本体 toolStats 字段 Rust 端独有写权，
+   *  前端 Settings 不含该字段——只读走 api.statsGet）── */
+  /** 统计开关（关闭 = stats_bump 不落盘；统计整页页头可切换） */
+  toolStatsEnabled: boolean;
+  /** daily 滚动窗口保留天数（0 = 永久；Rust 端写入时读档裁剪） */
+  toolStatsKeepDays: number;
+}
+
+/** 工具使用统计快照（stats_get 返回；Rust stats.rs 同构镜像，
+ *  聚合纯函数与键定义在 lib/toolStats.ts） */
+export interface ToolStats {
+  v: 1;
+  firstDay: string;
+  byTool: Record<string, number>;
+  lastUsed: Record<string, number>;
+  daily: Record<string, number>;
 }
 
 /** 自定义右键命令：占位符 %f=全部选中路径（逐个引号包裹） %n=首项文件名 %d=所在目录；
@@ -746,6 +762,8 @@ export const DEFAULT_SETTINGS: Settings = {
   uiGap: 6,
   accent: "default",
   welcomeSeen: false,
+  toolStatsEnabled: true,
+  toolStatsKeepDays: 180,
 };
 export const PAGE_SIZE = 500;
 
@@ -1190,6 +1208,11 @@ export const api = {
   autostartSet: (enabled: boolean) => cmd<void>("autostart_set", { enabled }),
   /** 在资源管理器中定位集中配置文件（settings.json），返回其完整路径供回执 */
   openConfigFolder: () => cmd<string>("open_config_folder"),
+  /** 工具使用统计：上报一次成功完成（键单一来源 lib/toolStats.ts；失败由
+   *  调用方静默）与读取快照（统计整页挂载拉取）；清空 = 移除 toolStats 字段 */
+  statsBump: (key: string) => cmd<void>("stats_bump", { key }),
+  statsGet: () => cmd<ToolStats>("stats_get"),
+  statsReset: () => cmd<void>("stats_reset"),
   /** 快速预览：按编码探测读文本（上限 8MB = 后端 TEXT_READ_CAP；maxBytes 为 u32 勿传更大值） */
   previewReadText: (path: string, maxBytes: number) =>
     cmd<PreviewTextResult>("preview_read_text", { path, maxBytes }),

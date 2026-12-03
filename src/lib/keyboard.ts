@@ -148,7 +148,7 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
   const pageUi = useUi.getState();
   if (
     e.key === "Escape" &&
-    (pageUi.menuPage || pageUi.globalSearch || pageUi.calendarOpen) &&
+    (pageUi.menuPage || pageUi.globalSearch || pageUi.calendarOpen || pageUi.statsOpen) &&
     !pageUi.dialog &&
     !document.querySelector(".bp6-popover")
   ) {
@@ -159,6 +159,8 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
       useUi.getState().closeMenuPage();
     } else if (pageUi.calendarOpen) {
       useUi.getState().closeCalendar();
+    } else if (pageUi.statsOpen) {
+      useUi.getState().closeStatsPage();
     } else {
       useUi.getState().closeGlobalSearch();
     }
@@ -170,7 +172,16 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
   // 方向键会移动背后列表。面板内控件自带按键处理（Blueprint canEscapeKeyClose /
   // 面板 onKeyDown）；功能库面板由 CommandPalette 的 window 捕获监听全权处理
   const ui = useUi.getState();
-  if (ui.dialog || ui.globalSearch || ui.menu || ui.menuPage || ui.palette || ui.calendarOpen) return;
+  if (
+    ui.dialog ||
+    ui.globalSearch ||
+    ui.menu ||
+    ui.menuPage ||
+    ui.palette ||
+    ui.calendarOpen ||
+    ui.statsOpen
+  )
+    return;
   // Ctrl +/-/0：界面缩放（输入框内同样生效，与浏览器缩放习惯一致）
   if ((e.ctrlKey || e.metaKey) && ["=", "+", "-", "0"].includes(e.key)) {
     const s = useSettings.getState();

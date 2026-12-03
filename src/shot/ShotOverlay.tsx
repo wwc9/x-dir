@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 
 import { api } from "../lib/ipc";
+import { bumpTool } from "../lib/toolStats";
 import { initTooltip } from "../lib/tooltip";
 import { DENSITY } from "../lib/tokens";
 import { AppIcon } from "../components/AppIcon";
@@ -1270,6 +1271,7 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
     async (action: "copy" | "pin" | "save") => {
       const s = selRef.current;
       if (!s || busy) return;
+      bumpTool("shot"); // 工具统计：确认选区收尾 = 一次截图完成
       // 收场前冲刷未落盘的滚轮记忆/装饰偏好（防抖窗内退出会丢末次调节）
       flushPrefs();
       setBusy(true);

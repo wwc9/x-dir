@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, type FailReason } from "../lib/ipc";
 import { t } from "../lib/i18n";
 import { JOB_LABELS } from "../lib/island";
+import { bumpTool, JOB_MODE_KEYS } from "../lib/toolStats";
 import { useIsland } from "./island";
 import { usePanes } from "./panes";
 
@@ -181,6 +182,12 @@ export const useJobs = create<JobsStore>()((set, get) => ({
         hook({ ok: d.ok, cancelled: d.cancelled, items: d.items, failed: d.failed });
       }
       let info = get().jobs[d.jobId];
+      // 工具使用统计：成功完成计一次（键映射单一来源 lib/toolStats；
+      // copy/move/delete 不在统计范围 = 映射表无此模式）
+      if (!d.cancelled && !d.failed?.length) {
+        const statKey = JOB_MODE_KEYS[info?.mode ?? ""];
+        if (statKey) bumpTool(statKey);
+      }
       set((s) => {
         const jobs = { ...s.jobs };
         const order = s.order.filter((id) => id !== d.jobId);

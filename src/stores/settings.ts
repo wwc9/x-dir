@@ -148,6 +148,10 @@ function toPlain(s: SettingsStore): Settings {  return {
     uiGap: s.uiGap,
     accent: s.accent,
     welcomeSeen: s.welcomeSeen,
+    // 工具统计的开关/保留天数是普通设置（主窗设置 UI 持有）；数据本体
+    // toolStats 不在 toPlain——Rust 端独有写权，save_settings 经补丁键保磁盘值
+    toolStatsEnabled: s.toolStatsEnabled,
+    toolStatsKeepDays: s.toolStatsKeepDays,
   };
 }
 
@@ -524,6 +528,11 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       merged.accent = DEFAULT_ACCENT_ID;
     // 欢迎引导（2026-11-25）：非布尔脏档回落「未看过」
     if (typeof merged.welcomeSeen !== "boolean") merged.welcomeSeen = false;
+    // 工具使用统计（2026-12-03）：开关脏档回落开；保留天数取白名单档（0 = 永久）
+    if (typeof merged.toolStatsEnabled !== "boolean")
+      merged.toolStatsEnabled = DEFAULT_SETTINGS.toolStatsEnabled;
+    if (![90, 180, 365, 0].includes(merged.toolStatsKeepDays))
+      merged.toolStatsKeepDays = DEFAULT_SETTINGS.toolStatsKeepDays;
     // 分类/着色维度/定期模板（2026-11-13 增强批）：脏档回落默认
     if (!Array.isArray(merged.calendarCategories)) merged.calendarCategories = DEFAULT_SETTINGS.calendarCategories;
     if (merged.calendarColorBy !== "category") merged.calendarColorBy = "status";

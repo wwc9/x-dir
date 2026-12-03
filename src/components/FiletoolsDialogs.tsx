@@ -2,13 +2,14 @@
 // 修改时间与属性 / 文件分割。表单复用 np-bren-form/field 基类 + Seg（np-seg），
 // 结果清单复用 np-dup-list 凹陷容器语言；哈希逐文件串行请求（行级渐进点亮，
 // live 旗标防卸载后 setState）；参数随 settings.dialogPrefs 记忆（同 NewFoldersDialog）。
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { t, useT } from "../lib/i18n";
 import { api, type FileEntry, type HashAlgo, type HashRow, type VerifyReport } from "../lib/ipc";
 import { Button, DialogBody, DialogFooter, InputGroup } from "@blueprintjs/core";
 import { Check, LoaderCircle, Minus, X } from "lucide-react";
 
 import { loadDialogPrefs, saveDialogPrefs } from "../lib/dialogPrefs";
+import { bumpTool } from "../lib/toolStats";
 import { useUi } from "../stores/ui";
 import { useJobs } from "../stores/jobs";
 import { formatBytes } from "../lib/format";
@@ -69,6 +70,8 @@ export function HashCalcDialog({
     entries.map((e) => ({ path: e.path, name: e.name, hash: null, error: null, pending: true })),
   );
   const [busy, setBusy] = useState(true);
+  // 工具统计：首个打开会话只计一次（算法切换重算不重复计）
+  const counted = useRef(false);
 
   // 算法切换 / 入场即逐文件串行哈希（行级 pending → done；live 防卸载竞态）
   useEffect(() => {
@@ -78,6 +81,10 @@ export function HashCalcDialog({
     const step = (): void => {
       if (!live) return;
       if (idx >= entries.length) {
+        if (live && !counted.current) {
+          counted.current = true;
+          bumpTool("hashCalc");
+        }
         live && setBusy(false);
         return;
       }
@@ -232,7 +239,11 @@ export function HashVerifyDialog({ path, onDone }: { path: string; onDone(): voi
   useEffect(() => {
     let live = true;
     api.verifySumsFile(path).then(
-      (r) => live && setReport(r),
+      (r) => {
+        if (!live) return;
+        setReport(r);
+        bumpTool("hashVerify");
+      },
       (e) => live && setError(String(e)),
     );
     return () => {
@@ -389,6 +400,7 @@ export function TouchDialog({
             `${t2("{n} 项失败", { n: r.failed.length })}：${r.failed[0].message}`,
             "error",
           );
+        bumpTool("fileTouch");
         onDone();
       })
       .catch((e) => {

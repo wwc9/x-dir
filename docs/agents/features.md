@@ -665,6 +665,17 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 - **定案 = settings.json `windowState` 键（物理 px {x,y,width,height,maximized}）+ Rust 侧全权托管，前端全链无感**：模块 `src-tauri/src/winstate.rs`（解析/屏内判定纯函数配 cargo test）——关窗即存（主窗 `on_window_event` `CloseRequested` 钩子），`app.exit`/更新静默重启等不经窗口 close 的退出路径由 `.build()+app.run` 回调的 `RunEvent::ExitRequested` 兜底（改自 `Builder::run(context)` 直跑；`App::run` 返回 `()` 不能挂 expect）。最大化/最小化态落盘时读 **Windows 恢复矩形**（`GetWindowPlacement` rcNormalPosition，物理 px，windows crate `Win32_UI_WindowsAndMessaging` 特性本已在树零新依赖）——此时 `outer_position/size` 是最大化框 / -32000 离屏最小化坐标，直接存会把「退出前的尺寸位置」存错。启动还原 = setup 内 `winstate::restore`：settings.json 有档且**屏内有效**（rect 与任一显示器交叠双向 ≥100px 判定，显示器拓扑变更/拔扩展屏后旧坐标视同失效，回落默认 1280×800）→ 先落正常矩形再 `maximize()` 回放（Windows 自动把普通矩形记为恢复矩形，取消最大化即回退出前尺寸位置）→ `show()`；主窗 tauri.conf.json 增 `"visible": false`（防默认位置先闪现，几何就绪再显示，首启无档行为与旧版一致）。写入方唯一：前端 `toPlain` 只挑固定字段，windowState 永不经前端回写；仍入 `PATCH_OWNED_KEYS`（config_cmds）与 cliphistWinW/H 同口径防回滚。裁档容错：解析接受浮点四舍五入、尺寸钳 [200, 16384]、坐标越 i32 域收敛不回绕、字段缺失/类型不符整体回落默认。
 
+### 12.11 工具使用统计（2026-12-03 用户需求「为工具增加一个统计功能，让用户了解自己使用工具的情况」）
+
+**组件与模块**：`components/StatsPage.tsx`（整页 `np-menupage` 壳，App.tsx 条件挂载）+ `lib/toolStats.ts`（统计键/分组定义表 + 页面聚合纯函数，配 vitest）+ Rust `stats.rs`（bump/prune/snapshot 纯函数配 cargo test）+ 命令 `stats_bump`/`stats_get`/`stats_reset`（config_cmds）。指标/图表/入口定案经用户四选：**范围 = 工具箱 + 全局功能；指标 = 次数与 Top 排行 + 近 30 天每日趋势 + 分组占比与活跃度（处理文件量落选不展示、结构不存）；图表 = 零依赖自绘 np-token；入口 = 二级整页 + 顶栏「更多」菜单恒在项**。
+
+- **数据本体 = settings.json `toolStats` 字段，Rust 端独有写权（多 WebView 写入安全的定案关键）**：主窗/截图覆盖窗/结果窗是独立 WebView、剪贴板拾取在 Rust 监听线程——四处写入统一汇到 `stats::record` 读改写单通道（读档 → 判开关与保留天数 → bump → `write_settings_doc` 原子落盘），前端 store 不持有该字段（`toPlain` 不含、`Settings` 类型不含），`save_settings` 经 **`PATCH_OWNED_KEYS` 回填磁盘值**防整对象覆盖回滚（同 cliphistWinW/H / windowState 口径）；读取走 `stats_get`（统计页挂载拉取，含缺字段归一化不落盘）。
+- **结构 = 聚合计数无明细事件流（体积有界）**：`{v:1, firstDay 首次使用日, byTool 键→累计次数, lastUsed 键→最近使用 epoch ms, daily 日期键(本地 YYYY-MM-DD)→次数}`；daily 按保留天数滚动懒裁剪（`toolStatsKeepDays` 90/180 默认/365/0 永久，Rust 写入时读档执行；`shift_day` 日历日位移配测试）。
+- **统计口径 = 只记成功完成**：任务引擎在 `job-done` 且非取消非失败处计一次（`stores/jobs.ts` 单点漏斗，`JOB_MODE_KEYS` 29 模式映射，**copy/move/delete 不在范围**；pdfMerge 与按文件夹合并共用 pdfmerge 通道统一计 pdfMerge，extract/解压到… 统一计 extract）；非任务工具在成功回调埋点：批量重命名/按规则归类/创建链接/导出清单（`lib/operations.ts` 四函数）、计算校验值（首算完成 ref 防算法切换重计）/校验核对/修改时间与属性（FiletoolsDialogs）、查重/清空扫描/空间分析/文件夹比较（AnalyzeDialogs）；全局功能：全盘搜索 = 一次有效搜索完成（GlobalSearch `.then` 非过期分支）、快速预览 = 每次唤起（`stores/preview.ts::openPreview`）、截图 = 确认选区收尾（ShotOverlay finish 漏斗）+ GIF/长图落盘（ShotResult 保存成功）、剪贴板拾取 = 新条目入库成功（cliphist.rs handle_clipboard_change 收尾，Rust 侧 `stats::record`）。上报 `bumpTool` fire-and-forget 失败静默，统计永不影响主流程。
+- **统计键/分组单一来源 = `lib/toolStats.ts` `STAT_DEFS`**（42 键 × 6 组：pdf/img/office/organize/tool/global；键为稳定字符串持久化，改名 = 旧数据悬空）；标签多数复用既有功能名 EN 词条，新增词条见 i18n「工具使用统计整页」块。分组色 = `--np-tag-*` 六色（GROUP_COLORS 映射，与日历分类同 token 源）。
+- **统计页**：数字卡行（累计使用/近 30 天/活跃天数（窗口内有记录天数）/连续使用（streak：今天无记录自昨天起算不断签，纯函数配测））+ 最常用 Top 8 横向条形（名称/条形/count/最近使用相对日）+ 近 30 天迷你柱状（悬停 data-tip 回显日期与次数，零值日轨道色矮格）+ 分组占比堆叠条与图例 + 口径尾注；空态两分支（已关闭 / 暂无记录）。页头管理区 = 「记录工具使用」Switch（`toolStatsEnabled` 脏档回落开）+ 保留天数 NpSelect + 清空钮（confirmDialog 二次确认 → `stats_reset` 幂等移除 toolStats 字段）。整页互斥：`ui.statsOpen` 入 `exitPages` 与其余三页互斥，欢迎/更新自动弹层的占用判定同步纳入；Esc 关闭走 np-menupage 既有 Esc 返回链。
+- **依赖合规**：`time` crate 补 `local-offset` 特性（本地今日键；同树内 MIT/Apache-2.0 仅加特性零新依赖）；前端零新依赖、零新增 token（复用 accent/tag/surface 族）。
+
 ## 13. 横切改造记录（跨功能域批量改造，按时间倒序）
 
 ### 13.0 顶栏显示快捷面板（缩放/主题/语言/毛玻璃四钮合一）

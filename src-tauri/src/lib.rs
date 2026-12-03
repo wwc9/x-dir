@@ -15,6 +15,7 @@ mod ole_dnd;
 mod pdf;
 mod recyclebin;
 mod sheet_fmt;
+mod stats;
 mod watch;
 mod winstate;
 mod worklog;
@@ -345,6 +346,10 @@ pub fn run() {
             // 开机自启开关 + 在资源管理器定位集中配置（设置 → 配置，2026-11-15）
             commands::config_cmds::autostart_set,
             commands::config_cmds::open_config_folder,
+            // 工具使用统计（settings.json toolStats 字段，Rust 端独有写权）
+            commands::config_cmds::stats_bump,
+            commands::config_cmds::stats_get,
+            commands::config_cmds::stats_reset,
             commands::update::fetch_update_manifest,
             commands::update::spawn_update_watchdog,
             commands::terminal::open_terminal,

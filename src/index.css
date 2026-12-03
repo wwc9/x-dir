@@ -9909,3 +9909,169 @@ button.np-cal-ym:hover {
   font-weight: 600;
   color: var(--np-fg);
 }
+
+/* ═══ 工具使用统计整页（np-menupage 壳；2026-12-03 用户需求「为工具增加一个
+   统计功能」；指标/图表定案经用户四选，见 features.md §12.11）。零依赖自绘：
+   数字卡 + 横向条形 Top + 30 天迷你柱状 + 分组占比堆叠条，颜色全部走 token
+   （accent / --np-tag-* 六色与日历分类同源），禁裸色值 ═══ */
+.np-stats-manage {
+  display: flex;
+  align-items: center;
+  gap: var(--np-gutter);
+  margin-left: auto;
+}
+.np-stats-manage .bp6-switch {
+  font-size: var(--np-font-ui);
+  min-height: var(--np-ctl-h);
+}
+.np-stats-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--np-gutter);
+  height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.np-stats-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--np-gutter);
+}
+.np-stats-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  background: var(--np-surface-2);
+  border: 1px solid var(--np-border);
+  border-radius: var(--np-radius-lg);
+}
+.np-stats-card-num {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--np-fg);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.np-stats-card-label {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
+.np-stats-sec {
+  margin-top: 18px;
+}
+.np-stats-sec-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--np-gutter);
+  font-size: var(--np-font-ui);
+  font-weight: 600;
+  color: var(--np-fg);
+  margin-bottom: 8px;
+}
+.np-stats-sec-sub {
+  font-size: var(--np-font-sm);
+  font-weight: 400;
+  color: var(--np-muted);
+}
+.np-stats-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-gap);
+}
+.np-stats-top-row {
+  display: grid;
+  grid-template-columns: 180px 1fr 72px 72px;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+.np-stats-top-label {
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+}
+.np-stats-top-bar {
+  height: 12px;
+  background: var(--np-surface-2);
+  border: 1px solid var(--np-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.np-stats-top-fill {
+  display: block;
+  height: 100%;
+  background: var(--np-accent);
+  border-radius: inherit;
+}
+.np-stats-top-count {
+  text-align: right;
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+  font-variant-numeric: tabular-nums;
+}
+.np-stats-top-last {
+  text-align: right;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  font-variant-numeric: tabular-nums;
+}
+.np-stats-trend {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 76px;
+  padding: 8px 10px;
+  background: var(--np-surface-2);
+  border: 1px solid var(--np-border);
+  border-radius: var(--np-radius-lg);
+}
+.np-stats-trend-col {
+  flex: 1 1 0;
+  min-width: 3px;
+  background: var(--np-accent);
+  border-radius: 2px 2px 0 0;
+}
+/* 零使用日 = 轨道色矮格（与有值柱同位对齐，趋势不断档） */
+.np-stats-trend-col.is-zero {
+  background: var(--np-border);
+}
+.np-stats-share {
+  display: flex;
+  height: 16px;
+  background: var(--np-surface-2);
+  border: 1px solid var(--np-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.np-stats-share-seg {
+  display: block;
+  min-width: 3px;
+}
+.np-stats-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-gap) 16px;
+  margin-top: 8px;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
+.np-stats-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.np-stats-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.np-stats-legend-num {
+  color: var(--np-fg);
+}
+.np-stats-foot {
+  margin-top: 18px;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
