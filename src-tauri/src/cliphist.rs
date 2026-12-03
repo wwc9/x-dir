@@ -1015,8 +1015,9 @@ fn handle_clipboard_change(app: &AppHandle) {
         let keep_days = h.keep_days.load(Ordering::SeqCst);
         let _ = cleanup(&conn, capacity, keep_days, now);
     }
-    // 工具使用统计：新条目入库成功 = 剪贴板拾取 +1（开关由 stats::record 读档裁决）
-    crate::stats::record("cliphist", 1, 0);
+    // 工具使用统计：新条目入库成功 = 剪贴板拾取 +1（开关由 record 读档裁决），
+    // 并广播最新快照供统计页实时刷新
+    crate::stats::record_and_notify(app, "cliphist", 1, 0);
     let _ = app.emit("cliphist-updated", ());
 }
 

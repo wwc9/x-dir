@@ -13,6 +13,7 @@
 //! 纯函数（bump/prune/snapshot）配 cargo test。
 
 use serde_json::{Map, Value, json};
+use tauri::Emitter;
 
 /// settings.json 中的字段名（前端 Settings 类型不含此字段，只读走 stats_get）
 pub const FIELD: &str = "toolStats";
@@ -229,6 +230,26 @@ pub fn record(key: &str, files: i64, bytes: i64) {
     if let Err(e) = crate::config::write_settings_doc(&doc) {
         log::warn!("工具统计写入失败：{e}");
     }
+}
+
+/// 统计更新广播事件名：页面挂载 listen，任何窗口/线程写入即推最新快照
+pub const UPDATE_EVENT: &str = "stats-updated";
+
+/// 广播当前快照（record 落盘后调用；无监听窗口时为低成本空操作）
+pub fn notify(app: &tauri::AppHandle) {
+    let snap = snapshot(
+        &crate::config::load_settings_doc().unwrap_or_else(|| json!({})),
+        &today_str(),
+    );
+    if let Err(e) = app.emit(UPDATE_EVENT, snap) {
+        log::warn!("统计更新广播失败：{e}");
+    }
+}
+
+/// 记录并广播（封装 record + notify，供有 AppHandle 的调用方一步到位）
+pub fn record_and_notify(app: &tauri::AppHandle, key: &str, files: i64, bytes: i64) {
+    record(key, files, bytes);
+    notify(app);
 }
 
 /// 清空统计数据（统计页「清空」钮）：从文档移除 toolStats 字段后原子落盘；

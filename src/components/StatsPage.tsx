@@ -11,6 +11,7 @@
 // toolStats（Rust 端独有写权）：挂载 api.statsGet 拉取；页头管理区 = 开关 /
 // 保留天数（普通设置字段）+ 清空（stats_reset，二次确认）。
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { Button, Switch } from "@blueprintjs/core";
 import {
   Activity,
@@ -106,6 +107,16 @@ export function StatsPage() {
       .statsGet()
       .then(setStats)
       .catch((e) => useUi.getState().toast(t("统计读取失败：{e}", { e: String(e) }), "error"));
+    // 实时刷新：任何窗口/线程的统计写入（stats_bump/剪贴板入库）广播最新
+    // 快照，页面挂着即随使用实时变动（stats.rs UPDATE_EVENT）
+    let live = true;
+    const un = listen<ToolStats>("stats-updated", (e) => {
+      if (live) setStats(e.payload);
+    });
+    return () => {
+      live = false;
+      void un.then((f) => f());
+    };
   }, []);
 
   const refresh = () => {
