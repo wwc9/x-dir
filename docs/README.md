@@ -18,6 +18,7 @@ X-Dir 是一款 Windows 桌面文件管理器（Tauri 2 + React 19 + Rust）。�
 | [docs/agents/ui-standards.md](agents/ui-standards.md) | UI 标准规范详版：设计 token、组件选用优先级、密度、图标四档、二级页面规范、参数面板对齐细则与验收清单 |
 | [docs/agents/features.md](agents/features.md) | 功能定案清单：各功能域（基础组件/浏览/搜索/预览/PDF/办公/图片/工具箱/截图/剪贴板等）的组件选型、模块归属、实现定案与注意事项 |
 | [docs/agents/opensource.md](agents/opensource.md) | 开源合规详版：协议红线与打回台账、依赖白名单选型台账、THIRD-PARTY-NOTICES 生成 |
+| [docs/agents/promo.md](agents/promo.md) | 宣传物料与实机截图规范：`PROMO.md` 分镜结构与图片路径口径、截图硬性口径（150% 缩放/过程图组/演示数据/隐私）、采集脚本 `tools/readme-shots.ps1` 用法与自动化坑铁律 |
 | [docs/release.md](release.md) | Gitee/GitHub 双端 Release 发布流程：版本/构建/发行说明/发布步骤/坑速查 |
 | [docs/screenshots/](screenshots/) | README 用界面截图 |
 
