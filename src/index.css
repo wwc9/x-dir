@@ -10189,132 +10189,70 @@ button.np-cal-ym:hover {
 .np-heat-legend .np-heat-cell {
   display: inline-block;
 }
-/* ── Top 环形排行：径向弧条图（左）+ 排名清单（右）── */
-.np-rad-flex {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-.np-rad-chart {
-  width: 216px;
-  height: 216px;
-  flex: none;
-  position: relative;
-}
-.np-rad-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.np-rad-svg path:hover {
-  filter: brightness(1.08);
-}
-.np-rad-list {
-  flex: 1 1 auto;
-  min-width: 0;
+/* ── Top 发光渐变横条（2026-12-03 用户选定 HTML 预览方案一）：
+   渐变填充 + accent 淡光，浅/深主题 token 自适应 ── */
+.np-glow-bars {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  flex: 1 1 auto;
+  justify-content: space-evenly;
 }
-.np-rad-row {
-  display: flex;
-  align-items: center;
+.np-glow-row {
+  display: grid;
+  grid-template-columns: 18px 96px minmax(0, 1fr) 44px;
   gap: 10px;
-  min-height: 26px;
+  align-items: center;
+  min-height: 30px;
   padding: 2px 6px;
   border-radius: var(--np-radius);
-  transition: background 0.12s ease;
 }
-.np-rad-row:hover {
+.np-glow-row:hover {
   background: var(--np-hover);
 }
-.np-rad-rank {
-  width: 18px;
-  text-align: center;
+.np-glow-rank {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.np-rad-row.is-top .np-rad-rank {
+.np-glow-row.is-top .np-glow-rank {
   color: var(--np-accent);
   font-weight: 600;
 }
-.np-rad-name {
-  flex: 1 1 auto;
-  min-width: 0;
+.np-glow-name {
   font-size: var(--np-font-ui);
   color: var(--np-fg);
 }
-.np-rad-count {
+.np-glow-track {
+  height: 12px;
+  background: color-mix(in srgb, var(--np-accent) 8%, var(--np-surface-2));
+  border-radius: 999px;
+  overflow: hidden;
+}
+.np-glow-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--np-accent) 72%, var(--np-surface)),
+    var(--np-accent)
+  );
+  box-shadow: 0 0 10px color-mix(in srgb, var(--np-accent) 38%, transparent);
+}
+.np-glow-val {
   font-size: var(--np-font-ui);
-  font-weight: 500;
   color: var(--np-fg);
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* ── 功能分组占比：环形图（左）+ 图例（右）── */
-.np-share-flex {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
+/* ── 功能分组构成：雷达图（2026-12-03 撤占比环形图改雷达）── */
+.np-stats-chart .recharts-polar-grid-concentric path {
+  stroke: var(--np-border);
 }
-.np-stats-cell.is-5 .np-share-flex {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-}
-.np-stats-cell.is-5 .np-share-donut {
-  width: 100%;
-  max-width: 208px;
-  margin: 0 auto;
-}
-.np-stats-cell.is-5 .np-stats-legend {
-  grid-template-columns: 1fr;
-}
-.np-share-donut {
-  position: relative;
-  width: 208px;
-  flex: none;
-}
-.np-share-center {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  pointer-events: none;
-}
-.np-share-center .np-stats-card-num {
-  font-size: 18px;
-}
-.np-stats-legend {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 6px 18px;
-  flex: 1;
-  align-content: center;
-}
-.np-stats-legend-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  min-height: 22px;
-  font-size: var(--np-font-ui);
-  color: var(--np-fg);
-}
-.np-stats-legend-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  flex: none;
-}
-.np-stats-legend-num {
-  margin-left: auto;
-  color: var(--np-muted);
+.np-stats-chart .recharts-polar-radius-axis-tick text {
+  fill: var(--np-muted);
+  font-size: var(--np-font-sm);
   font-variant-numeric: tabular-nums;
 }
 .np-stats-foot {

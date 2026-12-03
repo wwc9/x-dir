@@ -25,11 +25,12 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
   ResponsiveContainer,
-  Sector,
   Tooltip,
   XAxis,
   YAxis,
@@ -41,7 +42,6 @@ import { confirmDialog, useUi } from "../stores/ui";
 import { t, useT } from "../lib/i18n";
 import {
   activeDays,
-  GROUP_COLORS,
   groupTotals,
   heatGrid,
   lastNDays,
@@ -147,29 +147,7 @@ export function StatsPage() {
   const tops = stats ? topTools(stats, TOP_N) : [];
   const trend = stats ? lastNDays(stats, TREND_DAYS, today) : [];
   const groups = stats ? groupTotals(stats) : [];
-  // 夜莺玫瑰扇形：角度 = 占比，半径随次数递增（0.58–1.0 × 基准半径，双重编码）
-  const maxGroup = groups.length ? Math.max(...groups.map((g) => g.count)) : 1;
-  // eslint 不在工具链内；shape 回调入参为 recharts 内部扇区属性，宽化收窄
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const roseShape = (props: any) => {
-    const count = Number(props?.payload?.count ?? 0);
-    const outer = Number(props?.outerRadius ?? 88);
-    const { payload: _payload, ...rest } = props ?? {};
-    return (
-      <Sector
-        {...rest}
-        outerRadius={Math.round(outer * (0.58 + 0.42 * (count / maxGroup)))}
-      />
-    );
-  };
   const maxTop = tops[0]?.count ?? 1;
-  // 环形排行几何：rank1 最外环向内排布，弧长 = 次数/maxTop × 360°（精确满圈）
-  const RAD_OUTER = 104;
-  const RAD_BAND = 11;
-  const radBands = tops.map((r, i) => {
-    const outer = RAD_OUTER - i * RAD_BAND;
-    return { r, inner: outer - (RAD_BAND - 2), outer, sweep: (r.count / maxTop) * 360 };
-  });
   // 热力图窗口 = 完整保留窗口（2026-12-03 用户定案「默认展示完整的方格和
   // 横纵坐标」，撤上一轮的成长窗口收缩）；0 永久 → 365 一年视图）
   const heatDays = keepDays > 0 ? Math.min(keepDays, 365) : 365;
@@ -365,122 +343,60 @@ export function StatsPage() {
                   </ResponsiveContainer>
                 </div>
               </div>
-              {/* 最常用 Top 排行：环形排行（自绘扇形——recharts 极坐标域自动加
-                  padding 致最长弧不满圈，角度自算精确满圈；SVG data-tip 与空间
-                  分析树图同通道），色 = 组，中心 = 累计总量；右侧排名清单给精确值 */}
+              {/* 最常用 Top 排行（2026-12-03 用户选定 HTML 预览方案一）：发光渐变
+                  横条（方案一深色大屏样式的 token 化落地——渐变填充 + accent 淡光，
+                  浅/深主题自适应），前三名徽标强调 */}
               <div className="np-stats-panel np-stats-cell is-7">
                 {secTitle(
                   t2("最常用功能"),
                   t2("共 {n} 项用过", { n: Object.keys(stats.byTool).length }),
                 )}
-                <div className="np-rad-flex">
-                  <div className="np-rad-chart">
-                    <svg viewBox="0 0 220 220" className="np-rad-svg">
-                      {radBands.map(({ r, inner, outer }) => (
-                        <Sector
-                          key={`${r.key}-bg`}
-                          cx={110}
-                          cy={110}
-                          innerRadius={inner}
-                          outerRadius={outer}
-                          startAngle={90}
-                          endAngle={90 - 360}
-                          fill="var(--np-surface-2)"
-                        />
-                      ))}
-                      {radBands.map(({ r, inner, outer, sweep }) => (
-                        <Sector
-                          key={r.key}
-                          cx={110}
-                          cy={110}
-                          innerRadius={inner}
-                          outerRadius={outer}
-                          startAngle={90}
-                          endAngle={90 - sweep}
-                          fill={GROUP_COLORS[r.group]}
-                          cornerRadius={5}
-                          data-tip={`${t2(r.label)} · ${t2("{n} 次", { n: r.count.toLocaleString() })}`}
-                        />
-                      ))}
-                    </svg>
-                    <div className="np-share-center">
-                      <span className="np-stats-card-num">{total.toLocaleString()}</span>
-                      <span className="np-stats-card-label">{t2("累计使用")}</span>
-                    </div>
-                  </div>
-                  <div className="np-rad-list">
-                    {tops.map((r, i) => (
-                      <div
-                        key={r.key}
-                        className={`np-rad-row${i < 3 ? " is-top" : ""}`}
-                        data-tip={t2(GROUP_LABELS[r.group])}
-                      >
-                        <span className="np-rad-rank">{i + 1}</span>
+                <div className="np-glow-bars">
+                  {tops.map((r, i) => (
+                    <div
+                      key={r.key}
+                      className={`np-glow-row${i < 3 ? " is-top" : ""}`}
+                      data-tip={t2(GROUP_LABELS[r.group])}
+                    >
+                      <span className="np-glow-rank">{i + 1}</span>
+                      <span className="np-glow-name np-ellipsis">{t2(r.label)}</span>
+                      <span className="np-glow-track">
                         <span
-                          className="np-stats-legend-dot"
-                          style={{ background: GROUP_COLORS[r.group] }}
+                          className="np-glow-fill"
+                          style={{ width: `${Math.max(4, (r.count / maxTop) * 100)}%` }}
                         />
-                        <span className="np-rad-name np-ellipsis">{t2(r.label)}</span>
-                        <span className="np-rad-count">{r.count.toLocaleString()}</span>
-                      </div>
-                    ))}
-                  </div>
+                      </span>
+                      <span className="np-glow-val">{r.count.toLocaleString()}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
-              {/* 功能分组占比：recharts 环形图（轨道底环 + --np-tag-* 六色 +
-                  中心累计总量）+ 图例竖排——单组满环有轨道衬托不再突兀 */}
+              {/* 功能分组构成（2026-12-03 用户定案撤占比环形图，改分组雷达）：
+                  6 组辐条闭合成使用构成形状——平环比不了组间量级，雷达可以 */}
               <div className="np-stats-panel np-stats-cell is-5">
-                {secTitle(t2("功能分组占比"))}
-                <div className="np-share-flex">
-                  <div className="np-share-donut np-stats-chart">
-                    <ResponsiveContainer width="100%" height={172}>
-                      <PieChart>
-                        <Tooltip formatter={fmtCount} />
-                        {/* 轨道底环：单组满环/多组扇区空隙都有容器衬托（不入 tooltip） */}
-                        <Pie
-                          data={[{ v: 1 }]}
-                          dataKey="v"
-                          innerRadius={40}
-                          outerRadius={88}
-                          cornerRadius={4}
-                          strokeWidth={0}
-                          fill="var(--np-surface-2)"
-                          isAnimationActive={false}
-                          tooltipType="none"
-                        />
-                        <Pie
-                          shape={roseShape}
-                          data={groups.map((g) => ({ ...g, name: t2(GROUP_LABELS[g.group]) }))}
-                          dataKey="count"
-                          nameKey="name"
-                          innerRadius={40}
-                          outerRadius={88}
-                          paddingAngle={2}
-                          cornerRadius={4}
-                          strokeWidth={0}
-                        >
-                          {groups.map((g) => (
-                            <Cell key={g.group} fill={GROUP_COLORS[g.group]} />
-                          ))}
-                        </Pie>
-                      </PieChart>
-                    </ResponsiveContainer>
-                    <div className="np-share-center">
-                      <span className="np-stats-card-num">{total.toLocaleString()}</span>
-                      <span className="np-stats-card-label">{t2("累计使用")}</span>
-                    </div>
-                  </div>
-                  <div className="np-stats-legend">
-                    {groups.map((g) => (
-                      <span key={g.group} className="np-stats-legend-item">
-                        <span className="np-stats-legend-dot" style={{ background: GROUP_COLORS[g.group] }} />
-                        {t2(GROUP_LABELS[g.group])}
-                        <span className="np-stats-legend-num">
-                          {t2("{n} 次", { n: g.count.toLocaleString() })} · {g.pct}%
-                        </span>
-                      </span>
-                    ))}
-                  </div>
+                {secTitle(
+                  t2("功能分组构成"),
+                  t2("{n} 组 · 雷达对比", { n: groups.length }),
+                )}
+                <div className="np-stats-chart">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <RadarChart
+                      data={groups.map((g) => ({ ...g, name: t2(GROUP_LABELS[g.group]) }))}
+                      outerRadius="72%"
+                    >
+                      <PolarGrid stroke="var(--np-border)" />
+                      <PolarAngleAxis dataKey="name" tickLine={false} />
+                      <PolarRadiusAxis tickCount={4} tickLine={false} axisLine={false} />
+                      <Tooltip formatter={fmtCount} />
+                      <Radar
+                        dataKey="count"
+                        stroke="var(--np-accent)"
+                        strokeWidth={2}
+                        fill="var(--np-accent)"
+                        fillOpacity={0.16}
+                      />
+                    </RadarChart>
+                  </ResponsiveContainer>
                 </div>
               </div>
               </div>
