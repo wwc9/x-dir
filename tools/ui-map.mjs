@@ -15,55 +15,23 @@
 // ⚠ 快照有态：文件列表虚拟滚动只含当前渲染行；菜单/弹层只有开着才在 DOM——
 //   要抓菜单项先让菜单开着再 dump。
 // 物理原点优先级：--origin（PS GetWindowRect 真值，录制管线必传）> CDP bounds
-// 反推倍率定标 > screenX 估算（WebView2 zoom 下与物理坐标无一致比例，实测
-// 不可靠，仅供参考）。
+// （尺寸 vs 视口方向性余量自动判单位）> screenX 估算（WebView2 zoom 下与物理
+// 坐标无一致比例，实测不可靠，仅供参考）。
 //
 // 用法：node tools/ui-map.mjs [port] [--out <file>] [--all | --target <标题子串>]
 //       [--origin <物理x,物理y>]
 //   port 默认 9223（promo-video.ps1 同款）；默认仅主窗（标题恰为 "X-Dir"，
 //   同 cdp-eval.mjs 口径），--all = 全部 page target（主窗+剪贴板/截图浮窗）。
 //   输出 JSON（2 空格缩进）到 stdout，--out 同时落盘。
+//   本文件同时是库：uiMapWalker/resolveOrigin/getBounds/dumpWindow 供
+//   promo-scene.mjs 等导入复用（main 守卫保证 import 不触发 CLI）。
 import { writeFileSync } from "node:fs";
-
-const args = process.argv.slice(2);
-let port = "9223", outFile = "", all = false, targetSub = "", originOverride = null;
-for (let i = 0; i < args.length; i++) {
-  const a = args[i];
-  if (a === "--out") outFile = args[++i] ?? "";
-  else if (a === "--all") all = true;
-  else if (a === "--target") targetSub = args[++i] ?? "";
-  else if (a === "--origin") {
-    const m = String(args[++i] ?? "").match(/^(-?\d+),(-?\d+)$/);
-    if (!m) { console.error("--origin 格式应为 物理x,物理y"); process.exit(1); }
-    originOverride = { x: Number(m[1]), y: Number(m[2]) };
-  }
-  else if (a === "-h" || a === "--help") { usage(); process.exit(0); }
-  else if (/^\d+$/.test(a)) port = a;
-  else { console.error("未知参数: " + a); usage(); process.exit(1); }
-}
-if (all && targetSub) { console.error("--all 与 --target 二选一"); process.exit(1); }
-
-function usage() {
-  console.error("usage: node tools/ui-map.mjs [port] [--out <file>] [--all | --target <标题子串>] [--origin <x,y>]");
-}
-
-const list = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
-const pages = list.filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
-let targets;
-if (all) targets = pages;
-else if (targetSub) targets = pages.filter((t) => t.title.includes(targetSub));
-else {
-  const main = pages.find((t) => t.title === "X-Dir") ?? pages[0];
-  targets = main ? [main] : [];
-}
-if (!targets.length) {
-  console.error("no page target: " + JSON.stringify(list.map((t) => t.url)));
-  process.exit(1);
-}
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 // 页面内遍历器：toString 后经 Runtime.evaluate 执行，必须自包含、返回纯值。
 // 交互元素集合 = button/input/textarea/select/a[href]/[role]/[data-tip]/.np-row。
-function uiMapWalker() {
+export function uiMapWalker() {
   const out = [];
   let hiddenSkipped = 0;
   const SEL = "button,input,textarea,select,a[href],[role],[data-tip],.np-row";
@@ -147,7 +115,7 @@ function uiMapWalker() {
 
 // 窗口物理 bounds：页面 ws 上 Browser.getWindowForTarget 在 WebView2 不可用
 // （实测报错），退浏览器端点（/json/version 的 ws）再试；仍失败返回 null。
-async function getBounds(port, targetId) {
+export async function getBounds(port, targetId) {
   const ver = await (await fetch("http://127.0.0.1:" + port + "/json/version")).json();
   const ws = new WebSocket(ver.webSocketDebuggerUrl);
   return await new Promise((resolve) => {
@@ -181,7 +149,7 @@ async function getBounds(port, targetId) {
 // ⚠ screenX 估算不可靠：WebView2 zoom 下实测与物理坐标无一致比例（同一次采样
 //   x≈phys/1.5 而 y≈phys/2，自相矛盾）——录制管线必须传 --origin 真值
 //   （PS GetWindowRect），估算只作无真值时的粗略参考，unit 字段标明来源。
-function resolveOrigin(bounds, m, override) {
+export function resolveOrigin(bounds, m, override) {
   const dpr = m.dpr;
   const [iw, ih] = m.viewport;
   const estimate = {
@@ -213,7 +181,7 @@ function resolveOrigin(bounds, m, override) {
 // 单窗 dump：bounds 走浏览器端点兜底链，页面求值走页面 ws。
 // ⚠ 所有出径必须 ws.close()——不关则活跃句柄吊住事件循环，node 永不退出，
 //   调用方（PS）随之挂死（2026-12-04 首跑实测）。
-async function dumpWindow(port, t, override) {
+export async function dumpWindow(port, t, override) {
   const bounds = await getBounds(port, t.id);
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   return await new Promise((resolve, reject) => {
@@ -248,7 +216,7 @@ async function dumpWindow(port, t, override) {
       if (msg.id === 2) {
         if (msg.error) { clearTimeout(timer); try { ws.close(); } catch {} reject(new Error(msg.error.message)); }
         else if (msg.result?.exceptionDetails) {
-          clearTimeout(timer); try { ws.close(); } catch {};
+          clearTimeout(timer); try { ws.close(); } catch {}
           reject(new Error(msg.result.exceptionDetails.exception?.description ?? "page exception"));
         } else finish(msg.result?.result?.value);
       }
@@ -257,32 +225,78 @@ async function dumpWindow(port, t, override) {
   });
 }
 
-const windows = [];
-for (const t of targets) {
-  try { windows.push(await dumpWindow(port, t, originOverride)); }
-  catch (e) { console.error("WARN dump 失败 [" + t.title + "]: " + e.message); }
+function parseArgs(args) {
+  const opts = { port: "9223", outFile: "", all: false, targetSub: "", originOverride: null };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--out") opts.outFile = args[++i] ?? "";
+    else if (a === "--all") opts.all = true;
+    else if (a === "--target") opts.targetSub = args[++i] ?? "";
+    else if (a === "--origin") {
+      const m = String(args[++i] ?? "").match(/^(-?\d+),(-?\d+)$/);
+      if (!m) { console.error("--origin 格式应为 物理x,物理y"); process.exit(1); }
+      opts.originOverride = { x: Number(m[1]), y: Number(m[2]) };
+    }
+    else if (a === "-h" || a === "--help") { usage(); process.exit(0); }
+    else if (/^\d+$/.test(a)) opts.port = a;
+    else { console.error("未知参数: " + a); usage(); process.exit(1); }
+  }
+  return opts;
 }
 
-const report = {
-  tool: "ui-map",
-  port: Number(port),
-  generatedAt: new Date().toISOString(),
-  locatorVocab: {
-    "tip:xx": "button[data-tip] 含匹配 → promo-video Cdp-Click-Tip / cdp-click.mjs(rect)",
-    "row:xx": ".np-row 文本含匹配 → Cdp-Row-Click",
-    "menu:xx": ".bp6-menu-item 文本含匹配 → Cdp-Menu-Click（菜单须开着）",
-    "text:xx": "button/a 精确文本 → Cdp-Click-Text",
-    "css:xx": "np-*/bp6-* 结构路径兜底 → querySelector 直查",
-  },
-  notes: [
-    "快照有态：虚拟滚动列表只含当前渲染行；菜单/弹层开着才在 DOM。",
-    "rect = 视口 CSS px（可直喂 cdp-click.mjs trusted 点击）；phys = 物理屏幕 px（PS 真实鼠标用）。",
-    "物理原点优先级 --origin 真值 > CDP bounds 反推倍率定标 > screenX 估算（origin.unit 标明来源）。",
-    "bounds 路径的 phys 以 webview client 为原点（与 PS GetWindowRect 窗口原点差 ≤~30px 不可见命中边，元素间相对位置精确）。",
-  ],
-  windows,
-};
+function usage() {
+  console.error("usage: node tools/ui-map.mjs [port] [--out <file>] [--all | --target <标题子串>] [--origin <x,y>]");
+}
 
-const json = JSON.stringify(report, null, 2);
-if (outFile) { writeFileSync(outFile, json, "utf8"); console.error("written: " + outFile); }
-console.log(json);
+async function runUiMap(opts) {
+  const list = await (await fetch("http://127.0.0.1:" + opts.port + "/json/list")).json();
+  const pages = list.filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
+  let targets;
+  if (opts.all) targets = pages;
+  else if (opts.targetSub) targets = pages.filter((t) => t.title.includes(opts.targetSub));
+  else {
+    const main = pages.find((t) => t.title === "X-Dir") ?? pages[0];
+    targets = main ? [main] : [];
+  }
+  if (!targets.length) {
+    throw new Error("no page target: " + JSON.stringify(list.map((t) => t.url)));
+  }
+  const windows = [];
+  for (const t of targets) {
+    try { windows.push(await dumpWindow(opts.port, t, opts.originOverride)); }
+    catch (e) { console.error("WARN dump 失败 [" + t.title + "]: " + e.message); }
+  }
+  return {
+    tool: "ui-map",
+    port: Number(opts.port),
+    generatedAt: new Date().toISOString(),
+    locatorVocab: {
+      "tip:xx": "button[data-tip] 含匹配 → promo-video Cdp-Click-Tip / cdp-click.mjs(rect)",
+      "row:xx": ".np-row 文本含匹配 → Cdp-Row-Click",
+      "menu:xx": ".bp6-menu-item 文本含匹配 → Cdp-Menu-Click（菜单须开着）",
+      "text:xx": "button/a 精确文本 → Cdp-Click-Text",
+      "css:xx": "np-*/bp6-* 结构路径兜底 → querySelector 直查",
+    },
+    notes: [
+      "快照有态：虚拟滚动列表只含当前渲染行；菜单/弹层开着才在 DOM。",
+      "rect = 视口 CSS px（可直喂 cdp-click.mjs trusted 点击）；phys = 物理屏幕 px（PS 真实鼠标用）。",
+      "物理原点优先级 --origin 真值 > CDP bounds 反推倍率定标 > screenX 估算（origin.unit 标明来源）。",
+      "bounds 路径的 phys 以 webview client 为原点（与 PS GetWindowRect 窗口原点差 ≤~30px 不可见命中边，元素间相对位置精确）。",
+    ],
+    windows,
+  };
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  let report;
+  try { report = await runUiMap(opts); }
+  catch (e) { console.error(e.message); process.exit(1); }
+  const json = JSON.stringify(report, null, 2);
+  if (opts.outFile) { writeFileSync(opts.outFile, json, "utf8"); console.error("written: " + opts.outFile); }
+  console.log(json);
+}
+
+// main 守卫：直接执行时跑 CLI；被 import（promo-scene.mjs 等）时不触发
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (isMain) await main();

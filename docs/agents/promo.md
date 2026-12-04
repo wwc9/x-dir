@@ -108,6 +108,55 @@
     永不退出、调用方 PS 随之挂死（2026-12-04 首跑实证，cdp-eval.mjs 有
     close 范本）。
 
+### 3.2 声明式分镜 runner `tools/promo-scene.mjs`（2026-12-04 新增）
+
+- **分工**：AI 写分镜 = 产出声明层 JSON（词汇表见 `tools/promo-scene.mjs` 头注、
+  实例见 `tools/promo-scenes.json`——现有 12 分镜的逐字转换），runner 经 CDP
+  DOM 通道逐步执行；机器级动作（应用重启 / 窗口矩形锁定 / 录制管道）仍归 PS
+  宿主（promo-video.ps1），分段用 `--first/--last`（10 号首启重启在两段之间
+  由宿主完成）。
+- **用法**：`node tools/promo-scene.mjs tools/promo-scenes.json --port 9223
+  [--first 0 --last 9] [--gap 3000] [--vars demo=E:\xdir-demo]
+  [--diagDir verify-out] [--list]`。任一场景失败自动落 diag（ui-map 快照 +
+  body 文本摘录）到 `--diagDir`，记失败继续下一场景（同 promo-video.ps1
+  Scene 行为）；结束汇总、任一失败 exit 1。
+- **E2E 冒烟**：`verify-out/promo-scene-harness.ps1`（gitignore，ASCII 纯净）
+  = promo-demo bootstrap + vite + debug exe + 矩形锁定 + 两段执行 +
+  首启重启 + 清理还原；2026-12-04 实测 12 场景全绿。加录制 = 宿主在场景执行
+  期间开 FrameGrab→ffmpeg 管道（promo-video.ps1 现成实现）。
+- **演示树/种子配置一律走 `tools/promo-demo.mjs`**（node UTF-8 路径；PS 5.1
+  无 BOM 写中文文件名必乱码）。参数 `--demo/--exeDir/--force/--uiZoom`。
+
+### 3.3 录制自动化实测坑二轮（12-12-04 全部实机复现，违反必翻车）
+
+1. **行选中发生在 mousedown**：合成 `.click()` 只派发 click，不产生选中态
+   （Space 预览/工具对话框的"当前选中"全为空）——凡"选中行"语义一律
+   `realClick` 步骤（Input.dispatchMouseEvent trusted 序列 + 焦点转移）。
+2. **trusted 点击必须命中自检**：虚滚列表的行会渲染越出窗格底缘、被下层
+   窗格不透明面盖住（实测 pane0 第 3 行被 pane3 地址面包屑盖住，
+   elementFromPoint 命中的是盖板）——realClick 对候选逐个
+   `scrollIntoView(nearest)` + 中心命中校验，只点真正在交互面上的；
+   全被盖 = 报错落 diag。
+3. **种子右键菜单没有「全选」**：菜单 = 16 内置种子项 + 原生 PDF 族/
+   功能库/更多系统选项，无全选项（旧 PS 脚本此处点击静默失败、场景半途而废
+   无人知晓）——选全一律 Ctrl+A（window 级路由按 activePane 状态选全，
+   不依赖焦点）；右键保持已选集（行按下注释定案），Ctrl+A 后可安全开菜单。
+4. **菜单挂载是异步动画**：30 项大菜单 ~0.5s+ 才就位，menuClick 须轮询
+   等条目出现再点，不得点击即验。
+5. **uiZoom × 录制窗口必须配套**（本机 OS 100% 实测硬约束）：uiZoom 1.5 的
+   渲染内容 ≈ 2385×1632 物理（readme-shots 3578 宽截图口径同源），
+   **1440×980 录制窗装不下** → 界面溢出裁切（dpr≈3、gBCR 越界、坐标点击
+   全部落空、右键菜单同病）。**已发布的 promo-demo.mp4 即带此裁切病**；
+   录屏自动化当前口径 = 窗口 1840×1000 + `--uiZoom 1.0`（dpr≈2、界面完整
+   落框）。150% 宣传口径素材（README 截图 vs 录屏视频）窗口尺寸矛盾
+   要不要统一重录是产品决策，未决前自动化按本条口径跑。
+6. **演示 xlsx 的 ContentType 必须逐字** `spreadsheetml.worksheet+xml`
+   （手写错一个词解析器即拒收 → 预览空白 → 「费用汇总」凭证永不出现）；
+   空格预览的到位凭证 = 预览内出现「费用汇总」文本。
+7. **水印对话框位置九宫格是无文字 iconbtn**（`tip:左上/中上/正中/…`），
+   不是 data-tip 之外的文字按钮——旧脚本 `button[data-tip*='水印位置']`
+   选择器静默返回 0 被忽略，实际从未点中过。
+
 ## 4. `PROMO.md` 分镜结构规范
 
 - **镜头骨架**（顺序固定）：`### 镜头 N · 标题` → 过程图组 → `**↓ 触发操作**`

@@ -13,7 +13,7 @@
 | [docs/agents/ui-standards.md](docs/agents/ui-standards.md) | UI 标准规范详版：设计 token（`--np-*` 唯一取值来源）、组件选用优先级、密度规范、图标规范、二级页面统一规范、参数面板对齐细则与验收自查清单 | **绘制或更新任何 UI 前硬性必读**：新功能、改样式、调布局、新增/修改对话框、引入任何颜色/字号/间距/图标 |
 | [docs/agents/features.md](docs/agents/features.md) | 功能定案清单：全部功能域的组件选型、模块归属、实现定案与注意事项 | 改造既有功能、新增功能、动后端命令前必查现状 |
 | [docs/agents/opensource.md](docs/agents/opensource.md) | 开源合规详版：协议红线、依赖白名单与选型台账、THIRD-PARTY-NOTICES 生成 | **引入或升级任何依赖前必读** |
-| [docs/agents/promo.md](docs/agents/promo.md) | 宣传物料与实机截图规范：`PROMO.md` 分镜结构与图片路径口径（zcode 预览按工作区根解析）、截图硬性口径（150% 缩放/过程图组/演示数据/隐私）、采集脚本 `tools/readme-shots.ps1` 用法与自动化坑铁律 | **改动 PROMO.md、重拍宣传截图、给 readme-shots.ps1 加宣传场景前必读** |
+| [docs/agents/promo.md](docs/agents/promo.md) | 宣传物料与实机截图规范：`PROMO.md` 分镜结构与图片路径口径（zcode 预览按工作区根解析）、截图硬性口径（150% 缩放/过程图组/演示数据/隐私）、采集脚本 `tools/readme-shots.ps1` 用法、录制分镜自动化 `tools/promo-scene.mjs`/`promo-demo.mjs` 用法与自动化坑铁律 | **改动 PROMO.md、重拍宣传截图、动 promo 录制/分镜自动化（promo-video.ps1 / promo-scene.mjs / promo-demo.mjs）前必读** |
 | [docs/release.md](docs/release.md) | 双端 Release 发布全流程：构建产物、发行说明双语模板、Gitee/GitHub 发布步骤、坑速查表 | **用户说「发布新版本」时执行发布前必读** |
 
 ## 1. 工具链强制

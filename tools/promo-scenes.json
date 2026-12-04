@@ -1,0 +1,237 @@
+{
+  "_note": "promo 分镜声明层（tools/promo-scene.mjs 执行；词汇表见 docs/agents/promo.md §3.2）。逐字转换自 promo-video.ps1 2026-12-04 终版场景；{{demo}} 由 --vars 或下方 vars 注入。分镜 10 的应用重启（杀进程+welcomeSeen 置 false+重启+矩形锁定）由 PS 宿主在调用 --first 10 前完成，本文件只负责重启后的欢迎页交互。",
+  "vars": { "demo": "E:\\xdir-demo" },
+  "defaults": { "gapMs": 3000, "timeoutSec": 12 },
+  "scenes": [
+    {
+      "name": "0-主界面",
+      "steps": [
+        { "realClick": "row:2026年度审计报告", "settle": 1200 }
+      ]
+    },
+    {
+      "name": "1-分割与方案",
+      "steps": [
+        { "click": "text:单窗格" },
+        { "wait": { "addrBars": 1, "timeout": 5 } },
+        { "sleep": 600 },
+        { "click": "row:1月销售明细.xlsx" },
+        { "sleep": 500 },
+        { "key": { "key": "v", "mods": ["ctrl", "shift"] } },
+        { "wait": { "addrBarsMin": 2, "timeout": 5 } },
+        { "nav": { "pane": 1, "path": "{{demo}}\\图片素材", "expectRow": "封面设计" } },
+        { "sleep": 600 },
+        { "key": { "key": "h", "mods": ["ctrl", "shift"] } },
+        { "wait": { "addrBarsMin": 3, "timeout": 5 } },
+        { "sleep": 600 },
+        { "click": "text:演示方案" },
+        { "wait": { "row": "封面设计", "timeout": 7 } },
+        { "sleep": 800 }
+      ]
+    },
+    {
+      "name": "2-全盘搜索",
+      "steps": [
+        { "sendKeys": "^%f" },
+        { "wait": { "css": ".np-gsearchpage", "timeout": 6 } },
+        { "sleep": 800 },
+        { "input": { "in": "css:.np-gsearch-input input", "value": "{{demo}}" } },
+        { "wait": { "row": "审计报告", "timeout": 25 } },
+        { "sleep": 900 },
+        { "input": { "in": "css:.np-gsearch-input input", "value": "{{demo}} bg" } },
+        { "attempt": {
+          "times": 6,
+          "steps": [ { "sleep": 800 } ],
+          "until": { "row": "演示表格", "timeout": 2 }
+        } },
+        { "realClick": "row:演示表格" },
+        { "sleep": 1500 },
+        { "attempt": {
+          "times": 3,
+          "steps": [
+            { "click": "text:返回主界面" },
+            { "sleep": 900 }
+          ],
+          "until": { "css": ".np-gsearchpage", "gone": true, "timeout": 3 }
+        } }
+      ]
+    },
+    {
+      "name": "3-空格预览",
+      "steps": [
+        { "nav": { "pane": 0, "path": "{{demo}}\\报表" } },
+        { "attempt": {
+          "times": 3,
+          "steps": [
+            { "realClick": "row:演示表格" },
+            { "sleep": 400 },
+            { "key": { "key": " " } },
+            { "sleep": 2000 }
+          ],
+          "until": { "text": "费用汇总", "timeout": 5 }
+        } },
+        { "sleep": 600 },
+        { "key": { "key": "ArrowDown" } },
+        { "sleep": 1500 },
+        { "key": { "key": "ArrowDown" } },
+        { "sleep": 1500 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 500 }
+      ]
+    },
+    {
+      "name": "4-右键菜单与定制",
+      "steps": [
+        { "nav": { "pane": 0, "path": "{{demo}}\\PDF 报告", "expectRow": "审计报告" } },
+        { "realClick": "row:2026年度审计报告" },
+        { "menu": { "row": "2026年度审计报告" } },
+        { "sleep": 1800 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 500 },
+        { "nav": { "pane": 0, "path": "{{demo}}\\报表" } },
+        { "menu": { "row": "演示表格" } },
+        { "sleep": 1800 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 500 },
+        { "click": "tip:定制" },
+        { "wait": { "text": "功能库", "timeout": 8 } },
+        { "sleep": 1600 },
+        { "click": "text:返回主界面" },
+        { "sleep": 900 }
+      ]
+    },
+    {
+      "name": "5-暂存区",
+      "steps": [
+        { "nav": { "pane": 0, "path": "{{demo}}\\报表" } },
+        { "realClick": "row:1月销售明细" },
+        { "menu": { "row": "1月销售明细" } },
+        { "menuClick": "添加到暂存区" },
+        { "sleep": 600 },
+        { "realClick": "row:2月销售明细" },
+        { "menu": { "row": "2月销售明细" } },
+        { "menuClick": "添加到暂存区" },
+        { "sleep": 600 },
+        { "realClick": "row:演示表格" },
+        { "menu": { "row": "演示表格" } },
+        { "menuClick": "添加到暂存区" },
+        { "sleep": 600 },
+        { "sleep": 1200 }
+      ]
+    },
+    {
+      "name": "6-PDF加水印",
+      "steps": [
+        { "nav": { "pane": 0, "path": "{{demo}}\\PDF 报告", "expectRow": "审计报告" } },
+        { "realClick": "row:2026年度审计报告" },
+        { "key": { "key": "a", "mods": ["ctrl"] } },
+        { "sleep": 400 },
+        { "menu": { "row": "2026年度审计报告" } },
+        { "menuClick": "PDF 加水印" },
+        { "wait": { "text": "水印文字", "timeout": 8 } },
+        { "sleep": 800 },
+        { "input": { "in": "css:.np-dialog input", "filterValue": "原文件名", "value": "内部资料·禁止外传" } },
+        { "sleep": 900 },
+        { "click": "tip:正中" },
+        { "sleep": 700 },
+        { "click": "text:加水印" },
+        { "sleep": 4000 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 500 }
+      ]
+    },
+    {
+      "name": "7-批量重命名",
+      "steps": [
+        { "nav": { "pane": 0, "path": "{{demo}}\\报表", "expectRow": "销售明细" } },
+        { "realClick": "row:1月销售明细" },
+        { "key": { "key": "a", "mods": ["ctrl"] } },
+        { "sleep": 400 },
+        { "menu": { "row": "1月销售明细" } },
+        { "menuClick": "批量重命名" },
+        { "wait": { "text": "常用任务", "timeout": 10 } },
+        { "sleep": 800 },
+        { "click": "text:批量编号" },
+        { "wait": { "text": "将改名", "timeout": 12 } },
+        { "sleep": 900 },
+        { "js": "(()=>{const b=[...document.querySelectorAll('.np-dialog button')].find(x=>x.textContent.trim().startsWith('应用'));if(!b)return 0;b.click();return 1;})()" },
+        { "sleep": 3000 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 500 }
+      ]
+    },
+    {
+      "name": "8-拼图与表格合并",
+      "steps": [
+        { "nav": { "pane": 0, "path": "{{demo}}\\图片素材", "expectRow": "封面设计" } },
+        { "realClick": "row:封面设计" },
+        { "key": { "key": "a", "mods": ["ctrl"] } },
+        { "sleep": 400 },
+        { "menu": { "row": "封面设计" } },
+        { "menuClick": "宫格拼图" },
+        { "wait": { "text": "列数", "timeout": 10 } },
+        { "sleep": 700 },
+        { "click": "text:拼图" },
+        { "sleep": 4500 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 600 },
+        { "nav": { "pane": 0, "path": "{{demo}}\\报表", "expectRow": "销售明细" } },
+        { "realClick": "row:1月销售明细" },
+        { "key": { "key": "a", "mods": ["ctrl"] } },
+        { "sleep": 400 },
+        { "menu": { "row": "1月销售明细" } },
+        { "menuClick": "Excel 合并" },
+        { "wait": { "text": "分表保留", "timeout": 10 } },
+        { "sleep": 700 },
+        { "click": "text:合并" },
+        { "sleep": 4500 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 500 }
+      ]
+    },
+    {
+      "name": "9-空间分析与重复文件",
+      "steps": [
+        { "nav": { "pane": 0, "path": "{{demo}}", "expectRow": "项目资料" } },
+        { "realClick": "row:项目资料" },
+        { "menu": { "row": "项目资料" } },
+        { "menuClick": "空间分析" },
+        { "wait": { "text": "投标文件", "timeout": 25 } },
+        { "sleep": 1200 },
+        { "click": { "css": ".np-dsiz-tm .np-dsiz-cell", "text": "验收资料" } },
+        { "wait": { "text": "竣工图纸", "timeout": 10 } },
+        { "sleep": 1200 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 600 },
+        { "menu": { "row": "项目资料" } },
+        { "menuClick": "查找重复文件" },
+        { "wait": { "text": "商务标", "timeout": 30 } },
+        { "sleep": 1800 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 500 }
+      ]
+    },
+    {
+      "name": "10-首启引导",
+      "_hostNote": "重启应用（welcomeSeen=false）由 PS 宿主在调用本分镜前完成",
+      "steps": [
+        { "wait": { "text": "欢迎使用 X-Dir", "timeout": 25 } },
+        { "sleep": 1200 },
+        { "click": "text:开始使用" },
+        { "sleep": 1200 }
+      ]
+    },
+    {
+      "name": "11-设置与深色主题",
+      "steps": [
+        { "click": "tip:设置" },
+        { "wait": { "text": "界面缩放", "timeout": 8 } },
+        { "sleep": 1500 },
+        { "click": "text:深色" },
+        { "sleep": 2200 },
+        { "key": { "key": "Escape" } },
+        { "sleep": 800 }
+      ]
+    }
+  ]
+}
