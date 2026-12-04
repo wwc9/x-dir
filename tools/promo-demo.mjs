@@ -5,10 +5,11 @@
 // 备份还原——本工具只在空位或 --force 时落 config。
 //
 // 用法：node tools/promo-demo.mjs [--demo E:\xdir-demo] [--exeDir <调试exe目录>] [--force]
-//       [--uiZoom 1.5]
+//       [--uiZoom 1.5] [--demoOnly]
 //   ① 建 E:\xdir-demo 演示树（合法 PDF×4 / 真实 PNG 副本×6 / 真实 xlsx×3 / 查重对）
 //   ② 种 config：settings.json（演示方案 16 内置菜单项/浅色/暂存区复制语义）
 //      + workspaces/{演示方案,单窗格}.json（三窗格/单窗格布局）
+//   --demoOnly = 只造演示树、不种 config（手动录制用：绝不动真实配置）
 //   ⚠ uiZoom 与窗口尺寸必须配套：本机 OS 100% 实测 uiZoom 1.5 的渲染内容约为
 //     2385×1632 物理（readme-shots 的 3578 宽截图口径），1440×980 录制窗口装不下
 //     → 界面溢出窗框（dpr≈3、gBCR 坐标越界、坐标点击全部落空）。窗口 1440×980
@@ -18,13 +19,14 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const argv = process.argv.slice(2);
-let demo = "E:\\xdir-demo", exeDir = "", force = false, uiZoom = 1.5;
+let demo = "E:\\xdir-demo", exeDir = "", force = false, uiZoom = 1.5, demoOnly = false;
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--demo") demo = argv[++i];
   else if (a === "--exeDir") exeDir = argv[++i];
   else if (a === "--force") force = true;
   else if (a === "--uiZoom") uiZoom = Number(argv[++i]);
+  else if (a === "--demoOnly") demoOnly = true;
   else { console.error("未知参数: " + a); process.exit(1); }
 }
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -233,4 +235,4 @@ function seedConfig() {
 }
 
 buildDemo();
-seedConfig();
+if (!demoOnly) seedConfig();
