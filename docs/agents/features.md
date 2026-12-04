@@ -713,7 +713,7 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 **范围**：文件管理主链路与全局工具的 11 项用户友好性改造；全部带回归测试。
 
-1. **F2 重命名 Tab 跳转**：行内重命名输入框 Tab/Shift+Tab = 提交并跳下一个/上一个文件继续改名（Explorer 惯例，首尾循环；非法名原地 toast 不跳；stopPropagation 防全局 type-ahead Tab 循环抢键）。FileList np-rename onKeyDown。
+1. **F2 重命名 Tab 跳转**：行内重命名输入框 Tab/Shift+Tab = 提交并跳下一个/上一个文件继续改名（Explorer 惯例，首尾循环；非法名原地 toast 不跳；stopPropagation 防全局 type-ahead Tab 循环抢键）。FileList np-rename onKeyDown。进入编辑态预选口径 = 文件夹整名选中、文件选词干（`stemOf` 去最后一个扩展名，隐藏文件 `.gitignore` 整名）——2026-12-04 用户反馈「文件夹名『编制6.0』的点被当扩展名点、预选只到 6」修复：文件夹没有扩展名概念，与批量重命名 `splitName` 同口径。
 2. **删除回执「撤销」**：register 增可选 `paths`（delete 任务寄存原始路径清单，JobInfo.paths），成功回执 `doneReceiptAction` 对 delete&&!permanent 附「撤销」动作钮（与解压/压缩「打开」同通道，含 late-done 补漏分支）——`restore_trash` 按原路径精确还原，独立于撤销栈顶不受期间其他操作影响；回执人话计数（含已不在回收站的缺失项）。
 3. **长任务 ETA**：`lib/jobsEta.ts`（etaSeconds/etaText 配 vitest）比例外推 `elapsed×(1-f)/f`——f≤2%、f≥1、启动 <2s、非 running 不估算；JobInfo 增 `startedAt`；JobList 行内「剩余约 X」（进度事件驱动重渲染免定时器）。
 4. **拖拽落点语义角标**：窗格落点徽标从「释放以放入」升级为「释放移动到此处 / 释放复制到此处」（`components/DropBadge.tsx` 的 useDragCtrl = OLE 拖拽期间 window keydown/keyup 捕获跟踪 Ctrl，Chromium 拖拽循环转发键盘事件）；暂存卡落点新增同款「释放加入暂存区」徽标（.np-shelf 加 position:relative）。

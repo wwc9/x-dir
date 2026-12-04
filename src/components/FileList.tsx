@@ -2523,8 +2523,11 @@ export function FileList({
                       className="np-rename"
                       spellCheck={false}
                       onFocus={(e) => {
-                        const dot = entry.name.lastIndexOf(".");
-                        e.target.setSelectionRange(0, dot > 0 ? dot : entry.name.length);
+                        // 预选口径 = Explorer 惯例：文件夹没有扩展名概念整名选中
+                        // （名字里的「6.0」不是扩展名，与批量重命名 splitName 同口径）；
+                        // 文件才按最后一个点选词干，隐藏文件（点在首位）整名
+                        const end = entry.isDir ? entry.name.length : stemOf(entry.name).length;
+                        e.target.setSelectionRange(0, end);
                       }}
                       onBlur={(e) => commitRename(entry, e.target.value)}
                       onKeyDown={(e) => {
