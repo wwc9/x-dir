@@ -249,6 +249,8 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 **组件与模块**：`lib/menuCommands.ts`（内置功能注册表 + entryVisible 条件纯函数 + 默认布局构建器，配单测）+ `components/MenuEditor.tsx` + FileList `builtinMenuItem` 执行器。**菜单脸 = 玻璃拟态**（2026-11-12 用户定稿 = 方案 C「霜」design/menu-proposal-c-frost.html：`--np-glass` 半透明底 + backdrop blur 22px + 内高光描边 + accent 左指示条悬停 + 危险项红染，作用域 `.np-ctx`/`.np-ctx-pop`，@supports 回退实底卡；规范条款见 ui-standards §4.1 玻璃 token 组）。
 
+- **落点钳制 = 渲染后实测 + 超高限高滚动**（2026-12-04 用户实拍反馈「右键菜单过长时菜单选项顶部看不到」定案）：旧实现按 `items.length × 行高` 启发式估高落点，长定制菜单（几十项 + 分隔线）估高超视口时 y 被钳成负数、菜单头部整段飞出窗顶——现首帧按锚点原样落位供量测，useLayoutEffect 绘制前实测宽高经 `lib/contextMenu.clampMenuPos` 回钳（四周保底 `DENSITY.menuEdge` 边距，纯函数配 vitest）；超高菜单按视口高 − 2×edge 限高、`overflow-y` 收在玻璃卡（`.bp6-menu`）本体（圆角/投影不破；子菜单 np-ctx-pop 已 portal，不受滚动区夹裁）；`DENSITY.menuClampW`/`menuRowH` 估算常量随之退役删除。
+
 - 菜单布局 = `settings.menuEntries`（有序 MenuEntry：builtin/sep × area 启用时机三档（两处出现/仅选中右键/仅空白处右键）× cond（对象/数量/扩展名）；条目行恒展示四个条件摘要 chip）。
 - 条件编辑器 = 锚定条目的 PopoverNext 浮层（不推移布局）+ np-seg 分段快选行 + `condSentence` 人话实时预览（配单测）；功能库**仅拖拽添加**（点击不入场）。
 - **78 个内置功能**入功能库（含 PDF 家族见 §6、办公批处理见 §7、图片五件套见 §8、功能库入口 `builtin:palette` 2026-11-12 入库「工具」组）；FileList 只按规范渲染，**禁止往 rowMenuItems 硬编码新菜单项**——新功能 = 注册表加一行 + 执行器加一个 case。

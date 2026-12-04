@@ -17,10 +17,9 @@ export const DENSITY = {
   iconSm: 14,
   iconMd: 16,
   iconLg: 20,
-  // 右键菜单定位钳制（纯 JS 启发式估算，无 CSS 同名 token）：
-  // 菜单最大宽度估算 / 单菜单项高度估算 / 上下安全边距
-  menuClampW: 240,
-  menuRowH: 30,
+  // 右键菜单定位钳制安全边距（纯 JS 启发式，无 CSS 同名 token）：菜单落点
+  // 四周保底边距 + 超高菜单限高滚动的上下余量（lib/contextMenu.clampMenuPos，
+  // 尺寸用渲染后实测值——2026-12-04 起行高/宽度估算常量已退役删除）
   menuEdge: 24,
   // 布局方案缩略图（描线 SVG）三档，与 index.css 的 .np-side-thumb* 选择器同值：
   // 折叠态 np-side-mini=18 / 方案列表 np-side-item=24 / 预设瓷砖 np-layouttile=28

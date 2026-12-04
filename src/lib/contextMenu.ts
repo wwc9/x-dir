@@ -33,3 +33,22 @@ export function suppressDefaultContextMenu(): void {
     e.preventDefault();
   });
 }
+
+/** 右键菜单视口钳制（2026-12-04 用户实拍反馈「右键菜单过长时顶部看不到」）：
+ *  旧实现按 items.length × 行高启发式估高——用户定制长菜单（几十项 + 分隔线）
+ *  估高超过视口时 y 被钳成负数，菜单头部整段飞出窗顶。现改为渲染后实测尺寸
+ *  回钳（ContextMenu useLayoutEffect 量测），超高菜单由调用方先 max-height
+ *  限高滚动，本函数只负责把落点收回视口内、四周保底 edge 边距（Explorer 口径） */
+export function clampMenuPos(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  vw: number,
+  vh: number,
+  edge: number,
+): { x: number; y: number } {
+  const cx = Math.min(Math.max(x, edge), Math.max(edge, vw - w - edge));
+  const cy = Math.min(Math.max(y, edge), Math.max(edge, vh - h - edge));
+  return { x: cx, y: cy };
+}

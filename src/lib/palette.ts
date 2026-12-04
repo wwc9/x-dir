@@ -115,8 +115,8 @@ export function filterPalette(items: PaletteItem[], query: string): PaletteItem[
   return items.filter((it) => terms.every((t) => it.search.includes(t)));
 }
 
-/** 面板吸附定位钳制：默认贴触发点（右键菜单锚位）原样落下；右/下溢出视口
- *  时回推，四周保底 EDGE 边距（与右键菜单 DENSITY.menuClampW 同款启发式） */
+/** 面板吸附定位钳制：默认贴触发点（右键菜单锚位）原样落下；四周溢出视口
+ *  时回推，保底 EDGE 边距（右键菜单 clampMenuPos 同款口径、实测尺寸版） */
 export function clampPalettePos(
   x: number,
   y: number,
