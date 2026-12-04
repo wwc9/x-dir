@@ -75,6 +75,39 @@
 - **收尾**：脚本 finally 还原原 config、杀 x-dir/vite、（默认）删演示树；要留树
   录屏就带 `-KeepDemo`。
 
+### 3.1 `tools/ui-map.mjs` 控件地图（录制定位 / AI 自动化，2026-12-04 新增）
+
+- **用途**：连 `--remote-debugging-port` 遍历 DOM，一次 dump 输出全量可交互控件
+  JSON（button/input/`.np-row`/`.bp6-menu-item`/`[data-tip]`）——语义定位器 +
+  视口 CSS 坐标 + 物理屏幕坐标 + 可见/禁用态 + 窗口上下文（地址框数/行数/
+  对话框/全盘搜索在场）。AI 写分镜/场景脚本时先 dump 再按定位器词汇出步骤，
+  无需预知类名约定；定位器词汇与 promo-video.ps1 通道一一对应：
+  `tip:`→Cdp-Click-Tip、`row:`→Cdp-Row-Click、`menu:`→Cdp-Menu-Click、
+  `text:`→Cdp-Click-Text、`css:`→querySelector 直查。
+- **用法**：`node tools/ui-map.mjs [port] [--out <file>] [--all | --target <标题子串>] [--origin <物理x,物理y>]`；
+  port 默认 9223；默认仅主窗（标题恰为 `X-Dir`，同 cdp-eval.mjs 口径），
+  `--all` 枚举全部 page target（本机实测 6 个：主窗+剪贴板浮窗+4 截图后台
+  target），按 title 过滤消费。
+- **物理原点三级定标**（origin.unit 字段标明来源）：
+  1. `--origin`（PS `GetWindowRect` 真值）——**录制管线必传**，原点零偏差；
+  2. CDP bounds 反推倍率：`osScale = 视口css×dpr / bounds尺寸`（一式统吃
+     物理/OS-DIP/client-CSS 三种单位，x/y 两侧 ≤5% 互证；bounds 走
+     `/json/version` 浏览器端点，页面 ws 上 `Browser.getWindowForTarget`
+     不可用）；
+  3. screenX 估算——**实测不可靠仅参考**：WebView2 zoom 下与物理坐标无一致
+     比例（同一次采样 x≈phys/1.5 而 y≈phys/2 自相矛盾）。
+- **实测坑铁律**：
+  - 坐标换算倍率永远用 dump 里的实测 `dpr`，勿写死 1.5——本机 OS 200% ×
+    种子 uiZoom 1.5 = dpr 3（150% 口径指 uiZoom，不是 OS 缩放）。
+  - 无边框窗仍有不可见命中测试边：窗口物理矩形 ≠ 视口×dpr（实测 1440 窗
+    视口 1413@dpr3，差 27px）；bounds 路径原点是 webview client（与
+    GetWindowRect 窗口原点差 ≤~30px），元素间相对位置精确。
+  - 快照有态：虚拟滚动列表只含当前渲染行；菜单/弹层开着才在 DOM——抓菜单
+    项先让菜单开着再 dump。
+  - CDP 工具的 ws 必须显式 close：不关则 node 活跃句柄吊死事件循环、进程
+    永不退出、调用方 PS 随之挂死（2026-12-04 首跑实证，cdp-eval.mjs 有
+    close 范本）。
+
 ## 4. `PROMO.md` 分镜结构规范
 
 - **镜头骨架**（顺序固定）：`### 镜头 N · 标题` → 过程图组 → `**↓ 触发操作**`
