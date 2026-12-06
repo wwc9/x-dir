@@ -3,7 +3,8 @@
 > 适用范围：改写根目录 [`PROMO.md`](../../PROMO.md)（宣传引导 · 视频分镜脚本母本）、
 > 重拍/新增 `docs/promo/shots/` 截图、给 `tools/readme-shots.ps1` 加宣传场景。
 > 本规范是踩坑结论的固化：§5 每条都是实机实测出的硬约束，写自动化脚本前必读。
-> 最后全面校准：2026-12-04（分镜过程组 + 新手级录屏路径版）。
+> 最后全面校准：2026-12-06（剪贴板/截图两分镜 + clip/shot 采集场景；
+> 前次 2026-12-04 分镜过程组 + 新手级录屏路径版）。
 
 ## 1. 文档分工与路径口径（先读，反直觉）
 
@@ -59,6 +60,8 @@
   | `split`（宣传） | 收单窗格 → Ctrl+Shift+V → 导航新格 → Ctrl+Shift+H 三连拍 |
   | `gsearch-pinyin`（宣传） | 路径词 + 拼音首字母 `bg` 命中高亮 + 右栏预览 |
   | `welcome` / `dark`（宣传） | 首启引导弹窗（Crop-Exact）/ 深色主题整窗；配 `-Theme dark` |
+  | `clip`（宣传） | 种演示条目（文本/链接/路径/降采样位图四型真写剪贴板）→ 唤剪贴板浮窗拍 2 帧（列表 / 搜索框输入 `ys` 过滤）；收场走页内「关闭」钮 |
+  | `shot`（宣传） | CDP 点截图钮 → 主窗临时撑满工作区 → 拖拽框选 → **主屏 DC 抓帧**（覆盖窗 PrintWindow 有 DPI 虚拟化病，见 §3.6）→ CDP 点贴图钮拍贴图窗 → 还原主窗矩形 |
 - **过程帧机制**：`preview`/`gsearch` 场景内置操作前帧；工具场景 hashtable 开关
   `preShot`（默认参数态）/`fillText`+`fillTarget`（CDP 找值含目标的输入框替换
   文本）/`drill`（空间分析色块下钻）/`chips`+`waitAfter`（常用任务加规则）。
@@ -71,6 +74,8 @@
   … -Scenarios "context"
   # 深色轮（welcome 引导 + 深色整窗）
   … -Zoom 1.5 -Theme dark -Scenarios "welcome,dark"
+  # 剪贴板浮窗 + 截图覆盖层/贴图（2026-12-06 增）
+  … -Zoom 1.5 -Scenarios "clip,shot"
   ```
 - **收尾**：脚本 finally 还原原 config、杀 x-dir/vite、（默认）删演示树；要留树
   录屏就带 `-KeepDemo`。
@@ -181,6 +186,37 @@
     trusted 行点击进入前先派发 Esc 清场。
   - 验证词必须取目标目录**实际存在的行**（子目录也算行；「项目资料」的
     验证词是其子目录「投标文件」，不是目录名本身）。
+
+### 3.5 clip/shot 伴生窗采集坑（2026-12-06 新增，全部实机复现）
+
+- **伴生窗收窗不能靠 Esc/SetForegroundWindow**：剪贴板浮窗失焦/常驻态下
+  SetForegroundWindow 经常不生效，Esc 全落空——收窗一律走页内按钮
+  （`.np-winbtn-close`，`Close-ClipWindow` 两轮 + `Find-OnScreenWin` 验证清零）；
+  shot 场景开局也必须先收浮窗，否则整窗入镜截图覆盖层。
+- **剪贴板搜索验证用 `textContent` 不用 `innerText`**：innerText 在软换行处
+  插 `\n`，「演示表格」渲染成「演示表\n格」后 includes 恒 false（假阴性）。
+- **搜索词写入走原生 setter 直写受控 input**（gsearch 同款通道），不走
+  SendKeys——实测合成键进成 `y's`（撇号疑似输入法拦截），拼音匹配随之失效。
+- **剪贴板位图种子先降采样到 ≤1600px 边长**：位图入库护栏 20MB，3578×1989
+  演示图直贴 DIB ≈28.5MB 被静默跳过（表象 = 浮窗列表缺图片条目、计数少 1）。
+- **浮窗/贴图窗等伴生窗 SetWindowPos 用物理尺寸 × `$script:scale`**：4K@200%
+  下 560 物理仅 280 逻辑，低于浮窗 min 360×300，行内容全部截断。
+- **4K 屏（3840×2160 物理）伴生窗挪位 3000,100 根本没出屏**——启动挪位一律
+  `-32000`（应用自身停靠位同款），否则浮窗/预热窗入镜后续所有整屏帧。
+- **截图覆盖窗 PrintWindow 有 DPI 虚拟化病**：4K 屏只回 2000×1125 面（内容
+  完整但非物理分辨率）——覆盖层帧改主屏 DC `CopyFromScreen` 抓取（光标先停
+  角落，入镜一枚箭头属真实截图会话常态）；贴图窗/主窗等普通 Tauri 窗口无此
+  病，照旧 PrintWindow + 圆角蒙版。
+- **「X-Dir 截图」同标题 page target 有多个且数量随会话漂移**——CDP 点贴图钮
+  用 `cdp-eval.mjs` 第 5/6 参（标题 `"*"` = 遍历全部 page target + 序号）全池
+  轮询，无钮页返回 0 无害；**PS 脚本块声明几个参数就收到几个**，`$cdpT` 的
+  序号参忘写进 `param()` 时静默丢参、恒命中 pool[0]（2026-12-06 翻车主因之一）。
+- **贴图窗标题是「X-Dir 贴图」不是「X-Dir 截图」**——build_pin_window 用
+  独立 title，旧版按「X-Dir 截图」找贴图窗三轮全空，而日志实锤贴图窗每轮
+  都建成并 show（2026-12-06 翻车主因之二）；找贴图窗按「X-Dir 贴图」全 PID
+  枚举即得，收窗 Esc 不奏效再走页内合成 Escape keydown。
+- **shot 场景主窗临时撑满工作区拍完必须还原**（finally `SetWindowPos` 回原
+  矩形），桌面图标/真实墙纸免入镜，且不污染后续场景取景。
 
 ## 4. `PROMO.md` 分镜结构规范
 

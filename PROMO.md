@@ -22,6 +22,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 | **79 项内置功能** | PDF 12 项 · 图片 5 项 · 办公表格 14 项 · 磁盘 5 项 · 校验分割等 6 项 + 右键基础操作 |
 | **约 0.3 s 全盘秒搜** | NTFS 名称索引 458 万条目中文子串全量查询（无索引自动回落遍历扫描） |
 | **~300 ms 热键到定格** | 截图：DXGI 捕获 4K 仅 60–100 ms，复制点击 → 剪贴板就绪 ~50 ms |
+| **全局剪贴板历史** | 文本/图片/文件/链接/路径自动分类，敏感凭据自动跳过，回车一步回贴 |
 | **< 350 MB 整机内存** | 按 4GB 内存电脑设计；虚拟滚动 + LRU 缓存 + Rust 端分页下发 |
 | **绿色便携** | 不写注册表、免安装、配置随程序目录走；Windows 10/11 即解即用 |
 
@@ -58,7 +59,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 
 ---
 
-## 三、五大效率镜头
+## 三、七大效率镜头
 
 ### 镜头 1 · 任意分割 + 一键布局方案
 
@@ -190,13 +191,70 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **时长**：8 s
 - **延伸教程**：[06 边栏与暂存区](docs/manual/basics/06-sidebar.md)
 
+### 镜头 6 · 剪贴板历史：复制过的一切，随时取回
+
+![复制素材后唤出浮窗：文本/图片/文件/链接/路径自动分类入库](docs/promo/shots/clip-history.png)
+
+**↓ 直接打字输入拼音首字母 `ys`：搜索框即刻展开并过滤出目标条目**
+
+![输入即搜索：`ys` 命中「演示表格」路径条目](docs/promo/shots/clip-search.png)
+
+- **字幕**：`剪贴板历史 · 五类自动分类 · 拼音搜索 · 回车一步回贴`
+- **画面**：照常复制几段内容后，点顶栏「剪贴板历史」（全局热键可改）唤出
+  常驻浮窗——文本、链接、路径、图片各带类型徽章自动入库，重复内容去重
+  置顶；直接打字 `ys`，搜索框当场展开并过滤出「演示表格」条目；回车直接
+  粘贴回呼出前的窗口。
+- **录屏路径**：
+  1. 照常复制几段文字/图片（不用装任何东西，X-Dir 在后台自动记录）；
+  2. 点顶栏**剪贴板图标**（或全局热键，设置 → 剪贴板 可改）——浮窗弹出，
+     每条内容带类型徽章与来源，重复内容自动去重置顶；
+  3. 直接打字（如 `ys`）——搜索框自动展开，「演示表格」路径条目即刻命中
+     （拼音首字母也能搜）；
+  4. 按 `↑`/`↓` 选中条目按 `Enter`——内容回写剪贴板并直接粘贴回呼出前的
+     窗口（管理员窗口等无法接管时降级为「已复制」提示）；
+  5. 再展示两个习惯动作：`Ctrl+P` 把常用片段置顶（豁免清理、排最前）、
+     `Alt+1-9` 直接取第 N 条；`Tab` 循环切分类，`Esc` 关窗。
+- **旁白**：复制过的一切都在这里：五类内容自动分类，密码、令牌这类敏感
+  内容自动跳过不入库；半小时前复制的那段文字，热键一呼、回车即贴。
+- **时长**：10 s
+- **延伸教程**：[11 剪贴板历史](docs/manual/basics/11-clipboard.md)
+
+### 镜头 7 · 截图与贴图：热键 0.3 秒定格，框住就能发
+
+![热键进入截图会话：智能预选窗口，拖拽框选后标注工具栏与快捷键清单浮出](docs/promo/shots/shot-session.png)
+
+**↓ 点工具栏「贴图」：选区原地钉成置顶小窗，对照着干别的事**
+
+![贴图：选区钉成置顶小窗，滚轮缩放、Alt+滚轮调透明度](docs/promo/shots/shot-pin.png)
+
+- **字幕**：`Ctrl+Alt+A 热键 · 0.3s 定格 · 标注/马赛克/序号/OCR · 贴图置顶 · 滚动长图`
+- **画面**：`Ctrl+Alt+A` 进入截图会话——画面 0.3 秒定格（DXGI 捕获 4K 仅
+  60–100 ms），光标下的窗口已智能预选；拖拽框选后标注工具栏浮出，矩形/
+  箭头/文字/自动递增序号/马赛克一应俱全；点「贴图」，选区原地钉成置顶
+  小窗。
+- **录屏路径**：
+  1. 按 `Ctrl+Alt+A`（设置 → 截图 可改）或点顶栏**相机图标**——约 0.3 秒
+     画面定格，光标下窗口被虚线框智能预选（跟随移动自动切换）；
+  2. 直接拖拽框选（或点击预选窗口）——选区确认，**标注工具栏**浮出：
+     画箭头、加自动递增序号、打马赛克，按 `1-8` 快速换色；
+  3. **滚轮悬停**在任意已画标记上滚动——直接调它的线宽/字号/密度，HUD
+     实时回显数值；
+  4. 点工具栏**图钉按钮**（快捷键 `Ctrl+P`）——选区原地钉成置顶小窗：
+     滚轮缩放、`Alt+滚轮` 调透明度，照着它填表单/写文档，不用来回切窗口；
+  5. 不要贴图就按 `Enter` 复制进剪贴板（点击到就绪约 50 ms）、点「保存」
+     出 PNG（可加阴影/边框装饰）、框住长页面点「滚动截图」边滚边拼长图。
+- **旁白**：热键到定格 0.3 秒，标注、贴图、存 PNG、拼长图、识别文字一条龙
+  ——发工单、写文档、留证据，一个热键全办了。
+- **时长**：12 s
+- **延伸教程**：[12 截图与贴图](docs/manual/basics/12-screenshot.md)
+
 ---
 
 ## 四、工具箱四连击（重头戏）
 
 > 统一口径：**重活全部走任务引擎（进度/暂停/取消），输出一律旁写新文件、绝不覆盖原件。**
 
-### 镜头 6 · PDF 全家桶（12 项）
+### 镜头 8 · PDF 全家桶（12 项）
 
 ![加水印前：对话框列出 4 份 PDF，水印文字还是占位符](docs/promo/shots/tool-pdf-watermark-before.png)
 
@@ -225,7 +283,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **时长**：12 s
 - **延伸教程**：[PDF 处理 12 篇](docs/manual/tools/pdf/merge.md)
 
-### 镜头 7 · 批量重命名：规则 + 实时预演
+### 镜头 9 · 批量重命名：规则 + 实时预演
 
 ![加规则前：文件已入列，0 条规则，预览列 = 原名](docs/promo/shots/tool-batch-rename-before.png)
 
@@ -252,7 +310,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **时长**：10 s
 - **延伸教程**：[批量重命名](docs/manual/tools/office/batch-rename.md)
 
-### 镜头 8 · 办公与表格批处理
+### 镜头 10 · 办公与表格批处理
 
 ![宫格拼图：多图一击拼合，参数一路可选](docs/promo/shots/tool-img-montage.png)
 
@@ -273,7 +331,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **时长**：10 s
 - **延伸教程**：[办公与表格](docs/manual/tools/office/xlsx-merge.md) · [图片处理](docs/manual/tools/images/montage.md)
 
-### 镜头 9 · 磁盘治理：空间下钻与重复文件
+### 镜头 11 · 磁盘治理：空间下钻与重复文件
 
 ![空间分析：项目资料目录的色块铺排（颜色深浅 = 占比）](docs/promo/shots/tool-dirsizes.png)
 
@@ -303,7 +361,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 
 ## 五、个性化与第一印象（收尾镜头）
 
-### 镜头 10 · 首启引导：打开就懂
+### 镜头 12 · 首启引导：打开就懂
 
 ![欢迎使用 X-Dir：四特性卡引导（深色主题）](docs/promo/shots/welcome.png)
 
@@ -318,7 +376,7 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 - **时长**：5 s
 - **延伸教程**：[01 安装与启动](docs/manual/basics/01-install.md)
 
-### 镜头 11 · 定制与主题：150% 缩放也清晰，深色模式一键切
+### 镜头 13 · 定制与主题：150% 缩放也清晰，深色模式一键切
 
 ![设置面板：外观 150% 界面缩放 + 极光毛玻璃](docs/promo/shots/settings.png)
 
@@ -353,11 +411,13 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 
 ## 六、视频制作参数建议
 
-- **总长**：全按本脚本约 **114 秒**；短视频版可只取 镜头 0/1/2/6/7/11 ≈ 57 秒。
+- **总长**：全按本脚本约 **136 秒**；短视频版可只取 镜头 0/1/2/7/8/13 ≈ 57 秒
+  （再加镜头 6 剪贴板 ≈ 67 秒）。
 - **分辨率**：截图为约 1800×1000 物理像素（150% 界面缩放；右键菜单镜头为 100%
-  全景口径），适合 1080p/2K 成片直接使用；特写可对截图局部放大 1.5–2 倍不糊。
-- **镜头顺序**：开场(0) → 效率五连(1–5) → 工具箱四连(6–9) → 个性化收尾(10–11) →
-  下载卡。过程类镜头（1/2/3/6/7/9/11）按「前帧 → 操作 → 后帧」两拍呈现：
+  全景口径；镜头 7 截图覆盖层为主屏 DC 整屏抓取，物理分辨率同屏幕），适合
+  1080p/2K 成片直接使用；特写可对截图局部放大 1.5–2 倍不糊。
+- **镜头顺序**：开场(0) → 效率七连(1–7) → 工具箱四连(8–11) → 个性化收尾(12–13) →
+  下载卡。过程类镜头（1/2/3/6/7/8/9/11/13）按「前帧 → 操作 → 后帧」两拍呈现：
   先亮出操作前的画面，再给到操作后的结果，中间插实拍或键鼠演示。
 - **录屏注意**：
   - 界面缩放保持 **150%**（设置 → 外观），文字与控件在成片里足够大；
@@ -377,20 +437,22 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
 | 3 快速预览 | `shots/preview-before.png` → `shots/preview.png` | [10 快速预览](docs/manual/basics/10-preview.md) |
 | 4 右键菜单 | `shots/context-menu.png` · `shots/customize.png` | [08 右键菜单与定制](docs/manual/basics/08-customize.md) |
 | 5 暂存区 | `shots/main.png`（空区）→ `shots/sidebar.png`（入区） | [06 边栏与暂存区](docs/manual/basics/06-sidebar.md) |
-| 6 PDF 工具 | `shots/tool-pdf-watermark-before.png` → `tool-pdf-watermark.png` · `tool-pdf-merge.png` | [PDF 处理](docs/manual/tools/pdf/merge.md) |
-| 7 批量重命名 | `shots/tool-batch-rename-before.png` → `tool-batch-rename.png` | [批量重命名](docs/manual/tools/office/batch-rename.md) |
-| 8 办公图片 | `shots/tool-img-montage.png` · `shots/tool-xlsx-merge.png` | [Excel 合并](docs/manual/tools/office/xlsx-merge.md) · [宫格拼图](docs/manual/tools/images/montage.md) |
-| 9 磁盘工具 | `shots/tool-dirsizes.png` → `tool-dirsizes-drill.png` · `tool-duplicates.png` | [空间分析](docs/manual/tools/disk/dir-sizes.md) · [查找重复文件](docs/manual/tools/disk/duplicates.md) |
-| 10 欢迎引导 | `shots/welcome.png` | [01 安装与启动](docs/manual/basics/01-install.md) |
-| 11 定制主题 | `shots/settings.png` → `shots/dark.png` | [13 设置与配置](docs/manual/basics/13-settings.md) |
+| 6 剪贴板历史 | `shots/clip-history.png` → `shots/clip-search.png` | [11 剪贴板历史](docs/manual/basics/11-clipboard.md) |
+| 7 截图贴图 | `shots/shot-session.png` → `shots/shot-pin.png` | [12 截图与贴图](docs/manual/basics/12-screenshot.md) |
+| 8 PDF 工具 | `shots/tool-pdf-watermark-before.png` → `tool-pdf-watermark.png` · `tool-pdf-merge.png` | [PDF 处理](docs/manual/tools/pdf/merge.md) |
+| 9 批量重命名 | `shots/tool-batch-rename-before.png` → `tool-batch-rename.png` | [批量重命名](docs/manual/tools/office/batch-rename.md) |
+| 10 办公图片 | `shots/tool-img-montage.png` · `shots/tool-xlsx-merge.png` | [Excel 合并](docs/manual/tools/office/xlsx-merge.md) · [宫格拼图](docs/manual/tools/images/montage.md) |
+| 11 磁盘工具 | `shots/tool-dirsizes.png` → `tool-dirsizes-drill.png` · `tool-duplicates.png` | [空间分析](docs/manual/tools/disk/dir-sizes.md) · [查找重复文件](docs/manual/tools/disk/duplicates.md) |
+| 12 欢迎引导 | `shots/welcome.png` | [01 安装与启动](docs/manual/basics/01-install.md) |
+| 13 定制主题 | `shots/settings.png` → `shots/dark.png` | [13 设置与配置](docs/manual/basics/13-settings.md) |
 
 ## 附：截图采集口径
 
 - 采集工具：`tools/readme-shots.ps1`（UIA + CDP 驱动实机，演示树 + 种子配置 +
   圆角蒙版裁切），宣传口径命令：
   `powershell -ExecutionPolicy Bypass -File tools/readme-shots.ps1 -Zoom 1.5 -ShotDir docs/promo/shots -Theme dark -Scenarios "…"`
-  （场景子集逗号分隔；`split`/`welcome`/`dark`/`gsearch-pinyin` 为宣传新增场景，
-  仅显式点名时运行）
+  （场景子集逗号分隔；`split`/`welcome`/`dark`/`gsearch-pinyin`/`clip`/`shot`
+  为宣传新增场景，仅显式点名时运行）
 - 种子配置：`uiZoom 1.5`（150% 界面缩放）+ 预置「演示方案」工作区 + 浅/深主题
   二选一 + `confirmClosePane=false`（split 场景连关窗格免确认）+ `welcomeSeen`
   仅 welcome 场景置 false 让首启弹窗出场。
@@ -400,6 +462,10 @@ tmux 式自由分割，再装上 79 项右键即达的内置工具箱。
   Ctrl+Shift+H 三连拍。
 - 口径特例：右键菜单（`context` 场景）固定 100% 缩放单独一轮拍——PDF 行菜单
   20+ 项，150% 下菜单超视口必裁边；深色两镜（welcome/dark）为 `-Theme dark`
-  专用轮。
+  专用轮；`clip` 场景 = 种演示口径条目（文本/链接/路径/降采样位图四型真写
+  剪贴板，位图先压到 1600px 边长防触发 20MB 护栏）后唤浮窗拍两帧；`shot`
+  场景 = CDP 点截图钮 → 拖拽框选 → 主屏 DC 抓帧（覆盖窗 PrintWindow 有
+  DPI 虚拟化病只回 2000×1125 面）→ CDP 点贴图钮（debug 构建 Ctrl+P 被浏览器
+  加速键劫走）拍贴图窗，主窗临时撑满工作区防桌面入镜、拍完还原。
 - 演示树：`E:\xdir-demo` 虚构目录（公司/人名/数据皆为占位内容，即截图地址栏
   可见的演示目录），与手册演示数据同源同口径。

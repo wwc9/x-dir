@@ -10,7 +10,9 @@
 # 用法：powershell -ExecutionPolicy Bypass -File tools/readme-shots.ps1 [-Scenarios "main,preview,..."] [-KeepDemo] [-NoLaunch]
 #       宣传文档截图（2026-12-02 增）：-Zoom 1.5（界面缩放种子）+ -ShotDir
 #       docs/promo/shots + 场景子集；-Theme dark 配 dark 场景拍深色整窗；
-#       gsearch-pinyin / dark 两场景仅在 -Scenarios 显式点名时运行（默认全拍不含）。
+#       gsearch-pinyin / dark / clip / shot 四场景仅在 -Scenarios 显式点名时
+#       运行（默认全拍不含；clip=剪贴板浮窗 2 帧、shot=截图覆盖层+贴图 2 帧，
+#       2026-12-06 增，配套 PROMO.md 镜头 6/7）。
 param(
     [string]$Exe = "E:\Code\AIProject\x-dir\src-tauri\target\debug\x-dir.exe",
     [string]$Demo = "E:\xdir-demo",
@@ -285,9 +287,11 @@ try {
     $main = $wins | Where-Object { $_[1] -eq "X-Dir" } | Select-Object -First 1
     if (-not $main) { throw "主窗 X-Dir 未找到；可见窗：$($wins -join ' | ')" }
     $hwnd = [IntPtr][int64]$main[0]
-    # 辅助窗（剪贴板浮窗/截图覆盖窗）挪出屏幕，避免遮挡点击与截图
+    # 辅助窗（剪贴板浮窗/截图覆盖窗）挪出屏幕，避免遮挡点击与截图。
+    # x 用 -32000（应用自身停靠位同款）：4K 屏物理宽 3840，旧的 3000 在
+    # 4K 上根本没出屏（2026-12-06 实测剪贴板浮窗入镜截图覆盖层）
     foreach ($w in $wins) {
-        if ($w[1] -ne "X-Dir") { [void][RN]::SetWindowPos([IntPtr][int64]$w[0], [IntPtr]::Zero, 3000, 100, 420, 320, 0x0040) }
+        if ($w[1] -ne "X-Dir") { [void][RN]::SetWindowPos([IntPtr][int64]$w[0], [IntPtr]::Zero, -32000, 100, 420, 320, 0x0040) }
     }
     [void][RN]::SetForegroundWindow($hwnd)
     $dpi = [RN]::GetDpiForWindow($hwnd)
@@ -474,31 +478,68 @@ try {
         $g.Dispose(); $path.Dispose(); $bmp.Dispose()
         return $out
     }
-    function Shot-Window([string]$name) {
-        [void][RN]::SetForegroundWindow($hwnd)
+    function Shot-Hwnd([string]$name, [IntPtr]$h) {
+        [void][RN]::SetForegroundWindow($h)
         Start-Sleep -Milliseconds 300
         # 光标停到屏幕角落：防 hover tooltip / 指针混入截图
         [RN]::SetCursorPos(2, 2) | Out-Null
         Start-Sleep -Milliseconds 200
         $wr = New-Object RN+RECT
-        [RN]::GetWindowRect($hwnd, [ref]$wr) | Out-Null
+        [RN]::GetWindowRect($h, [ref]$wr) | Out-Null
         $er = New-Object RN+RECT
-        [RN]::DwmGetWindowAttribute($hwnd, 9, [ref]$er, 16) | Out-Null   # DWMWA_EXTENDED_FRAME_BOUNDS
+        [RN]::DwmGetWindowAttribute($h, 9, [ref]$er, 16) | Out-Null   # DWMWA_EXTENDED_FRAME_BOUNDS
         $fw = $wr.R - $wr.L; $fh = $wr.B - $wr.T
         $full = New-Object System.Drawing.Bitmap($fw, $fh)
         $g = [System.Drawing.Graphics]::FromImage($full)
         $hdc = $g.GetHdc()
-        [void][RN]::PrintWindow($hwnd, $hdc, 2)
+        [void][RN]::PrintWindow($h, $hdc, 2)
         $g.ReleaseHdc($hdc); $g.Dispose()
         $x = [Math]::Max(0, $er.L - $wr.L); $y = [Math]::Max(0, $er.T - $wr.T)
-        $w = [Math]::Min($fw - $x, $er.R - $er.L); $h = [Math]::Min($fh - $y, $er.B - $er.T)
-        $crop = New-Object System.Drawing.Bitmap($w, $h)
+        $w = [Math]::Min($fw - $x, $er.R - $er.L); $h2 = [Math]::Min($fh - $y, $er.B - $er.T)
+        $crop = New-Object System.Drawing.Bitmap($w, $h2)
         $g2 = [System.Drawing.Graphics]::FromImage($crop)
-        $g2.DrawImage($full, (New-Object System.Drawing.Rectangle(0, 0, $w, $h)), (New-Object System.Drawing.Rectangle($x, $y, $w, $h)), [System.Drawing.GraphicsUnit]::Pixel)
+        $g2.DrawImage($full, (New-Object System.Drawing.Rectangle(0, 0, $w, $h2)), (New-Object System.Drawing.Rectangle($x, $y, $w, $h2)), [System.Drawing.GraphicsUnit]::Pixel)
         $g2.Dispose(); $full.Dispose()
         $crop = Apply-RoundMask $crop $script:winRadius
         $crop.Save((Join-Path $FullDir "full-$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-        return @{ Bmp = $crop; OffL = $er.L; OffT = $er.T; W = $w; H = $h }
+        return @{ Bmp = $crop; OffL = $er.L; OffT = $er.T; W = $w; H = $h2 }
+    }
+    function Shot-Window([string]$name) { Shot-Hwnd $name $hwnd }
+    function Find-OnScreenWin([string]$title) {
+        # 按 PID+标题找「落在主屏可见区内」的顶层窗；屏外停靠/被启动挪位的
+        # 预热伴生窗（-32000 等）不算——用于剪贴板浮窗/贴图窗等伴生窗的
+        # 「真上屏」判定（IsWindowVisible 对屏外停靠窗恒真）
+        foreach ($w in ([RWinEnum]::ByPid($proc.Id))) {
+            if ($w[1] -ne $title) { continue }
+            $r = New-Object RN+RECT
+            [RN]::GetWindowRect([IntPtr][int64]$w[0], [ref]$r) | Out-Null
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            if ($r.R -gt $b.Left -and $r.L -lt $b.Right -and $r.B -gt $b.Top -and $r.T -lt $b.Bottom) { return [IntPtr][int64]$w[0] }
+        }
+        return [IntPtr]::Zero
+    }
+    function Find-PinWin {
+        # 贴图窗独立标题「X-Dir 贴图」（非「X-Dir 截图」——2026-12-06 三轮
+        # 翻车后日志实锤：贴图窗每轮都建成并 show，旧轮询按截图标题找从未
+        # 命中），全 PID 枚举即得
+        foreach ($w in ([RWinEnum]::ByPid($proc.Id))) {
+            if ($w[1] -eq "X-Dir 贴图") { return [IntPtr][int64]$w[0] }
+        }
+        return [IntPtr]::Zero
+    }
+    function Close-ClipWindow {        # 收剪贴板浮窗：页内点「关闭」钮（状态无关、不依赖 OS 焦点——实测
+        # SetForegroundWindow+Esc 对失焦/常驻态浮窗不可靠）。两轮不成就再查
+        # 一次，仍在屏 = 失败（调用方记 FAIL）
+        for ($try = 0; $try -lt 2; $try++) {
+            if ((Find-OnScreenWin "X-Dir 剪贴板") -eq [IntPtr]::Zero) { return $true }
+            $prev = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                $null = (node (Join-Path $PSScriptRoot "cdp-eval.mjs") "9223" "-c" '(()=>{const b=document.querySelector(`.np-winbtn-close`);if(!b)return 0;b.click();return 1;})()' "X-Dir 剪贴板" 2>&1 | Out-String).Trim()
+            } finally { $ErrorActionPreference = $prev }
+            Start-Sleep -Milliseconds 700
+        }
+        return ((Find-OnScreenWin "X-Dir 剪贴板") -eq [IntPtr]::Zero)
     }
     function Crop-Exact($shot, $el, [string]$outName) {
         # UIA 矩形 → 截图内坐标，精确裁剪 + 对话框圆角蒙版（贴合边框，不带背景）
@@ -942,6 +983,276 @@ try {
             Write-Host "  shot ok: layout.png"
             $script:pass++
         } catch { Write-Host "  FAIL: $($_.Exception.Message)"; $script:fail++ }
+    }
+    # clip（宣传文档专用，仅显式点名运行）：剪贴板历史浮窗。先种演示口径条目
+    # （文本/链接/存在路径/位图四型真写系统剪贴板，watcher 真事件自动入库；
+    # 位图取演示树图片素材真图，与手册演示数据同源），CDP 点顶栏「剪贴板历史」
+    # 钮唤出浮窗 → 摆位工作区右侧 → 整窗帧；再 CDP 点搜索图标展开并聚焦、
+    # 真实键入拼音首字母 `ys`（命中「演示表格」路径条目）拍「输入即搜索」帧；
+    # Esc 收词清空、再按关浮窗收场
+    if ($Scenarios -and ($Scenarios.Split(",") -contains "clip")) {
+        Write-Host "== clip"
+        $clipH = [IntPtr]::Zero
+        try {
+            $cdpT = { param($js, $title, $idx)
+                $prev = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try { return (node (Join-Path $PSScriptRoot "cdp-eval.mjs") "9223" "-c" $js $title $idx 2>&1 | Out-String).Trim() }
+                finally { $ErrorActionPreference = $prev }
+            }
+            Set-Clipboard -Value "四季度内控评价意见：整改完成率 100%，缺陷已全部闭环。"
+            Start-Sleep -Milliseconds 600
+            Set-Clipboard -Value "https://github.com/wwc9/x-dir"
+            Start-Sleep -Milliseconds 600
+            Set-Clipboard -Value "$Demo\报表\演示表格.xlsx"
+            Start-Sleep -Milliseconds 600
+            # 位图种子先降采样：入护栏 = 位图 20MB 上限，3578×1989 原图直贴
+            # DIB ≈ 28.5MB 必被静默跳过（2026-12-06 首轮实测 3 条 = 图片缺席）
+            $seedImg = [System.Drawing.Image]::FromFile("$Demo\图片素材\产品图-01.png")
+            $edge = [Math]::Max($seedImg.Width, $seedImg.Height)
+            $sk = [Math]::Min(1.0, 1600.0 / $edge)
+            $sw = [Math]::Max(1, [int]($seedImg.Width * $sk)); $sh = [Math]::Max(1, [int]($seedImg.Height * $sk))
+            $seedBmp = New-Object System.Drawing.Bitmap($sw, $sh)
+            $sg = [System.Drawing.Graphics]::FromImage($seedBmp)
+            $sg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $sg.DrawImage($seedImg, 0, 0, $sw, $sh)
+            $sg.Dispose(); $seedImg.Dispose()
+            [System.Windows.Forms.Clipboard]::SetImage($seedBmp)
+            Start-Sleep -Milliseconds 1500   # 位图入库含缩略编码，留足余量
+            # 幂等开门：屏上已见浮窗（上场景残留）就不再点 toggle（防点成关闭）
+            $clipH = Find-OnScreenWin "X-Dir 剪贴板"
+            if ($clipH -eq [IntPtr]::Zero) {
+                $click = & $script:cdp '(()=>{const b=[...document.querySelectorAll(`button`)].find(x=>x.dataset.tip===String.raw`剪贴板历史`);if(!b)return 0;b.click();return 1;})()'
+                if (-not ($click -match "1")) { throw "剪贴板历史钮点击失败: $click" }
+                for ($i = 0; $i -lt 20 -and $clipH -eq [IntPtr]::Zero; $i++) {
+                    Start-Sleep -Milliseconds 250
+                    $clipH = Find-OnScreenWin "X-Dir 剪贴板"
+                }
+                if ($clipH -eq [IntPtr]::Zero) { throw "剪贴板浮窗未上屏" }
+            }
+            Start-Sleep -Milliseconds 1200   # 首焦点放行数据通道 + 行渲染余量
+            # 摆位：工作区右侧（呼出默认屏居中，统一摆右侧构图稳定）。物理
+            # 尺寸按主窗 DPI 换算逻辑值——4K@200% 下 560 物理仅 280 逻辑，
+            # 低于浮窗 min 360×300，行全都截断（首轮实测）
+            $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+            $cw = [Math]::Min(520 * $script:scale, $wa.Width - 120)
+            $chh = [Math]::Min(700 * $script:scale, $wa.Height - 120)
+            [void][RN]::SetWindowPos($clipH, [IntPtr]::Zero, $wa.Right - $cw - 60, $wa.Top + 56, $cw, $chh, 0x0040)
+            Start-Sleep -Milliseconds 800   # resize 防抖 600ms + 虚拟列表重排落定
+            $cShot = Shot-Hwnd "clip-history" $clipH
+            $cShot.Bmp.Save((Join-Path $ShotDir "clip-history.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $cShot.Bmp.Dispose()
+            Write-Host "  shot ok: clip-history.png"
+            # 搜索帧：CDP 点搜索图标（np-clip-searchtoggle）展开并聚焦，再经
+            # 原生 setter 直写受控输入框（gsearch 场景同款通道）。不走
+            # SendKeys：实测合成键进了 "y's"（撇号疑似输入法拦截，拼音匹配
+            # 随之失效——2026-12-06 二轮实测）；验证用 textContent（innerText
+            # 会在软换行处插 \n，「演示表格」拆成「演示表\n格」恒不命中，首轮
+            # 假阴性教训）
+            $sOpen = & $cdpT '(()=>{const i=document.querySelector(`.np-clip-searchtoggle`);if(!i)return 0;i.click();return 1;})()' "X-Dir 剪贴板"
+            if (-not ($sOpen -match "1")) { throw "搜索图标点击失败: $sOpen" }
+            Start-Sleep -Milliseconds 400
+            $set = & $cdpT '(()=>{const i=[...document.querySelectorAll(`input`)].find(x=>x.type===String.raw`text`||!x.type);if(!i)return 0;const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,`value`).set;s.call(i,String.raw`ys`);i.dispatchEvent(new Event(`input`,{bubbles:true}));return 1;})()' "X-Dir 剪贴板"
+            if (-not ($set -match "1")) { throw "搜索词写入失败: $set" }
+            $sok = $false
+            for ($i = 0; $i -lt 16; $i++) {
+                $r = & $cdpT '(()=>{const tc=document.body.textContent;return (tc.includes(String.raw`演示表格`)&&!tc.includes(String.raw`github`))?1:0;})()' "X-Dir 剪贴板"
+                if ($r -match "1") { $sok = $true; break }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not $sok) {
+                # 诊断随报：输入框值（区分「词没写进」与「写了没过滤」）+ 正文摘录
+                $diag = & $cdpT '(()=>{const iv=[...document.querySelectorAll(`input`)].map(x=>x.value).join(String.raw`|`);return JSON.stringify({iv:iv,tc:document.body.textContent.slice(0,120)});})()' "X-Dir 剪贴板"
+                throw "拼音过滤未生效（ys → 演示表格）：$diag"
+            }
+            Start-Sleep -Milliseconds 500
+            $cShot2 = Shot-Hwnd "clip-search" $clipH
+            $cShot2.Bmp.Save((Join-Path $ShotDir "clip-search.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $cShot2.Bmp.Dispose()
+            Write-Host "  shot ok: clip-search.png"
+            $script:pass++
+        } catch {
+            Write-Host "  FAIL: $($_.Exception.Message)"
+            $script:fail++
+        } finally {
+            # 收场：页内点浮窗关闭钮（Esc 对失焦浮窗不可靠），关不干净记警告
+            if (-not (Close-ClipWindow)) { Write-Host "  WARN: 剪贴板浮窗未能收起（污染后续场景/截图）" }
+        }
+    }
+    # shot（宣传文档专用，仅显式点名运行）：截图会话覆盖层 + 贴图置顶窗。
+    # 先收走剪贴板浮窗（防入镜），主窗临时撑满工作区（免桌面图标入镜，
+    # 拍完还原）→ CDP 点顶栏「截图」钮（与全局热键同效）→ 覆盖窗去罩上屏
+    # → 真实拖拽框选主窗左上窗格列表区（trusted 序列按下→分步移动→抬起；
+    # 覆盖窗全屏置顶，事件全落覆盖层）→ 选区确认出标注工具栏 + 快捷键清单
+    # → 主屏 DC 抓帧（覆盖窗 PrintWindow 有 DPI 虚拟化病：4K 屏只回
+    # 2000×1125 面，2026-12-06 实测；屏幕 DC = 物理分辨率实况像素）
+    # → CDP 点覆盖层「贴图」钮（debug 构建 Ctrl+P 会被 WebView2 浏览器加速键
+    # 劫成打印预览，lib.rs 仅 release 关加速键，按钮最稳）→ 贴图窗原地顶替
+    # 选区 → PrintWindow 整窗帧（贴图窗与主窗同族，无此病）→ Esc 关贴图收场。
+    # 覆盖窗与伴生预热窗同标题「X-Dir 截图」（覆盖窗 = 宽 ≥ 0.8 屏宽），
+    # 贴图窗独立标题「X-Dir 贴图」——旧版按「X-Dir 截图」找贴图窗三轮全空，
+    # 日志实锤贴图窗每轮都建成并 show（2026-12-06）；CDP 点击按同标题序号
+    # 轮询（首个同标题页可能是无工具栏的预热伴生页，命中带 .np-shot-tool
+    # 的覆盖窗页为止）
+    if ($Scenarios -and ($Scenarios.Split(",") -contains "shot")) {
+        Write-Host "== shot"
+        $ov = [IntPtr]::Zero
+        $wr0 = $null
+        try {
+            $cdpT = { param($js, $title, $idx)
+                $prev = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try { return (node (Join-Path $PSScriptRoot "cdp-eval.mjs") "9223" "-c" $js $title $idx 2>&1 | Out-String).Trim() }
+                finally { $ErrorActionPreference = $prev }
+            }
+            if (-not (Close-ClipWindow)) { Write-Host "  WARN: 剪贴板浮窗未能收起（将入镜截图覆盖层）" }
+            [void][RN]::SetForegroundWindow($hwnd)
+            Send-Key "{ESC}"   # 清残留浮层（上场景遗留搜索页/菜单等）
+            Start-Sleep -Milliseconds 250
+            # 主窗临时撑满工作区（免桌面图标/真实墙纸入镜），记原矩形拍完还原
+            $wr0 = New-Object RN+RECT
+            [RN]::GetWindowRect($hwnd, [ref]$wr0) | Out-Null
+            $wa0 = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+            [void][RN]::SetWindowPos($hwnd, [IntPtr]::Zero, $wa0.Left, $wa0.Top, $wa0.Width, $wa0.Height, 0x0040)
+            Start-Sleep -Milliseconds 900   # 重排 + 虚拟滚动重渲染落定
+            $click = & $script:cdp '(()=>{const b=[...document.querySelectorAll(`button`)].find(x=>x.dataset.tip===String.raw`截图`);if(!b)return 0;b.click();return 1;})()'
+            if (-not ($click -match "1")) { throw "截图钮点击失败: $click" }
+            $scrB = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            for ($i = 0; $i -lt 24 -and $ov -eq [IntPtr]::Zero; $i++) {
+                Start-Sleep -Milliseconds 250
+                foreach ($w in ([RWinEnum]::ByPid($proc.Id))) {
+                    if ($w[1] -ne "X-Dir 截图") { continue }
+                    $r = New-Object RN+RECT
+                    [RN]::GetWindowRect([IntPtr][int64]$w[0], [ref]$r) | Out-Null
+                    if (($r.R - $r.L) -ge ($scrB.Width * 0.8)) { $ov = [IntPtr][int64]$w[0]; break }
+                }
+            }
+            if ($ov -eq [IntPtr]::Zero) { throw "截图覆盖窗未上屏（会话未开启）" }
+            Start-Sleep -Milliseconds 600   # 去罩后首绘余量（十字线/放大镜同帧原子呈现）
+            $wr = New-Object RN+RECT
+            [RN]::GetWindowRect($hwnd, [ref]$wr) | Out-Null
+            $fx1 = $wr.L + [int](($wr.R - $wr.L) * 0.07); $fy1 = $wr.T + [int](($wr.B - $wr.T) * 0.14)
+            $fx2 = $wr.L + [int](($wr.R - $wr.L) * 0.45); $fy2 = $wr.T + [int](($wr.B - $wr.T) * 0.46)
+            [void][RN]::SetCursorPos($fx1, $fy1)
+            Start-Sleep -Milliseconds 250
+            [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)   # LEFTDOWN
+            Start-Sleep -Milliseconds 180
+            for ($i = 1; $i -le 14; $i++) {
+                $mx = $fx1 + [int](($fx2 - $fx1) * $i / 14); $my = $fy1 + [int](($fy2 - $fy1) * $i / 14)
+                [void][RN]::SetCursorPos($mx, $my)
+                Start-Sleep -Milliseconds 35
+            }
+            [RN]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)   # LEFTUP
+            Start-Sleep -Milliseconds 900   # 选区确认 → 标注工具栏 + 快捷键清单浮出
+            # 覆盖层帧 = 主屏 DC 抓取（物理分辨率；光标先停角落，入镜一枚
+            # 箭头属真实截图会话常态）
+            [RN]::SetCursorPos(2, 2) | Out-Null
+            Start-Sleep -Milliseconds 250
+            $fullShot = New-Object System.Drawing.Bitmap($scrB.Width, $scrB.Height)
+            $fg = [System.Drawing.Graphics]::FromImage($fullShot)
+            $fg.CopyFromScreen($scrB.Left, $scrB.Top, 0, 0, [System.Drawing.Size]::new($scrB.Width, $scrB.Height))
+            $fg.Dispose()
+            $fullShot.Save((Join-Path $ShotDir "shot-session.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $fullShot.Dispose()
+            Write-Host "  shot ok: shot-session.png ($($scrB.Width)x$($scrB.Height) 屏幕 DC)"
+            # 贴图触发三级阶梯（finish("pin") 有静默早退/IPC 回落路径，失败
+            # 无声）：① CDP 合成点击（「X-Dir 截图」同标题 page target 多个且
+            # 数量随会话漂移——"*" 全池轮询，无钮页返回 0 无害）；② 钮物理
+            # 坐标可信点击（gBCR × 覆盖窗实际矩形比尺换算，合成点击不进
+            # React 处理器时用）；③ 覆盖层收焦后 Ctrl+P。每级触发后独立轮询
+            # 贴图窗（标题同「X-Dir 截图」，会话前快照排除预热伴生窗）
+            $pinBtn = '(()=>{const b=[...document.querySelectorAll(`button`)].find(x=>(x.dataset.tip||``).startsWith(String.raw`贴图`));if(!b)return 0;b.click();return 1;})()'
+            $pinGeo = '(()=>{const b=[...document.querySelectorAll(`button`)].find(x=>(x.dataset.tip||``).startsWith(String.raw`贴图`));if(!b)return 0;const r=b.getBoundingClientRect();return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2,cw:document.documentElement.clientWidth,ch:document.documentElement.clientHeight});})()'
+            $pinH = [IntPtr]::Zero
+            $pinClick = "0"
+            for ($pi = 0; $pi -lt 16 -and -not ($pinClick -match "1"); $pi++) {
+                $pinClick = & $cdpT $pinBtn "*" $pi
+            }
+            Write-Host "    阶梯一（合成点击）: $pinClick"
+            if ($pinClick -match "1") {
+                for ($i = 0; $i -lt 16 -and $pinH -eq [IntPtr]::Zero; $i++) {
+                    Start-Sleep -Milliseconds 250
+                    $pinH = Find-PinWin
+                }
+            }
+            if ($pinH -eq [IntPtr]::Zero) {
+                # 阶梯二：钮物理坐标可信点击
+                $geoText = $null
+                for ($pi = 0; $pi -lt 16 -and -not $geoText; $pi++) {
+                    $g = & $cdpT $pinGeo "*" $pi
+                    if ($g -match "\{") { $geoText = $g }
+                }
+                if ($geoText) {
+                    # cdp-eval 对字符串结果双重 JSON 编码，且 2>&1 合并输出可能
+                    # 混入 node/PS 报错前缀——截取首个 "{" 起的子串再解析，容错
+                    $j = $null
+                    $gi = $geoText.IndexOf("{")
+                    if ($gi -ge 0) {
+                        $jj = $geoText.Substring($gi) -replace '\\"', '"'
+                        if ($jj.EndsWith('"')) { $jj = $jj.Substring(0, $jj.Length - 1) }
+                        try { $j = $jj | ConvertFrom-Json } catch {
+                            Write-Host "    geo 解析失败: $($_.Exception.Message) raw=[$geoText]"
+                        }
+                    }
+                    if ($j -and $j.cw -gt 0) {
+                        $wrO = New-Object RN+RECT
+                        [RN]::GetWindowRect($ov, [ref]$wrO) | Out-Null
+                        $ovw = $wrO.R - $wrO.L; $ovh = $wrO.B - $wrO.T
+                        if ($ovw -gt 0) {
+                            $px = $wrO.L + [int]($j.x * $ovw / $j.cw)
+                            $py = $wrO.T + [int]($j.y * $ovh / $j.ch)
+                            Write-Host "    阶梯二：可信点击贴图钮 @($px,$py)（css $($j.x),$($j.y) / client $($j.cw)x$($j.ch) / win ${ovw}x${ovh}）"
+                            [void][RN]::SetCursorPos($px, $py)
+                            Start-Sleep -Milliseconds 200
+                            [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+                            Start-Sleep -Milliseconds 90
+                            [RN]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+                            for ($i = 0; $i -lt 16 -and $pinH -eq [IntPtr]::Zero; $i++) {
+                                Start-Sleep -Milliseconds 250
+                                $pinH = Find-PinWin
+                            }
+                        }
+                    }
+                }
+            }
+            if ($pinH -eq [IntPtr]::Zero) {
+                # 阶梯三：覆盖层收焦后真实键 Ctrl+P（页面 keydown 处理器接管）
+                [void][RN]::SetForegroundWindow($ov)
+                Start-Sleep -Milliseconds 250
+                Send-Key "^p"
+                for ($i = 0; $i -lt 16 -and $pinH -eq [IntPtr]::Zero; $i++) {
+                    Start-Sleep -Milliseconds 250
+                    $pinH = Find-PinWin
+                }
+            }
+            if ($pinH -eq [IntPtr]::Zero) { throw "贴图窗未出现（合成点击/可信点击/Ctrl+P 三级都未生效）" }
+            Start-Sleep -Milliseconds 700   # pin-shown 收蒙层 + 圆角阴影渲染余量
+            $pShot = Shot-Hwnd "shot-pin" $pinH
+            $pShot.Bmp.Save((Join-Path $ShotDir "shot-pin.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $pShot.Bmp.Dispose()
+            Write-Host "  shot ok: shot-pin.png"
+            # 收场：Esc 关贴图（Shot-Hwnd 已把焦点交给贴图窗）；没关成就走
+            # 页内合成 Esc（PinWindow keydown 处理器接管，不依赖 OS 焦点）
+            Send-Key "{ESC}"
+            Start-Sleep -Milliseconds 600
+            if ((Find-PinWin) -ne [IntPtr]::Zero) {
+                $null = & $cdpT '(()=>{window.dispatchEvent(new KeyboardEvent(`keydown`,{key:String.raw`Escape`,bubbles:true,cancelable:true}));return 1;})()' "X-Dir 贴图" 0
+                Start-Sleep -Milliseconds 600
+            }
+            if ((Find-PinWin) -ne [IntPtr]::Zero) { Write-Host "  WARN: 贴图窗未能收起（残留置顶小窗）" }
+            $script:pass++
+        } catch {
+            Write-Host "  FAIL: $($_.Exception.Message)"
+            # 残会话清场：覆盖窗还全屏在场就 Esc 取消，防污染后续场景
+            try { if ($ov -ne [IntPtr]::Zero) { [void][RN]::SetForegroundWindow($ov); Send-Key "{ESC}" } } catch {}
+            $script:fail++
+        } finally {
+            # 主窗矩形还原（临时撑满工作区只为本场景取景）
+            if ($wr0) {
+                [void][RN]::SetWindowPos($hwnd, [IntPtr]::Zero, $wr0.L, $wr0.T, ($wr0.R - $wr0.L), ($wr0.B - $wr0.T), 0x0040)
+                Start-Sleep -Milliseconds 500
+            }
+        }
     }
 
     # welcome（宣传文档专用，仅显式点名运行；需种子 welcomeSeen=false）：
