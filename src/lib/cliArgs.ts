@@ -26,13 +26,19 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
       {
         id: "positional",
         name: "<路径> [路径]",
-        desc: "打开目录（焦点窗格新标签）；两个路径依次开到左、右窗格；文件路径自动变为「打开所在目录并选中」",
+        desc: "打开目录（焦点窗格新标签）；两个路径依次开到左、右窗格；文件路径自动按「新标签定位」处理",
         example: 'X-Dir.exe "C:\\Photos" "D:\\Docs"',
+      },
+      {
+        id: "locate",
+        name: "--locate <路径>…",
+        desc: "在焦点窗格的焦点标签定位文件或文件夹：当前标签导航到目标所在目录并选中（文件夹目标直接进入该目录），不新开标签",
+        example: 'X-Dir.exe --locate "D:\\Photos\\a.jpg"',
       },
       {
         id: "select",
         name: "--select <路径>…",
-        desc: "打开各目标所在目录并选中（同父目录合并为一个标签多选，§3.3）",
+        desc: "在焦点窗格的新标签页定位文件或文件夹（同父目录合并为一个标签多选）",
         example: 'X-Dir.exe --select "D:\\a.jpg" "D:\\b.jpg"',
       },
       {

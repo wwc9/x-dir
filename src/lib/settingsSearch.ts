@@ -75,6 +75,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "config", title: "欢迎引导" },
   // ── 命令参数（2026-12-07 CLI v1.2，标题 = 参数名形，与 cliArgs.ts 逐字对齐）──
   { tab: "cli", title: "<路径> [路径]" },
+  { tab: "cli", title: "--locate <路径>…" },
   { tab: "cli", title: "--select <路径>…" },
   { tab: "cli", title: "--new" },
   { tab: "cli", title: "--minimized" },

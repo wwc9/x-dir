@@ -958,6 +958,9 @@ export interface CliPathTarget {
 
 /** 打开指令（cli-open 事件 / cli_take_open 冷启动拉取共用载荷） */
 export interface CliOpenPayload {
+  /** --locate：焦点窗格焦点标签定位（§3.3） */
+  locate: CliPathTarget[] | null;
+  /** --select：焦点窗格新标签页定位（§3.3） */
   select: CliPathTarget[] | null;
   paths: CliPathTarget[] | null;
 }

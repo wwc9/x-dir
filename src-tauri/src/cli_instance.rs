@@ -156,12 +156,14 @@ pub fn launch_minimized() -> bool {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenForward {
+    pub locate: Option<Vec<crate::cli::CliTarget>>,
     pub select: Option<Vec<crate::cli::CliTarget>>,
     pub paths: Vec<crate::cli::CliTarget>,
 }
 
 pub fn take_open_forward() -> Option<OpenForward> {
     CLI_OPEN.get().map(|i| OpenForward {
+        locate: i.locate.clone(),
         select: i.select.clone(),
         paths: i.paths.clone(),
     })
@@ -276,6 +278,7 @@ pub fn forward_open(inst: &OpenInstruction) -> bool {
     };
     let req = json!({
         "op": "open",
+        "locate": inst.locate,
         "select": inst.select,
         "paths": inst.paths,
     });
@@ -395,6 +398,7 @@ fn handle_client(pipe: PipeHandle, app: tauri::AppHandle) {
             Some("open") => {
                 activate_main_window(&app);
                 let payload = json!({
+                    "locate": v.get("locate"),
                     "select": v.get("select"),
                     "paths": v.get("paths"),
                 });

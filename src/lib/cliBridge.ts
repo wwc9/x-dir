@@ -51,7 +51,9 @@ export function applyCliOpen(p: CliOpenPayload): void {
   const paneIds = dfsPanes(tree).map((pn) => pn.id);
   if (!paneIds.length) return;
 
-  const missing = [...(p.paths ?? []), ...(p.select ?? [])].filter((x) => x.missing);
+  const missing = [...(p.paths ?? []), ...(p.locate ?? []), ...(p.select ?? [])].filter(
+    (x) => x.missing,
+  );
   for (const m of missing) {
     useUi.getState().toast(t("路径不存在：{p}", { p: m.path }), "error");
   }
@@ -59,11 +61,29 @@ export function applyCliOpen(p: CliOpenPayload): void {
   for (const { paneId, path } of assignPaneTargets((p.paths ?? []).map((x) => x.path), paneIds)) {
     openTarget(paneIds, paneId, (p.paths ?? []).find((x) => x.path === path) as CliPathTarget);
   }
+  // --select：新标签页定位（同父目录合并一个标签多选，跨父各一标签，§3.3）
   const select = p.select ?? [];
   if (select.length) {
     const focusPaneId = useLayout.getState().activePaneId ?? paneIds[0];
     for (const g of groupByParent(select.map((x) => x.path))) {
       openDirWithSelection(focusPaneId, g.parent, g.items);
+    }
+  }
+  // --locate：焦点标签定位（§3.3）：当前标签导航过去并选中，不新开标签；
+  // 文件夹目标 = 当前标签直接进入该目录；跨父目标按顺序依次导航定位
+  const locate = p.locate ?? [];
+  if (locate.length) {
+    const lay = useLayout.getState();
+    const tabId = lay.activeTabId();
+    if (!tabId) return;
+    const byPath = new Map(locate.map((x) => [x.path, x] as const));
+    for (const g of groupByParent(locate.map((x) => x.path))) {
+      const targets = g.items.map((path) => byPath.get(path)!);
+      if (targets.length === 1 && targets[0].isDir) {
+        usePanes.getState().navigate(tabId, targets[0].path);
+        continue;
+      }
+      revealInTab(tabId, g.parent, g.items);
     }
   }
 }
@@ -77,12 +97,19 @@ function openTarget(_paneIds: string[], paneId: string, tgt: CliPathTarget): voi
   }
 }
 
-/** 新标签到 parent 并选中 items[0]；选中先行，条目随分页到达后补滚动定位
- *  （reveal.ts 同口径：80ms 轮询、3s 未到放弃保留选中态） */
+/** 新标签到 parent 并选中 items[0]（§3.3 新标签定位） */
 function openDirWithSelection(paneId: string, parent: string, items: string[]): void {
   useLayout.getState().newTab(paneId, parent);
   const tabId = useLayout.getState().activeTabId();
   if (!tabId) return;
+  revealInTab(tabId, parent, items);
+}
+
+/** 当前标签导航到 parent 并选中 items[0]；选中先行，条目随分页到达后补滚动定位
+ *  （reveal.ts 同口径：80ms 轮询、3s 未到放弃保留选中态） */
+function revealInTab(tabId: string, parent: string, items: string[]): void {
+  // 已在该目录时 navigate 自动 no-op（不产生重复历史）
+  usePanes.getState().navigate(tabId, parent);
   usePanes.getState().setSelected(tabId, items, items[0]);
   const t0 = Date.now();
   const timer = window.setInterval(() => {

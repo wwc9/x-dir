@@ -26,10 +26,15 @@ pub struct CliTarget {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenInstruction {
-    /// --select <路径>…：选中模式（同父目录合并一个标签多选，§3.3）
+    /// --locate <路径>…：定位模式（焦点窗格**焦点标签**，§3.3）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locate: Option<Vec<CliTarget>>,
+    /// --select <路径>…：新标签定位模式（焦点窗格**新标签**，同父目录合并一个
+    /// 标签多选，§3.3）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub select: Option<Vec<CliTarget>>,
-    /// 位置路径（1 个 = 焦点窗格新标签；2 个 = 左/右窗格；≥3 截断为前两个）
+    /// 位置路径（1 个 = 焦点窗格新标签；2 个 = 左/右窗格；≥3 截断为前两个；
+    /// 文件路径自动按新标签定位处理）
     pub paths: Vec<CliTarget>,
     pub new_instance: bool,
     pub minimized: bool,
@@ -84,6 +89,7 @@ const KNOWN_FLAGS: &[&str] = &[
     "help",
     "version",
     "select",
+    "locate",
     "new",
     "minimized",
     "config",
@@ -138,6 +144,8 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
     let mut version = false;
     let mut select_mode = false;
     let mut select_raw: Vec<String> = Vec::new();
+    let mut locate_mode = false;
+    let mut locate_raw: Vec<String> = Vec::new();
     let mut paths_raw: Vec<String> = Vec::new();
     let mut new_instance = false;
     let mut minimized = false;
@@ -158,6 +166,8 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
         let Some((name, val)) = split_flag(raw)? else {
             if select_mode {
                 select_raw.push(raw.clone());
+            } else if locate_mode {
+                locate_raw.push(raw.clone());
             } else {
                 paths_raw.push(raw.clone());
             }
@@ -171,6 +181,13 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
                 match val {
                     Some(v) if !v.is_empty() => select_raw.push(v),
                     // `--select=`（空内联值）与裸 `--select` 都等待后续位置路径
+                    _ => {}
+                }
+            }
+            "locate" => {
+                locate_mode = true;
+                match val {
+                    Some(v) if !v.is_empty() => locate_raw.push(v),
                     _ => {}
                 }
             }
@@ -244,7 +261,12 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
     }
 
     let has_query = selection || cwd_q;
-    let has_open = !paths_raw.is_empty() || select_mode || new_instance || minimized;
+    let has_open = !paths_raw.is_empty() || select_mode || locate_mode || new_instance || minimized;
+    if select_mode && locate_mode {
+        return Err(CliError::Conflict(
+            "--locate 与 --select 互斥（焦点标签定位 / 新标签定位不能混用）".into(),
+        ));
+    }
     if json && !(has_query || check_updates) {
         return Err(CliError::Conflict(
             "--json 需与查询参数（--get-selection / --get-cwd）或 --check-updates 组合使用".into(),
@@ -263,6 +285,9 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
     if select_mode && select_raw.is_empty() {
         return Err(CliError::MissingValue("--select"));
     }
+    if locate_mode && locate_raw.is_empty() {
+        return Err(CliError::MissingValue("--locate"));
+    }
     // §3.1：≥3 个位置路径仅前两个生效，其余忽略
     paths_raw.truncate(2);
     let paths: Vec<CliTarget> = paths_raw.iter().map(|r| resolve_target(cwd, r)).collect();
@@ -276,6 +301,8 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
         })
     } else {
         CliCommand::Open(OpenInstruction {
+            locate: locate_mode
+                .then(|| locate_raw.iter().map(|r| resolve_target(cwd, r)).collect()),
             select: select_mode
                 .then(|| select_raw.iter().map(|r| resolve_target(cwd, r)).collect()),
             paths,
@@ -299,8 +326,8 @@ X-Dir 命令行接口（权威定义：docs/cli-interface.md）
   X-Dir.exe                              启动；已有实例则仅激活窗口
   X-Dir.exe \"C:\\Photos\"                  打开目录（焦点窗格新标签）
   X-Dir.exe \"C:\\Photos\" \"D:\\Docs\"        左、右窗格各开一个
-  X-Dir.exe \"D:\\Photos\\a.jpg\"            打开所在目录并选中该文件
-  X-Dir.exe --select a.jpg b.jpg         打开所在目录并选中多个目标
+  X-Dir.exe --locate \"C:\\f.txt\"          焦点标签定位（当前标签导航过去并选中）
+  X-Dir.exe --select \"C:\\f.txt\"          新标签定位（打开所在目录并选中）
   X-Dir.exe --new \"C:\\Photos\"            强制新实例打开
   --minimized                            最小化启动且不抢焦点（开机自启场景）
   --config <目录>                        指定配置根目录（仅本次启动生效）
@@ -316,6 +343,7 @@ X-Dir 命令行接口（权威定义：docs/cli-interface.md）
   --version                              显示版本号
 
 规则: --x / /x / -x 前缀等价、大小写不敏感；--x=v 与 --x v 等价
+      位置路径为文件时自动按 --select 处理（新标签页定位）
 退出码: 0 成功（含转发）  1 参数错误  2 查询失败（无实例/超时/检查失败）
 ";
 
@@ -337,6 +365,7 @@ mod tests {
         assert_eq!(
             p.command,
             CliCommand::Open(OpenInstruction {
+                locate: None,
                 select: None,
                 paths: vec![],
                 new_instance: false,
@@ -344,6 +373,30 @@ mod tests {
             })
         );
         assert_eq!(p.config_dir, None);
+    }
+
+    #[test]
+    fn locate_mode_collects_positional_and_conflicts_with_select() {
+        let p = parse(&s(&["--locate", "C:\\a.jpg", "C:\\b.jpg"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert_eq!(o.locate.as_ref().unwrap().len(), 2);
+        assert!(o.select.is_none());
+        // 两种定位模式互斥（焦点标签 / 新标签）
+        assert!(matches!(
+            parse(&s(&["--locate", "C:\\a", "--select", "C:\\b"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+        // 裸 --locate 无目标 = 缺值
+        assert!(matches!(
+            parse(&s(&["--locate"]), &cwd()),
+            Err(CliError::MissingValue("--locate"))
+        ));
+        // 前缀/大小写/内联值等价
+        let a = parse(&s(&["/locate=C:\\a.jpg"]), &cwd()).unwrap();
+        let b = parse(&s(&["--LOCATE", "C:\\a.jpg"]), &cwd()).unwrap();
+        assert_eq!(a.command, b.command);
     }
 
     #[test]
@@ -522,5 +575,6 @@ mod tests {
             panic!("应为 Open")
         };
         assert!(o.minimized && o.new_instance && o.paths.len() == 1);
+        assert!(o.locate.is_none() && o.select.is_none());
     }
 }
