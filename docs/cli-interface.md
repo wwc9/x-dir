@@ -226,13 +226,19 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 # 命令行 / 脚本：打开类
 X-Dir.exe D:\Photos
 X-Dir.exe D:\Photos D:\Docs        （左 Photo 右 Docs）
+X-Dir.exe --locate "D:\a.jpg"      （焦点标签定位）
 X-Dir.exe --select "D:\a.jpg" "D:\b.jpg"
 X-Dir.exe /select=D:\a.jpg         （Explorer 风格等价写法）
+X-Dir.exe --set-selection a.jpg b.jpg
+X-Dir.exe --goto "D:\目标目录"
 X-Dir.exe --new
 
 # 命令行 / 脚本：查询类
 X-Dir.exe --get-selection
 X-Dir.exe --get-cwd
+X-Dir.exe --get-recent-files
+X-Dir.exe --get-recent-folders 5
+X-Dir.exe --get-open-dirs
 X-Dir.exe --get-selection --json
 
 # 命令行 / 脚本：工具类
@@ -252,6 +258,24 @@ cd "$(X-Dir.exe --get-cwd)"
 # PowerShell：对 X-Dir 选中项逐一处理
 & "C:\…\X-Dir.exe" --get-selection | ForEach-Object { ... }
 ```
+
+### Quicker 对接（2026-12-07 需求映射，自定义动作调用，内置「获取资源管理器选中文件」动作对 X-Dir 无效）
+
+| Quicker 需求 | 命令 | 输出/行为 |
+|---|---|---|
+| 获取选中文件(夹)完整路径列表 | `--get-selection` | 焦点窗格选中项，每行一个绝对路径 |
+| 选中当前窗口中的文件 | `--set-selection <名称\|路径>…` | 当前文件夹内设为选中（多选、替换现有选中、不导航） |
+| 当前焦点窗口路径 | `--get-cwd` | 焦点窗格当前目录 |
+| 所有窗口打开的路径列表 | `--get-open-dirs` | 每窗格一行（视觉左→右） |
+| 最近打开的窗口路径 | `--get-recent-folders [N]` | 最近访问过的目录（默认 10，去重最新在前） |
+| 当前窗口跳转目标目录 | `--goto <目录>` | 焦点窗格焦点标签原地跳转 |
+| 打开文件所在目录并选中 | `--select <路径>…` | 新标签定位（打开所在目录并选中）；`--locate` 可作焦点标签定位补充 |
+
+接入要点：
+
+- **捕获 stdout**：C# 动作用 `ProcessStartInfo`（`UseShellExecute = false` + `RedirectStandardOutput = true`）调用查询命令——管道句柄继承路径可用（§8.3）；「启动程序」模块选带输出捕获的形态。
+- **退出码分支**：查询类只读无副作用（不抢焦点、不动窗口）；X-Dir 未运行时退出码 2 不拉起，动作里按退出码分支处理。
+- **路由口径**：修改类命令（`--set-selection` / `--goto` / `--locate` / `--select`）转发到运行中的实例，即"对当前窗口操作"；路径参数含空格须加引号，尾反斜杠见 §4.3。
 
 ## 10. 变更记录
 
