@@ -228,13 +228,17 @@ export function DialogHost() {
       canOutsideClickClose
       className="np-dialog"
       style={{
+        /* 宽度按 1/--np-ui-zoom 补偿（2026-12-07 用户定案「缩放恒比」，规范
+           ui-standards §4.7）：大型工作面对话框与主窗口/设置浮窗占窗比例恒定
+           ——缩放只作用内容，行内长文本自然折行；92vw 视窗项本就是比例不补偿。
+           默认档走 --np-dialog-w（token 内置 max() 下限护栏，见 index.css） */
         width:
           dialog?.type === "batchRename"
-            ? "min(1200px, 92vw)"
+            ? "min(calc(1200px / var(--np-ui-zoom, 1)), 92vw)"
             : WIDE_TYPES.has(dialog?.type ?? "")
-              ? "min(680px, 92vw)"
+              ? "min(calc(680px / var(--np-ui-zoom, 1)), 92vw)"
               : dialog?.type === "unlock"
-                ? "min(560px, 92vw)"
+                ? "min(calc(560px / var(--np-ui-zoom, 1)), 92vw)"
                 : "var(--np-dialog-w)",
       }}
     >
