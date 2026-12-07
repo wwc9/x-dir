@@ -151,14 +151,19 @@ export function clampGsPreviewW(w: number): number {
   return Math.min(GS_PV_MAX, Math.max(GS_PV_MIN, Math.round(w)));
 }
 
-/* ── 窗格预览停靠栏宽（窗格内右侧预览面板，2026-12-07；全窗格共用一份）── */
+/* ── 窗格预览停靠栏宽（窗格内右侧预览面板，2026-12-07；每窗格独立存布局树
+   PaneNode.pvDockW，本档 = 未拖过窗格的全局默认）── */
 
 export const PVDOCK_W_DEFAULT = 340;
 export const PVDOCK_W_MIN = 220;
+/** 绝对上限（无窗格宽度语境的回落）：实际拖拽上限 = 拖拽起点实测窗格宽 80%
+ *  （2026-12-07 用户定案「宽度最大值设为窗格宽度的80%」），渲染兜底 = CSS
+ *  max-width 80%（窗口缩窄后的陈旧超档值也不越线） */
 export const PVDOCK_W_MAX = 560;
 
-/** 拖拽/载入统一钳制；非法值回落默认宽 */
-export function clampPvDockW(w: number): number {
+/** 拖拽/载入统一钳制；max 缺省 = 绝对上限，非法值回落默认宽 */
+export function clampPvDockW(w: number, max: number = PVDOCK_W_MAX): number {
   if (!Number.isFinite(w)) return PVDOCK_W_DEFAULT;
-  return Math.min(PVDOCK_W_MAX, Math.max(PVDOCK_W_MIN, Math.round(w)));
+  const hi = Math.max(PVDOCK_W_MIN, Math.round(max));
+  return Math.min(hi, Math.max(PVDOCK_W_MIN, Math.round(w)));
 }

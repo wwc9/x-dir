@@ -72,8 +72,9 @@ interface LayoutStore {
   /** 窗格级预览停靠栏开关（2026-12-07，随工作区树持久化） */
   setPanePvDock(paneId: string, pvDock: boolean): void;
   /** 窗格级预览停靠栏宽（每窗格独立，随工作区树持久化；拖拽中实时写树，
-   *  「上次会话」1s 防抖自动保存兜底落盘，同窗格列宽口径） */
-  setPanePvDockW(paneId: string, w: number): void;
+   *  「上次会话」1s 防抖自动保存兜底落盘，同窗格列宽口径）。max = 动态上限
+   *  （拖拽起点实测窗格宽 80%），缺省回落绝对上限 560 */
+  setPanePvDockW(paneId: string, w: number, max?: number): void;
 }
 
 export const useLayout = create<LayoutStore>()((set, get) => ({
@@ -312,9 +313,9 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     set({ tree: treeSetPanePvDock(tree, paneId, pvDock) });
   },
 
-  setPanePvDockW(paneId, w) {
+  setPanePvDockW(paneId, w, max) {
     const { tree } = get();
     if (!tree) return;
-    set({ tree: treeSetPanePvDockW(tree, paneId, clampPvDockW(w)) });
+    set({ tree: treeSetPanePvDockW(tree, paneId, clampPvDockW(w, max)) });
   },
 }));

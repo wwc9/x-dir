@@ -4909,6 +4909,9 @@ body.np-col-resizing * {
   flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
+  /* 渲染上限 = 窗格宽 80%（2026-12-07 用户定案）：兜底窗口缩窄后的陈旧超档
+     存储值（拖拽写入侧已在拖拽起点按当时窗格宽 80% 钳制） */
+  max-width: 80%;
   display: flex;
   flex-direction: column;
   background: transparent;

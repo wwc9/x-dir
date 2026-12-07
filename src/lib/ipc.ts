@@ -495,7 +495,8 @@ export interface Settings {
    *  控件驻 QuickPreview footer 中央槽（无槽宿主回退文档流工具行） */
   pvSheetRowMode: SheetRowMode;
   /** 窗格预览停靠栏宽全局默认（2026-12-07，Explorer 预览窗格口径；每窗格可
-   *  拖拽覆写，覆写值存布局树 PaneNode.pvDockW 随工作区持久化；px，钳 220–560） */
+   *  拖拽覆写，覆写值存布局树 PaneNode.pvDockW 随工作区持久化；px，绝对钳
+   *  220–560，实际拖拽/渲染上限 = 窗格宽 80%） */
   pvDockWidth: number;
   navTreeWidth: number;
   navTreeVisible: boolean;

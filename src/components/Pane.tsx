@@ -1030,9 +1030,11 @@ export function Pane({ pane }: { pane: PaneNode }) {
   };
 
   // 预览停靠栏有效宽度：每窗格独立（pane.pvDockW 随工作区持久化），未拖过回落
-  // settings.pvDockWidth 全局默认档；读取端钳制防脏档（2026-12-07 用户需求）
+  // settings.pvDockWidth 全局默认档（2026-12-07 用户需求每窗格独立）。读取端只
+  // 钳下限与非法值——上限交给 .np-pvdock CSS max-width 80% 渲染兜底（读时窗格
+  // 宽未知且随窗口变化；拖拽写入侧已按当时窗格宽 80% 钳存）
   const dockWDef = useSettings((s) => s.pvDockWidth);
-  const dockW = clampPvDockW(pane.pvDockW ?? dockWDef);
+  const dockW = clampPvDockW(pane.pvDockW ?? dockWDef, Number.POSITIVE_INFINITY);
 
   return (
     <div

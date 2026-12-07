@@ -37,14 +37,19 @@ function resolveEntry(tabId: string): FileEntry | null {
   return snap.entries.find((f) => f.path === last) ?? null;
 }
 
-/** 停靠栏宽度拖拽（窗格级，同窗格列宽 setLive 口径）：向左拖加宽，拖拽中实时
- *  写树（setPanePvDockW，store 内钳制），「上次会话」1s 防抖自动保存兜底落盘；
+/** 停靠栏宽度拖拽（窗格级，同窗格列宽 setLive 口径）：向左拖加宽。动态上限 =
+ *  拖拽起点实测窗格宽 80%（2026-12-07 用户定案；拖拽中窗格宽不变，实测一次），
+ *  写入经 setPanePvDockW 钳制，「上次会话」1s 防抖自动保存兜底落盘；
  *  cursor/禁选中复用 np-col-resizing */
 export function startPvDockResize(e: ReactMouseEvent, paneId: string, startW: number) {
   e.preventDefault();
   const startX = e.clientX;
+  const paneW = document.querySelector<HTMLElement>(
+    `[data-pane-id="${paneId}"]`,
+  )?.clientWidth ?? 0;
+  const maxW = Math.floor(paneW * 0.8);
   const onMove = (ev: MouseEvent) => {
-    useLayout.getState().setPanePvDockW(paneId, startW + (startX - ev.clientX));
+    useLayout.getState().setPanePvDockW(paneId, startW + (startX - ev.clientX), maxW);
   };
   const onUp = () => {
     window.removeEventListener("mousemove", onMove);

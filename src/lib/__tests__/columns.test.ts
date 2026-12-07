@@ -9,9 +9,13 @@ import {
   GS_PV_DEFAULT,
   GS_PV_MAX,
   GS_PV_MIN,
+  PVDOCK_W_DEFAULT,
+  PVDOCK_W_MAX,
+  PVDOCK_W_MIN,
   clampColWidth,
   clampGsColWidth,
   clampGsPreviewW,
+  clampPvDockW,
   detailsContentWidth,
   sanitizeColWidths,
   sanitizeGsColWidths,
@@ -196,5 +200,28 @@ describe("clampGsPreviewW", () => {
   it("非法值回落默认宽", () => {
     expect(clampGsPreviewW(Number.NaN)).toBe(GS_PV_DEFAULT);
     expect(clampGsPreviewW(Number.POSITIVE_INFINITY)).toBe(GS_PV_DEFAULT);
+  });
+});
+
+describe("clampPvDockW（窗格预览停靠栏宽，max = 窗格宽 80% 动态上限）", () => {
+  it("缺省 max = 绝对上限 560，区间内取整、越界钳制、非法回落", () => {
+    expect(clampPvDockW(340.6)).toBe(341);
+    expect(clampPvDockW(100)).toBe(PVDOCK_W_MIN);
+    expect(clampPvDockW(9999)).toBe(PVDOCK_W_MAX);
+    expect(clampPvDockW(Number.NaN)).toBe(PVDOCK_W_DEFAULT);
+  });
+
+  it("动态 max：上限取窗格宽 80%（2026-12-07 用户定案），下限不低于 220", () => {
+    expect(clampPvDockW(500, 400)).toBe(400); // 超动态上限钳回
+    expect(clampPvDockW(340, 400)).toBe(340); // 区间内不动
+    expect(clampPvDockW(9999, 400)).toBe(400);
+    expect(clampPvDockW(300, 200)).toBe(PVDOCK_W_MIN); // max 过小时抬高到下限
+  });
+
+  it("Infinity max（读取端 floor-only）：只钳下限与非法值，上限归 CSS 80% 兜底", () => {
+    expect(clampPvDockW(710, Number.POSITIVE_INFINITY)).toBe(710);
+    expect(clampPvDockW(99999, Number.POSITIVE_INFINITY)).toBe(99999);
+    expect(clampPvDockW(100, Number.POSITIVE_INFINITY)).toBe(PVDOCK_W_MIN);
+    expect(clampPvDockW(Number.NaN, Number.POSITIVE_INFINITY)).toBe(PVDOCK_W_DEFAULT);
   });
 });
