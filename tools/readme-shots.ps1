@@ -131,23 +131,27 @@ function Make-Pdf([string]$path, [int]$kb) {
     [Array]::Copy($tail, 0, $all, $head.Length + $fill.Length, $tail.Length)
     [IO.File]::WriteAllBytes($path, $all)
 }
-function Make-Xlsx([string]$path) {
-    # 真实可解析的最小 xlsx（inline string + 数值单元格），供快速预览渲染表格
+function Make-Xlsx([string]$path, [string]$sheet1 = "费用汇总", $rows = $null) {
+    # 真实可解析的最小 xlsx（inline string + 数值单元格），供快速预览渲染表格。
+    # sheet1/rows 可参：shot 场景的贴图对比帧要两张数值不同的真表
+    # （1月/2月销售明细原为随机字节假文件不可预览——2026-12-07）
     Add-Type -AssemblyName System.IO.Compression | Out-Null
     Add-Type -AssemblyName System.IO.Compression.FileSystem | Out-Null
+    if (-not $rows) {
+        $rows = @(
+            @("部门", "一季度", "二季度", "三季度", "四季度", "全年合计"),
+            @("研发部", "128400", "132100", "145200", "150800", "556500"),
+            @("市场部", "86200", "91400", "88700", "95300", "361600"),
+            @("财务部", "52300", "49800", "54100", "55600", "211800"),
+            @("人事部", "41200", "43600", "42900", "44700", "172400"),
+            @("行政部", "38900", "40200", "39500", "41800", "160400")
+        )
+    }
     $utf8 = New-Object Text.UTF8Encoding $false
     $ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'
     $rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'
-    $wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="费用汇总" sheetId="1" r:id="rId1"/><sheet name="明细示例" sheetId="2" r:id="rId2"/></sheets></workbook>'
+    $wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + $sheet1 + '" sheetId="1" r:id="rId1"/><sheet name="明细示例" sheetId="2" r:id="rId2"/></sheets></workbook>'
     $wbrels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>'
-    $rows = @(
-        @("部门", "一季度", "二季度", "三季度", "四季度", "全年合计"),
-        @("研发部", "128400", "132100", "145200", "150800", "556500"),
-        @("市场部", "86200", "91400", "88700", "95300", "361600"),
-        @("财务部", "52300", "49800", "54100", "55600", "211800"),
-        @("人事部", "41200", "43600", "42900", "44700", "172400"),
-        @("行政部", "38900", "40200", "39500", "41800", "160400")
-    )
     $sb = New-Object Text.StringBuilder
     [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>')
     for ($r = 0; $r -lt $rows.Count; $r++) {
@@ -1170,18 +1174,16 @@ try {
             if ($npPid -gt 0) { taskkill /PID $npPid /T /F 2>&1 | Out-Null }
         }
     }
-    # shot（宣传文档专用，仅显式点名运行）：截图会话覆盖层 + 贴图置顶窗。
+    # shot（宣传文档专用，仅显式点名运行）：截图会话覆盖层 + 贴图对比构图。
     # 先收走剪贴板浮窗（防入镜），主窗临时撑满工作区（免桌面图标入镜，
-    # 拍完还原）→ CDP 点顶栏「截图」钮（与全局热键同效）→ 覆盖窗去罩上屏
-    # → 真实拖拽框选主窗左上窗格列表区（trusted 序列按下→分步移动→抬起；
-    # 覆盖窗全屏置顶，事件全落覆盖层）→ 选区确认出标注工具栏 + 快捷键清单
-    # → 主屏 DC 抓帧（覆盖窗 PrintWindow 有 DPI 虚拟化病：4K 屏只回
-    # 2000×1125 面，2026-12-06 实测；屏幕 DC = 物理分辨率实况像素）
-    # → CDP 点覆盖层「贴图」钮（debug 构建 Ctrl+P 会被 WebView2 浏览器加速键
-    # 劫成打印预览，lib.rs 仅 release 关加速键，按钮最稳）→ 贴图窗原地顶替
-    # 选区 → 贴图两帧均为主屏 DC 区域抓帧（含四周 pad 投影；PrintWindow 对
-    # 透明 pad 渲染成不透明黑已弃）：钉在原地一张 + 整窗拖到别处一张
-    # （trusted 拖拽序列，验证窗口位移后拍）→ Esc 关贴图收场。
+    # 拍完还原）→ 造两张数值不同的真表（1月/2月销售明细，原为随机字节
+    # 假文件不可预览）→ 预览 1 月表 → CDP 点顶栏「截图」钮 → 拖拽框选
+    # 网格片段（trusted 序列按下→分步移动→抬起）→ 选区确认出标注工具栏
+    # → 主屏 DC 抓帧（覆盖窗 PrintWindow 有 DPI 虚拟化病）→ CDP 点贴图钮
+    # （debug 构建 Ctrl+P 会被浏览器加速键劫成打印预览，按钮最稳）→ 贴图
+    # 钉在原地 → 预览队列 ↓ 切到 2 月表 → 贴图整窗拖到面板右侧空白 →
+    # 对比构图帧（左 2 月网格、右 1 月贴图）均为主屏 DC 区域抓帧（含四周
+    # pad 投影）→ Esc 关预览/逐页合成 Esc 关贴图收场。
     # 覆盖窗与伴生预热窗同标题「X-Dir 截图」（覆盖窗 = 宽 ≥ 0.8 屏宽），
     # 贴图窗独立标题「X-Dir 贴图」——旧版按「X-Dir 截图」找贴图窗三轮全空，
     # 日志实锤贴图窗每轮都建成并 show（2026-12-06）；CDP 点击按同标题序号
@@ -1208,6 +1210,35 @@ try {
             $wa0 = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
             [void][RN]::SetWindowPos($hwnd, [IntPtr]::Zero, $wa0.Left, $wa0.Top, $wa0.Width, $wa0.Height, 0x0040)
             Start-Sleep -Milliseconds 900   # 重排 + 虚拟滚动重渲染落定
+            # 贴图对比叙事（2026-12-07 用户定案「左边一个表格、右边一个贴图」）：
+            # 1月/2月销售明细原为随机字节假文件不可预览——参数化 Make-Xlsx 现造
+            # 两张数值不同的真表；预览 1 月表 → 框选网格片段钉成贴图 → 预览队列
+            # ↓ 切到 2 月表 → 贴图拖到右侧空白 = 左表右贴对照
+            Make-Xlsx (Join-Path $Demo "报表\1月销售明细.xlsx") "1月汇总" @(
+                @("产品", "销量", "单价", "金额"),
+                @("办公椅", "320", "299", "95680"),
+                @("升降桌", "180", "899", "161820"),
+                @("显示器", "260", "1299", "337740"),
+                @("键鼠套装", "410", "199", "81590")
+            )
+            Make-Xlsx (Join-Path $Demo "报表\2月销售明细.xlsx") "2月汇总" @(
+                @("产品", "销量", "单价", "金额"),
+                @("办公椅", "280", "299", "83720"),
+                @("升降桌", "225", "899", "202275"),
+                @("显示器", "300", "1299", "389700"),
+                @("键鼠套装", "355", "199", "70645")
+            )
+            Nav-Idx 0 "$Demo\报表" "1月销售明细"
+            $null = Click-Row "1月销售明细" 8
+            Send-Key " "
+            $pvOk = $false
+            for ($i = 0; $i -lt 16; $i++) {
+                $r = & $script:cdp '!!document.querySelector(`.np-pv-body`)'
+                if ($r -match "true") { $pvOk = $true; break }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not $pvOk) { throw "1 月表预览未打开（.np-pv-body 缺席）" }
+            Start-Sleep -Milliseconds 1200   # 网格渲染落定
             $click = & $script:cdp '(()=>{const b=[...document.querySelectorAll(`button`)].find(x=>x.dataset.tip===String.raw`截图`);if(!b)return 0;b.click();return 1;})()'
             if (-not ($click -match "1")) { throw "截图钮点击失败: $click" }
             $scrB = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -1224,8 +1255,8 @@ try {
             Start-Sleep -Milliseconds 600   # 去罩后首绘余量（十字线/放大镜同帧原子呈现）
             $wr = New-Object RN+RECT
             [RN]::GetWindowRect($hwnd, [ref]$wr) | Out-Null
-            $fx1 = $wr.L + [int](($wr.R - $wr.L) * 0.07); $fy1 = $wr.T + [int](($wr.B - $wr.T) * 0.14)
-            $fx2 = $wr.L + [int](($wr.R - $wr.L) * 0.45); $fy2 = $wr.T + [int](($wr.B - $wr.T) * 0.46)
+            $fx1 = $wr.L + [int](($wr.R - $wr.L) * 0.06); $fy1 = $wr.T + [int](($wr.B - $wr.T) * 0.19)
+            $fx2 = $wr.L + [int](($wr.R - $wr.L) * 0.45); $fy2 = $wr.T + [int](($wr.B - $wr.T) * 0.40)
             [void][RN]::SetCursorPos($fx1, $fy1)
             Start-Sleep -Milliseconds 250
             [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)   # LEFTDOWN
@@ -1327,16 +1358,31 @@ try {
             $wrP = New-Object RN+RECT
             [RN]::GetWindowRect($pinH, [ref]$wrP) | Out-Null
             Shot-Region $wrP.L $wrP.T ($wrP.R - $wrP.L) ($wrP.B - $wrP.T) "shot-pin"
-            # trusted 序列按内容中心整窗拖拽（贴图由 Rust 线程 125Hz 驱动，
+            # 预览队列 ↓ 切到 2 月表（预览开着 ↑↓ 同目录文件队列切换，贴图
+            # 原封浮着）→ 贴图拖到面板右侧空白 = 左表右贴对照
+            [void][RN]::SetForegroundWindow($hwnd)
+            Send-Key "{DOWN}"
+            $pv2 = $false
+            for ($i = 0; $i -lt 16; $i++) {
+                $r = & $script:cdp 'document.body.textContent.includes(String.raw`2月销售明细`)?1:0'
+                if ($r -match "1") { $pv2 = $true; break }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not $pv2) { throw "预览未切换到 2 月表（对比构图失败）" }
+            Start-Sleep -Milliseconds 900   # 2 月网格渲染落定
+            # trusted 序列整窗拖拽到面板右侧空白（贴图由 Rust 线程 125Hz 驱动，
             # 零抖动跟随；中心点远离右上角悬停关闭钮）
+            $pinPad = [int](36 * $script:scale)
+            $tgtL = [int]($scrB.Width * 0.54) - $pinPad
+            $tgtT = [int]($scrB.Height * 0.46) - $pinPad
+            $ndx = $tgtL - $wrP.L; $ndy = $tgtT - $wrP.T
             $pcx = [int](($wrP.L + $wrP.R) / 2); $pcy = [int](($wrP.T + $wrP.B) / 2)
-            $pdx = 780; $pdy = 520
             [void][RN]::SetCursorPos($pcx, $pcy)
             Start-Sleep -Milliseconds 250
             [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)   # LEFTDOWN
             Start-Sleep -Milliseconds 150
-            for ($i = 1; $i -le 14; $i++) {
-                [void][RN]::SetCursorPos($pcx + [int]($pdx * $i / 14), $pcy + [int]($pdy * $i / 14))
+            for ($i = 1; $i -le 16; $i++) {
+                [void][RN]::SetCursorPos($pcx + [int]($ndx * $i / 16), $pcy + [int]($ndy * $i / 16))
                 Start-Sleep -Milliseconds 30
             }
             [RN]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)   # LEFTUP
@@ -1346,14 +1392,23 @@ try {
             if ([Math]::Abs(($wrP2.L - $wrP.L)) -lt 200 -and [Math]::Abs(($wrP2.T - $wrP.T)) -lt 200) {
                 throw "贴图未随拖拽移动（drift=$($wrP2.L - $wrP.L),$($wrP2.T - $wrP.T)）"
             }
-            Shot-Region $wrP2.L $wrP2.T ($wrP2.R - $wrP2.L) ($wrP2.B - $wrP2.T) "shot-pin-move"
-            # 收场：Esc 关贴图（Shot-Hwnd 已把焦点交给贴图窗）；没关成就走
-            # 页内合成 Esc（PinWindow keydown 处理器接管，不依赖 OS 焦点）
+            # 对比构图帧 = 预览面板整幅（左 2 月网格、右 1 月贴图）
+            $mvX = $wr.L + [int](($wr.R - $wr.L) * 0.03)
+            $mvY = $wr.T + [int](($wr.B - $wr.T) * 0.06)
+            $mvW = [int](($wr.R - $wr.L) * 0.92)
+            $mvH = [int](($wr.B - $wr.T) * 0.80)
+            Shot-Region $mvX $mvY $mvW $mvH "shot-pin-move"
+            # 收场：Esc 关预览浮层（焦点在主窗列表）→ 贴图窗没关就逐页合成
+            # Escape（页面 target 标题全是「X-Dir 截图」，" *" 全池轮询；主窗
+            # 页多收一枚 Esc = 清选区，无害）
             Send-Key "{ESC}"
-            Start-Sleep -Milliseconds 600
+            Start-Sleep -Milliseconds 500
             if ((Find-PinWin) -ne [IntPtr]::Zero) {
-                $null = & $cdpT '(()=>{window.dispatchEvent(new KeyboardEvent(`keydown`,{key:String.raw`Escape`,bubbles:true,cancelable:true}));return 1;})()' "X-Dir 贴图" 0
-                Start-Sleep -Milliseconds 600
+                for ($pi = 0; $pi -lt 12; $pi++) {
+                    if ((Find-PinWin) -eq [IntPtr]::Zero) { break }
+                    $null = & $cdpT '(()=>{window.dispatchEvent(new KeyboardEvent(`keydown`,{key:String.raw`Escape`,bubbles:true,cancelable:true}));return 1;})()' "*" $pi
+                    Start-Sleep -Milliseconds 250
+                }
             }
             if ((Find-PinWin) -ne [IntPtr]::Zero) { Write-Host "  WARN: 贴图窗未能收起（残留置顶小窗）" }
             $script:pass++
