@@ -60,6 +60,9 @@ pub fn run() {
     // config_root() 读取——转发目标与管道名都按配置根隔离
     let cli_args = LAUNCH_ARGS.get().cloned().unwrap_or_default();
     let cli_cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    // §3.2 内部保留参数（--bench 系 / --self-update-test）不进解析层：LAUNCH_ARGS
+    // 保持全量（bench/自测消费方读原样），仅解析输入剥离
+    let cli_args = cli::strip_internal_args(&cli_args);
     match cli::parse(&cli_args, &cli_cwd) {
         Err(e) => {
             cli_instance::print_err_ln(&e.message());
@@ -87,7 +90,11 @@ pub fn run() {
                 if !inst.new_instance && cli_instance::forward_open(&inst) {
                     std::process::exit(0);
                 }
-                cli_instance::become_instance(inst);
+                // false = 互斥量忙（基础实例活但端点不可达），已直连 base 管道
+                // 转发成功，本进程让位退出；true = 本进程成为实例
+                if !cli_instance::become_instance(inst) {
+                    std::process::exit(0);
+                }
             }
         },
     }

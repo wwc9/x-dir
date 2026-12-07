@@ -32,9 +32,17 @@ export async function initCliBridge(): Promise<() => void> {
     void answerQuery(e.payload);
   });
   // 冷启动指令：实例本进程带参建窗时 setup 早于前端就绪（事件会丢），改拉取；
-  // 热转发（已有实例）只走事件
+  // 热转发（已有实例）只走事件。任一打开指令面非空即应用（只看 paths/select 会
+  // 丢冷启动 --goto / --locate / --set-selection）
   const cold = await api.cliTakeOpen().catch(() => null);
-  if (cold && ((cold.paths?.length ?? 0) > 0 || (cold.select?.length ?? 0) > 0)) {
+  if (
+    cold &&
+    (cold.goto != null ||
+      (cold.locate?.length ?? 0) > 0 ||
+      (cold.select?.length ?? 0) > 0 ||
+      (cold.setSelection?.length ?? 0) > 0 ||
+      (cold.paths?.length ?? 0) > 0)
+  ) {
     applyCliOpen(cold);
   }
   return () => {
@@ -194,6 +202,12 @@ function buildSnapshot(): CliPaneSnapshot[] {
   }));
 }
 
+/** CLI 行输出路径（§3.4「路径一律绝对路径」）：虚拟位置（此电脑）无文件系统
+ *  绝对路径口径，哨兵串按空行输出——`cd "$(X-Dir.exe --get-cwd)"` 不被毒害 */
+function cliLinePath(path: string | undefined): string {
+  return path && path !== THIS_PC ? path : "";
+}
+
 /** cli-query 应答：按请求面组装数据，经 cli_query_reply 投回管道线程 */
 async function answerQuery(req: CliQueryRequest): Promise<void> {
   const data: CliQueryReplyData = {};
@@ -201,7 +215,8 @@ async function answerQuery(req: CliQueryRequest): Promise<void> {
     data.snapshot = buildSnapshot();
   } else {
     if (req.selection) data.selection = focusSelection();
-    if (req.cwd) data.cwd = useLayout.getState().activePath();
+    const cwd = cliLinePath(useLayout.getState().activePath());
+    if (cwd) data.cwd = cwd;
   }
   if (typeof req.recentFiles === "number") {
     data.recentFiles = useSettings.getState().recentFiles.slice(0, req.recentFiles);
@@ -211,8 +226,10 @@ async function answerQuery(req: CliQueryRequest): Promise<void> {
   }
   if (req.openDirs) {
     const { tree } = useLayout.getState();
-    // 每窗格一行（DFS 序 = 视觉左→右），取各窗格当前活动标签的目录
-    data.openDirs = tree ? dfsPanes(tree).map((pn) => pn.tabs[pn.activeTab]?.path ?? "") : [];
+    // 每窗格一行（DFS 序 = 视觉左→右），取各窗格当前活动标签的目录；虚拟位置空行
+    data.openDirs = tree
+      ? dfsPanes(tree).map((pn) => cliLinePath(pn.tabs[pn.activeTab]?.path))
+      : [];
   }
   await api.cliQueryReply(req.id, data).catch(() => undefined);
 }

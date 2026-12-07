@@ -97,7 +97,10 @@ pub(crate) fn ps_fetch(url: &str) -> Result<String, String> {
         .output()
         .map_err(|e| format!("无法启动 PowerShell：{e}"))?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if let Some(code) = text.strip_prefix("__ERR__") {
+    // 错误标记后面必为纯数字；响应体本身以 __ERR__ 开头（如 raw 文件）不算错误
+    if let Some(code) = text.strip_prefix("__ERR__")
+        && code.chars().all(|c| c.is_ascii_digit())
+    {
         return Err(match code {
             "0" => format!("网络不可达或超时（{FETCH_TIMEOUT_SECS}s）"),
             other => format!("HTTP {other}"),

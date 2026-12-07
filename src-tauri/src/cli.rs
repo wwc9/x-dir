@@ -124,10 +124,14 @@ fn opt_count(
     match raw {
         None => Ok(DEFAULT_RECENT_COUNT),
         Some(s) => {
-            let n = s
-                .parse::<u32>()
-                .map_err(|_| CliError::BadValue(format!("{flag} {s}")))?;
-            Ok(n.clamp(1, MAX_RECENT_COUNT))
+            // u64 承接再钳制：超 u32 的纯数字（99999999999999）与 999 同样钳到上限，
+            // 非数字才报错（§3.1「钳制 1..=50」对任意大小数字一致）
+            let n = match s.parse::<u64>() {
+                Ok(n) => n,
+                Err(_) if s.chars().all(|c| c.is_ascii_digit()) => u64::MAX,
+                Err(_) => return Err(CliError::BadValue(format!("{flag} {s}"))),
+            };
+            Ok(n.clamp(1, MAX_RECENT_COUNT as u64) as u32)
         }
     }
 }
@@ -152,6 +156,61 @@ const KNOWN_FLAGS: &[&str] = &[
     "json",
     "check-updates",
 ];
+
+/// 内部保留参数（§3.2）：不进 CLI 解析层——`--bench` 系 / `--self-update-test`
+/// 走 LAUNCH_ARGS 原样透传（bench/自测消费方读全量），解析输入里剥离，否则会被
+/// 下方未知参数检查误伤退出 1（2026-12-07 回归）。`--bench <目录>` 与 `--bench=<目录>`
+/// 连取值一并剥离，其余裸开关逐个剥离；大小写不敏感与对外规则一致
+pub fn strip_internal_args(args: &[String]) -> Vec<String> {
+    /// 带一个取值的保留参数
+    const VALUED: &[&str] = &["bench"];
+    /// 裸开关保留参数
+    const BARE: &[&str] = &["bench-single", "bench-3", "self-update-test"];
+    let mut out = Vec::with_capacity(args.len());
+    let mut skip_value = false;
+    for raw in args {
+        if skip_value {
+            skip_value = false;
+            continue;
+        }
+        let rest = raw
+            .strip_prefix("--")
+            .or_else(|| raw.strip_prefix('/'))
+            .or_else(|| raw.strip_prefix('-'));
+        let Some(rest) = rest else {
+            out.push(raw.clone());
+            continue;
+        };
+        let (name, inline) = match rest.split_once('=') {
+            Some((n, v)) => (n.to_ascii_lowercase(), Some(v)),
+            None => (rest.to_ascii_lowercase(), None),
+        };
+        if VALUED.contains(&name.as_str()) {
+            // 空格取值形态：下一 token 是目录，一并剥离；`--bench=`（空内联）无值可剥
+            skip_value = inline.is_none();
+            continue;
+        }
+        if BARE.contains(&name.as_str()) {
+            continue;
+        }
+        out.push(raw.clone());
+    }
+    out
+}
+
+/// 取值 token 命中已知标志名 = 调用方漏写取值（`--config --json` / `--goto --select`
+/// 不再把 flag 吞成路径、静默创建 `--json` 之类的目录）；路径形式 `/-xxx` 不命中
+fn flag_named_token(s: &str) -> bool {
+    let Some(rest) = s
+        .strip_prefix("--")
+        .or_else(|| s.strip_prefix('/'))
+        .or_else(|| s.strip_prefix('-'))
+    else {
+        return false;
+    };
+    let name = rest.split('=').next().unwrap_or("").to_ascii_lowercase();
+    KNOWN_FLAGS.contains(&name.as_str())
+}
 
 /// 拆标志 token → (小写名, `=` 内联值)。Ok(None) = 不是标志（按位置路径处理）
 fn split_flag(raw: &str) -> Result<Option<(String, Option<String>)>, CliError> {
@@ -224,6 +283,10 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
         }
         let raw = &args[i];
         i += 1;
+        // 空串 token（集成器模板变量落空的 ""）按无参处理，不当作路径打开调用方 cwd
+        if raw.is_empty() {
+            continue;
+        }
         let Some((name, val)) = split_flag(raw)? else {
             if select_mode {
                 select_raw.push(raw.clone());
@@ -263,13 +326,19 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
             }
             "goto" => {
                 let v = match val {
-                    Some(v) => v,
+                    Some(v) => {
+                        if flag_named_token(&v) {
+                            return Err(CliError::MissingValue("--goto"));
+                        }
+                        v
+                    }
                     None => match args.get(i) {
-                        Some(next) => {
+                        // flag 形 token（命中已知标志）= 漏写取值，不吞成路径
+                        Some(next) if !flag_named_token(next) => {
                             i += 1;
                             next.clone()
                         }
-                        None => return Err(CliError::MissingValue("--goto")),
+                        _ => return Err(CliError::MissingValue("--goto")),
                     },
                 };
                 if v.is_empty() {
@@ -328,13 +397,19 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
             }
             "config" => {
                 let v = match val {
-                    Some(v) => v,
+                    Some(v) => {
+                        if flag_named_token(&v) {
+                            return Err(CliError::MissingValue("--config"));
+                        }
+                        v
+                    }
                     None => match args.get(i) {
-                        Some(next) => {
+                        // flag 形 token = 漏写取值（防 `--config --json` 吞 flag 后静默建目录）
+                        Some(next) if !flag_named_token(next) => {
                             i += 1;
                             next.clone()
                         }
-                        None => return Err(CliError::MissingValue("--config")),
+                        _ => return Err(CliError::MissingValue("--config")),
                     },
                 };
                 if v.is_empty() {
@@ -817,5 +892,76 @@ mod tests {
         };
         assert!(o.minimized && o.new_instance && o.paths.len() == 1);
         assert!(o.locate.is_none() && o.select.is_none());
+    }
+
+    #[test]
+    fn internal_args_stripped_from_parse_input() {
+        // §3.2 保留参数不进解析层：bench 连取值剥离，其余逐个剥离，LAUNCH_ARGS 不动
+        let all = s(&["--bench", "D:\\data", "--bench-single", "C:\\x"]);
+        let kept = strip_internal_args(&all);
+        assert_eq!(kept, s(&["C:\\x"]));
+        let kept = strip_internal_args(&s(&["--bench=D:\\data", "--self-update-test", "C:\\x"]));
+        assert_eq!(kept, s(&["C:\\x"]));
+        // 大小写不敏感与对外规则一致；无值裸 --bench（结尾）不吞后续
+        let kept = strip_internal_args(&s(&["--BENCH", "D:\\d", "--bench"]));
+        assert_eq!(kept, s(&[]));
+        // 剥离后可正常解析（此前 --bench 直接 UnknownFlag 退出 1）
+        let p = parse(&strip_internal_args(&s(&["--bench", "D:\\d"])), &cwd()).unwrap();
+        assert!(matches!(p.command, CliCommand::Open(_)));
+        // 普通 flag 不受误伤
+        let kept = strip_internal_args(&s(&["--select", "C:\\a", "--new"]));
+        assert_eq!(kept, s(&["--select", "C:\\a", "--new"]));
+    }
+
+    #[test]
+    fn empty_positional_token_ignored() {
+        // 集成器模板变量落空（""）不当作路径打开调用方 cwd
+        let p = parse(&s(&["", "C:\\a"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert_eq!(o.paths.len(), 1);
+        let p = parse(&s(&[""]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert!(o.paths.is_empty());
+    }
+
+    #[test]
+    fn recent_count_overflow_clamps_not_errors() {
+        // 超 u32 的纯数字同样钳到 50（§3.1 口径一致）
+        let p = parse(&s(&["--get-recent-files", "99999999999999999999"]), &cwd()).unwrap();
+        let CliCommand::Query(q) = p.command else {
+            panic!("应为 Query")
+        };
+        assert_eq!(q.recent_files, Some(50));
+        // 非数字仍报错
+        assert!(matches!(
+            parse(&s(&["--get-recent-files=abc"]), &cwd()),
+            Err(CliError::BadValue(_))
+        ));
+    }
+
+    #[test]
+    fn value_flags_reject_flag_shaped_tokens() {
+        // --config / --goto 不吞后随 flag 形 token（防静默建 --json 目录）
+        assert!(matches!(
+            parse(&s(&["--config", "--json"]), &cwd()),
+            Err(CliError::MissingValue("--config"))
+        ));
+        assert!(matches!(
+            parse(&s(&["--goto", "--select", "C:\\a"]), &cwd()),
+            Err(CliError::MissingValue("--goto"))
+        ));
+        // 内联 flag 形取值同样拒绝（/json 裸写本就按 --json flag 解析，口径一致）
+        assert!(matches!(
+            parse(&s(&["--goto=/json"]), &cwd()),
+            Err(CliError::MissingValue("--goto"))
+        ));
+        assert!(matches!(
+            parse(&s(&["--config=--json"]), &cwd()),
+            Err(CliError::MissingValue("--config"))
+        ));
     }
 }
