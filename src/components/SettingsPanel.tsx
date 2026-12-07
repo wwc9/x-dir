@@ -404,6 +404,18 @@ export function SettingsPanel() {
                 }}
               />
             </SetRow>
+            <SetRow label={t("语言")} desc={t("界面显示语言，切换即时生效")}>
+              {/* 专属字面量「中文」：不得复用尺寸档的 t("中")（其 EN 词条是 Medium）；
+                  与标题栏快捷设置浮窗的语言行同款控件 */}
+              <Seg<"zh" | "en">
+                value={lang}
+                options={[
+                  { value: "zh", label: t("中文") },
+                  { value: "en", label: "EN" },
+                ]}
+                onChange={(l) => useSettings.getState().update({ lang: l })}
+              />
+            </SetRow>
             <SetRow label={t("界面缩放")} desc={t("Ctrl +/−/0 或 Ctrl+滚轮，作用于全部界面")}>
               <NpSelect
                 value={s.uiZoom}

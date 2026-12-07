@@ -2151,6 +2151,9 @@ export const EN: Record<string, string> = {
   "每个版本发布的更新内容，新版本在最上": "What each release shipped, newest first",
   "Gitee 开源地址": "Gitee repository",
   "GitHub 开源地址": "GitHub repository",
+  // ── 设置「外观」语言行（2026-12-07）：语言设置入口进设置页（与标题栏快捷
+  // 浮窗并存），「语言」词条已存在（标题栏快捷设置行） ──
+  "界面显示语言，切换即时生效": "Display language for the UI; applies immediately",
   "打开类": "Open",
   "查询类（只读）": "Query (read-only)",
   "工具类": "Tools",
