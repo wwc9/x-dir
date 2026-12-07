@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import { listen } from "@tauri-apps/api/event";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Button, InputGroup, PopoverNext } from "@blueprintjs/core";
+import { recordRecentFile } from "../lib/recentFiles";
 import {
   ArrowLeft,
   ChevronDown,
@@ -348,6 +349,7 @@ export function GlobalSearchPage() {
     if (e.isDir) {
       navigateTo(e.path);
     } else {
+      recordRecentFile(e.path);
       api.openItem(e.path).catch((err) => useUi.getState().toast(String(err), "error"));
     }
     close();

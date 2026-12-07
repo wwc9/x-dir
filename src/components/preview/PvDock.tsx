@@ -12,6 +12,7 @@ import { Button } from "@blueprintjs/core";
 import { PanelRightClose, SquareArrowOutUpRight, X } from "lucide-react";
 
 import { api, type FileEntry } from "../../lib/ipc";
+import { recordRecentFile } from "../../lib/recentFiles";
 import { fileIcon } from "../../lib/fileIcons";
 import { getList } from "../../lib/listRegistry";
 import { PREVIEW_LABELS, previewKind, type PreviewKind } from "../../lib/previewKind";
@@ -107,6 +108,7 @@ export function PvDock({ paneId, tabId, width }: { paneId: string; tabId: string
       usePanes.getState().navigate(tabId, en.path);
       return;
     }
+    recordRecentFile(en.path);
     void api.openItem(en.path).catch((err) => useUi.getState().toast(String(err), "error"));
   }
 

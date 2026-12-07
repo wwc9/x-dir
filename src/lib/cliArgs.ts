@@ -48,6 +48,12 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
         example: "X-Dir.exe --set-selection a.jpg b.jpg",
       },
       {
+        id: "goto",
+        name: "--goto <目录>",
+        desc: "焦点窗格焦点标签跳转到指定文件夹（替换当前标签内容，不新开标签；不存在/非文件夹目标在实例内提示）",
+        example: 'X-Dir.exe --goto "D:\\Photos"',
+      },
+      {
         id: "new",
         name: "--new",
         desc: "忽略已有实例，强制启动新进程（可与路径参数组合）；此后新调用转发到最新实例",
@@ -80,6 +86,24 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
         name: "--get-cwd",
         desc: "输出焦点窗格当前目录（最近操作窗格的活动标签）",
         example: "X-Dir.exe --get-cwd",
+      },
+      {
+        id: "get-recent-files",
+        name: "--get-recent-files [N]",
+        desc: "输出最近打开的文件路径（默认 10 个，钳制 1..=50；记录点 = 在 X-Dir 内打开文件，双击/Enter/预览/搜索结果打开）",
+        example: "X-Dir.exe --get-recent-files",
+      },
+      {
+        id: "get-recent-folders",
+        name: "--get-recent-folders [N]",
+        desc: "输出最近访问的文件夹路径（默认 10 个，钳制 1..=50；与顶栏「最近文件夹」同源）",
+        example: "X-Dir.exe --get-recent-folders 5",
+      },
+      {
+        id: "get-open-dirs",
+        name: "--get-open-dirs",
+        desc: "输出全部窗格当前打开的目录（每窗格一行，视觉左→右）",
+        example: "X-Dir.exe --get-open-dirs",
       },
       {
         id: "json",

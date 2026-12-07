@@ -6,6 +6,7 @@ import { usePanes } from "../stores/panes";
 import type { ViewMode } from "./ipc";
 import { THIS_PC } from "./ipc";
 import { getList } from "./listRegistry";
+import { recordRecentFile } from "./recentFiles";
 import { zoomStep } from "./zoom";
 import { DENSITY } from "./tokens";
 import { useUndo } from "./undo";
@@ -222,7 +223,10 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     }
     if (k === "Enter") {
       const cur = pv.current();
-      if (cur) void api.openItem(cur.path).catch(() => undefined);
+      if (cur) {
+        recordRecentFile(cur.path);
+        void api.openItem(cur.path).catch(() => undefined);
+      }
       e.preventDefault();
       return;
     }

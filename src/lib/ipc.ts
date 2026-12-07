@@ -503,6 +503,8 @@ export interface Settings {
   navTreeExpanded: string[];
   /** 浏览历史（全局，跨窗格去重置顶，上限 50 条） */
   recentFolders: string[];
+  /** 最近打开的文件（全局，最新在前，上限 50 条；2026-12-07 CLI v1.5 数据源） */
+  recentFiles: string[];
   /** 全盘搜索历史（去重置顶，上限 20 条） */
   recentSearches: string[];
   /** 解压到…记忆目录（2026-11-08）：null = 未用过（对话框默认当前目录） */
@@ -737,6 +739,7 @@ export const DEFAULT_SETTINGS: Settings = {
   navTreeVisible: true,
   navTreeExpanded: [THIS_PC],
   recentFolders: [],
+  recentFiles: [],
   recentSearches: [],
   extractDestDir: null,
   dialogPrefs: {},
@@ -958,6 +961,8 @@ export interface CliPathTarget {
 
 /** 打开指令（cli-open 事件 / cli_take_open 冷启动拉取共用载荷） */
 export interface CliOpenPayload {
+  /** --goto：焦点窗格焦点标签跳转（§3.3） */
+  goto: CliPathTarget | null;
   /** --locate：焦点窗格焦点标签定位（§3.3） */
   locate: CliPathTarget[] | null;
   /** --select：焦点窗格新标签页定位（§3.3） */
@@ -967,11 +972,15 @@ export interface CliOpenPayload {
   paths: CliPathTarget[] | null;
 }
 
-/** 查询请求面（cli-query 事件）：selection/cwd 至少一者 true；json = 快照口径 */
+/** 查询请求面（cli-query 事件）：selection/cwd 至少一者 true；json = 快照口径。
+ *  recentFiles/recentFolders = 数量上限（null = 未请求）；openDirs = 全窗格目录 */
 export interface CliQueryRequest {
   id: string;
   selection: boolean;
   cwd: boolean;
+  recentFiles: number | null;
+  recentFolders: number | null;
+  openDirs: boolean;
   json: boolean;
 }
 
@@ -992,6 +1001,12 @@ export interface CliPaneSnapshot {
 export interface CliQueryReplyData {
   selection?: string[];
   cwd?: string;
+  /** 最近打开的文件路径（--get-recent-files [N]） */
+  recentFiles?: string[];
+  /** 最近访问的文件夹路径（--get-recent-folders [N]） */
+  recentFolders?: string[];
+  /** 全部窗格当前打开的目录（--get-open-dirs，每窗格一行） */
+  openDirs?: string[];
   snapshot?: CliPaneSnapshot[];
 }
 

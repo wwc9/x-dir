@@ -22,6 +22,7 @@ import {
   type SplitDir,
 } from "../lib/layoutTree";
 import { THIS_PC } from "../lib/ipc";
+import { useHistory } from "./history";
 import { clampPvDockW } from "../lib/columns";
 
 interface LayoutStore {
@@ -171,6 +172,9 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     // 缺省继承当前路径（分裂窗格同语义）；无标签回落"此电脑"
     const dest =
       path ?? pane?.tabs[pane.activeTab]?.path ?? THIS_PC;
+    // 浏览历史补记（CLI --get-recent-folders 数据源，2026-12-07）：中键/导航树
+    // 「新标签打开」等不经 navigate 的新标签路径在此收口；连续重复由 record 去重
+    if (dest !== THIS_PC) useHistory.getState().record(dest);
     set({
       tree: updatePane(tree, paneId, (p) => ({
         ...p,

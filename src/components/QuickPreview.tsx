@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { api, type FileEntry } from "../lib/ipc";
+import { recordRecentFile } from "../lib/recentFiles";
 import { enqueueDelete } from "../lib/operations";
 import { loadDialogPrefs, saveDialogPrefs } from "../lib/dialogPrefs";
 import { fileIcon } from "../lib/fileIcons";
@@ -241,6 +242,7 @@ export function QuickPreviewHost() {
       }
       return;
     }
+    recordRecentFile(en.path);
     void api.openItem(en.path).catch((err) => useUi.getState().toast(String(err), "error"));
   }
 

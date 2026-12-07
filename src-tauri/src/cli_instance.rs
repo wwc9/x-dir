@@ -156,6 +156,7 @@ pub fn launch_minimized() -> bool {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenForward {
+    pub goto: Option<crate::cli::CliTarget>,
     pub locate: Option<Vec<crate::cli::CliTarget>>,
     pub select: Option<Vec<crate::cli::CliTarget>>,
     pub set_selection: Option<Vec<crate::cli::CliTarget>>,
@@ -164,6 +165,7 @@ pub struct OpenForward {
 
 pub fn take_open_forward() -> Option<OpenForward> {
     CLI_OPEN.get().map(|i| OpenForward {
+        goto: i.goto.clone(),
         locate: i.locate.clone(),
         select: i.select.clone(),
         set_selection: i.set_selection.clone(),
@@ -280,6 +282,7 @@ pub fn forward_open(inst: &OpenInstruction) -> bool {
     };
     let req = json!({
         "op": "open",
+        "goto": inst.goto,
         "locate": inst.locate,
         "select": inst.select,
         "setSelection": inst.set_selection,
@@ -304,6 +307,9 @@ pub fn run_query_client(q: &QueryRequest) -> i32 {
         "op": "query",
         "selection": q.selection,
         "cwd": q.cwd,
+        "recentFiles": q.recent_files,
+        "recentFolders": q.recent_folders,
+        "openDirs": q.open_dirs,
         "json": q.json,
     });
     let mut reply: Option<Result<Value, String>> = None;
@@ -338,6 +344,18 @@ pub fn run_query_client(q: &QueryRequest) -> i32 {
                         "{}\n",
                         data.get("cwd").and_then(Value::as_str).unwrap_or_default()
                     ));
+                }
+                // 最近文件/文件夹、全部窗格目录：数组逐行输出（§3.1）
+                for (requested, key) in [
+                    (q.recent_files.is_some(), "recentFiles"),
+                    (q.recent_folders.is_some(), "recentFolders"),
+                    (q.open_dirs, "openDirs"),
+                ] {
+                    if requested && let Some(arr) = data.get(key).and_then(Value::as_array) {
+                        for p in arr {
+                            print_out(&format!("{}\n", p.as_str().unwrap_or_default()));
+                        }
+                    }
                 }
             }
             0
@@ -401,6 +419,7 @@ fn handle_client(pipe: PipeHandle, app: tauri::AppHandle) {
             Some("open") => {
                 activate_main_window(&app);
                 let payload = json!({
+                    "goto": v.get("goto"),
                     "locate": v.get("locate"),
                     "select": v.get("select"),
                     "setSelection": v.get("setSelection"),
@@ -431,6 +450,9 @@ fn handle_client(pipe: PipeHandle, app: tauri::AppHandle) {
                         "id": id,
                         "selection": v.get("selection").and_then(Value::as_bool).unwrap_or(false),
                         "cwd": v.get("cwd").and_then(Value::as_bool).unwrap_or(false),
+                        "recentFiles": v.get("recentFiles"),
+                        "recentFolders": v.get("recentFolders"),
+                        "openDirs": v.get("openDirs").and_then(Value::as_bool).unwrap_or(false),
                         "json": v.get("json").and_then(Value::as_bool).unwrap_or(false),
                     }),
                 );

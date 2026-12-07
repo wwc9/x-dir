@@ -124,6 +124,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     navTreeVisible: s.navTreeVisible,
     navTreeExpanded: s.navTreeExpanded,
     recentFolders: s.recentFolders,
+    recentFiles: s.recentFiles,
     recentSearches: s.recentSearches,
     extractDestDir: s.extractDestDir,
     rememberSelection: s.rememberSelection,

@@ -20,6 +20,7 @@ import { dfsPanes } from "./layoutTree";
 import { fileNameOf, parentPath } from "./path";
 import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
+import { useSettings } from "../stores/settings";
 import { useUi } from "../stores/ui";
 
 /** 注册 CLI 桥：返回反注册函数（App 启动 effect 统一管理生命周期） */
@@ -56,6 +57,21 @@ export function applyCliOpen(p: CliOpenPayload): void {
   );
   for (const m of missing) {
     useUi.getState().toast(t("路径不存在：{p}", { p: m.path }), "error");
+  }
+
+  // --goto：焦点窗格焦点标签跳转（§3.3）——与其余打开参数互斥，命中即结束
+  if (p.goto) {
+    const lay = useLayout.getState();
+    const tabId = lay.activeTabId();
+    if (!tabId) return;
+    if (p.goto.missing) {
+      useUi.getState().toast(t("路径不存在：{p}", { p: p.goto.path }), "error");
+    } else if (!p.goto.isDir) {
+      useUi.getState().toast(t("跳转目标不是文件夹：{p}", { p: p.goto.path }), "error");
+    } else {
+      usePanes.getState().navigate(tabId, p.goto.path);
+    }
+    return;
   }
 
   for (const { paneId, path } of assignPaneTargets((p.paths ?? []).map((x) => x.path), paneIds)) {
@@ -186,6 +202,17 @@ async function answerQuery(req: CliQueryRequest): Promise<void> {
   } else {
     if (req.selection) data.selection = focusSelection();
     if (req.cwd) data.cwd = useLayout.getState().activePath();
+  }
+  if (typeof req.recentFiles === "number") {
+    data.recentFiles = useSettings.getState().recentFiles.slice(0, req.recentFiles);
+  }
+  if (typeof req.recentFolders === "number") {
+    data.recentFolders = useSettings.getState().recentFolders.slice(0, req.recentFolders);
+  }
+  if (req.openDirs) {
+    const { tree } = useLayout.getState();
+    // 每窗格一行（DFS 序 = 视觉左→右），取各窗格当前活动标签的目录
+    data.openDirs = tree ? dfsPanes(tree).map((pn) => pn.tabs[pn.activeTab]?.path ?? "") : [];
   }
   await api.cliQueryReply(req.id, data).catch(() => undefined);
 }

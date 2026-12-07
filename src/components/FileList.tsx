@@ -17,6 +17,7 @@ import {
   type TagColor,
 } from "../lib/ipc";
 import { applyBatch, EMPTY_STREAM, nextPaneSearchReq } from "../lib/searchStream";
+import { recordRecentFile } from "../lib/recentFiles";
 import { formatBytes, formatElapsed, formatTime } from "../lib/format";
 import { formatShortTime, selStats } from "../lib/selStats";
 import { extOf, fileIcon, typeName } from "../lib/fileIcons";
@@ -1015,6 +1016,7 @@ export function FileList({
     if (entry.isDir) {
       usePanes.getState().navigate(tabId, entry.path);
     } else {
+      recordRecentFile(entry.path);
       api.openItem(entry.path).catch((e) => useUi.getState().toast(String(e), "error"));
     }
   }

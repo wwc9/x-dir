@@ -26,6 +26,9 @@ pub struct CliTarget {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenInstruction {
+    /// --goto <目录>：焦点窗格焦点标签跳转（§3.3）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goto: Option<CliTarget>,
     /// --locate <路径>…：定位模式（焦点窗格**焦点标签**，§3.3）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locate: Option<Vec<CliTarget>>,
@@ -49,6 +52,12 @@ pub struct OpenInstruction {
 pub struct QueryRequest {
     pub selection: bool,
     pub cwd: bool,
+    /// --get-recent-files [N]：最近打开的文件（None = 未请求）
+    pub recent_files: Option<u32>,
+    /// --get-recent-folders [N]：最近访问的文件夹（None = 未请求）
+    pub recent_folders: Option<u32>,
+    /// --get-open-dirs：全部窗格当前打开的目录
+    pub open_dirs: bool,
     pub json: bool,
 }
 
@@ -72,6 +81,7 @@ pub enum CliError {
     UnknownFlag(String),
     MissingValue(&'static str),
     UnexpectedValue(&'static str),
+    BadValue(String),
     Conflict(String),
 }
 
@@ -82,7 +92,42 @@ impl CliError {
             CliError::UnknownFlag(t) => format!("未知参数：{t}（--help 查看用法）"),
             CliError::MissingValue(f) => format!("参数 {f} 缺少取值"),
             CliError::UnexpectedValue(f) => format!("参数 {f} 不接受取值"),
+            CliError::BadValue(s) => format!("无效取值：{s}"),
             CliError::Conflict(s) => s.clone(),
+        }
+    }
+}
+
+/// --get-recent-* 默认返回条数（§3.1）
+const DEFAULT_RECENT_COUNT: u32 = 10;
+/// 数量上限 = 存储上限（settings.recentFolders / recentFiles 各自上限 50）
+const MAX_RECENT_COUNT: u32 = 50;
+
+/// 可选数量取值（§3.1 [N]）：内联 `=N` 或下一纯数字 token；缺省 = 默认 10，
+/// 超界钳到 1..=50（上限与存储上限一致）
+fn opt_count(
+    val: Option<String>,
+    args: &[String],
+    i: &mut usize,
+    flag: &'static str,
+) -> Result<u32, CliError> {
+    let raw = match val {
+        Some(v) => Some(v),
+        None => match args.get(*i) {
+            Some(next) if !next.is_empty() && next.chars().all(|c| c.is_ascii_digit()) => {
+                *i += 1;
+                Some(next.clone())
+            }
+            _ => None,
+        },
+    };
+    match raw {
+        None => Ok(DEFAULT_RECENT_COUNT),
+        Some(s) => {
+            let n = s
+                .parse::<u32>()
+                .map_err(|_| CliError::BadValue(format!("{flag} {s}")))?;
+            Ok(n.clamp(1, MAX_RECENT_COUNT))
         }
     }
 }
@@ -95,11 +140,15 @@ const KNOWN_FLAGS: &[&str] = &[
     "select",
     "locate",
     "set-selection",
+    "goto",
     "new",
     "minimized",
     "config",
     "get-selection",
     "get-cwd",
+    "get-recent-files",
+    "get-recent-folders",
+    "get-open-dirs",
     "json",
     "check-updates",
 ];
@@ -151,6 +200,11 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
     let mut select_raw: Vec<String> = Vec::new();
     let mut locate_mode = false;
     let mut locate_raw: Vec<String> = Vec::new();
+    let mut goto_mode = false;
+    let mut goto_target: Option<CliTarget> = None;
+    let mut recent_files: Option<u32> = None;
+    let mut recent_folders: Option<u32> = None;
+    let mut open_dirs = false;
     let mut set_sel_mode = false;
     let mut set_sel_raw: Vec<String> = Vec::new();
     let mut paths_raw: Vec<String> = Vec::new();
@@ -206,6 +260,35 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
                     Some(v) if !v.is_empty() => set_sel_raw.push(v),
                     _ => {}
                 }
+            }
+            "goto" => {
+                let v = match val {
+                    Some(v) => v,
+                    None => match args.get(i) {
+                        Some(next) => {
+                            i += 1;
+                            next.clone()
+                        }
+                        None => return Err(CliError::MissingValue("--goto")),
+                    },
+                };
+                if v.is_empty() {
+                    return Err(CliError::MissingValue("--goto"));
+                }
+                goto_target = Some(resolve_target(cwd, &v));
+                goto_mode = true;
+            }
+            "get-recent-files" => {
+                recent_files = Some(opt_count(val, args, &mut i, "--get-recent-files")?);
+            }
+            "get-recent-folders" => {
+                recent_folders = Some(opt_count(val, args, &mut i, "--get-recent-folders")?);
+            }
+            "get-open-dirs" => {
+                if val.is_some() {
+                    return Err(CliError::UnexpectedValue("--get-open-dirs"));
+                }
+                open_dirs = true;
             }
             "new" => {
                 if val.is_some() {
@@ -276,11 +359,13 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
         });
     }
 
-    let has_query = selection || cwd_q;
+    let has_query =
+        selection || cwd_q || recent_files.is_some() || recent_folders.is_some() || open_dirs;
     let has_open = !paths_raw.is_empty()
         || select_mode
         || locate_mode
         || set_sel_mode
+        || goto_mode
         || new_instance
         || minimized;
     // 三种定位/选中模式互斥（焦点标签定位 / 新标签定位 / 当前文件夹内选中）
@@ -288,6 +373,12 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
     if locate_like > 1 {
         return Err(CliError::Conflict(
             "--locate / --select / --set-selection 互斥（不能混用多种定位或选中模式）".into(),
+        ));
+    }
+    // --goto 独占一次跳转：不能与位置路径/定位选中组合
+    if goto_mode && (!paths_raw.is_empty() || locate_like > 0) {
+        return Err(CliError::Conflict(
+            "--goto 与位置路径 / --locate / --select / --set-selection 互斥".into(),
         ));
     }
     if json && !(has_query || check_updates) {
@@ -323,10 +414,14 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
         CliCommand::Query(QueryRequest {
             selection,
             cwd: cwd_q,
+            recent_files,
+            recent_folders,
+            open_dirs,
             json,
         })
     } else {
         CliCommand::Open(OpenInstruction {
+            goto: goto_target,
             locate: locate_mode
                 .then(|| locate_raw.iter().map(|r| resolve_target(cwd, r)).collect()),
             set_selection: set_sel_mode.then(|| {
@@ -367,6 +462,7 @@ X-Dir 命令行接口（权威定义：docs/cli-interface.md）
   X-Dir.exe --locate \"C:\\f.txt\"          焦点标签定位（当前标签导航过去并选中）
   X-Dir.exe --select \"C:\\f.txt\"          新标签定位（打开所在目录并选中）
   X-Dir.exe --set-selection a.jpg b.jpg   当前文件夹内设为选中（不导航）
+  X-Dir.exe --goto \"C:\\Photos\"           焦点窗格焦点标签跳转到指定目录
   X-Dir.exe --new \"C:\\Photos\"            强制新实例打开
   --minimized                            最小化启动且不抢焦点（开机自启场景）
   --config <目录>                        指定配置根目录（仅本次启动生效）
@@ -374,6 +470,9 @@ X-Dir 命令行接口（权威定义：docs/cli-interface.md）
 查询类（只读、无副作用；无运行实例时退出码 2，不自动拉起）:
   --get-selection                        输出焦点窗格选中项（每行一个路径）
   --get-cwd                              输出焦点窗格当前目录
+  --get-recent-files [N]                 最近打开的文件路径（默认 10 个）
+  --get-recent-folders [N]               最近访问的文件夹路径（默认 10 个）
+  --get-open-dirs                        输出全部窗格当前打开的目录
   --json                                 与查询参数或 --check-updates 组合：JSON 输出
 
 工具类:
@@ -404,6 +503,7 @@ mod tests {
         assert_eq!(
             p.command,
             CliCommand::Open(OpenInstruction {
+                goto: None,
                 locate: None,
                 select: None,
                 set_selection: None,
@@ -549,7 +649,10 @@ mod tests {
             CliCommand::Query(QueryRequest {
                 selection: true,
                 cwd: false,
-                json: true
+                recent_files: None,
+                recent_folders: None,
+                open_dirs: false,
+                json: true,
             })
         );
         let p = parse(&s(&["--check-updates", "--json"]), &cwd()).unwrap();
@@ -634,6 +737,75 @@ mod tests {
         assert!(matches!(
             parse(&s(&["--set-selection"]), &cwd()),
             Err(CliError::MissingValue("--set-selection"))
+        ));
+    }
+
+    #[test]
+    fn recent_query_flags_with_optional_count() {
+        // 缺省 = 默认 10
+        let p = parse(&s(&["--get-recent-files"]), &cwd()).unwrap();
+        assert_eq!(
+            p.command,
+            CliCommand::Query(QueryRequest {
+                selection: false,
+                cwd: false,
+                recent_files: Some(10),
+                recent_folders: None,
+                open_dirs: false,
+                json: false,
+            })
+        );
+        // 空格数字与内联数字两种传法
+        let p = parse(&s(&["--get-recent-folders", "3"]), &cwd()).unwrap();
+        let CliCommand::Query(q) = p.command else {
+            panic!("应为 Query")
+        };
+        assert_eq!(q.recent_folders, Some(3));
+        let p = parse(&s(&["--get-recent-files=25"]), &cwd()).unwrap();
+        let CliCommand::Query(q) = p.command else {
+            panic!("应为 Query")
+        };
+        assert_eq!(q.recent_files, Some(25));
+        // 钳制 1..=50
+        let p = parse(&s(&["--get-recent-files", "999"]), &cwd()).unwrap();
+        let CliCommand::Query(q) = p.command else {
+            panic!("应为 Query")
+        };
+        assert_eq!(q.recent_files, Some(50));
+        // 组合与 json
+        let p = parse(&s(&["--get-open-dirs", "--json"]), &cwd()).unwrap();
+        let CliCommand::Query(q) = p.command else {
+            panic!("应为 Query")
+        };
+        assert!(q.open_dirs && q.json);
+        // 与打开类互斥
+        assert!(matches!(
+            parse(&s(&["--get-recent-files", "C:\\a"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+    }
+
+    #[test]
+    fn goto_single_target_and_conflicts() {
+        let p = parse(&s(&["--goto", "C:\\Windows"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert!(o.goto.as_ref().is_some_and(|t| t.is_dir));
+        assert!(o.locate.is_none() && o.select.is_none() && o.paths.is_empty());
+        // 与位置路径 / 定位选中互斥
+        assert!(matches!(
+            parse(&s(&["--goto", "C:\\a", "C:\\b"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+        assert!(matches!(
+            parse(&s(&["--goto", "C:\\a", "--locate", "C:\\b"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+        // 裸 --goto 无目标 = 缺值
+        assert!(matches!(
+            parse(&s(&["--goto"]), &cwd()),
+            Err(CliError::MissingValue("--goto"))
         ));
     }
 
