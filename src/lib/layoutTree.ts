@@ -24,6 +24,9 @@ export interface PaneNode {
   /** 窗格级列宽（每窗格独立，随工作区树持久化）；
    *  缺省（旧档/未拖过）由读取端回落 settings.colWidths 全局默认 */
   colWidths?: ColWidths;
+  /** 窗格级快速预览停靠栏开关（2026-12-07，Explorer 预览窗格口径）：
+   *  随工作区树持久化；缺省（旧档）= 关闭 */
+  pvDock?: boolean;
 }
 
 export interface SplitNode {
@@ -139,6 +142,18 @@ export function setPaneColWidths(
   colWidths: ColWidths,
 ): LayoutNode {
   return updatePane(tree, paneId, (p) => ({ ...p, colWidths }));
+}
+
+/** 窗格级预览停靠栏开关（不可变更新）：同值写入返回原窗格引用（调用方可据此
+ *  跳过 set）；无此窗格时原树原引用返回 */
+export function setPanePvDock(
+  tree: LayoutNode,
+  paneId: string,
+  pvDock: boolean,
+): LayoutNode {
+  return updatePane(tree, paneId, (p) =>
+    p.pvDock === pvDock ? p : { ...p, pvDock },
+  );
 }
 
 export function updateTab(

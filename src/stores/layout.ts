@@ -9,6 +9,7 @@ import {
   reorderTab as treeReorderTab,
   paneIds,
   setPaneColWidths as treeSetPaneColWidths,
+  setPanePvDock as treeSetPanePvDock,
   setSizes as treeSetSizes,
   splitPane,
   swapPanes as treeSwapPanes,
@@ -66,6 +67,8 @@ interface LayoutStore {
   /** 窗格级列宽（每窗格独立，随工作区树持久化；拖拽中只写内存树，
    *  「上次会话」1s 防抖自动保存兜底落盘） */
   setPaneColWidths(paneId: string, colWidths: PaneNode["colWidths"]): void;
+  /** 窗格级预览停靠栏开关（2026-12-07，随工作区树持久化） */
+  setPanePvDock(paneId: string, pvDock: boolean): void;
 }
 
 export const useLayout = create<LayoutStore>()((set, get) => ({
@@ -296,5 +299,11 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     const { tree } = get();
     if (!tree || !colWidths) return;
     set({ tree: treeSetPaneColWidths(tree, paneId, colWidths) });
+  },
+
+  setPanePvDock(paneId, pvDock) {
+    const { tree } = get();
+    if (!tree) return;
+    set({ tree: treeSetPanePvDock(tree, paneId, pvDock) });
   },
 }));

@@ -11,6 +11,7 @@ import {
   paneIds,
   reorderTab,
   setPaneColWidths,
+  setPanePvDock,
   setRatio,
   setSizes,
   splitPane,
@@ -431,6 +432,34 @@ describe("setPaneColWidths（窗格级列宽）", () => {
   it("窗格不存在时原引用返回", () => {
     const tree = mkPane("C:\\");
     expect(setPaneColWidths(tree, "nope", { name: 1, mtime: 1, type: 1, size: 1, loc: 1 })).toBe(tree);
+  });
+});
+
+describe("setPanePvDock（窗格级预览停靠栏开关，2026-12-07）", () => {
+  it("只改目标窗格，其余窗格保持无 pvDock（独立不联动）；原树不可变", () => {
+    const tree = applyPreset(mkPane("C:\\"), "1x2");
+    const [a] = dfsPanes(tree);
+    const next = setPanePvDock(tree, a.id, true);
+    const [na, nb] = dfsPanes(next);
+    expect(na.pvDock).toBe(true);
+    expect(nb.pvDock).toBeUndefined();
+    expect(dfsPanes(tree)[0].pvDock).toBeUndefined(); // 原树不被修改
+  });
+
+  it("开/关往返与同值写入：同值返回原窗格引用（不触发多余重渲染）", () => {
+    const tree = mkPane("C:\\");
+    const a = dfsPanes(tree)[0];
+    const opened = setPanePvDock(tree, a.id, true);
+    expect(dfsPanes(opened)[0].pvDock).toBe(true);
+    const same = setPanePvDock(opened, a.id, true);
+    expect(dfsPanes(same)[0]).toBe(dfsPanes(opened)[0]);
+    const closed = setPanePvDock(opened, a.id, false);
+    expect(dfsPanes(closed)[0].pvDock).toBe(false); // 显式 false 落盘（非删除键）
+  });
+
+  it("窗格不存在时原引用返回", () => {
+    const tree = mkPane("C:\\");
+    expect(setPanePvDock(tree, "nope", true)).toBe(tree);
   });
 });
 

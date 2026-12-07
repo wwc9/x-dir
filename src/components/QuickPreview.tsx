@@ -13,6 +13,7 @@ import {
   ClipboardCopy,
   Copy,
   FolderOpen,
+  PanelRight,
   RotateCw,
   Search,
   SquareArrowOutUpRight,
@@ -278,6 +279,16 @@ export function QuickPreviewHost() {
     revealInActivePane(en);
   }
 
+  // 固定到窗格右侧（2026-12-07 用户需求，Explorer 预览窗格口径）：浮层关闭，
+  // 活动窗格开停靠栏。条目无需搬运——↑↓ 导航时选中已同步活动窗格（entryPath
+  // effect），停靠栏按选中跟随，开栏即显示当前条目
+  function pinToPane() {
+    const pane = useLayout.getState().activePane();
+    if (!pane) return;
+    close();
+    useLayout.getState().setPanePvDock(pane.id, true);
+  }
+
   const footerLeft = (): string => {
     if (!entry) return "";
     // load 状态按类型门控：切换类型瞬间上一文件的 load 是陈旧的，不可读
@@ -459,6 +470,15 @@ export function QuickPreviewHost() {
               icon={ic(FolderOpen)}
               data-tip={t("打开所在文件夹")}
               onClick={() => reveal(entry)}
+            />
+            {/* 固定到窗格右侧：停靠模式入口（任意窗格停靠栏在场后，Space 改开
+                窗格停靠栏；全部关闭自然回落本浮层，见 keyboard.ts Space 分支） */}
+            <Button
+              minimal
+              size="small"
+              icon={ic(PanelRight)}
+              data-tip={t("固定到窗格右侧")}
+              onClick={() => pinToPane()}
             />
             <Button
               minimal

@@ -256,6 +256,15 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
       return;
     }
   } else if (k === " " && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    // 停靠模式路由（2026-12-07 用户定案「Explorer 预览窗格口径」）：任意窗格
+    // 停靠栏在场时，Space 改为开/关活动窗格的停靠栏（各窗格独立、跟随选中），
+    // 不再弹全局浮层；最后一个停靠栏关闭后自然回落浮层模式（无全局设置开关，
+    // 模式随「是否还有停靠栏在场」演化）
+    if (dfsPanes(tree).some((p) => p.pvDock)) {
+      useLayout.getState().setPanePvDock(activePaneId, !pane?.pvDock);
+      e.preventDefault();
+      return;
+    }
     const snap = list?.getSnapshot();
     // 队列含文件夹：走文件夹元信息卡（子项数/体积，preview/PreviewBody 路由）。
     // 空选中不开（pickStartIndex 回落 -1）：Quick Look 惯例，杜绝「空选预览

@@ -1958,17 +1958,19 @@ body:has(
 .np-sep-v::after,
 .np-sep-h::after,
 .np-gsearch-split::after,
+.np-pvdock-split::after,
 .np-menued-grip::after {
   content: "";
   border-radius: var(--np-radius-pill);
   background: transparent;
   transition: background 0.15s;
 }
-/* 竖向 2px 全高线：侧栏/树把手、窗格竖分隔、全盘搜索预览分隔、菜单编辑器栏宽 */
+/* 竖向 2px 全高线：侧栏/树把手、窗格竖分隔、全盘搜索预览分隔、停靠栏分隔、菜单编辑器栏宽 */
 .np-side-resize::before,
 .np-tree-resize::before,
 .np-sep-v::after,
 .np-gsearch-split::after,
+.np-pvdock-split::after,
 .np-menued-grip::after {
   width: 2px;
   height: 100%;
@@ -1995,6 +1997,8 @@ body:has(
 .np-sep-h[data-separator="focus"]::after,
 .np-gsearch-split:hover::after,
 body.np-col-resizing .np-gsearch-split::after,
+.np-pvdock-split:hover::after,
+body.np-col-resizing .np-pvdock-split::after,
 .np-menued-grip:hover::after,
 .np-menued-grip:active::after,
 body.np-col-resizing .np-menued-grip::after {
@@ -3195,6 +3199,15 @@ html.bp6-dark .np-accent-dot {
   /* 尺寸容器：窄窗格时经下方 @container 分档收纳导航栏，给地址/标签让位 */
   container-type: inline-size;
 }
+/* 列表 + 预览停靠栏行容器（2026-12-07，Explorer 预览窗格口径）：停靠栏关闭时
+   FileList 是唯一子节点，布局与旧直铺等价；停靠栏开时占右侧固定宽 */
+.np-pane-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
 /* "更多"收纳菜单入口（wrapper div）：有按钮被收纳的档位显形（见下方容器查询） */
 .np-nav-more {
   display: none;
@@ -4374,6 +4387,16 @@ body.np-col-resizing * {
   align-items: center;
   justify-content: center;
 }
+/* 预览停靠栏分隔条：同款隐形沟槽（细线配方与悬停/拖拽着色走「拖拽条统一规范」段） */
+.np-pvdock-split {
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: 13px;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 /* 细线配方与悬停/拖拽着色走上方「拖拽条统一规范」段（线为全高，与窗格分隔条同款） */
 .np-gsearch-panel {
   flex: 1 1 auto;
@@ -4876,6 +4899,54 @@ body.np-col-resizing * {
 .np-pv-pos {
   flex: none;
   font-variant-numeric: tabular-nums;
+}
+
+/* ── 窗格预览停靠栏（2026-12-07，Explorer 预览窗格口径）：快速预览第三宿主，
+   渲染核心复用 PreviewBody；条目实时跟随本窗格选中（非队列模型），开关态 =
+   布局树 PaneNode.pvDock 随工作区持久化，宽度 = settings.pvDockWidth 全窗格
+   共用一份（分隔条拖拽）。内嵌面非浮层，不入强霜家族（frostFamily 口径）── */
+.np-pvdock {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  border-left: 1px solid var(--np-hairline);
+  overflow: hidden;
+}
+.np-pvdock-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--np-gap);
+  height: var(--np-nav-h);
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--np-hairline);
+}
+.np-pvdock-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--np-font-ui);
+}
+.np-pvdock .np-pv-badge {
+  background: var(--np-surface);
+}
+.np-pvdock-spacer {
+  flex: 1;
+}
+/* footer 复用 .np-pv-foot 基方（PDF 跳转条内嵌态覆盖规则 .np-pv-foot
+   .np-pv-pdf-jump-infoot 依赖该祖先类），仅覆写为单槽水平居中 */
+.np-pvdock-foot {
+  justify-content: center;
+}
+/* 窄窗格整列隐藏（容器查询，档位与导航收纳 429 对齐）：窗格过窄时停靠栏与
+   分隔条都不占位，开关态保持（窗格加宽后复现），Space 语义不受影响 */
+@container (max-width: 429px) {
+  .np-pvdock,
+  .np-pvdock-split {
+    display: none;
+  }
 }
 
 /* 图片：满幅画布居中，滚轮缩放/拖拽平移在组件内实现 */

@@ -150,3 +150,15 @@ export function clampGsPreviewW(w: number): number {
   if (!Number.isFinite(w)) return GS_PV_DEFAULT;
   return Math.min(GS_PV_MAX, Math.max(GS_PV_MIN, Math.round(w)));
 }
+
+/* ── 窗格预览停靠栏宽（窗格内右侧预览面板，2026-12-07；全窗格共用一份）── */
+
+export const PVDOCK_W_DEFAULT = 340;
+export const PVDOCK_W_MIN = 220;
+export const PVDOCK_W_MAX = 560;
+
+/** 拖拽/载入统一钳制；非法值回落默认宽 */
+export function clampPvDockW(w: number): number {
+  if (!Number.isFinite(w)) return PVDOCK_W_DEFAULT;
+  return Math.min(PVDOCK_W_MAX, Math.max(PVDOCK_W_MIN, Math.round(w)));
+}

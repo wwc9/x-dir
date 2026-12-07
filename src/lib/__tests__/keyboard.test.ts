@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { GLOBAL_SHORTCUT_IDS } from "../shortcuts";
-import { dfsPanes, mkPane } from "../layoutTree";
+import { dfsPanes, mkPane, mkSplit } from "../layoutTree";
 import { onGlobalKeyDown } from "../keyboard";
 import { registerList } from "../listRegistry";
 import { DENSITY } from "../tokens";
@@ -480,6 +480,35 @@ describe("快速预览", () => {
     usePreview.getState().close();
     expect(usePreview.getState().searchOpen).toBe(false);
     covered.add("preview-search");
+  });
+
+  it("pv-dock-space：停靠栏在场时 Space 开/关活动窗格停靠栏，浮层让位（2026-12-07）", () => {
+    h.getSnapshot.mockReturnValue({ entries: [FILE_A], selected: ["C:\\a.txt"] });
+    // 基准：无任何停靠栏时 Space 弹浮层（preview-toggle 同口径）
+    fire({ key: " " });
+    expect(usePreview.getState().queue).toHaveLength(1);
+    usePreview.getState().close();
+    // ① 停靠栏在场：Space 关闭本窗格停靠栏，浮层不开
+    const paneId = dfsPanes(useLayout.getState().tree!)[0].id;
+    useLayout.getState().setPanePvDock(paneId, true);
+    expect(fire({ key: " " }).prevented).toBe(true);
+    expect(dfsPanes(useLayout.getState().tree!)[0].pvDock).toBe(false);
+    expect(usePreview.getState().queue).toEqual([]);
+    // ② 双窗格、他窗格停靠在场：Space 给活动窗格开停靠栏（各窗格独立）
+    useLayout.getState().init(mkSplit("horizontal", [mkPane("C:\\"), mkPane("D:\\")]));
+    const [p1, p2] = dfsPanes(useLayout.getState().tree!);
+    registerList(p1.tabs[0].id, h as never);
+    useLayout.getState().setPanePvDock(p2.id, true);
+    useLayout.getState().setActive(p1.id);
+    expect(fire({ key: " " }).prevented).toBe(true);
+    const after = dfsPanes(useLayout.getState().tree!);
+    expect(after[0].pvDock).toBe(true);
+    expect(after[1].pvDock).toBe(true);
+    // ③ 全部关闭：Space 回落浮层模式
+    useLayout.getState().setPanePvDock(p1.id, false);
+    useLayout.getState().setPanePvDock(p2.id, false);
+    fire({ key: " " });
+    expect(usePreview.getState().queue).toHaveLength(1);
   });
 });
 

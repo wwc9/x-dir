@@ -53,6 +53,7 @@ import { AppIcon, ic } from "./AppIcon";
 import { NpSelect } from "./NpSelect";
 import { DENSITY } from "../lib/tokens";
 import { FadeInIcon, FileList } from "./FileList";
+import { PvDock, startPvDockResize } from "./preview/PvDock";
 import { useIcons } from "../stores/icons";
 import { FN_ICONS } from "./MenuEditor";
 
@@ -1329,7 +1330,22 @@ export function Pane({ pane }: { pane: PaneNode }) {
         </div>
       )}
 
-      <FileList tabId={tabId} paneId={pane.id} path={path} active={active} />
+      {/* 列表 + 预览停靠栏（2026-12-07，Explorer 预览窗格口径）：行容器包住
+          FileList，停靠栏开时占右侧固定宽（分隔条可拖，settings.pvDockWidth
+          全窗格共用一份）；窄窗格由容器查询整列隐藏（CSS 档位同导航收纳） */}
+      <div className="np-pane-body">
+        <FileList tabId={tabId} paneId={pane.id} path={path} active={active} />
+        {pane.pvDock && (
+          <>
+            <span
+              className="np-pvdock-split"
+              data-tip={t("拖动调整预览面板宽度")}
+              onMouseDown={startPvDockResize}
+            />
+            <PvDock paneId={pane.id} tabId={tabId} />
+          </>
+        )}
+      </div>
     </div>
   );
 }
