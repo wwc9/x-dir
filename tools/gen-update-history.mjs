@@ -1,7 +1,8 @@
 // 生成 src/lib/updateHistory.ts（设置 → 更新历史 的数据源）。
 // 数据源 = dist-release/v*/release-notes.md（三段双语格式，docs/release.md §3）：
-// 每条取「**双语短标题** —— 中文描述」一行，前缀分类标签（✨ 新增 / ⚡ 改进 /
-// 🐛 修复），英文描述行不收录（与 update.json notes 口径一致，中文事实数据源）。
+// 每条取「**双语短标题** —— 中文描述」为 zh 行、缩进的英文行为 en 行
+// （EN 标题取短标题尾部拉丁 token，致谢（感谢@x）译作 (Thanks @x)；英文行
+// 缺失时 en 回落 zh），前缀分类标签（✨ 新增/✨ Added 等）。
 // 无 release-notes.md 的早期版本走下方 EXTRA 映射（逐字事实，取自版本 bump 记录）。
 // 版本日期 = 同目录 latest.json 的 pub_date（缺失回退 git tag 日期）。
 // 发新版后重跑：node tools/gen-update-history.mjs
@@ -14,31 +15,70 @@ const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "
 // 早期版本（无发行说明留存）：单条事实摘要，措辞取自当时的版本 bump 记录
 const EXTRA = {
   "v0.1.5": [
-    "早期版本 —— 压缩三档与 AES-256 密码、RAR/XZ/BZ2 解压（内嵌 7-Zip）、批量重命名语句卡规则链大改版、PDF/图片参数界面优化批（发行说明未留存，摘要取自版本 bump 记录）",
+    {
+      zh: "早期版本 —— 压缩三档与 AES-256 密码、RAR/XZ/BZ2 解压（内嵌 7-Zip）、批量重命名语句卡规则链大改版、PDF/图片参数界面优化批（发行说明未留存，摘要取自版本 bump 记录）",
+      en: "Early releases — three-tier compression with AES-256, RAR/XZ/BZ2 extraction (bundled 7-Zip), a batch-rename rule-chain overhaul and a PDF/image dialog polish batch (notes not retained; summarized from bump records)",
+    },
   ],
   "v0.1.7": [
-    "✨ 新增 安装包升级改覆盖安装 —— 升级安装不再要求先卸载，任务栏固定图标与配置全保留",
+    {
+      zh: "✨ 新增 安装包升级改覆盖安装 —— 升级安装不再要求先卸载，任务栏固定图标与配置全保留",
+      en: "✨ Added Overwrite-First Upgrade — upgrading no longer requires uninstalling; taskbar pins and all config are preserved",
+    },
   ],
 };
 
 const CATS = [
-  ["✨", "✨ 新增 "],
-  ["⚡", "⚡ 改进 "],
-  ["🐛", "🐛 修复 "],
+  ["✨", "✨ 新增 ", "✨ Added "],
+  ["⚡", "⚡ 改进 ", "⚡ Improved "],
+  ["🐛", "🐛 修复 ", "🐛 Fixed "],
 ];
 
+/** 短标题的英文部分 = 最后一个中日韩 token 之后的尾部拉丁 token 串 */
+function enTitleOf(zhTitle) {
+  const bare = zhTitle.replace(/（感谢@([^）]+)）/g, "").trim();
+  const tokens = bare.split(" ");
+  let lastCjk = -1;
+  tokens.forEach((t, i) => {
+    if (/[\u4e00-\u9fff]/.test(t)) lastCjk = i;
+  });
+  const en = (lastCjk >= 0 ? tokens.slice(lastCjk + 1).join(" ") : bare).trim();
+  const credits = [...zhTitle.matchAll(/（感谢@([^）]+)）/g)].map((m) => m[1]);
+  return en + credits.map((c) => ` (Thanks @${c})`).join("");
+}
+
 function parseNotes(md) {
+  const lines = md.split(/\r?\n/);
   const notes = [];
-  let prefix = "";
-  for (const line of md.split(/\r?\n/)) {
+  let zhPrefix = "";
+  let enPrefix = "";
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const head = line.match(/^##\s+(.+)/);
     if (head) {
-      prefix = CATS.find(([emo]) => head[1].startsWith(emo))?.[1] ?? "";
+      const cat = CATS.find(([emo]) => head[1].startsWith(emo));
+      zhPrefix = cat?.[1] ?? "";
+      enPrefix = cat?.[2] ?? "";
       continue;
     }
     if (line.startsWith(">") || !line.trim()) continue;
     const item = line.match(/^\s*\d+\.\s+\*\*(.+?)\*\*\s+——\s+(.+)\s*$/);
-    if (item) notes.push(`${prefix}${item[1]} —— ${item[2].trim()}`);
+    if (!item) continue;
+    // 英文描述行 = 条目行之后首个「缩进的非编号」非空行（发行说明三空格缩进惯例）
+    let enDesc = "";
+    for (let j = i + 1; j < lines.length; j++) {
+      const nx = lines[j];
+      if (!nx.trim()) continue;
+      if (/^\s+\S/.test(nx) && !/^\s*\d+\.\s/.test(nx) && !nx.startsWith(">")) {
+        enDesc = nx.trim();
+      }
+      break;
+    }
+    const zh = `${zhPrefix}${item[1].trim()} —— ${item[2].trim()}`;
+    const en = enDesc
+      ? `${enPrefix}${enTitleOf(item[1].trim())} — ${enDesc}`
+      : zh;
+    notes.push({ zh, en });
   }
   return notes;
 }
@@ -98,22 +138,24 @@ const body = entries
   .map(
     (e) =>
       `  {\n    version: ${JSON.stringify(e.version)},\n    date: ${JSON.stringify(e.date)},\n    notes: [\n${e.notes
-        .map((n) => `      ${JSON.stringify(n)},`)
+        .map((n) => `      { zh: ${JSON.stringify(n.zh)}, en: ${JSON.stringify(n.en)} },`)
         .join("\n")}\n    ],\n  },`,
   )
   .join("\n");
 
 const out = `// ⚠ 生成文件（tools/gen-update-history.mjs 扫描 dist-release/*/release-notes.md
 // 重建）——勿手改；发布新版本后重跑生成器并在发布提交中一并入库。
-// 设置 → 更新历史 的数据源：版本号 / 发布日期 / 更新内容（update.json notes
-// 口径 = 「分类前缀 + 双语短标题 —— 中文描述」，英文行不收录）。
+// 设置 → 更新历史 的数据源：版本号 / 发布日期 / 更新内容（notes = { zh, en }
+// 双语行，中文随界面语言切换；条目可含（感谢@名字）致谢标注，EN 为
+// (Thanks @名字)，由渲染端 splitNoteCredit 拆分后主题色单独标记）。
 
 export interface UpdateHistoryEntry {
   /** 标签形如 v0.5.0（与发行 tag 一致） */
   version: string;
   /** 发布日期 YYYY-MM-DD（取 latest.json pub_date，早期版本取 git tag 日期） */
   date: string;
-  notes: string[];
+  /** 更新内容（中文行随界面语言切换为英文行；条目可含（感谢@名字）致谢标注） */
+  notes: { zh: string; en: string }[];
 }
 
 /** 全部已发布版本，新版本在前 */
@@ -121,8 +163,12 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
 ${body}
 ];
 
-/** 条目内致谢标注（（感谢@名字））：splitNoteCredit 拆分后由渲染端以主题色单独标记 */
-export const NOTE_CREDIT_RE = /（感谢@([^）]+)）/g;
+/** 条目内致谢标注（中文（感谢@名字）/ 英文 (Thanks @名字)）：splitNoteCredit
+ *  拆分后由渲染端以主题色单独标记。
+ *  ⚠ 本文件由模板字符串发射：正则内的 ASCII 括号必须双写反斜杠（\\( / \\)），
+ *  否则模板转义吃掉反斜杠，发射出的正则退化为裸分组（实测踩过） */
+export const NOTE_CREDIT_RE =
+  /（感谢@([^）]+)）|\\(Thanks @([^)]+)\\)/g;
 
 /** 把一条 notes 文本按致谢标注拆分为段（credit=true 的段以主题色渲染） */
 export function splitNoteCredit(

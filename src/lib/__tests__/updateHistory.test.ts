@@ -1,6 +1,7 @@
 // 更新历史数据与致谢拆分（设置 → 更新历史）：数据源为生成物
 // （tools/gen-update-history.mjs），此处锁定数据健全性与致谢标注拆分行为——
-// 条目内「（感谢@名字）」由渲染端以主题色单独标记（2026-12-07 用户需求）。
+// 条目内「（感谢@名字）」/(Thanks @名字) 由渲染端以主题色单独标记；
+// notes = { zh, en } 双语行，随界面语言选择（2026-12-07 用户需求）。
 import { describe, expect, it } from "vitest";
 import { UPDATE_HISTORY, splitNoteCredit } from "../updateHistory";
 
@@ -12,11 +13,24 @@ describe("updateHistory 数据", () => {
     }
   });
 
-  it("每版本字段齐备：日期格式 + 至少一条 notes", () => {
+  it("每版本字段齐备：日期格式 + 双语 notes 均非空", () => {
     for (const v of UPDATE_HISTORY) {
       expect(v.version).toMatch(/^v\d+\.\d+\.\d+$/);
       expect(v.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(v.notes.length).toBeGreaterThan(0);
+      for (const n of v.notes) {
+        expect(n.zh.trim()).not.toBe("");
+        expect(n.en.trim()).not.toBe("");
+      }
+    }
+  });
+
+  it("EN 行语言口径：分类前缀英文，早期版本摘要为英文专行", () => {
+    for (const n of UPDATE_HISTORY.flatMap((v) => v.notes)) {
+      expect(
+        /^✨ Added |^⚡ Improved |^🐛 Fixed |^Early releases /.test(n.en),
+        `EN 行缺英文口径：${n.en.slice(0, 40)}`,
+      ).toBe(true);
     }
   });
 });
@@ -28,11 +42,19 @@ describe("splitNoteCredit 致谢拆分", () => {
     ]);
   });
 
-  it("单个致谢：标题与描述之间的（感谢@名字）拆为致谢段", () => {
+  it("中文致谢：标题与描述之间的（感谢@名字）拆为致谢段", () => {
     expect(splitNoteCredit("✨ 新增 功能X（感谢@雪之下 路漫漫） —— 描述文本")).toEqual([
       { text: "✨ 新增 功能X", credit: false },
       { text: "（感谢@雪之下 路漫漫）", credit: true },
       { text: " —— 描述文本", credit: false },
+    ]);
+  });
+
+  it("英文致谢：(Thanks @名字) 同样拆为致谢段", () => {
+    expect(splitNoteCredit("✨ Added Feature X (Thanks @Yo) — desc")).toEqual([
+      { text: "✨ Added Feature X ", credit: false },
+      { text: "(Thanks @Yo)", credit: true },
+      { text: " — desc", credit: false },
     ]);
   });
 

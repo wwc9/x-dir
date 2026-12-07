@@ -189,6 +189,8 @@ export function SettingsPanel() {
       .then(setCurVer)
       .catch(() => undefined);
   }, []);
+  /** 界面语言（更新历史 notes 双语行选择，2026-12-07 用户需求） */
+  const lang = useSettings((s) => s.lang);
   /** 工作日历分类新增（设置 → 日历，2026-11-13 增强批） */
   useEffect(() => {
     if (settingsTab) {
@@ -1184,27 +1186,30 @@ export function SettingsPanel() {
         )}
         {tab === "uhist" && (
           <div className="np-uhist">
-            <div className="np-uhist-intro">{t("每个版本发布的更新内容，新版本在最上")}</div>
-            {/* 版本目录（2026-12-07 用户需求）：chip 行点击平滑跳转到对应版本块 */}
-            <nav className="np-uhist-toc">
-              {UPDATE_HISTORY.map((v) => {
-                const cur = curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
-                return (
-                  <button
-                    key={v.version}
-                    className={`np-uhist-toc-item${cur ? " is-cur" : ""}`}
-                    data-tip={`${v.version} · ${v.date}`}
-                    onClick={() =>
-                      document
-                        .getElementById(`uhist-${v.version}`)
-                        ?.scrollIntoView({ behavior: "smooth", block: "start" })
-                    }
-                  >
-                    {v.version}
-                  </button>
-                );
-              })}
-            </nav>
+            {/* 目录区域 sticky 固定：说明行 + 版本目录钉在滚动容器顶缘（glasswin 下入强霜家族） */}
+            <div className="np-uhist-sticky">
+              <div className="np-uhist-intro">{t("每个版本发布的更新内容，新版本在最上")}</div>
+              {/* 版本目录（2026-12-07 用户需求）：chip 行点击平滑跳转到对应版本块 */}
+              <nav className="np-uhist-toc">
+                {UPDATE_HISTORY.map((v) => {
+                  const cur = curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
+                  return (
+                    <button
+                      key={v.version}
+                      className={`np-uhist-toc-item${cur ? " is-cur" : ""}`}
+                      data-tip={`${v.version} · ${v.date}`}
+                      onClick={() =>
+                        document
+                          .getElementById(`uhist-${v.version}`)
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                      }
+                    >
+                      {v.version}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
             {UPDATE_HISTORY.map((v) => {
               const cur = curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
               return (
@@ -1215,19 +1220,22 @@ export function SettingsPanel() {
                     <span className="np-uhist-date">{v.date}</span>
                   </div>
                   <ul className="np-uhist-notes">
-                    {v.notes.map((n, i) => (
-                      <li key={i}>
-                        {splitNoteCredit(n).map((p, j) =>
-                          p.credit ? (
-                            <span key={j} className="np-uhist-credit">
-                              {p.text}
-                            </span>
-                          ) : (
-                            <span key={j}>{p.text}</span>
-                          ),
-                        )}
-                      </li>
-                    ))}
+                    {v.notes.map((n, i) => {
+                      const text = lang === "en" ? n.en : n.zh;
+                      return (
+                        <li key={i}>
+                          {splitNoteCredit(text).map((p, j) =>
+                            p.credit ? (
+                              <span key={j} className="np-uhist-credit">
+                                {p.text}
+                              </span>
+                            ) : (
+                              <span key={j}>{p.text}</span>
+                            ),
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </section>
               );
