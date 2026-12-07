@@ -14,6 +14,7 @@ import { useLayout } from "../stores/layout";
 import { closePaneConfirmed, useUi } from "../stores/ui";
 import { useSettings } from "../stores/settings";
 import { pickStartIndex, usePreview, anyPvDockOpen } from "../stores/preview";
+import { bumpTool } from "./toolStats";
 import { typeAheadCycle, typeAheadRematch, typeAheadStep, type TypeAheadMatch } from "./typeAhead";
 import { deletePaths } from "./operations";
 import { api } from "./ipc";
@@ -268,6 +269,7 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     // 行为）。判定单源 anyPvDockOpen（功能区「预览」openRouted 同源）
     const pvMode = useSettings.getState().pvMode;
     if (pvMode !== "global" && (pvMode === "pane" || anyPvDockOpen())) {
+      bumpTool("preview"); // 工具统计与浮层路径（openPreview 内计）对称
       useLayout.getState().setPanePvDock(activePaneId, !pane?.pvDock);
       e.preventDefault();
       return;
@@ -437,11 +439,8 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
-  if (ctrl && e.shiftKey && lower === "w") {
-    closePaneConfirmed(activePaneId);
-    e.preventDefault();
-    return;
-  }
+  // Ctrl+Shift+W 已归还（2026-12-07 移自 Ctrl+Shift+W → Ctrl+F4，资源管理器
+  // 该键 = 关闭窗口口径；原残留分支已删——实现必须与 shortcuts.ts 清单一致）
   if (ctrl && e.shiftKey && lower === "n") {
     list?.onNewFolder();
     e.preventDefault();

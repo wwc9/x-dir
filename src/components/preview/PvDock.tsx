@@ -39,20 +39,36 @@ function resolveEntry(tabId: string): FileEntry | null {
 }
 
 /** 停靠栏宽度拖拽（窗格级，同窗格列宽 setLive 口径）：向左拖加宽。动态上限 =
- *  拖拽起点实测窗格宽 80%（2026-12-07 用户定案；拖拽中窗格宽不变，实测一次），
- *  写入经 setPanePvDockW 钳制，「上次会话」1s 防抖自动保存兜底落盘；
+ *  min(拖拽起点实测窗格宽 80%, 窗格宽 − 列表保底 300px)（2026-12-07 用户定案 80%
+ *  上限 + 审查补充的列表保底——430px 窗格 80% 直给会把列表挤到 73px）；写入经
+ *  setPanePvDockW 钳制（下限 220 兜底），「上次会话」1s 防抖自动保存落盘。
+ *  起始宽实测 aside 渲染宽而非存储值——窗口缩窄后陈旧超档存储值被 CSS max-width
+ *  压窄渲染，拿存储值起算存在拖拽「死区」。mousemove 经 rAF 节流（高回报率鼠标
+ *  直写布局树会全 Pane 子树重渲染，Sidebar 拖拽 2026-11-06 同病因先例）；
  *  cursor/禁选中复用 np-col-resizing */
-export function startPvDockResize(e: ReactMouseEvent, paneId: string, startW: number) {
+export function startPvDockResize(e: ReactMouseEvent, paneId: string, startWStore: number) {
   e.preventDefault();
   const startX = e.clientX;
-  const paneW = document.querySelector<HTMLElement>(
-    `[data-pane-id="${paneId}"]`,
-  )?.clientWidth ?? 0;
-  const maxW = Math.floor(paneW * 0.8);
+  const paneEl = document.querySelector<HTMLElement>(`[data-pane-id="${paneId}"]`);
+  const paneW = paneEl?.clientWidth ?? 0;
+  const startW =
+    paneEl?.querySelector<HTMLElement>(".np-pvdock")?.getBoundingClientRect().width ??
+    startWStore;
+  const maxW = Math.min(Math.floor(paneW * 0.8), paneW - 300);
+  let raf = 0;
+  let latest = startW;
   const onMove = (ev: MouseEvent) => {
-    useLayout.getState().setPanePvDockW(paneId, startW + (startX - ev.clientX), maxW);
+    latest = startW + (startX - ev.clientX);
+    if (!raf) {
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        // 钳制在 setPanePvDockW 内（clampPvDockW：上限 maxW、下限 220 兜底）
+        useLayout.getState().setPanePvDockW(paneId, latest, maxW);
+      });
+    }
   };
   const onUp = () => {
+    if (raf) cancelAnimationFrame(raf);
     window.removeEventListener("mousemove", onMove);
     window.removeEventListener("mouseup", onUp);
     document.body.classList.remove("np-col-resizing");
@@ -165,7 +181,9 @@ export function PvDock({ paneId, tabId, width }: { paneId: string; tabId: string
         entry={entry}
         onOpen={openDefault}
         onReveal={reveal}
-        emptyHint={t("未选中文件")}
+        /* 空态文案传中文源键，翻译收口在 PreviewBody 单点（此前宿主预翻 +
+           宿内再翻的双 t() 属脆弱写法——t() 未命中恒等返回才碰巧正确） */
+        emptyHint="未选中文件"
         textWrap={textWrap}
         jumpSlot={jumpSlot}
       />

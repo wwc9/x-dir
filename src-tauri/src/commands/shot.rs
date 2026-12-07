@@ -2011,7 +2011,7 @@ mod flash_probe {
             if let Ok(frame) = mon.capture_region(rx as u32, ry as u32, rw, rh) {
                 let img = image::RgbaImage::from_raw(rw, rh, frame.into_raw()).unwrap();
                 let luma = luma_of(&img);
-                if t >= 1200 && t < 11600 {
+                if (1200..11600).contains(&t) {
                     let name = dir.join(format!("f{idx:04}_t{t}ms_{luma:.0}.png"));
                     let _ = img.save(&name);
                     saved += 1;

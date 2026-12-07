@@ -6,10 +6,20 @@ import { describe, expect, it } from "vitest";
 import { UPDATE_HISTORY, splitNoteCredit, splitNoteHeadDesc } from "../updateHistory";
 
 describe("updateHistory 数据", () => {
-  it("版本新在前且首版为 v0.5.0", () => {
-    expect(UPDATE_HISTORY[0].version).toBe("v0.5.0");
+  it("版本新在前且互相不重复（结构性断言，不锁死首版——发布流水线重跑生成器后首版随版本推进）", () => {
+    const cmp = (a: string, b: string): number => {
+      const [ax, ay, az] = a.slice(1).split(".").map(Number);
+      const [bx, by, bz] = b.slice(1).split(".").map(Number);
+      return ax - bx || ay - by || az - bz;
+    };
+    expect(UPDATE_HISTORY.length).toBeGreaterThan(0);
     for (let i = 1; i < UPDATE_HISTORY.length; i++) {
       expect(UPDATE_HISTORY[i - 1].version).not.toBe(UPDATE_HISTORY[i].version);
+      // 新在前：前条版本号必须 ≥ 后条
+      expect(
+        cmp(UPDATE_HISTORY[i - 1].version, UPDATE_HISTORY[i].version),
+        `版本序倒置：${UPDATE_HISTORY[i - 1].version} → ${UPDATE_HISTORY[i].version}`,
+      ).toBeGreaterThanOrEqual(0);
     }
   });
 

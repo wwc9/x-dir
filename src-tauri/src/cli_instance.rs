@@ -130,6 +130,22 @@ fn read_endpoint() -> Option<Endpoint> {
     (ep.v == 1 && !ep.pipe.is_empty()).then_some(ep)
 }
 
+/// 端点管道名形态校验：必须为本配置域 base 名或其 `-n<pid>` 后缀变体（`--new` /
+/// 建管降级同构命名）——配置根落在多用户可写目录（便携装公共区等）时，防他用户
+/// 改写端点把转发/查询引导到任意管道截收路径数据（pid 存活探测只要求指个活 pid，
+/// 挡不住）。不符按「未在运行」处理，由互斥量 Busy 直连 base 路径自愈
+fn endpoint_matches_base(ep: &Endpoint, base: &str) -> bool {
+    if ep.pipe == base {
+        return true;
+    }
+    let suffix = format!("{base}-n");
+    let Some(pid) = ep.pipe.strip_prefix(&suffix) else {
+        return false;
+    };
+    // `-n` 后必须是纯数字 pid 段（--new / 降级命名同构），拒收任意同名前缀
+    !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit())
+}
+
 fn write_endpoint(pipe: &str, pid: u32) {
     let ep = Endpoint {
         v: 1,
@@ -137,7 +153,12 @@ fn write_endpoint(pipe: &str, pid: u32) {
         pipe: pipe.to_string(),
     };
     if let Ok(text) = serde_json::to_string(&ep) {
-        let _ = std::fs::write(endpoint_path(), text);
+        // temp + rename 原子落盘：并发读者（转发/查询客户端）不会读到半截 JSON
+        let path = endpoint_path();
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, text).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
     }
 }
 
@@ -165,13 +186,21 @@ fn pid_alive(pid: u32) -> bool {
     }
 }
 
-// ── 实例声明：互斥量（--new 绕行）+ 端点写入 + 冷启动指令暂存 ──
+// ── 实例声明：互斥量（--new 绕行）+ 冷启动指令暂存 ──
 
 static CLI_OPEN: OnceLock<OpenInstruction> = OnceLock::new();
-static PIPE_NAME: OnceLock<String> = OnceLock::new();
+static CLI_OPEN_TAKEN: AtomicBool = AtomicBool::new(false);
+/// 本实例监听的管道名（服务线程可在 base 建管持续失败时改写为 pid 后缀唯一名）
+static PIPE_NAME: LazyLock<Mutex<String>> = LazyLock::new(|| Mutex::new(String::new()));
 /// 互斥量原始句柄（HANDLE 非 Send/Sync，存 isize 持有至进程退出，防释放）
 static INSTANCE_MUTEX: OnceLock<isize> = OnceLock::new();
 static SERVER_STARTED: AtomicBool = AtomicBool::new(false);
+
+/// 热转发暂存：服务端已应答 ok 但前端 cli-open 监听未就绪（启动窗口期，冷加载
+/// 0.5–3s+）时事件丢失——暂存后由前端就绪的 cli_take_open 拉取兜底。载荷带自增
+/// fid，与 cli-open 事件同源，前端按 fid 去重、事件路径应用后经 cli_open_ack 清除
+static FORWARDED_OPEN: LazyLock<Mutex<Option<(u64, Value)>>> = LazyLock::new(|| Mutex::new(None));
+static FORWARD_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// 命名互斥量获取结果：Acquired = 本进程是该配置根的实例；Busy = 已有实例持有
 /// （调用方应直连 base 管道转发，见 become_instance）；Failed = CreateMutexW 失败。
@@ -207,10 +236,12 @@ fn local_mutex_name(base: &str) -> String {
     format!(r"Local\{}", base.trim_start_matches(r"\\.\pipe\"))
 }
 
-/// 锁定管道名并就位：写端点档案 + 暂存冷启动指令
+/// 锁定管道名 + 暂存冷启动指令。端点档案由服务线程在**首个管道句柄创建成功**
+/// （监听就绪）时落盘——端点先于监听存在，客户端会连上未就绪/被抢注的管道名
 fn become_instance_with(name: String, inst: OpenInstruction) {
-    let _ = PIPE_NAME.set(name.clone());
-    write_endpoint(&name, std::process::id());
+    if let Ok(mut g) = PIPE_NAME.lock() {
+        *g = name;
+    }
     let _ = CLI_OPEN.set(inst);
 }
 
@@ -242,8 +273,15 @@ pub fn become_instance(inst: OpenInstruction) -> bool {
             true
         }
         MutexAcquire::Busy => {
-            // 4s 预算（Tauri 冷启动 1–3s 内服务端就绪，含并发首启竞态窗口）
-            if send_open(&base, &inst, 10, 400) {
+            // 4s 总预算（Tauri 冷启动 1–3s 内服务端就绪，含并发首启竞态窗口）；
+            // attempts 与 deadline 双重封顶，单次往返读超时不再叠出 14s 尾巴
+            if send_open(
+                &base,
+                &inst,
+                10,
+                400,
+                Instant::now() + Duration::from_secs(4),
+            ) {
                 return false;
             }
             become_instance_with(format!("{base}-n{}", std::process::id()), inst);
@@ -260,25 +298,40 @@ pub fn launch_minimized() -> bool {
     CLI_OPEN.get().is_some_and(|i| i.minimized)
 }
 
-/// 前端 cli_take_open：冷启动打开指令（实例本进程带参启动时暂存于此）
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OpenForward {
-    pub goto: Option<crate::cli::CliTarget>,
-    pub locate: Option<Vec<crate::cli::CliTarget>>,
-    pub select: Option<Vec<crate::cli::CliTarget>>,
-    pub set_selection: Option<Vec<crate::cli::CliTarget>>,
-    pub paths: Vec<crate::cli::CliTarget>,
+/// 前端 cli_take_open：冷启动打开指令（消费即清除，防 dev StrictMode 双挂载重复
+/// 应用）→ 热转发暂存（Mutex take 同为消费语义）。载荷与 cli-open 事件同形：
+/// 热转发多带自增 `fid`，前端按 fid 与事件路去重
+pub fn take_open_forward() -> Option<Value> {
+    if !CLI_OPEN_TAKEN.swap(true, Ordering::SeqCst)
+        && let Some(i) = CLI_OPEN.get()
+    {
+        return Some(json!({
+            "goto": i.goto,
+            "locate": i.locate,
+            "select": i.select,
+            "setSelection": i.set_selection,
+            "paths": i.paths,
+        }));
+    }
+    let Ok(mut m) = FORWARDED_OPEN.lock() else {
+        return None;
+    };
+    m.take().map(|(_, v)| v)
 }
 
-pub fn take_open_forward() -> Option<OpenForward> {
-    CLI_OPEN.get().map(|i| OpenForward {
-        goto: i.goto.clone(),
-        locate: i.locate.clone(),
-        select: i.select.clone(),
-        set_selection: i.set_selection.clone(),
-        paths: i.paths.clone(),
-    })
+/// 前端确认已应用 cli-open 事件载荷：按 fid 清除暂存，防就绪后的 cli_take_open
+/// 拉取把同一指令再应用一遍（两路以 fid 去重的清除端）
+pub fn ack_open_forward(fid: u64) -> bool {
+    let Ok(mut m) = FORWARDED_OPEN.lock() else {
+        return false;
+    };
+    match m.as_ref() {
+        Some((stashed, _)) if *stashed == fid => {
+            *m = None;
+            true
+        }
+        _ => false,
+    }
 }
 
 // ── 管道 IO（阻塞句柄 + Peek 轮询超时；字节模式 + '\n' 分帧 JSON 行协议）──
@@ -422,8 +475,15 @@ fn roundtrip_deadline(pipe: &str, request: &Value, deadline: Instant) -> Result<
 // ── 客户端角色：打开类转发 / 查询回传 ──
 
 /// 按预算送达 open 指令：单次往返读侧 1s 超时（防假管道挂死），应答 ok 即成功，
-/// 并把服务端回执 pid 写回端点档案（自愈被 `--new` 覆盖 / pid 过期的端点）
-fn send_open(pipe: &str, inst: &OpenInstruction, attempts: usize, delay_ms: u64) -> bool {
+/// 并把服务端回执 pid 写回端点档案（自愈被 `--new` 覆盖 / pid 过期的端点）。
+/// attempts 与 deadline 双封顶——attempts 次慢往返的叠加不超过总预算
+fn send_open(
+    pipe: &str,
+    inst: &OpenInstruction,
+    attempts: usize,
+    delay_ms: u64,
+    deadline: Instant,
+) -> bool {
     let req = json!({
         "op": "open",
         "goto": inst.goto,
@@ -433,40 +493,61 @@ fn send_open(pipe: &str, inst: &OpenInstruction, attempts: usize, delay_ms: u64)
         "paths": inst.paths,
     });
     for _ in 0..attempts {
-        match roundtrip_deadline(pipe, &req, Instant::now() + Duration::from_secs(1)) {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        match roundtrip_deadline(
+            pipe,
+            &req,
+            (Instant::now() + Duration::from_secs(1)).min(deadline),
+        ) {
             Ok(v) if v.get("ok").and_then(Value::as_bool) == Some(true) => {
                 if let Some(p) = v.get("pid").and_then(Value::as_u64) {
                     write_endpoint(pipe, p as u32);
                 }
                 return true;
             }
-            _ => std::thread::sleep(Duration::from_millis(delay_ms)),
+            _ => {
+                if Instant::now() >= deadline {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(delay_ms));
+            }
         }
     }
     false
 }
 
 /// 打开类转发（§5）：读取端点档案 → 管道送达 → 应答 ok 即成功。端点不存在（首个
-/// 实例）或端点 pid 已死（crash 残留档案）直接 false 不空转；实例可能在启动初始
-/// 化中（端点已落盘、服务端未就绪），快速重试 3 次 × 400ms
+/// 实例）、pid 已死（crash 残留）或管道名不符本配置域命名规则（档案被改写）直接
+/// false 不空转；实例可能在启动初始化中（端点已落盘、服务端未就绪），快速重试
+/// 3 次 × 400ms，总预算 4s 封顶
 pub fn forward_open(inst: &OpenInstruction) -> bool {
+    let base = pipe_base_name();
     let Some(ep) = read_endpoint() else {
         return false;
     };
-    if !pid_alive(ep.pid) {
+    if !endpoint_matches_base(&ep, &base) || !pid_alive(ep.pid) {
         return false;
     }
-    send_open(&ep.pipe, inst, 3, 400)
+    send_open(
+        &ep.pipe,
+        inst,
+        3,
+        400,
+        Instant::now() + Duration::from_secs(4),
+    )
 }
 
 /// 查询客户端（§3.4）：无实例退出码 2 不拉起；总预算 2s（连接类失败在预算内快
 /// 重试，读超时吃满预算即报——假管道无法挂死进程）
 pub fn run_query_client(q: &QueryRequest) -> i32 {
+    let base = pipe_base_name();
     let Some(ep) = read_endpoint() else {
         print_err_ln("X-Dir 未在运行（查询不自动拉起实例）");
         return 2;
     };
-    if !pid_alive(ep.pid) {
+    if !endpoint_matches_base(&ep, &base) || !pid_alive(ep.pid) {
         print_err_ln("X-Dir 未在运行（查询不自动拉起实例）");
         return 2;
     }
@@ -481,20 +562,20 @@ pub fn run_query_client(q: &QueryRequest) -> i32 {
     });
     let budget = Instant::now() + Duration::from_secs(2);
     // 连接类失败在预算内快重试，读超时吃满预算即报——假管道无法挂死进程
-    let reply: Option<Result<Value, String>> = loop {
+    let reply: Result<Value, String> = loop {
         match roundtrip_deadline(&ep.pipe, &req, budget) {
-            Ok(v) => break Some(Ok(v)),
+            Ok(v) => break Ok(v),
             // 读超时（实例内前端应答慢 / 假管道）：报超时不再重试
-            Err(PipeErr::Timeout) => break Some(Err(PipeErr::Timeout.message())),
+            Err(PipeErr::Timeout) => break Err(PipeErr::Timeout.message()),
             // 连接类失败：预算耗尽才放弃
             Err(e) if Instant::now() + Duration::from_millis(400) >= budget => {
-                break Some(Err(e.message()));
+                break Err(e.message());
             }
             Err(_) => std::thread::sleep(Duration::from_millis(400)),
         }
     };
     match reply {
-        Some(Ok(v)) if v.get("ok").and_then(Value::as_bool) == Some(true) => {
+        Ok(v) if v.get("ok").and_then(Value::as_bool) == Some(true) => {
             let data = v.get("data").cloned().unwrap_or(Value::Null);
             if q.json {
                 match serde_json::to_string_pretty(&data) {
@@ -530,16 +611,12 @@ pub fn run_query_client(q: &QueryRequest) -> i32 {
             }
             0
         }
-        Some(Ok(_)) => {
+        Ok(_) => {
             print_err_ln("实例应答失败");
             2
         }
-        Some(Err(e)) => {
+        Err(e) => {
             print_err_ln(&e);
-            2
-        }
-        None => {
-            print_err_ln("实例无响应（超时）");
             2
         }
     }
@@ -581,7 +658,28 @@ unsafe impl Send for PipeHandle {}
 /// 无限占用（配合实例并发上限封顶资源消耗）
 const SERVER_READ_DEADLINE: Duration = Duration::from_secs(5);
 
-fn handle_client(pipe: PipeHandle, app: tauri::AppHandle) {
+/// open 指令是否伴随导航/激活语义（§5 矩阵）：goto/locate/select/paths 任一非空
+/// = 前置 + 打开；裸启动无参数转发（指令面全空）= 仅激活主窗口（§5 第 1 行，
+/// 启动器类集成的最高频路径）；纯 --set-selection（当前文件夹内选中，唯一例外）
+/// 不激活——后台脚本场景不抢焦点（§3.3 不导航不滚动定位）
+fn open_should_activate(v: &Value) -> bool {
+    if v.get("goto").is_some_and(|x| x.is_object())
+        || ["locate", "select", "paths"].iter().any(|k| {
+            v.get(*k)
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty())
+        })
+    {
+        return true;
+    }
+    let pure_selection = v
+        .get("setSelection")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty());
+    !pure_selection
+}
+
+fn handle_client(pipe: PipeHandle, app: tauri::AppHandle, weak_acl: bool) {
     // 闭包按最小字段捕获会把裸 HANDLE 捕进去（非 Send），故以包装体入参在此解包
     let pipe = pipe.0;
     let line = match pipe_read_line_deadline(pipe, Instant::now() + SERVER_READ_DEADLINE) {
@@ -593,30 +691,34 @@ fn handle_client(pipe: PipeHandle, app: tauri::AppHandle) {
     };
     let reply = match serde_json::from_str::<Value>(line.trim()) {
         Ok(v) => match v.get("op").and_then(Value::as_str) {
-            // 打开类：会改变窗口内容的指令先激活主窗（§5「仅激活」与「前置 + 打开」
-            // 统一入口）；纯 --set-selection（当前文件夹内选中）不激活——后台脚本
-            // 场景不抢焦点（§3.3 不导航不滚动定位）
+            // 打开类：§5「仅激活」与「前置 + 打开」统一入口（open_should_activate）；
+            // 先暂存后下发——前端监听未就绪时事件丢失，由 cli_take_open 拉取兜底，
+            // 两路以 fid 去重（事件路径应用后 cli_open_ack 清除暂存）
             Some("open") => {
-                let navigates = v.get("goto").is_some_and(|x| x.is_object())
-                    || ["locate", "select", "paths"].iter().any(|k| {
-                        v.get(*k)
-                            .and_then(Value::as_array)
-                            .is_some_and(|a| !a.is_empty())
-                    });
-                if navigates {
+                if open_should_activate(&v) {
                     activate_main_window(&app);
                 }
+                let fid = FORWARD_SEQ.fetch_add(1, Ordering::Relaxed);
                 let payload = json!({
+                    "fid": fid,
                     "goto": v.get("goto"),
                     "locate": v.get("locate"),
                     "select": v.get("select"),
                     "setSelection": v.get("setSelection"),
                     "paths": v.get("paths"),
                 });
+                if let Ok(mut m) = FORWARDED_OPEN.lock() {
+                    *m = Some((fid, payload.clone()));
+                }
                 let _ = app.emit_to("main", "cli-open", payload);
                 json!({"ok": true, "pid": std::process::id()})
             }
-            // 查询类：登记 mpsc → 事件下发前端 → 前端 cli_query_reply 回传 → 2s 超时兜底
+            // 查询类：登记 mpsc → 事件下发前端 → 前端 cli_query_reply 回传 → 2s 超时兜底。
+            // DACL 构建失败（weak_acl）= 默认 SD 向 Everyone/Anonymous 开放读，
+            // 查询结果（选中项/目录/最近记录）不跨用户暴露——一律拒绝，打开类不受影响
+            Some("query") if weak_acl => {
+                json!({"ok": false, "error": "实例管道安全属性构建失败，查询被拒绝"})
+            }
             Some("query") => {
                 let id = format!(
                     "q{}-{}-{}",
@@ -647,7 +749,13 @@ fn handle_client(pipe: PipeHandle, app: tauri::AppHandle) {
                 );
                 match rx.recv_timeout(Duration::from_secs(2)) {
                     Ok(data) => json!({"ok": true, "data": data}),
-                    Err(_) => json!({"ok": false, "error": "实例内查询超时"}),
+                    Err(_) => {
+                        // 超时清账：前端失联时残留的 sender 不随查询次数累积
+                        if let Ok(mut m) = QUERY_WAITERS.lock() {
+                            m.remove(&id);
+                        }
+                        json!({"ok": false, "error": "实例内查询超时"})
+                    }
                 }
             }
             _ => json!({"ok": false, "error": "未知操作"}),
@@ -678,7 +786,8 @@ const PIPE_MAX_INSTANCES: u32 = 64;
 /// 落地）——NULL 安全描述符的默认 DACL 向 Everyone/Anonymous 开放读写（微软文档
 /// 口径），跨用户可读取查询结果、驱动 GUI、抢注管道名。Box 承载 SD/ACL/SID 保证
 /// 地址稳定（sa.lpSecurityDescriptor 与 SD 内 DACL 指针指向 Box 内容，结构体移动
-/// 不失效）。构建失败回落 None（默认 SD，不阻断单实例功能）
+/// 不失效）。构建失败回落 None：查询类一律拒绝（弱 ACL 不服务数据查询），打开类
+/// 照常——单实例功能由互斥量兜底
 #[allow(dead_code)] // sd/acl_buf/sid_buf 仅作指针锚保活，地址被 SD/SA 内部引用
 struct PipeSecurity {
     sa: SECURITY_ATTRIBUTES,
@@ -781,16 +890,24 @@ fn pipe_server_loop(app: tauri::AppHandle) {
         ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
         PIPE_TYPE_BYTE, PIPE_WAIT,
     };
-    let name = wide(&PIPE_NAME.get().cloned().unwrap_or_default());
     let security = user_only_pipe_security();
+    let weak_acl = security.is_none();
+    let base = PIPE_NAME.lock().ok().map(|g| g.clone()).unwrap_or_default();
+    let mut name = base.clone();
     // PIPE_REJECT_REMOTE_CLIENTS 实际属于 dwOpenMode（windows-rs 类型口径归
     // NAMED_PIPE_MODE），拒绝远程主机的管道连接
     let open_mode = FILE_FLAGS_AND_ATTRIBUTES(PIPE_ACCESS_DUPLEX.0 | PIPE_REJECT_REMOTE_CLIENTS.0);
+    // 端点档案落盘时机 = 首个管道句柄创建成功（监听就绪）：客户端按端点/预期名
+    // 发现实例，永不会连上未就绪的管道名
+    let mut listening = false;
+    // base 建管连续失败（同会话进程预占可预测的 base 名等）：永久改 pid 后缀唯一
+    // 名——客户端按端点发现最终名，绝不到达 base 上的陌生管道
+    let mut base_failures = 0u32;
     loop {
         // 返回 HANDLE 本体（非 Result），INVALID_HANDLE_VALUE = 失败
         let h = unsafe {
             CreateNamedPipeW(
-                windows::core::PCWSTR(name.as_ptr()),
+                windows::core::PCWSTR(wide(&name).as_ptr()),
                 open_mode,
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
                 PIPE_MAX_INSTANCES,
@@ -803,9 +920,32 @@ fn pipe_server_loop(app: tauri::AppHandle) {
             )
         };
         if h == INVALID_HANDLE_VALUE {
-            // 建实例失败（极少）：退避重试，保住后续客户端可发现实例
+            if !listening && name == base && base_failures < 2 {
+                base_failures += 1;
+                std::thread::sleep(Duration::from_millis(800));
+                continue;
+            }
+            if !listening && name == base {
+                name = format!(
+                    "{base}-n{}{}",
+                    std::process::id(),
+                    SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map(|d| d.subsec_millis())
+                        .unwrap_or(0)
+                );
+                if let Ok(mut g) = PIPE_NAME.lock() {
+                    *g = name.clone();
+                }
+                continue;
+            }
+            // 已在监听（accept 循环补位句柄失败）或唯一名失败：退避重试
             std::thread::sleep(Duration::from_secs(2));
             continue;
+        }
+        if !listening {
+            listening = true;
+            write_endpoint(&name, std::process::id());
         }
         // 客户端在 Create 与 Connect 窗口期已连入时 Connect 报 ERROR_PIPE_CONNECTED，视为已连
         if let Err(e) = unsafe { ConnectNamedPipe(h, None) }
@@ -815,8 +955,9 @@ fn pipe_server_loop(app: tauri::AppHandle) {
             continue;
         }
         let worker = app.clone();
+        let weak = weak_acl;
         let pipe = PipeHandle(h);
-        std::thread::spawn(move || handle_client(pipe, worker));
+        std::thread::spawn(move || handle_client(pipe, worker, weak));
     }
 }
 
@@ -845,5 +986,49 @@ mod tests {
     #[test]
     fn pipe_name_derives_from_config_root() {
         assert!(pipe_base_name().starts_with(r"\\.\pipe\x-dir-"));
+    }
+
+    #[test]
+    fn activation_matrix_matches_doc_s5() {
+        // 裸启动转发（指令面全空）= 仅激活主窗口（§5 矩阵第 1 行）
+        let bare = json!({"op":"open","goto":null,"locate":null,"select":null,"setSelection":null,"paths":[]});
+        assert!(open_should_activate(&bare));
+        // 各导航指令面 → 前置 + 打开
+        let with_goto = json!({"op":"open","goto":{"path":"C:\\a","isDir":true,"missing":false}});
+        assert!(open_should_activate(&with_goto));
+        let with_paths =
+            json!({"op":"open","paths":[{"path":"C:\\a","isDir":true,"missing":false}]});
+        assert!(open_should_activate(&with_paths));
+        let with_locate =
+            json!({"op":"open","locate":[{"path":"C:\\a","isDir":false,"missing":false}]});
+        assert!(open_should_activate(&with_locate));
+        // 纯 --set-selection（非空）不激活（§3.3 后台脚本不抢焦点）
+        let pure_sel =
+            json!({"op":"open","setSelection":[{"path":"a.jpg","isDir":false,"missing":false}]});
+        assert!(!open_should_activate(&pure_sel));
+        // 空 setSelection（无任何指令）仍按裸启动激活
+        let empty_sel = json!({"op":"open","setSelection":[]});
+        assert!(open_should_activate(&empty_sel));
+    }
+
+    #[test]
+    fn endpoint_name_must_match_domain_naming() {
+        let base = r"\\.\pipe\x-dir-0123456789abcdef";
+        let ok = |pipe: &str| {
+            endpoint_matches_base(
+                &Endpoint {
+                    v: 1,
+                    pid: 1,
+                    pipe: pipe.to_string(),
+                },
+                base,
+            )
+        };
+        assert!(ok(base));
+        assert!(ok(&format!("{base}-n4242")));
+        // 陌生管道名（他用户改写端点引导转发/查询）一律不认
+        assert!(!ok(r"\\.\pipe\evil"));
+        assert!(!ok(&format!("{base}-nx"))); // -n 后无 pid 数字段，非本域命名
+        assert!(!ok(&format!("{base}-other")));
     }
 }

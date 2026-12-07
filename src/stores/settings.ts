@@ -639,6 +639,12 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     merged.staging = Array.isArray(merged.staging)
       ? merged.staging.filter((x): x is string => typeof x === "string")
       : [];
+    // 最近文件/文件夹路径表（CLI 查询数据源）：非数组/含非串条目的脏档整表
+    // 清洗——recordRecentFile 的 cur.filter 等消费方按纯串数组工作
+    const sanitizePathList = (v: unknown): string[] =>
+      Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    merged.recentFiles = sanitizePathList(merged.recentFiles);
+    merged.recentFolders = sanitizePathList(merged.recentFolders);
     // 旧档迁移：folderSizePlaceholder（横线占位开关）→ showFolderSize 同布尔折算
     const legacySaved = saved as { folderSizePlaceholder?: unknown } | null;
     if (saved?.showFolderSize === undefined && legacySaved?.folderSizePlaceholder !== undefined) {

@@ -1,6 +1,6 @@
 # CLI 接口规范 · X-Dir 命令行参数
 
-> 状态：**v1.6 已实现（2026-12-07）**——解析层 `src-tauri/src/cli.rs`（纯函数 + cargo 单测）、单实例转发与查询监听 `cli_instance.rs`（自实现命名互斥量 + 命名管道，管道/互斥量名按配置根 FNV 哈希隔离；**管道 DACL 限定当前用户 + 拒绝远程客户端**）、`--check-updates` `cli_check.rs`（复用 update.rs 的 PowerShell 直取通道）、设置「命令参数」页（`lib/cliArgs.ts` 清单 + 示例按当前 exe 生成，支持复制 / cmd 窗口试运行）；内部保留参数（`--bench` 系 / `--self-update-test`）走 `LAUNCH_ARGS` 原样透传，**解析输入按保留名单剥离（`cli::strip_internal_args`）**
+> 状态：**v1.7 已实现（2026-12-07，发布前审查加固）**——解析层 `src-tauri/src/cli.rs`（纯函数 + cargo 单测）、单实例转发与查询监听 `cli_instance.rs`（自实现命名互斥量 + 命名管道，管道/互斥量名按配置根 FNV 哈希隔离；**管道 DACL 限定当前用户 + 拒绝远程客户端；DACL 构建失败时查询类一律拒绝**）、`--check-updates` `cli_check.rs`（复用 update.rs 的 PowerShell 直取通道）、设置「命令参数」页（`lib/cliArgs.ts` 清单 + 示例按当前 exe 生成，支持复制 / cmd 窗口试运行）；内部保留参数（`--bench` 系 / `--self-update-test`）走 `LAUNCH_ARGS` 原样透传，**解析输入按保留名单剥离（`cli::strip_internal_args`）**
 > 目标读者：第三方集成器（Listary / Everything / uTools 等启动器与自动化工具）、脚本作者、本仓库实现者
 > 权威性：本文档是对外 CLI 的唯一权威定义；新增/改动参数必须在同一提交内同步本文档、`src-tauri` 解析实现与 §6 对照表
 > 决策源：对外集成通道定案为「命令行参数 + 查询模式」（2026-12-07）：打开类能力走启动参数，读取运行中实例状态走查询模式（CLI 进程兼任查询客户端），工具类（更新检查/启动形态/配置隔离）补齐脚本化场景；事件订阅 / COM 自动化对象列为未来预留（§7）
@@ -87,7 +87,7 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 - **`--select`（新标签定位）**：单目标打开父目录（新标签）→ 选中 → 滚动至可见；多目标同父目录合并为一个标签多选；跨父目录每个父目录一个标签，按输入顺序排列。
 - **`--set-selection`（当前文件夹内选中）**：焦点窗格焦点标签的当前文件夹中，把指定条目设为选中状态（替换现有选中，多选；不导航、不新开标签、不滚动定位）。输入文件名或完整路径（取文件名与当前目录条目匹配，大小写不敏感）；未命中的条目实例内提示不静默。**转发到已运行实例时不激活窗口、不抢焦点**（后台脚本场景；导航类指令仍前置窗口）。
 - 位置参数中的文件路径自动按 `--select` 处理（新标签定位）。
-- 目标路径不存在：激活/启动后在主窗口内提示，不静默丢弃。
+- 目标路径不存在：激活/启动后在主窗口内合并提示（多条一并计数），且**不再尝试打开该目标**（所在目录也不打开——由失败探测的字符串切片出的目录不可信），不静默丢弃。
 
 ### 3.4 查询模式细则（`--get-*` 系列 / `--json`）
 
@@ -151,6 +151,8 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 4. **相对路径**按调用方工作目录解析；转发给已运行实例前由新进程转换为绝对路径（§8.2）。
 5. **未知参数不静默忽略**：以 1 号退出码失败（§8.4），避免集成器拼写错误无感知；路径是否存在不属解析错误，由目标实例按 §3.3 呈现。
 6. **互斥与优先级**：打开类（位置路径 / `--goto` / `--locate` / `--select` / `--set-selection` / `--new`）与查询类（`--get-selection` / `--get-cwd` / `--get-recent-files` / `--get-recent-folders` / `--get-open-dirs`）、`--check-updates` 互斥（§3.4 / §3.5）；`--locate` / `--select` / `--set-selection` 三种定位或选中模式两两互斥，`--goto` 与位置路径及三者互斥；`--json` 仅可与查询类或 `--check-updates` 组合；`--help` / `--version` 优先级最高，出现即执行并退出。
+7. **不支持 `--` 终结符**：`X-Dir.exe -- C:\a` 中裸 `--` 报未知参数退出 1——解析器无「其后全是位置参数」模式，集成器勿用。
+8. **定位模式与前置位置路径混用**：模式 flag 之前的位置 token 归 `paths`（按 §3.1 左右窗格打开），之后的归该模式目标——`X-Dir.exe C:\a --select C:\b` = 左窗格开 `C:\a` 新标签 + 新标签定位 `C:\b`。两种指令面都生效，非互斥；集成器建议分开调用以免歧义。
 
 ## 5. 单实例行为矩阵
 
@@ -208,10 +210,10 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 ## 8a. 实现现状（2026-12-07 v1.6 落地）
 
 - **解析层** `src-tauri/src/cli.rs`：§3/§4 全量语义（前缀等价/白名单、互斥、优先级、相对路径绝对化、dir/file 与 missing 探测），24 个 cargo 单测锁定；未知 `--`/`-` 参数报错、`/` 前缀仅在名段命中已知标志时认作标志（`/Photos` 保持为盘根相对路径）。空串 token（集成器模板变量落空）按无参处理不当作路径；`--config` / `--goto` 取值命中已知标志名（空格或内联形态）报缺值，不再吞 flag 静默建目录；`--get-recent-*` 数量 u64 承接后钳制，超 u32 纯数字与 999 同口径钳到 50。内部保留参数经 `strip_internal_args` 从解析输入剥离（`--bench` 连取值、其余裸开关），LAUNCH_ARGS 保持全量供 bench/自测消费方读取。
-- **实例层** `src-tauri/src/cli_instance.rs`：命名互斥量（`Local\<管道名>`，`--new` 绕行）+ 命名管道服务端（字节模式 JSON 行协议，独立线程阻塞 accept，每客户端一线程，**并发上限 64**）。**管道 DACL 限定当前用户**（进程 token TokenUser → 单条 GENERIC_ALL ACE 的 SD；NULL 默认 SD 向 Everyone/Anonymous 开放，跨用户可读取查询结果/驱动 GUI/抢注管道名）+ **PIPE_REJECT_REMOTE_CLIENTS**。转发/查询客户端：端点 pid 存活探测（crash 残留端点直接按「未在运行」报错）、读侧 PeekNamedPipe 轮询 deadline（转发单次往返 1s、查询总预算 2s、**行帧上限 1 MiB**，假管道无法挂死）；**互斥量忙 = 基础实例活但端点不可达时直连 base 管道重试转发（4s 预算），base 响应即让位退出且端点 pid 自愈回写，绝不复制第二实例**（仅 base 4s 无响应才降级 pid 后缀管道名建实例）；服务端单客户端读空闲上限 5s。查询经 `cli-query` 事件下发前端、`cli_query_reply` 命令回传、2s 超时兜底；查询 id 追加进程内原子序号防同毫秒并发碰撞（HashMap 覆盖 sender → 应答串户）。管道与互斥量名 = `x-dir-<fnv1a64(配置根)>`，多份 `--config` 配置互为独立单实例域。
-- **打开指令路由**：会改变窗口内容的指令（goto/locate/select/位置路径）激活主窗；**纯 `--set-selection` 转发不激活窗口不抢焦点**（§3.3）。
-- **更新检查** `src-tauri/src/cli_check.rs`：复用 `commands/update.rs::ps_fetch` 双源拉 latest.json（updater 端点同源，含平台安装包 url），自实现三段宽松 semver 比较（纯函数带单测）；`ps_fetch` 错误标记 `__ERR__` 仅在尾随纯数字时生效（响应体以 `__ERR__` 开头不再误判）。
-- **前端** `src/lib/cliBridge.ts`：冷启动 `cli_take_open` 拉取 + 热转发 `cli-open` 事件两路汇合（**冷启动任一指令面非空即应用**，goto/locate/set-selection-only 不再丢弃）；打开编排纯函数 `cliOpenPlan.ts`（vitest 锁定）；查询快照 `xdir.query/1` 取自 layout/panes store，虚拟位置（此电脑）按 §3.4 空行输出。
+- **实例层** `src-tauri/src/cli_instance.rs`：命名互斥量（`Local\<管道名>`，`--new` 绕行）+ 命名管道服务端（字节模式 JSON 行协议，独立线程阻塞 accept，每客户端一线程，**并发上限 64**）。**管道 DACL 限定当前用户**（进程 token TokenUser → 单条 GENERIC_ALL ACE 的 SD；NULL 默认 SD 向 Everyone/Anonymous 开放，跨用户可读取查询结果/驱动 GUI/抢注管道名）+ **PIPE_REJECT_REMOTE_CLIENTS**；**DACL 构建失败（极罕见）= 弱 ACL 态，查询类一律拒绝（防默认 SD 跨用户读），打开类照常（单实例由互斥量兜底）**。**端点档案落盘时机 = 首个管道句柄创建成功（监听就绪）**，客户端永不连上未就绪的管道名；base 名建管连续 3 次失败（同会话进程抢注可预测的哈希名）→ 永久改 pid 后缀唯一名重建并按最终名写端点；**端点 `pipe` 字段必须匹配本配置域命名规则（base 或 `base-n<pid>` 变体），不符按「未在运行」处理**（防他用户改写端点把转发/查询引导到任意管道截收路径数据；端点写入 temp+rename 原子落盘）。转发/查询客户端：端点 pid 存活探测（crash 残留端点直接按「未在运行」报错）、读侧 PeekNamedPipe 轮询 deadline（转发单次往返 1s、attempts 与总预算 4s 双封顶、查询总预算 2s、**行帧上限 1 MiB**，假管道无法挂死）；**互斥量忙 = 基础实例活但端点不可达时直连 base 管道重试转发（4s 预算），base 响应即让位退出且端点 pid 自愈回写，绝不复制第二实例**（仅 base 4s 无响应才降级 pid 后缀管道名建实例）；服务端单客户端读空闲上限 5s。查询经 `cli-query` 事件下发前端、`cli_query_reply` 命令回传、2s 超时兜底（超时即从等待表清账）；查询 id 追加进程内原子序号防同毫秒并发碰撞（HashMap 覆盖 sender → 应答串户）。管道与互斥量名 = `x-dir-<fnv1a64(配置根)>`，多份 `--config` 配置互为独立单实例域。
+- **打开指令路由**：会改变窗口内容的指令（goto/locate/select/位置路径）**与裸启动转发（指令面全空 = 仅激活）**激活主窗；**纯 `--set-selection` 转发不激活窗口不抢焦点**（§3.3）。热转发在服务端**先暂存后下发**（载荷带自增 `fid`）：前端监听未就绪（启动窗口期）时事件丢失由 `cli_take_open` 拉取兜底，两路以 fid 去重（事件路径应用后 `cli_open_ack` 清除暂存；拉取路消费即清除）。
+- **更新检查** `src-tauri/src/cli_check.rs`：复用 `commands/update.rs::ps_fetch` 双源拉 latest.json（updater 端点同源，含平台安装包 url），自实现三段宽松 semver 比较（纯函数带单测；u64 溢出段按 MAX 归等，防误报有更新）；`ps_fetch` 错误标记 `__ERR__` 仅在尾随纯数字时生效（响应体以 `__ERR__` 开头不再误判）；cmd/powershell 一律 System32 绝对路径派发（裸名经 PATH 搜索可被父进程 cwd 同名 exe 劫持）。
+- **前端** `src/lib/cliBridge.ts`：冷启动/启动窗口期 `cli_take_open` 拉取 + 热转发 `cli-open` 事件两路汇合（**任一指令面非空即应用**，goto/locate/set-selection-only 不再丢弃）；打开编排纯函数 `cliOpenPlan.ts`（vitest 锁定）+ 执行面 vitest（fid 去重/ack、missing 跳过、各模式落点、查询装填）；查询快照 `xdir.query/1` 信封（`schema`/`activePane`/`panes`）取自 layout/panes store，虚拟位置（此电脑）按 §3.4 空行输出。
 - **窗口形态**：`--minimized` 在 `winstate::restore` show 后立即最小化（不抢焦点）；转发场景被忽略。
 - **stdout**：控制台句柄走 `WriteConsoleW`（宽字符渲染，GBK 控制台下中文提示/中文路径不乱码，不改父控制台代码页）；先试继承句柄（Git Bash 等管道场景直接写 UTF-8 字节），无效再 `AttachConsole(ATTACH_PARENT_PROCESS)`；完全脱离控制台的启动写入静默失败，语义由退出码承载（§8.3 备选的独立 console 辅助 exe 暂不需要）。
 - **设置页**：「命令参数」tab（`lib/cliArgs.ts` 清单 → SettingsPanel 渲染，settingsSearch 可搜索，EN 词条入 i18nCoverage ③ 审计）。
@@ -281,6 +283,7 @@ cd "$(X-Dir.exe --get-cwd)"
 
 ## 10. 变更记录
 
+- v1.7（2026-12-07）：**发布前审查加固**（二审驱动）。契约回归修复：裸启动转发恢复「仅激活主窗口」（v1.6 激活判定误伤空指令面，§5 矩阵第 1 行）；`--config` + 查询类恢复按覆盖后配置根定位实例（Query 分支此前漏注入 `set_config_override`，多配置域查询串域），`--check-updates` 同口径。安全纵深：DACL 构建失败转弱 ACL 态拒绝查询类（防默认 SD 跨用户读）；端点档案落盘推迟到监听就绪 + base 建管连续失败改 pid 唯一名（防同会话抢注者截收转发）；端点 `pipe` 字段命名规则校验 + temp+rename 原子写；cmd/powershell 改 System32 绝对路径（防 PATH 劫持）；semver 段 u64 溢出按 MAX 归等（防误报有更新）。行为修正：正斜杠路径发送方归一反斜杠（防文件被当目录开标签）；missing 目标合并提示并跳过打开；热转发先暂存后下发 + `fid` 两路去重 + `cli_take_open` 消费语义（启动窗口期指令不再丢失）；转发/查询预算 attempts+deadline 双封顶；查询超时清账等待表。§4 补「不支持 `--` 终结符」与模式混用语义；`--json` 实际输出对齐 §3.4 schema 信封（`schema`/`activePane`/`panes`）。
 - v1.6（2026-12-07）：**安全与健壮性加固 + 缺陷修复**（audit 驱动）。安全：管道 DACL 限定当前用户（此前 NULL SD 向 Everyone/Anonymous 开放）+ 拒绝远程客户端 + 实例并发上限 64 + 行帧上限 1 MiB + 服务端读空闲上限 5s + 查询读侧 2s 预算（假管道无法挂死 CLI）+ 查询 id 原子序号防碰撞串户。缺陷：内部保留参数（`--bench` 系 / `--self-update-test`）恢复透传（此前被解析层误伤退出 1，基准/自测脚本全废）；冷启动 `--goto` / `--locate` / `--set-selection` 不再被前端丢弃；互斥量忙改直连 base 管道转发（此前降级复制实例，`--new` 实例退出后每次启动都新增实例）+ 端点 pid 自愈回写 + crash 残留端点按「未在运行」报错；纯 `--set-selection` 转发不激活窗口不抢焦点（§3.3）；`--config` / `--goto` 拒绝 flag 形取值；`--get-recent-*` 超 u32 数字钳制口径统一；空串 token 不当作路径；控制台输出走 WriteConsoleW（GBK 控制台中文不再乱码）；`--get-cwd` / `--get-open-dirs` 虚拟位置按空行输出（§3.4）；`ps_fetch` 错误标记误判修正。
 - v1.5（2026-12-07）：新增查询命令 `--get-recent-files [N]`（最近打开的文件，新建 `settings.recentFiles` 记录，打开文件即记录）、`--get-recent-folders [N]`（最近访问的文件夹，复用顶栏「最近文件夹」数据源并在新标签打开目录时补记）、`--get-open-dirs`（全部窗格当前目录）；新增打开命令 `--goto <目录>`（焦点窗格焦点标签跳转）。
 - v1.4（2026-12-07）：新增 `--set-selection <名称|路径>…`——焦点窗格焦点标签**当前文件夹内选中**：把指定条目设为选中状态（多选、替换现有选中，不导航不新开标签），输入文件名或完整路径（取文件名与当前目录匹配）；与 `--locate` / `--select` 两两互斥（§4.6）。

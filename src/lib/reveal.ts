@@ -8,9 +8,24 @@ import { getList } from "./listRegistry";
 import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 
+/** 80ms 轮询条目随分页到达后补滚动定位；大目录里目标可能不在已加载页，3s 未到
+ *  放弃——保留选中态由状态条提示。调用方负责先置选（选中先行）；CLI 桥
+ *  （cliBridge.revealInTab）与搜索定位共用同一时序口径，防两份拷贝漂移 */
+export function pollRevealEntry(tabId: string, path: string): void {
+  const t0 = Date.now();
+  const timer = window.setInterval(() => {
+    const l = getList(tabId);
+    if (l?.getSnapshot().entries.some((e) => e.path === path)) {
+      window.clearInterval(timer);
+      l!.revealEntry(path);
+    } else if (Date.now() - t0 > 3000) {
+      window.clearInterval(timer);
+    }
+  }, 80);
+}
+
 /** 在活动窗格标签中定位条目：所在目录已打开 = 直接选中并滚动到可见；否则先
- *  导航再选中先行，80ms 轮询条目随分页到达后补滚动定位（大目录里目标可能不在
- *  已加载页，3s 未到放弃——保留选中态由状态条提示） */
+ *  导航再选中先行，条目随分页到达后补滚动定位 */
 export function revealInActivePane(entry: FileEntry): void {
   const parent = parentPath(entry.path);
   if (!parent) return;
@@ -25,14 +40,5 @@ export function revealInActivePane(entry: FileEntry): void {
     return;
   }
   usePanes.getState().setSelected(tabId, [entry.path], entry.path);
-  const t0 = Date.now();
-  const timer = window.setInterval(() => {
-    const l = getList(tabId);
-    if (l?.getSnapshot().entries.some((e) => e.path === entry.path)) {
-      window.clearInterval(timer);
-      l!.revealEntry(entry.path);
-    } else if (Date.now() - t0 > 3000) {
-      window.clearInterval(timer);
-    }
-  }, 80);
+  pollRevealEntry(tabId, entry.path);
 }

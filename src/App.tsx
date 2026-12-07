@@ -319,10 +319,14 @@ export default function App() {
           }
         });
       } catch (e) {
-        // 启动链路任何一步失败都兜底出默认布局，避免内容区白屏；错误上 toast 便于定位
+        // 启动链路任何一步失败都兜底出默认布局，避免内容区白屏；错误上 toast 便于
+        // 定位。已有布局树（后段 listen/initCliBridge 等失败）不重置——默认布局会
+        // 覆盖已恢复的「上次会话」且被防抖保存落盘
         console.error(e);
         useUi.getState().toast(t("启动恢复失败：{e}", { e: String(e) }), "error");
-        useLayout.getState().init(applyPreset(mkPane(THIS_PC), "2x2"));
+        if (!useLayout.getState().tree) {
+          useLayout.getState().init(applyPreset(mkPane(THIS_PC), "2x2"));
+        }
       }
     })();
     return () => {

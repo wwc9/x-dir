@@ -960,16 +960,20 @@ function frameBody(
 // ── CLI 命令行接口（docs/cli-interface.md，2026-12-07 v1.2）：与 Rust
 // cli.rs / cli_instance.rs 结构体镜像（serde rename_all = "camelCase"）──
 
-/** 位置路径 / --select 目标：发送方进程已绝对化 + 判定目录/文件；missing =
- *  metadata 失败（实例内 toast 提示，§3.3 不静默丢弃） */
+/** 位置路径 / --select 目标：发送方进程已绝对化（分隔符已归一反斜杠）+ 判定
+ *  目录/文件；missing = metadata 失败（实例内 toast 提示并跳过打开，§3.3 不静默
+ *  丢弃）。Rust 端恒序列化该字段 */
 export interface CliPathTarget {
   path: string;
   isDir: boolean;
-  missing?: boolean;
+  missing: boolean;
 }
 
-/** 打开指令（cli-open 事件 / cli_take_open 冷启动拉取共用载荷） */
+/** 打开指令（cli-open 事件 / cli_take_open 拉取共用载荷）：fid = 热转发自增序号
+ *  （cli-open 事件与拉取兜底两路以此去重，事件路径应用后经 cliOpenAck 清除暂存；
+ *  冷启动载荷无此字段） */
 export interface CliOpenPayload {
+  fid?: number;
   /** --goto：焦点窗格焦点标签跳转（§3.3） */
   goto: CliPathTarget | null;
   /** --locate：焦点窗格焦点标签定位（§3.3） */
@@ -1006,7 +1010,14 @@ export interface CliPaneSnapshot {
   tabs: CliTabSnapshot[];
 }
 
-/** 查询应答载荷：按请求面填装（--json → snapshot；否则 selection/cwd） */
+/** --json 快照信封（§3.4 schema xdir.query/1）：破坏性变更递增 schema 版本号 */
+export interface CliQuerySnapshot {
+  schema: "xdir.query/1";
+  activePane: string | null;
+  panes: CliPaneSnapshot[];
+}
+
+/** 查询应答载荷：按请求面填装（--json → snapshot 信封；否则 selection/cwd） */
 export interface CliQueryReplyData {
   selection?: string[];
   cwd?: string;
@@ -1016,7 +1027,8 @@ export interface CliQueryReplyData {
   recentFolders?: string[];
   /** 全部窗格当前打开的目录（--get-open-dirs，每窗格一行） */
   openDirs?: string[];
-  snapshot?: CliPaneSnapshot[];
+  /** --json 全量快照（schema 契约见 CliQuerySnapshot） */
+  snapshot?: CliQuerySnapshot;
 }
 
 export const api = {
@@ -1267,6 +1279,8 @@ export const api = {
   fetchUpdateManifest: () => cmd<UpdateFetchResult>("fetch_update_manifest"),
   /** CLI（§8.2）：前端启动后拉取冷启动打开指令（热转发走 cli-open 事件） */
   cliTakeOpen: () => cmd<CliOpenPayload | null>("cli_take_open"),
+  /** 确认已应用 cli-open 事件载荷：按 fid 清除热转发暂存（防拉取兜底重复应用） */
+  cliOpenAck: (fid: number) => cmd<boolean>("cli_open_ack", { fid }),
   /** CLI 查询应答（§3.4）：cli-query 事件 → 前端取选中/目录快照 → 回传管道线程 */
   cliQueryReply: (id: string, data: CliQueryReplyData) =>
     cmd<boolean>("cli_query_reply", { id, data }),

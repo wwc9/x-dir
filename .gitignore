@@ -37,3 +37,6 @@ test-data
 
 # 更新器签名私钥（minisign；泄露 = 可伪造更新，绝不入库）
 tools/keys
+
+# 宣传视频素材（53MB 级，promo.md 口径「暂不入库」；录制宿主 promo-video.ps1 照常入库）
+docs/promo/video/

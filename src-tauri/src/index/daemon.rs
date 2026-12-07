@@ -471,50 +471,6 @@ fn set_err(status: &Mutex<StatusDoc>, letter: u8, msg: &str) {
     );
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{save_due, usn_poll_delay};
-    use std::time::Duration;
-
-    #[test]
-    fn poll_delay_escalates_and_caps() {
-        // 有记录快轮；连续空转 500ms→1s→2s 封顶（省常驻功耗）
-        assert_eq!(usn_poll_delay(0), Duration::from_millis(250));
-        assert_eq!(usn_poll_delay(1), Duration::from_millis(500));
-        assert_eq!(usn_poll_delay(2), Duration::from_millis(1000));
-        assert_eq!(usn_poll_delay(3), Duration::from_millis(2000));
-        assert_eq!(usn_poll_delay(99), Duration::from_millis(2000));
-    }
-
-    #[test]
-    fn save_requires_dirty() {
-        // 不脏永不保存（哪怕远超上限间隔）
-        assert!(!save_due(false, 0, 0, u64::MAX));
-    }
-
-    #[test]
-    fn save_after_settle_of_last_change() {
-        // 静默 8s 收尾：变更后 7s 不存、8s 存
-        assert!(!save_due(true, 1_000, 0, 8_999));
-        assert!(save_due(true, 1_000, 0, 9_000));
-    }
-
-    #[test]
-    fn save_stale_cap_during_sustained_activity() {
-        // 持续高频变更（last_change 一直很近）→ 60s 上限兜底强制重写
-        let now = 10_000_000;
-        assert!(!save_due(true, now - 1_000, now - 59_000, now));
-        assert!(save_due(true, now - 1_000, now - 60_000, now));
-    }
-
-    #[test]
-    fn first_save_after_build_is_immediate() {
-        // 初建/续载后首存语义保持：last_saved = 0 → stale 恒真立即落盘
-        let now = 10_000_000;
-        assert!(save_due(true, now, 0, now));
-    }
-}
-
 /// 守护进程的配置根：主程序经 `--index-daemon <config_root>` 显式传入。
 /// 守护 exe 是主程序的副本（避免常驻锁死 target 产物），exe 旁推导会指错位置。
 static CFG_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -671,4 +627,48 @@ pub fn run() -> ! {
     let _ = std::fs::remove_file(index_dir().join(HEARTBEAT_FILE));
     dlog("退出");
     std::process::exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{save_due, usn_poll_delay};
+    use std::time::Duration;
+
+    #[test]
+    fn poll_delay_escalates_and_caps() {
+        // 有记录快轮；连续空转 500ms→1s→2s 封顶（省常驻功耗）
+        assert_eq!(usn_poll_delay(0), Duration::from_millis(250));
+        assert_eq!(usn_poll_delay(1), Duration::from_millis(500));
+        assert_eq!(usn_poll_delay(2), Duration::from_millis(1000));
+        assert_eq!(usn_poll_delay(3), Duration::from_millis(2000));
+        assert_eq!(usn_poll_delay(99), Duration::from_millis(2000));
+    }
+
+    #[test]
+    fn save_requires_dirty() {
+        // 不脏永不保存（哪怕远超上限间隔）
+        assert!(!save_due(false, 0, 0, u64::MAX));
+    }
+
+    #[test]
+    fn save_after_settle_of_last_change() {
+        // 静默 8s 收尾：变更后 7s 不存、8s 存
+        assert!(!save_due(true, 1_000, 0, 8_999));
+        assert!(save_due(true, 1_000, 0, 9_000));
+    }
+
+    #[test]
+    fn save_stale_cap_during_sustained_activity() {
+        // 持续高频变更（last_change 一直很近）→ 60s 上限兜底强制重写
+        let now = 10_000_000;
+        assert!(!save_due(true, now - 1_000, now - 59_000, now));
+        assert!(save_due(true, now - 1_000, now - 60_000, now));
+    }
+
+    #[test]
+    fn first_save_after_build_is_immediate() {
+        // 初建/续载后首存语义保持：last_saved = 0 → stale 恒真立即落盘
+        let now = 10_000_000;
+        assert!(save_due(true, now, 0, now));
+    }
 }

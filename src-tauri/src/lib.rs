@@ -80,9 +80,21 @@ pub fn run() {
                 std::process::exit(0);
             }
             cli::CliCommand::CheckUpdates { json } => {
+                // --config 同样作用于独立执行的检查（§3.5「仅对本次启动的进程生效」：
+                // 读取覆盖后配置根的更新偏好）
+                if let Some(dir) = plan.config_dir.clone() {
+                    config::set_config_override(dir);
+                }
                 std::process::exit(cli_check::run(json));
             }
-            cli::CliCommand::Query(q) => std::process::exit(cli_instance::run_query_client(&q)),
+            cli::CliCommand::Query(q) => {
+                // 查询类同样按 --config 覆盖后的配置根定位实例（§3.5 管道/互斥量
+                // 名按配置根哈希隔离；不注入会查到默认配置域的实例）
+                if let Some(dir) = plan.config_dir.clone() {
+                    config::set_config_override(dir);
+                }
+                std::process::exit(cli_instance::run_query_client(&q))
+            }
             cli::CliCommand::Open(inst) => {
                 if let Some(dir) = plan.config_dir {
                     config::set_config_override(dir);
@@ -386,6 +398,7 @@ pub fn run() {
             commands::config_cmds::cliphist_save_size,
             commands::config_cmds::get_launch_args,
             commands::cli_cmds::cli_take_open,
+            commands::cli_cmds::cli_open_ack,
             commands::cli_cmds::cli_query_reply,
             commands::cli_cmds::cli_exe_path,
             commands::cli_cmds::cli_open_terminal,

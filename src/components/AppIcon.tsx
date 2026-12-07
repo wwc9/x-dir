@@ -1,5 +1,6 @@
 // 图标统一入口（AGENTS.md §4.5）：全项目只允许经此组件渲染 Lucide 图标，
-// 颜色走 --np-* token；禁止再引入其他图标库或手绘 SVG。
+// 颜色走 --np-* token；禁止再引入其他图标库。手绘 SVG 的唯一豁免 = 本文件
+// 内收编的品牌特例（见下），其余位置仍禁止手绘 SVG（iconRule 审计口径）。
 // 尺寸四档（DENSITY.icon*）：默认 sm（按钮内图标），调用点禁写裸数字。
 // 品牌特例（2026-12-07）：lucide 已移除全部品牌图形，Gitee/GitHub 官方
 // logo 以填充式内联 SVG 收编为本体组件（GiteeIcon/GithubIcon），仍经

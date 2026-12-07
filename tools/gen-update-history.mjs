@@ -75,9 +75,16 @@ function parseNotes(md) {
       break;
     }
     const zh = `${zhPrefix}${item[1].trim()} —— ${item[2].trim()}`;
-    const en = enDesc
-      ? `${enPrefix}${enTitleOf(item[1].trim())} — ${enDesc}`
-      : zh;
+    // 旧格式（≤v0.1.8）英文行自带粗体标题「**Title** — desc」：粗体名直接上提为
+    // EN 标题（enTitleOf 对纯中文标题返回空串，走新格式分支会产生「✨ Added  —
+    // **粗体**」的字面星号病）；其余残留星号剥除兜底
+    const oldBold = enDesc.match(/^\*\*(.+?)\*\*\s+—\s+(.+)$/);
+    const cleanEn = enDesc.replace(/\*\*/g, "").trim();
+    const en = oldBold
+      ? `${enPrefix}${oldBold[1].trim()} — ${oldBold[2].trim()}`
+      : enDesc
+        ? `${enPrefix}${enTitleOf(item[1].trim())} — ${cleanEn}`
+        : zh;
     notes.push({ zh, en });
   }
   return notes;

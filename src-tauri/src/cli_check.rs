@@ -82,7 +82,13 @@ pub fn semver_gt(a: &str, b: &str) -> bool {
             .map(|seg| {
                 let digits: String = seg.chars().take_while(char::is_ascii_digit).collect();
                 let rest = &seg[digits.len()..];
-                let n = digits.parse::<u64>().unwrap_or(0);
+                // 解析失败两种：空数字段（"beta"）按 0 走字符串比；超长数字段
+                // （u64 溢出）按 u64::MAX——两侧同段溢出归等，防误报有更新
+                let n = if digits.is_empty() {
+                    0
+                } else {
+                    digits.parse::<u64>().unwrap_or(u64::MAX)
+                };
                 (n, rest.to_string())
             })
             .collect()
@@ -189,5 +195,14 @@ mod tests {
         assert!(semver_gt("0.5.1", "0.5"));
         // 非数字尾段字符串比
         assert!(semver_gt("0.5.0-beta2", "0.5.0-beta1"));
+        // u64 溢出段按 MAX 归等比后续段：两侧同为溢出段时归等（防误报有更新），
+        // 由更细的分段决出
+        assert!(!semver_gt(
+            "99999999999999999999.0",
+            "99999999999999999998.0.1"
+        ));
+        // 溢出段对普通段：MAX 本就大于任何正常段号（超大版本确实更新，非误报）
+        assert!(semver_gt("0.99999999999999999999", "0.6.0"));
+        assert!(semver_gt("1.99999999999999999999", "1.5"));
     }
 }

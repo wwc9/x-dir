@@ -246,7 +246,10 @@ fn resolve_target(cwd: &Path, raw: &str) -> CliTarget {
     };
     let md = std::fs::metadata(&abs).ok();
     CliTarget {
-        path: abs.to_string_lossy().into_owned(),
+        // 分隔符统一反斜杠：正斜杠形态（网页/JSON/跨平台脚本复制）到达实例后
+        // 会让前端 parentPath 只切 `\` 返回 null，文件被当目录开标签、reveal
+        // 空转——在发送方进程归一，前端全收反斜杠
+        path: abs.to_string_lossy().replace('/', "\\"),
         is_dir: md.as_ref().is_some_and(|m| m.is_dir()),
         missing: md.is_none(),
     }
@@ -911,6 +914,25 @@ mod tests {
         // 普通 flag 不受误伤
         let kept = strip_internal_args(&s(&["--select", "C:\\a", "--new"]));
         assert_eq!(kept, s(&["--select", "C:\\a", "--new"]));
+    }
+
+    #[test]
+    fn forward_slash_targets_normalized_to_backslash() {
+        // 正斜杠形态（网页/JSON/跨平台脚本复制）：发送方归一为反斜杠，前端
+        // parentPath 才能取到所在目录（文件不被当目录开标签）
+        let p = parse(&s(&["--select", "D:/Photos/a.jpg"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        let sel = o.select.as_ref().unwrap();
+        assert_eq!(sel[0].path, "D:\\Photos\\a.jpg");
+        assert!(!sel[0].is_dir);
+        // 相对路径中的正斜杠同样归一（cwd.join 后统一替换）
+        let p = parse(&s(&["sub/dir"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert!(!o.paths[0].path.contains('/'));
     }
 
     #[test]

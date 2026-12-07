@@ -2191,6 +2191,7 @@ export const EN: Record<string, string> = {
   "打开 cmd 窗口（已定位到程序目录，简写示例可直接运行）": "Open a cmd window (already in the program folder, so short-form examples run directly)",
   "复制完整命令": "Copy full command",
   "路径不存在：{p}": "Path not found: {p}",
+  "路径不存在：{p} 等 {n} 项": "Path not found: {p} (+{n} more)",
   "当前目录未找到：{p}": "Not found in the current folder: {p}",
   "跳转目标不是文件夹：{p}": "Jump target is not a folder: {p}",
   "运行失败：{e}": "Run failed: {e}",

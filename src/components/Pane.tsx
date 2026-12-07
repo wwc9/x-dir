@@ -124,7 +124,7 @@ const TOOL_TIER: Record<string, "always" | "mid-wide" | "only-wide"> = {
 /** 工具栏按钮 → 快捷键键帽（2026-11-05）：np-tip 的 data-kbd 渲染为 chip，
  *  取代此前内嵌文案的全角括号式（§4.8 快捷键统一走键帽）。
  *  组合与 lib/shortcuts.ts 清单逐条对应：up=nav-up / newFolder=new-folder /
- *  search=search-pane / refresh=refresh / view=view-cycle / splitH·V=pane-split，
+ *  search=search-pane / refresh=refresh / view=view-mode / splitH·V=pane-split，
  *  改键位先改清单再同步本表。
  *  2026-11-25 全量收编（用户需求「存在快捷键的功能，按钮 tooltip 都要带键位」）：
  *  工具栏是用户可编排的（全部内置功能可拖入），凡清单里有快捷键的内置功能

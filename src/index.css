@@ -142,9 +142,11 @@
 
   /* —— 弹窗尺寸 —— */
   /* 默认参数对话框宽度：按 1/--np-ui-zoom 半补偿（缩放恒比，ui-standards
-     §4.7），max() 320px = 双列参数表单最小可用宽——高缩放档（≥1.44x）不再
-     收窄，保 §4.9「placeholder 完整可读」的短输入/长提示预算不被击穿 */
-  --np-dialog-w: max(320px, calc(460px / var(--np-ui-zoom, 1)));
+     §4.7），双向护栏——max() 320px = 双列参数表单最小可用宽（高缩放档不再
+     收窄，保 §4.9「placeholder 完整可读」的短输入/长提示预算不被击穿）；
+     min() 92vw = 视窗上限（低缩放档 460px/0.5 = 920px 会溢出 minWidth 800
+     的窗口，2026-12-07 审查发现） */
+  --np-dialog-w: min(92vw, max(320px, calc(460px / var(--np-ui-zoom, 1))));
   /* 设置：左导航 + 内容页双栏（§4.7） */
   /* 设置弹窗尺寸：桌面常规档；经 min() 在小窗口自动收缩（永不溢出窗口） */
   /* 快速预览浮层（Quick Look 式大版式）；纯视口比例——像素上限在大屏/无系统
@@ -3635,7 +3637,13 @@ body.np-col-resizing * {
   user-select: none !important;
 }
 /* 窄窗格（如 3×3）逐级收起详情列：表头与行用同一组 np-col-* 类，隐藏自动对齐。
-   名称列可压缩兜底（flex-shrink），永不隐藏（配合下方 nowrap 与 np-scroll-x 横滚兜底） */
+   名称列可压缩兜底（flex-shrink），永不隐藏（配合下方 nowrap 与 np-scroll-x 横滚兜底）。
+   列收纳的测量容器 = 列表根（.np-pane-list）而非 .np-pane——停靠栏占宽后列表
+   实际宽度才是收纳依据（窗格 800px + 停靠 640px 时按「列表 147px」收列，而非
+   按窗格宽全量渲染，2026-12-07 审查口径修正）；@container 档位按实测列表宽分档 */
+.np-pane-list {
+  container-type: inline-size;
+}
 @container (max-width: 479px) {
   .np-pane .np-col-type {
     display: none;
@@ -5106,7 +5114,7 @@ body.np-col-resizing * {
   min-width: 0;
   min-height: 0;
   /* 渲染上限 = 窗格宽 80%（2026-12-07 用户定案）：兜底窗口缩窄后的陈旧超档
-     存储值（拖拽写入侧已在拖拽起点按当时窗格宽 80% 钳制） */
+     存储值（拖拽写入侧另按「80% 与 窗格宽−300 列表保底」二者取小钳制） */
   max-width: 80%;
   display: flex;
   flex-direction: column;

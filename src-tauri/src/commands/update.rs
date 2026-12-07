@@ -63,6 +63,17 @@ fn parse_manifest(text: &str, source: &str) -> Result<UpdateManifestDto, String>
     })
 }
 
+/// System32 绝对路径解析（cmd/powershell 等系统工具的子路径）：`Command::new`
+/// 裸名经 PATH 搜索，Windows 上父进程 cwd 的同名 exe 可被劫持（NoDefault-
+/// CurrentDirectoryInExePath 未设置时的经典面）；SystemRoot 缺失（极端环境）回落
+/// 裸名保功能。pub(crate)：cli_cmds.rs 打开终端复用
+pub(crate) fn system32_exe(sub_path: &str) -> String {
+    match std::env::var("SystemRoot") {
+        Ok(root) if !root.is_empty() => format!(r"{root}\System32\{sub_path}"),
+        _ => sub_path.rsplit('\\').next().unwrap_or(sub_path).to_string(),
+    }
+}
+
 /// 单源拉取：成功返回响应文本；失败返回 UI 可读原因。
 /// IWR 对非 2xx 抛异常，catch 里输出机器可读标记 __ERR__<statusCode>（0 = 连不上/超时）。
 /// pub(crate)：CLI --check-updates（cli_check.rs）复用同一通道
@@ -84,7 +95,7 @@ pub(crate) fn ps_fetch(url: &str) -> Result<String, String> {
         url = url,
         timeout = FETCH_TIMEOUT_SECS,
     );
-    let out = std::process::Command::new("powershell")
+    let out = std::process::Command::new(system32_exe(r"WindowsPowerShell\v1.0\powershell.exe"))
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -97,8 +108,10 @@ pub(crate) fn ps_fetch(url: &str) -> Result<String, String> {
         .output()
         .map_err(|e| format!("无法启动 PowerShell：{e}"))?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    // 错误标记后面必为纯数字；响应体本身以 __ERR__ 开头（如 raw 文件）不算错误
+    // 错误标记后面必为纯数字；响应体本身以 __ERR__ 开头（如 raw 文件）不算错误。
+    // 空串（脚本被外部因素截断）不进数字分支，按空响应处理
     if let Some(code) = text.strip_prefix("__ERR__")
+        && !code.is_empty()
         && code.chars().all(|c| c.is_ascii_digit())
     {
         return Err(match code {
@@ -262,7 +275,7 @@ pub fn spawn_update_watchdog(version: String) -> Result<(), String> {
         .replace('\'', "''");
     append_watchdog_log(&format!("watchdog: spawned for update to v{version}"));
     let script = build_watchdog_script(&version, &exe, &log);
-    std::process::Command::new("powershell")
+    std::process::Command::new(system32_exe(r"WindowsPowerShell\v1.0\powershell.exe"))
         .args([
             "-NoProfile",
             "-NonInteractive",

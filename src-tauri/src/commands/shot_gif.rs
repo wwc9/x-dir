@@ -2356,8 +2356,8 @@ mod tests {
             (90, 100, 110),
             (130, 140, 150),
         ];
-        for (y, row) in src.chunks_exact_mut(16).enumerate() {
-            for (x, px) in row.chunks_exact_mut(4).enumerate() {
+        for (y, row) in src.as_chunks_mut::<16>().0.iter_mut().enumerate() {
+            for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let q = (y / 2) * 2 + x / 2;
                 let (r, g, b) = quadrants[q];
                 px.copy_from_slice(&[r, g, b, 255]);
@@ -2373,7 +2373,13 @@ mod tests {
         // 3 宽 → 2 宽（分区法）：目标列 0 覆盖源列 {0}，目标列 1 覆盖源列
         // {1,2}，行高 1:1
         let mut w3 = vec![0u8; 3 * 2 * 4];
-        for (i, px) in w3.as_mut_slice().chunks_exact_mut(4).enumerate() {
+        for (i, px) in w3
+            .as_mut_slice()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
             let v = (i % 3) as u8 * 30; // 行 0/1 同值 → 行均值不干扰列断言
             px.copy_from_slice(&[v, v, v, 255]);
         }
@@ -2393,7 +2399,13 @@ mod tests {
         let out = nearest_downscale_rgba(&src, 2, 2, 1, 1);
         assert_eq!(&out[..4], &[1, 2, 3, 255]);
         let mut big = vec![0u8; 4 * 4 * 4];
-        for (i, px) in big.as_mut_slice().chunks_exact_mut(4).enumerate() {
+        for (i, px) in big
+            .as_mut_slice()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
             let v = i as u8;
             px.copy_from_slice(&[v, 0, 0, 255]);
         }
@@ -2578,7 +2590,7 @@ mod tests {
         let mut dec = gif::Decoder::new(&buf[..]).unwrap();
         let mut geo: Vec<(u16, u16, u16, u16)> = Vec::new();
         let mut first = Vec::new();
-        let mut composed = vec![[0u8; 4]; 16];
+        let mut composed = [[0u8; 4]; 16];
         while let Some(frame) = dec.read_next_frame().unwrap() {
             geo.push((frame.left, frame.top, frame.width, frame.height));
             let (fl, ft, fw) = (
@@ -2868,7 +2880,7 @@ mod tests {
             "静止段压缩：{} → {} B（-{}%）",
             data.len(),
             compressed.len(),
-            if data.len() > 0 {
+            if !data.is_empty() {
                 (data.len() - compressed.len()) * 100 / data.len()
             } else {
                 0
@@ -3296,7 +3308,7 @@ mod tests {
                 .enumerate()
             {
                 let mut rgba = vec![0u8; usize::from(w) * usize::from(h) * 4];
-                for px in rgba.chunks_exact_mut(4) {
+                for px in rgba.as_chunks_mut::<4>().0 {
                     px[0] = *r;
                     px[1] = *g;
                     px[2] = *b;
@@ -3351,7 +3363,7 @@ mod tests {
             let mut enc = gif::Encoder::new(&mut buf, w, h, &[]).unwrap();
             for (i, (r, delay)) in [(255u8, 8u16), (0u8, 13u16)].iter().enumerate() {
                 let mut rgba = vec![0u8; usize::from(w) * usize::from(h) * 4];
-                for px in rgba.chunks_exact_mut(4) {
+                for px in rgba.as_chunks_mut::<4>().0 {
                     px[0] = *r;
                     px[1] = if i == 0 { 128 } else { 64 };
                     px[2] = 0;

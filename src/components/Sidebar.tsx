@@ -170,11 +170,26 @@ function useShelfSel(items: string[]) {
     applySel(shelfPruneSel(selRef.current, items));
   }, [items, applySel]);
 
-  // Esc 清选（捕获；飞出面板的 Esc 关面板并存——关面板卸载同样清空）
+  // Esc 清选（捕获；飞出面板的 Esc 关面板并存——关面板卸载同样清空）。
+  // 对话框/整页浮层打开时不连带清选——Esc 的首要语义是关浮层，暂存区选中
+  // 不应被语义外溢清掉（2026-12-07 审查）
   useEffect(() => {
     if (!sel.keys.size) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") applySel(shelfEmptySel);
+      if (e.key !== "Escape") return;
+      const ui = useUi.getState();
+      if (
+        ui.dialog ||
+        ui.settingsTab ||
+        ui.menuPage ||
+        ui.globalSearch ||
+        ui.calendarOpen ||
+        ui.statsOpen ||
+        ui.aboutOpen
+      ) {
+        return;
+      }
+      applySel(shelfEmptySel);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

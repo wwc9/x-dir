@@ -934,7 +934,8 @@ export function GlobalSearchPage() {
                 entry={pvEntry}
                 onOpen={activate}
                 onReveal={reveal}
-                emptyHint={t("选择结果以预览")}
+                /* 空态文案传中文源键，翻译收口在 PreviewBody 单点（同 PvDock） */
+                emptyHint="选择结果以预览"
               />
             </aside>
           )}

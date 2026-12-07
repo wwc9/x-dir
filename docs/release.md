@@ -17,7 +17,11 @@
 1. `node tools/bump-version.mjs <新版本号>` 改五处版本号；`update.json` 填本次 notes（中文事实数据源）。
    随 bump 一并执行 `node tools/gen-update-history.mjs` 重建 `src/lib/updateHistory.ts`
    （设置 → 更新历史的数据源：扫 `dist-release/v*/release-notes.md`，无说明的早期版本走脚本内
-   EXTRA 映射），生成物与 bump 同提交入库。
+   EXTRA 映射），生成物与 bump 同提交入库。**防漂移校验**：生成器数据源 `dist-release/` 不入库
+   （.gitignore），换机器重跑会清空/缩水生成物——提交流水线加一步
+   `node tools/gen-update-history.mjs && git diff --exit-code src/lib/updateHistory.ts`
+   （有 diff = 本机数据源与他人版本漂移，须先核实再入库）；`updateHistory.test.ts` 对首版
+   只做结构性断言（版本降序），不锁死具体版本号，重跑生成器不会红 CI（2026-12-07 审查定案）。
 2. 全绿校验：`npx vitest run` + `cargo test` + `npm run build` + `cargo check`。
 3. 提交 → `git push origin main`（双端）→ `git tag vX.Y.Z` → `git push origin vX.Y.Z`。
    **tag 必须先到远端**：Gitee 发行版页面的标签框按远端已有标签校验，GitHub API 也按已有 tag 挂接。

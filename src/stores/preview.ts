@@ -88,7 +88,13 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
       if (!target) return;
       bumpTool("preview");
       useLayout.getState().setPanePvDock(pane.id, true);
-      usePanes.getState().setSelected(tabId, [target.path], target.path);
+      // 目标已在当前选中集内（Space 划选后开栏）= 不动选中——多选不坍缩、
+      // Shift 连选 anchor 不被改写（浮层路径从不改选中，两路对称）；仅空选/
+      // 目标不在选中集（功能区「预览」wrap 末项等）置选
+      const sel = usePanes.getState().tabs[tabId]?.selected ?? [];
+      if (!sel.includes(target.path)) {
+        usePanes.getState().setSelected(tabId, [target.path], target.path);
+      }
       return;
     }
     get().openPreview(queue, index);

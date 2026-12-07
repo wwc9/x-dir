@@ -231,14 +231,17 @@ export function DialogHost() {
         /* 宽度按 1/--np-ui-zoom 补偿（2026-12-07 用户定案「缩放恒比」，规范
            ui-standards §4.7）：大型工作面对话框与主窗口/设置浮窗占窗比例恒定
            ——缩放只作用内容，行内长文本自然折行；92vw 视窗项本就是比例不补偿。
-           默认档走 --np-dialog-w（token 内置 max() 下限护栏，见 index.css） */
+           高缩放档加 max() 下限护栏（与 AboutDialog 560px 同口径，547bd50 实测
+           「175% 时设置页不能看了」同款病——恒比补偿在 3.0x 会把宽档压到
+           200–400px 内容压瘪）：batchRename ≥640（大型工作面），WIDE/unlock
+           ≥560。默认档走 --np-dialog-w（token 内置双向护栏，见 index.css） */
         width:
           dialog?.type === "batchRename"
-            ? "min(calc(1200px / var(--np-ui-zoom, 1)), 92vw)"
+            ? "min(max(640px, calc(1200px / var(--np-ui-zoom, 1))), 92vw)"
             : WIDE_TYPES.has(dialog?.type ?? "")
-              ? "min(calc(680px / var(--np-ui-zoom, 1)), 92vw)"
+              ? "min(max(560px, calc(680px / var(--np-ui-zoom, 1))), 92vw)"
               : dialog?.type === "unlock"
-                ? "min(calc(560px / var(--np-ui-zoom, 1)), 92vw)"
+                ? "min(max(560px, calc(560px / var(--np-ui-zoom, 1))), 92vw)"
                 : "var(--np-dialog-w)",
       }}
     >
