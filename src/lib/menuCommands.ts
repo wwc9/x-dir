@@ -150,7 +150,7 @@ export const BUILTIN_FNS: BuiltinFn[] = [
   { key: "new", label: "新建", desc: "文件夹与常用格式一键新建", group: "新建与视图", icon: Plus, area: "blank", supportsSel: true, supportsBlank: true, cond: C({}) },
   { key: "selectAll", label: "全选", desc: "选中当前列表全部条目", group: "新建与视图", icon: SquareDashedMousePointer, area: "blank", supportsSel: true, supportsBlank: true, cond: C({}) },
   { key: "reverseSelect", label: "反向选择", desc: "反转当前选中状态", group: "新建与视图", icon: CheckCheck, area: "blank", supportsSel: true, supportsBlank: true, cond: C({}) },
-  { key: "preview", label: "预览", desc: "快速预览浮层（Space 同效）", group: "新建与视图", icon: Eye, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
+  { key: "preview", label: "预览", desc: "快速预览（浮层或窗格右侧停靠栏，Space 同效）", group: "新建与视图", icon: Eye, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   { key: "refresh", label: "刷新", desc: "重新读取当前目录", group: "新建与视图", icon: RefreshCw, area: "blank", supportsSel: true, supportsBlank: true, cond: C({}) },
   { key: "toggleHidden", label: "切换隐藏文件", desc: "显示或隐藏隐藏文件", group: "新建与视图", icon: EyeOff, area: "blank", supportsSel: false, supportsBlank: true, cond: C({}) },
   // 视图类型归「新建与视图」组（2026-11-25 用户定稿：视图是浏览形态不是窗格操作——

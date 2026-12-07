@@ -319,7 +319,7 @@ export const EN: Record<string, string> = {
   "文件夹与常用格式一键新建": "New folder & common formats",
   "选中当前列表全部条目": "Select all entries",
   "反转当前选中状态": "Invert selection",
-  "快速预览浮层（Space 同效）": "Quick preview (Space)",
+  "快速预览（浮层或窗格右侧停靠栏，Space 同效）": "Quick preview (overlay or pane dock, Space)",
   "重新读取当前目录": "Reload current folder",
   "显示或隐藏隐藏文件": "Toggle hidden files",
   "复制选中项到对侧窗格": "Copy selection to the other pane",

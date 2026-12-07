@@ -1,12 +1,16 @@
 // 快速预览状态（Quick Look 模型）：Space 唤起浮层，↑/↓ 在队列内循环切换，
 // 队列 = 唤起时活动窗格列表中的全部文件。选中态同步由 keyboard.ts 完成。
 // 单文件生命周期纪律（铁律 2/3）：同一时刻只渲染队列中的一条，关闭即清队列释放引用。
+// 停靠模式（2026-12-07）：唤起统一走 openRouted 路由——任意窗格停靠栏在场时
+// 不弹浮层，改为开活动窗格停靠栏并按选中跟随（Explorer 预览窗格口径）。
 
 import { create } from "zustand";
 
-
+import { dfsPanes } from "../lib/layoutTree";
 import type { FileEntry } from "../lib/ipc";
 import { bumpTool } from "../lib/toolStats";
+import { useLayout } from "./layout";
+import { usePanes } from "./panes";
 
 interface PreviewStore {
   queue: FileEntry[];
@@ -15,6 +19,10 @@ interface PreviewStore {
   searchOpen: boolean;
   /** 预览是否打开（queue 非空即视为打开） */
   openPreview(queue: FileEntry[], index: number): void;
+  /** 唤起统一路由（2026-12-07 停靠模式；Space 与功能区「预览」共用）：任意
+   *  窗格停靠栏在场 = 停靠模式——确保活动窗格停靠栏开启并把目标条目置选
+   *  （停靠栏跟随选中显示）；否则 Quick Look 浮层（队列模型） */
+  openRouted(queue: FileEntry[], index: number): void;
   close(): void;
   /** 循环切换（Quick Look 惯例：到尾回头） */
   next(): void;
@@ -42,6 +50,12 @@ export function pickStartIndex(files: FileEntry[], selectedPaths: string[]): num
   return i >= 0 ? i : -1;
 }
 
+/** 任意窗格停靠栏在场 = 停靠模式生效（Space / 功能区「预览」共用的路由判定单源） */
+export function anyPvDockOpen(): boolean {
+  const { tree } = useLayout.getState();
+  return tree ? dfsPanes(tree).some((p) => p.pvDock) : false;
+}
+
 export const usePreview = create<PreviewStore>()((set, get) => ({
   queue: [],
   index: 0,
@@ -53,6 +67,24 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
     // 搜索视角与选中集保持原样（预览不打断搜索结果）；与搜索浮层的压叠由
     // .bp6-overlay 层级解决（浮层盖住搜索框），不走收起搜索（2026-10-17 二次定案）
     set({ queue, index: wrap(index, queue.length), searchOpen: false });
+  },
+
+  openRouted(queue, index) {
+    if (!queue.length) return;
+    if (!anyPvDockOpen()) {
+      get().openPreview(queue, index);
+      return;
+    }
+    // 停靠模式：活动窗格开栏 + 目标条目置选（停靠栏跟随选中显示；目标序位
+    // 与浮层同 wrap 口径——功能区「预览」空选传 -1 时同样回绕末项）
+    const pane = useLayout.getState().activePane();
+    const tabId = pane?.tabs[pane.activeTab]?.id;
+    if (!pane || !tabId) return;
+    const target = queue[wrap(index, queue.length)];
+    if (!target) return;
+    bumpTool("preview");
+    useLayout.getState().setPanePvDock(pane.id, true);
+    usePanes.getState().setSelected(tabId, [target.path], target.path);
   },
 
   close() {

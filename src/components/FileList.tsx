@@ -1839,7 +1839,8 @@ export function FileList({
                   }),
           })),
         };
-      // 预览：与 Space 同语义——当前视图全部条目（含文件夹元信息卡）入队，定位到选中项
+      // 预览：与 Space 同语义同路由（openRouted）——停靠模式开窗格右栏，
+      // 浮层模式当前视图全部条目（含文件夹元信息卡）入队，定位到选中项
       case "preview":
         return {
           label: t("预览"),
@@ -1847,7 +1848,7 @@ export function FileList({
             if (entries.length)
               usePreview
                 .getState()
-                .openPreview(
+                .openRouted(
                   entries,
                   pickStartIndex(entries, usePanes.getState().tabs[tabId]?.selected ?? []),
                 );

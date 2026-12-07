@@ -510,6 +510,24 @@ describe("快速预览", () => {
     fire({ key: " " });
     expect(usePreview.getState().queue).toHaveLength(1);
   });
+
+  it("openRouted：功能区「预览」同路由——停靠模式开栏+置选不弹浮层；浮层模式仍入队", () => {
+    // ① 浮层模式（无停靠栏在场）：与 openPreview 同口径
+    usePreview.getState().openRouted([FILE_A], 0);
+    expect(usePreview.getState().queue).toHaveLength(1);
+    usePreview.getState().close();
+    // ② 停靠模式：开活动窗格停靠栏 + 目标条目置选（停靠栏跟随选中），浮层不开
+    useLayout.getState().setPanePvDock(dfsPanes(useLayout.getState().tree!)[0].id, true);
+    const b = { ...FILE_A, name: "b.txt", path: "C:\\b.txt" };
+    usePreview.getState().openRouted([FILE_A, b], 1);
+    expect(usePreview.getState().queue).toEqual([]);
+    expect(dfsPanes(useLayout.getState().tree!)[0].pvDock).toBe(true);
+    expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\b.txt"]);
+    // ③ 空选（功能区「预览」可传 -1）：目标回绕末项，与浮层 wrap 口径一致
+    usePanes.getState().setSelected(tabId, [], null);
+    usePreview.getState().openRouted([FILE_A, b], -1);
+    expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\b.txt"]);
+  });
 });
 
 describe("列表选择", () => {

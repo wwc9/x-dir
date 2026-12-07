@@ -12,7 +12,7 @@ import { useUndo } from "./undo";
 import { useLayout } from "../stores/layout";
 import { closePaneConfirmed, useUi } from "../stores/ui";
 import { useSettings } from "../stores/settings";
-import { pickStartIndex, usePreview } from "../stores/preview";
+import { pickStartIndex, usePreview, anyPvDockOpen } from "../stores/preview";
 import { typeAheadCycle, typeAheadRematch, typeAheadStep, type TypeAheadMatch } from "./typeAhead";
 import { deletePaths } from "./operations";
 import { api } from "./ipc";
@@ -259,8 +259,9 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     // 停靠模式路由（2026-12-07 用户定案「Explorer 预览窗格口径」）：任意窗格
     // 停靠栏在场时，Space 改为开/关活动窗格的停靠栏（各窗格独立、跟随选中），
     // 不再弹全局浮层；最后一个停靠栏关闭后自然回落浮层模式（无全局设置开关，
-    // 模式随「是否还有停靠栏在场」演化）
-    if (dfsPanes(tree).some((p) => p.pvDock)) {
+    // 模式随「是否还有停靠栏在场」演化）。判定单源 anyPvDockOpen（功能区
+    // 「预览」openRouted 同源）
+    if (anyPvDockOpen()) {
       useLayout.getState().setPanePvDock(activePaneId, !pane?.pvDock);
       e.preventDefault();
       return;
