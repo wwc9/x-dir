@@ -1153,10 +1153,26 @@ export function SettingsPanel() {
           </>
         )}
         {tab === "cli" && (
-          <div className="np-set-hint">
-            {cliExe
-              ? `${t("当前程序路径（示例命令已按它生成）")}：${cliExe}`
-              : t("正在读取程序路径…")}
+          <div className="np-cli-top">
+            <span className="np-cli-cmd">
+              {cliExe
+                ? `${t("当前程序路径（示例中的 X-Dir.exe 即此程序）")}：${cliExe}`
+                : t("正在读取程序路径…")}
+            </span>
+            <Button
+              minimal
+              size="small"
+              icon={ic(Terminal)}
+              text={t("打开终端")}
+              title={t("打开 cmd 窗口（已定位到程序目录，简写示例可直接运行）")}
+              onClick={() => {
+                void api
+                  .cliOpenTerminal()
+                  .catch((err) =>
+                    useUi.getState().toast(t("运行失败：{e}", { e: String(err) }), "error"),
+                  );
+              }}
+            />
           </div>
         )}
         {tab === "cli" &&
@@ -1173,41 +1189,22 @@ export function SettingsPanel() {
                     <div className="np-set-info">
                       <span className="np-set-label">{t(it.name)}</span>
                       <span className="np-set-desc">{t(it.desc)}</span>
-                      {resolved && <span className="np-cli-cmd">{resolved}</span>}
+                      {it.example && <span className="np-cli-cmd">{it.example}</span>}
                     </div>
-                    {it.example && (
-                      <div className="np-cli-actions">
-                        <Button
-                          minimal
-                          size="small"
-                          icon={ic(Copy)}
-                          text={t("复制")}
-                          title={t("复制示例命令")}
-                          onClick={() => {
-                            if (!resolved) return;
-                            navigator.clipboard.writeText(resolved).then(
-                              () => useUi.getState().toast(t("已复制")),
-                              () => useUi.getState().toast(t("复制失败"), "error"),
-                            );
-                          }}
-                        />
-                        <Button
-                          minimal
-                          size="small"
-                          icon={ic(Terminal)}
-                          text={t("运行")}
-                          title={t("在新 cmd 窗口试运行（保留窗口查看输出）")}
-                          onClick={() => {
-                            void api
-                              .cliRunExample(cliExampleArgs(it.example ?? ""))
-                              .catch((err) =>
-                                useUi
-                                  .getState()
-                                  .toast(t("运行失败：{e}", { e: String(err) }), "error"),
-                              );
-                          }}
-                        />
-                      </div>
+                    {resolved && (
+                      <Button
+                        minimal
+                        size="small"
+                        icon={ic(Copy)}
+                        text={t("复制")}
+                        title={t("复制完整命令")}
+                        onClick={() => {
+                          navigator.clipboard.writeText(resolved).then(
+                            () => useUi.getState().toast(t("已复制")),
+                            () => useUi.getState().toast(t("复制失败"), "error"),
+                          );
+                        }}
+                      />
                     )}
                   </div>
                 );
@@ -1216,7 +1213,7 @@ export function SettingsPanel() {
           ))}
         {tab === "cli" && (
           <div className="np-set-hint">
-            {t("前缀 --x / /x / -x 等价、大小写不敏感；未知参数报错退出（1）。退出码：0 成功、1 参数错误、2 查询失败（无实例/超时/检查失败）。权威定义：docs/cli-interface.md")}
+            {t("前缀 --x / /x / -x 等价；未知参数报错（退出码 1）；查询类需 X-Dir 正在运行（否则退出码 2）。详见 docs/cli-interface.md")}
           </div>
         )}
         </div>

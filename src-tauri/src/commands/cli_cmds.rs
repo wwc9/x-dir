@@ -22,17 +22,22 @@ pub fn cli_exe_path() -> Result<String, String> {
         .map_err(|e| format!("无法获取程序路径（{e}）"))
 }
 
-/// 设置「命令参数」页示例「运行」：在新控制台窗口执行 "<exe> <args>"，/K 保留
-/// 窗口看输出（查询类结果、退出码直接可见）。不经 start 中转——start 会重构
-/// 命令行、嵌套引号被吃掉导致只开窗不执行（2026-12-07 实测）；改用
-/// CREATE_NEW_CONSOLE 直接建新控制台。cmd /K 的首尾引号成对剥离规则下
-/// ""exe" args" 即按引号路径执行（路径含空格安全）
+/// 设置「命令参数」页「打开终端」：新控制台 cmd /K，先 cd 到 exe 目录——页面
+/// 里的简写示例（X-Dir.exe …）在该目录下可直接运行。不经 start 中转（start 会
+/// 重构命令行吃掉嵌套引号，2026-12-07 实测）；CREATE_NEW_CONSOLE 直接建新控制台。
+/// 引号形态：cmd /K 首尾引号成对剥离 → `cd /d "目录" && echo 提示`
 #[tauri::command]
-pub fn cli_example_run(args: String) -> Result<(), String> {
+pub fn cli_open_terminal() -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
     let exe = std::env::current_exe().map_err(|e| format!("无法获取程序路径（{e}）"))?;
-    let line = format!("\"{}\" {}", exe.to_string_lossy(), args);
+    let dir = exe
+        .parent()
+        .map(|d| d.to_string_lossy().into_owned())
+        .ok_or_else(|| "无法获取程序目录".to_string())?;
+    let line = format!(
+        "cd /d \"{dir}\" && title X-Dir CLI && echo X-Dir 命令行已就绪：设置页的简写示例可直接粘贴运行。"
+    );
     std::process::Command::new("cmd")
         .raw_arg("/K")
         .raw_arg(format!("\"{line}\""))

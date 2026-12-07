@@ -4739,8 +4739,15 @@ body.np-col-resizing * {
   font-weight: 600;
   padding: 10px 0 2px;
 }
-/* 命令参数页（2026-12-07 CLI v1.2）：按当前 exe 生成的示例命令行（点击全选）
-   + 行内「复制 / 运行」操作钮；mono 栈沿用 np-tip kbd 先例，取值全 token */
+/* 命令参数页（2026-12-07 CLI v1.5）：顶部「当前路径 + 打开终端」一行；参数行
+   内简写示例命令（mono，点击全选）。mono 栈沿用 np-tip kbd 先例，取值全 token */
+.np-cli-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-gap);
+  padding-top: 6px;
+}
 .np-cli-cmd {
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: var(--np-font-sm);
@@ -4749,12 +4756,6 @@ body.np-col-resizing * {
   word-break: break-all;
   user-select: all;
   text-align: left;
-}
-.np-cli-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--np-gap);
-  flex-shrink: 0;
 }
 .np-kbds {
   display: flex;
