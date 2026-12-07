@@ -494,8 +494,8 @@ export interface Settings {
    *  Seg（单行省略/换行自适应/宽松留白），默认换行 = 2026-11-03 定案；
    *  控件驻 QuickPreview footer 中央槽（无槽宿主回退文档流工具行） */
   pvSheetRowMode: SheetRowMode;
-  /** 窗格预览停靠栏宽（2026-12-07，Explorer 预览窗格口径；全窗格共用一份，
-   *  px，分隔条可拖，钳制 220–560） */
+  /** 窗格预览停靠栏宽全局默认（2026-12-07，Explorer 预览窗格口径；每窗格可
+   *  拖拽覆写，覆写值存布局树 PaneNode.pvDockW 随工作区持久化；px，钳 220–560） */
   pvDockWidth: number;
   navTreeWidth: number;
   navTreeVisible: boolean;

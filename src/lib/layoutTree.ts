@@ -27,6 +27,9 @@ export interface PaneNode {
   /** 窗格级快速预览停靠栏开关（2026-12-07，Explorer 预览窗格口径）：
    *  随工作区树持久化；缺省（旧档）= 关闭 */
   pvDock?: boolean;
+  /** 窗格级快速预览停靠栏宽 px（2026-12-07 用户需求每窗格独立，随工作区树
+   *  持久化）；缺省（旧档/未拖过）由读取端回落 settings.pvDockWidth 全局默认 */
+  pvDockW?: number;
 }
 
 export interface SplitNode {
@@ -153,6 +156,18 @@ export function setPanePvDock(
 ): LayoutNode {
   return updatePane(tree, paneId, (p) =>
     p.pvDock === pvDock ? p : { ...p, pvDock },
+  );
+}
+
+/** 窗格级预览停靠栏宽（每窗格独立，随工作区树持久化）：写入前由调用方钳制
+ *  （同 colWidths 口径）；不可变更新，无此窗格时原树原引用返回 */
+export function setPanePvDockW(
+  tree: LayoutNode,
+  paneId: string,
+  pvDockW: number,
+): LayoutNode {
+  return updatePane(tree, paneId, (p) =>
+    p.pvDockW === pvDockW ? p : { ...p, pvDockW },
   );
 }
 

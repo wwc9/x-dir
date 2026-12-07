@@ -10,6 +10,7 @@ import {
   paneIds,
   setPaneColWidths as treeSetPaneColWidths,
   setPanePvDock as treeSetPanePvDock,
+  setPanePvDockW as treeSetPanePvDockW,
   setSizes as treeSetSizes,
   splitPane,
   swapPanes as treeSwapPanes,
@@ -21,6 +22,7 @@ import {
   type SplitDir,
 } from "../lib/layoutTree";
 import { THIS_PC } from "../lib/ipc";
+import { clampPvDockW } from "../lib/columns";
 
 interface LayoutStore {
   tree: LayoutNode | null;
@@ -69,6 +71,9 @@ interface LayoutStore {
   setPaneColWidths(paneId: string, colWidths: PaneNode["colWidths"]): void;
   /** 窗格级预览停靠栏开关（2026-12-07，随工作区树持久化） */
   setPanePvDock(paneId: string, pvDock: boolean): void;
+  /** 窗格级预览停靠栏宽（每窗格独立，随工作区树持久化；拖拽中实时写树，
+   *  「上次会话」1s 防抖自动保存兜底落盘，同窗格列宽口径） */
+  setPanePvDockW(paneId: string, w: number): void;
 }
 
 export const useLayout = create<LayoutStore>()((set, get) => ({
@@ -305,5 +310,11 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     const { tree } = get();
     if (!tree) return;
     set({ tree: treeSetPanePvDock(tree, paneId, pvDock) });
+  },
+
+  setPanePvDockW(paneId, w) {
+    const { tree } = get();
+    if (!tree) return;
+    set({ tree: treeSetPanePvDockW(tree, paneId, clampPvDockW(w)) });
   },
 }));

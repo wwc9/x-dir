@@ -19,6 +19,7 @@ import {
 
 import { api, THIS_PC,
   RECYCLE_BIN, type FileEntry, type MenuEntry, type ViewMode } from "../lib/ipc";
+import { clampPvDockW } from "../lib/columns";
 import { builtinByKey, entryVisible, type BuiltinFn } from "../lib/menuCommands";
 import { getList } from "../lib/listRegistry";
 import { fileNameOf, joinPath } from "../lib/path";
@@ -1028,6 +1029,11 @@ export function Pane({ pane }: { pane: PaneNode }) {
     addrInputEl()?.blur();
   };
 
+  // 预览停靠栏有效宽度：每窗格独立（pane.pvDockW 随工作区持久化），未拖过回落
+  // settings.pvDockWidth 全局默认档；读取端钳制防脏档（2026-12-07 用户需求）
+  const dockWDef = useSettings((s) => s.pvDockWidth);
+  const dockW = clampPvDockW(pane.pvDockW ?? dockWDef);
+
   return (
     <div
       data-pane-id={pane.id}
@@ -1331,8 +1337,9 @@ export function Pane({ pane }: { pane: PaneNode }) {
       )}
 
       {/* 列表 + 预览停靠栏（2026-12-07，Explorer 预览窗格口径）：行容器包住
-          FileList，停靠栏开时占右侧固定宽（分隔条可拖，settings.pvDockWidth
-          全窗格共用一份）；窄窗格由容器查询整列隐藏（CSS 档位同导航收纳） */}
+          FileList，停靠栏开时占右侧固定宽——每窗格独立（pane.pvDockW 随工作区
+          持久化，未拖过回落 settings.pvDockWidth 全局默认）；分隔条拖拽实时写树；
+          窄窗格由容器查询整列隐藏（CSS 档位同导航收纳） */}
       <div className="np-pane-body">
         <FileList tabId={tabId} paneId={pane.id} path={path} active={active} />
         {pane.pvDock && (
@@ -1340,9 +1347,9 @@ export function Pane({ pane }: { pane: PaneNode }) {
             <span
               className="np-pvdock-split"
               data-tip={t("拖动调整预览面板宽度")}
-              onMouseDown={startPvDockResize}
+              onMouseDown={(e) => startPvDockResize(e, pane.id, dockW)}
             />
-            <PvDock paneId={pane.id} tabId={tabId} />
+            <PvDock paneId={pane.id} tabId={tabId} width={dockW} />
           </>
         )}
       </div>

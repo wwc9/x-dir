@@ -12,6 +12,7 @@ import {
   reorderTab,
   setPaneColWidths,
   setPanePvDock,
+  setPanePvDockW,
   setRatio,
   setSizes,
   splitPane,
@@ -460,6 +461,34 @@ describe("setPanePvDock（窗格级预览停靠栏开关，2026-12-07）", () =>
   it("窗格不存在时原引用返回", () => {
     const tree = mkPane("C:\\");
     expect(setPanePvDock(tree, "nope", true)).toBe(tree);
+  });
+});
+
+describe("setPanePvDockW（窗格级预览停靠栏宽，2026-12-07）", () => {
+  it("只改目标窗格，其余窗格保持无 pvDockW（每窗格独立）；原树不可变", () => {
+    const tree = applyPreset(mkPane("C:\\"), "1x2");
+    const [a] = dfsPanes(tree);
+    const next = setPanePvDockW(tree, a.id, 420);
+    const [na, nb] = dfsPanes(next);
+    expect(na.pvDockW).toBe(420);
+    expect(nb.pvDockW).toBeUndefined();
+    expect(dfsPanes(tree)[0].pvDockW).toBeUndefined(); // 原树不被修改
+  });
+
+  it("覆写与同值写入：同值返回原窗格引用", () => {
+    const tree = mkPane("C:\\");
+    const a = dfsPanes(tree)[0];
+    const w1 = setPanePvDockW(tree, a.id, 300);
+    expect(dfsPanes(w1)[0].pvDockW).toBe(300);
+    const w2 = setPanePvDockW(w1, a.id, 480); // 拖拽覆写
+    expect(dfsPanes(w2)[0].pvDockW).toBe(480);
+    const same = setPanePvDockW(w2, a.id, 480);
+    expect(dfsPanes(same)[0]).toBe(dfsPanes(w2)[0]);
+  });
+
+  it("窗格不存在时原引用返回", () => {
+    const tree = mkPane("C:\\");
+    expect(setPanePvDockW(tree, "nope", 300)).toBe(tree);
   });
 });
 

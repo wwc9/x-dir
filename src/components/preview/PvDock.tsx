@@ -1,16 +1,16 @@
 // 窗格预览停靠栏（2026-12-07，Explorer 预览窗格口径）：快速预览第三宿主
 // （浮层 QuickPreview / 全盘搜索内嵌 / 本停靠栏），渲染核心复用 preview/PreviewBody。
 // 条目模型与浮层的「队列快照」不同：实时跟随本窗格活动标签的选中（停靠栏不遮
-// 列表，焦点留在列表，↑↓/鼠标改选即时换预览，键盘语义零接管）。开关态 = 布局
-// 树 PaneNode.pvDock（随工作区持久化）；宽度 = settings.pvDockWidth 全窗格共用
-// 一份，分隔条在 Pane.tsx（startPvDockResize 导出给宿主）。
+// 列表，焦点留在列表，↑↓/鼠标改选即时换预览，键盘语义零接管）。开关态与宽度
+// = 布局树 PaneNode.pvDock / pvDockW（每窗格独立，随工作区持久化；宽度缺省由
+// 宿主 Pane 回落 settings.pvDockWidth 全局默认，props width 下发）。分隔条在
+// Pane.tsx（startPvDockResize 导出给宿主，拖拽实时写树）。
 
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { t } from "../../lib/i18n";
 import { Button } from "@blueprintjs/core";
 import { PanelRightClose, SquareArrowOutUpRight, X } from "lucide-react";
 
-import { clampPvDockW } from "../../lib/columns";
 import { api, type FileEntry } from "../../lib/ipc";
 import { fileIcon } from "../../lib/fileIcons";
 import { getList } from "../../lib/listRegistry";
@@ -19,7 +19,6 @@ import { DENSITY } from "../../lib/tokens";
 import { useLayout } from "../../stores/layout";
 import { usePanes } from "../../stores/panes";
 import { usePreview } from "../../stores/preview";
-import { useSettings } from "../../stores/settings";
 import { useUi } from "../../stores/ui";
 import { AppIcon, ic } from "../AppIcon";
 import { codeLangOf } from "./DocPreview";
@@ -38,34 +37,32 @@ function resolveEntry(tabId: string): FileEntry | null {
   return snap.entries.find((f) => f.path === last) ?? null;
 }
 
-/** 停靠栏宽度拖拽（同全盘搜索 startPreviewResize 配方）：向左拖加宽面板，
- *  拖拽中只写内存，松手经 update() 持久化；cursor/禁选中复用 np-col-resizing */
-export function startPvDockResize(e: ReactMouseEvent) {
+/** 停靠栏宽度拖拽（窗格级，同窗格列宽 setLive 口径）：向左拖加宽，拖拽中实时
+ *  写树（setPanePvDockW，store 内钳制），「上次会话」1s 防抖自动保存兜底落盘；
+ *  cursor/禁选中复用 np-col-resizing */
+export function startPvDockResize(e: ReactMouseEvent, paneId: string, startW: number) {
   e.preventDefault();
   const startX = e.clientX;
-  const startW = useSettings.getState().pvDockWidth;
   const onMove = (ev: MouseEvent) => {
-    useSettings.setState({ pvDockWidth: clampPvDockW(startW + (startX - ev.clientX)) });
+    useLayout.getState().setPanePvDockW(paneId, startW + (startX - ev.clientX));
   };
   const onUp = () => {
     window.removeEventListener("mousemove", onMove);
     window.removeEventListener("mouseup", onUp);
     document.body.classList.remove("np-col-resizing");
-    useSettings.getState().update({ pvDockWidth: useSettings.getState().pvDockWidth });
   };
   window.addEventListener("mousemove", onMove);
   window.addEventListener("mouseup", onUp);
   document.body.classList.add("np-col-resizing");
 }
 
-export function PvDock({ paneId, tabId }: { paneId: string; tabId: string }) {
+export function PvDock({ paneId, tabId, width }: { paneId: string; tabId: string; width: number }) {
   // 初值即当前选中（开栏零空闪）；此后选中变化经防抖换条目
   const [entry, setEntry] = useState<FileEntry | null>(() => resolveEntry(tabId));
   // 文本自动换行开关（默认开 = 历史行为；代码文件默认不换行，与浮层同默认）
   const [textWrap, setTextWrap] = useState(true);
   // 页码跳转/表格控件槽（PDF 注入跳转条、表格注入行高三档 Seg，与浮层同槽机制）
   const [jumpSlot, setJumpSlot] = useState<HTMLSpanElement | null>(null);
-  const width = useSettings((s) => s.pvDockWidth);
   // 选中末位（字符串身份，仅真实换选触发跟随）
   const selLast = usePanes((s) => {
     const sel = s.tabs[tabId]?.selected;
