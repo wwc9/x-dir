@@ -2525,23 +2525,26 @@ body.np-col-resizing .np-menued-grip::after {
      左导航折叠成图标列把宽度还给内容区（下方 @container） */
   container-type: inline-size;
 }
-/* 窄框收纳（框宽 < 560 = 宽度下限档）：导航收成 48px 图标列——搜索框与
-   文字标签隐藏（图标钮带 data-tip 承载可发现性），搜索命中清单随之隐藏 */
-@container (max-width: 559px) {
-  .np-settings-nav {
+/* 窄框收纳（框内宽 < 520：125% 日常档全导航内容区 ~370 CSS 仍舒展，
+   175% 起内容区 < 250 才折叠）：导航收成 48px 图标列——搜索框与文字标签
+   隐藏（图标钮带 data-tip 承载可发现性），搜索命中清单随之隐藏。
+   选择器带 .np-settings 前缀（(0,2,0)）：@container 块位于基础规则之前，
+   同特异性会被源序更晚的 width:148px 压过（实测复发过），必须升特异性 */
+@container (max-width: 519px) {
+  .np-settings .np-settings-nav {
     width: 48px;
     padding-right: 6px;
   }
-  .np-settings-nav .np-settings-search,
-  .np-settings-nav .np-settings-hit,
-  .np-settings-nav .np-settings-nohit {
+  .np-settings .np-settings-search,
+  .np-settings .np-settings-hit,
+  .np-settings .np-settings-nohit {
     display: none;
   }
-  .np-settings-nav-item {
+  .np-settings .np-settings-nav-item {
     justify-content: center;
     padding: 0;
   }
-  .np-settings-nav-item span {
+  .np-settings .np-settings-nav-item span {
     display: none;
   }
 }
