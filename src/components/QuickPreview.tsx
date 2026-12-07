@@ -476,6 +476,7 @@ export function QuickPreviewHost() {
             <Button
               minimal
               size="small"
+              className="np-pv-pin"
               icon={ic(PanelRight)}
               data-tip={t("固定到窗格右侧")}
               onClick={() => pinToPane()}

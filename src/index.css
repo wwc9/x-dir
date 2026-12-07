@@ -4844,6 +4844,11 @@ body.np-col-resizing * {
 .np-pv-head .np-pv-danger:hover {
   color: var(--np-danger);
 }
+/* 固定到窗格右侧钮 = 主题强调色（2026-12-07 用户需求；停靠模式入口的强调档，
+   同全盘搜索预览开关钮 .np-gsearch-pv-toggle 模式——控件色走 CSS 不传 colorVar） */
+.np-pv-head .np-pv-pin {
+  color: var(--np-accent);
+}
 .np-pv-body {
   flex: 1;
   min-height: 0;
