@@ -2761,9 +2761,42 @@ html.bp6-dark .np-accent-dot {
   color: var(--np-muted);
   padding: 2px 0 6px;
 }
+/* 版本目录（2026-12-07 用户需求）：顶部版本 chip 行，点击平滑跳转到对应
+   版本块；当前运行版本 chip 以 sel 淡染 accent 高亮（与 .np-uhist-cur 同语言） */
+.np-uhist-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 0 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--np-hairline);
+}
+.np-uhist-toc-item {
+  border: 0;
+  font-family: inherit;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-pill);
+  padding: 1px 8px;
+  cursor: pointer;
+}
+.np-uhist-toc-item:hover {
+  color: var(--np-fg);
+}
+.np-uhist-toc-item.is-cur {
+  color: var(--np-accent);
+  background: var(--np-sel);
+}
+/* 致谢标注（（感谢@名字））：主题蓝单独标记（splitNoteCredit 拆分段） */
+.np-uhist-credit {
+  color: var(--np-accent);
+}
 .np-uhist-ver {
   padding: 6px 0 8px;
   border-bottom: 1px solid var(--np-hairline);
+  /* 目录 chip 跳转落点：与滚动容器顶缘留呼吸空间 */
+  scroll-margin-top: 8px;
 }
 .np-uhist-ver:last-of-type {
   border-bottom: 0;

@@ -1,0 +1,49 @@
+// 更新历史数据与致谢拆分（设置 → 更新历史）：数据源为生成物
+// （tools/gen-update-history.mjs），此处锁定数据健全性与致谢标注拆分行为——
+// 条目内「（感谢@名字）」由渲染端以主题色单独标记（2026-12-07 用户需求）。
+import { describe, expect, it } from "vitest";
+import { UPDATE_HISTORY, splitNoteCredit } from "../updateHistory";
+
+describe("updateHistory 数据", () => {
+  it("版本新在前且首版为 v0.5.0", () => {
+    expect(UPDATE_HISTORY[0].version).toBe("v0.5.0");
+    for (let i = 1; i < UPDATE_HISTORY.length; i++) {
+      expect(UPDATE_HISTORY[i - 1].version).not.toBe(UPDATE_HISTORY[i].version);
+    }
+  });
+
+  it("每版本字段齐备：日期格式 + 至少一条 notes", () => {
+    for (const v of UPDATE_HISTORY) {
+      expect(v.version).toMatch(/^v\d+\.\d+\.\d+$/);
+      expect(v.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(v.notes.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("splitNoteCredit 致谢拆分", () => {
+  it("无致谢：原样返回单段非致谢", () => {
+    expect(splitNoteCredit("✨ 新增 功能A —— 描述")).toEqual([
+      { text: "✨ 新增 功能A —— 描述", credit: false },
+    ]);
+  });
+
+  it("单个致谢：标题与描述之间的（感谢@名字）拆为致谢段", () => {
+    expect(splitNoteCredit("✨ 新增 功能X（感谢@雪之下 路漫漫） —— 描述文本")).toEqual([
+      { text: "✨ 新增 功能X", credit: false },
+      { text: "（感谢@雪之下 路漫漫）", credit: true },
+      { text: " —— 描述文本", credit: false },
+    ]);
+  });
+
+  it("多个致谢全部拆出，拼接后与原文逐字一致", () => {
+    const note = "标题甲（感谢@a）中段（感谢@b c）尾段";
+    const parts = splitNoteCredit(note);
+    expect(parts.filter((p) => p.credit)).toHaveLength(2);
+    expect(parts.map((p) => p.text).join("")).toBe(note);
+  });
+
+  it("空串兜底：返回单个空段", () => {
+    expect(splitNoteCredit("")).toEqual([{ text: "", credit: false }]);
+  });
+});

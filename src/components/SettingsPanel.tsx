@@ -39,7 +39,7 @@ import { ZOOM_STEPS } from "../lib/zoom";
 import { DENSITY } from "../lib/tokens";
 import { SHORTCUT_GROUPS } from "../lib/shortcuts";
 import { CLI_ARG_GROUPS, cliExampleArgs } from "../lib/cliArgs";
-import { UPDATE_HISTORY } from "../lib/updateHistory";
+import { UPDATE_HISTORY, splitNoteCredit } from "../lib/updateHistory";
 import { hotkeySpecs } from "../lib/hotkey";
 import { setThemeWithFx, settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
@@ -1185,11 +1185,30 @@ export function SettingsPanel() {
         {tab === "uhist" && (
           <div className="np-uhist">
             <div className="np-uhist-intro">{t("每个版本发布的更新内容，新版本在最上")}</div>
+            {/* 版本目录（2026-12-07 用户需求）：chip 行点击平滑跳转到对应版本块 */}
+            <nav className="np-uhist-toc">
+              {UPDATE_HISTORY.map((v) => {
+                const cur = curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
+                return (
+                  <button
+                    key={v.version}
+                    className={`np-uhist-toc-item${cur ? " is-cur" : ""}`}
+                    data-tip={`${v.version} · ${v.date}`}
+                    onClick={() =>
+                      document
+                        .getElementById(`uhist-${v.version}`)
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                  >
+                    {v.version}
+                  </button>
+                );
+              })}
+            </nav>
             {UPDATE_HISTORY.map((v) => {
-              const cur =
-                curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
+              const cur = curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
               return (
-                <section key={v.version} className="np-uhist-ver">
+                <section key={v.version} id={`uhist-${v.version}`} className="np-uhist-ver">
                   <div className="np-uhist-head">
                     <span className="np-uhist-tag">{v.version}</span>
                     {cur && <span className="np-uhist-cur">{t("当前版本")}</span>}
@@ -1197,7 +1216,17 @@ export function SettingsPanel() {
                   </div>
                   <ul className="np-uhist-notes">
                     {v.notes.map((n, i) => (
-                      <li key={i}>{n}</li>
+                      <li key={i}>
+                        {splitNoteCredit(n).map((p, j) =>
+                          p.credit ? (
+                            <span key={j} className="np-uhist-credit">
+                              {p.text}
+                            </span>
+                          ) : (
+                            <span key={j}>{p.text}</span>
+                          ),
+                        )}
+                      </li>
                     ))}
                   </ul>
                 </section>

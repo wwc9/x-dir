@@ -202,3 +202,23 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
     ],
   },
 ];
+
+/** 条目内致谢标注（（感谢@名字））：splitNoteCredit 拆分后由渲染端以主题色单独标记 */
+export const NOTE_CREDIT_RE = /（感谢@([^）]+)）/g;
+
+/** 把一条 notes 文本按致谢标注拆分为段（credit=true 的段以主题色渲染） */
+export function splitNoteCredit(
+  note: string,
+): { text: string; credit: boolean }[] {
+  const parts: { text: string; credit: boolean }[] = [];
+  let last = 0;
+  NOTE_CREDIT_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = NOTE_CREDIT_RE.exec(note))) {
+    if (m.index > last) parts.push({ text: note.slice(last, m.index), credit: false });
+    parts.push({ text: m[0], credit: true });
+    last = m.index + m[0].length;
+  }
+  if (last < note.length) parts.push({ text: note.slice(last), credit: false });
+  return parts.length ? parts : [{ text: note, credit: false }];
+}
