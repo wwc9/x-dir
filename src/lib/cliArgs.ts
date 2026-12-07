@@ -22,37 +22,38 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
         id: "positional",
         name: "<路径> [路径]",
         desc: "打开目录（焦点窗格新标签）；两个路径 = 左右窗格；文件路径 = 自动新标签定位",
-        example: 'X-Dir.exe "C:\\Photos" "D:\\Docs"',
+        // {dir} = 当前程序目录（渲染/复制时替换为真实路径）
+        example: 'X-Dir.exe "{dir}" "{dir}\\config"',
       },
       {
         id: "locate",
         name: "--locate <路径>…",
         desc: "焦点窗格当前标签定位：导航过去并选中（文件夹直接进入）",
-        example: 'X-Dir.exe --locate "D:\\Photos\\a.jpg"',
+        example: 'X-Dir.exe --locate "{dir}\\config\\settings.json"',
       },
       {
         id: "select",
         name: "--select <路径>…",
         desc: "新标签定位：打开所在目录并选中（同目录多个合并一个标签）",
-        example: 'X-Dir.exe --select "D:\\a.jpg" "D:\\b.jpg"',
+        example: 'X-Dir.exe --select "{dir}\\config\\settings.json"',
       },
       {
         id: "set-selection",
         name: "--set-selection <名称|路径>…",
         desc: "当前文件夹内选中指定条目（多选、不导航）；输入文件名或路径均可",
-        example: "X-Dir.exe --set-selection a.jpg b.jpg",
+        example: "X-Dir.exe --set-selection settings.json",
       },
       {
         id: "goto",
         name: "--goto <目录>",
         desc: "焦点窗格焦点标签跳转到指定文件夹（原地替换，不开新标签）",
-        example: 'X-Dir.exe --goto "D:\\Photos"',
+        example: 'X-Dir.exe --goto "{dir}\\config"',
       },
       {
         id: "new",
         name: "--new",
         desc: "强制启动新实例（可与路径组合）",
-        example: 'X-Dir.exe --new "C:\\Photos"',
+        example: "X-Dir.exe --new",
       },
       {
         id: "minimized",
@@ -63,7 +64,7 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
         id: "config",
         name: "--config <目录>",
         desc: "指定配置根目录（多份配置隔离；仅本次启动生效）",
-        example: 'X-Dir.exe --config "D:\\xdir-cfg2"',
+        example: 'X-Dir.exe --config "{dir}\\config"',
       },
     ],
   },
@@ -131,8 +132,10 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
   },
 ];
 
-/** 示例 → 实参串：剥掉文档用可执行名前缀（X-Dir.exe），供「复制完整命令」拼上
- *  当前真实 exe 路径（Rust cli_exe_path）；无前缀则原样返回 */
-export function cliExampleArgs(example: string): string {
-  return example.replace(/^"?X-Dir\.exe"?\s+/i, "");
+/** 示例 → 实参串：剥掉文档用可执行名前缀（X-Dir.exe），并把 {dir} 占位替换为
+ *  当前程序目录（Rust cli_exe_path 的父目录），供「复制完整命令」拼出可直跑的
+ *  命令；dir 未就绪时保留 {dir} 原样 */
+export function cliExampleArgs(example: string, dir?: string): string {
+  const stripped = example.replace(/^"?X-Dir\.exe"?\s+/i, "");
+  return dir ? stripped.split("{dir}").join(dir) : stripped;
 }

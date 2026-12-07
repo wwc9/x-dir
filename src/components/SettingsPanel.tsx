@@ -1180,16 +1180,19 @@ export function SettingsPanel() {
             <section key={g.title}>
               <div className="np-set-group-title">{t(g.title)}</div>
               {g.items.map((it) => {
+                // {dir} = 程序目录：示例路径按当前 exe 位置替换为真实路径
+                const exeDir = cliExe?.replace(/[\\/]+[^\\/]+$/, "");
+                const shown = it.example && exeDir ? it.example.split("{dir}").join(exeDir) : null;
                 const resolved =
                   cliExe && it.example
-                    ? `${cliExe} ${cliExampleArgs(it.example)}`
+                    ? `${cliExe} ${cliExampleArgs(it.example, exeDir ?? undefined)}`
                     : null;
                 return (
                   <div className="np-set-row" key={it.id}>
                     <div className="np-set-info">
                       <span className="np-set-label">{t(it.name)}</span>
                       <span className="np-set-desc">{t(it.desc)}</span>
-                      {it.example && <span className="np-cli-cmd">{it.example}</span>}
+                      {shown && <span className="np-cli-cmd">{shown}</span>}
                     </div>
                     {resolved && (
                       <Button
