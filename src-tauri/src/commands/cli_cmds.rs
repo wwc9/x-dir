@@ -22,20 +22,21 @@ pub fn cli_exe_path() -> Result<String, String> {
         .map_err(|e| format!("无法获取程序路径（{e}）"))
 }
 
-/// 设置「命令参数」页示例「运行」：在新可见 cmd 窗口执行 "<exe> <args>"，/K
-/// 保留窗口看输出（查询类结果、退出码直接可见）。外层 cmd 以 CREATE_NO_WINDOW
-/// 隐藏防闪窗，start 弹出可见窗口；raw_arg 绕过 std 自动引号包裹——cmd /K 的
-/// 嵌套引号规则靠首尾成对引号剥离（""exe" args"）
+/// 设置「命令参数」页示例「运行」：在新控制台窗口执行 "<exe> <args>"，/K 保留
+/// 窗口看输出（查询类结果、退出码直接可见）。不经 start 中转——start 会重构
+/// 命令行、嵌套引号被吃掉导致只开窗不执行（2026-12-07 实测）；改用
+/// CREATE_NEW_CONSOLE 直接建新控制台。cmd /K 的首尾引号成对剥离规则下
+/// ""exe" args" 即按引号路径执行（路径含空格安全）
 #[tauri::command]
 pub fn cli_example_run(args: String) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
     let exe = std::env::current_exe().map_err(|e| format!("无法获取程序路径（{e}）"))?;
-    let inner = format!("\"{}\" {}", exe.to_string_lossy(), args);
+    let line = format!("\"{}\" {}", exe.to_string_lossy(), args);
     std::process::Command::new("cmd")
-        .raw_arg("/C")
-        .raw_arg(format!("start \"X-Dir CLI\" cmd /K \"{inner}\""))
-        .creation_flags(CREATE_NO_WINDOW)
+        .raw_arg("/K")
+        .raw_arg(format!("\"{line}\""))
+        .creation_flags(CREATE_NEW_CONSOLE)
         .spawn()
         .map_err(|e| format!("无法启动 cmd（{e}）"))?;
     Ok(())
