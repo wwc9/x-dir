@@ -21,6 +21,7 @@ import {
   Files,
   Gauge,
   FolderOpen,
+  History,
   Keyboard,
   ImagePlus,
   Palette,
@@ -31,12 +32,14 @@ import {
   Terminal,
   X,
 } from "lucide-react";
+import { getVersion } from "@tauri-apps/api/app";
 
 import { api, type ColorRule, type SortKey, type SystemInfo, type TagColor, type ViewMode } from "../lib/ipc";
 import { ZOOM_STEPS } from "../lib/zoom";
 import { DENSITY } from "../lib/tokens";
 import { SHORTCUT_GROUPS } from "../lib/shortcuts";
 import { CLI_ARG_GROUPS, cliExampleArgs } from "../lib/cliArgs";
+import { UPDATE_HISTORY } from "../lib/updateHistory";
 import { hotkeySpecs } from "../lib/hotkey";
 import { setThemeWithFx, settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
@@ -77,6 +80,7 @@ const TABS = [
   { id: "rules", label: "着色规则", icon: Tag },
   { id: "keys", label: "快捷键", icon: Keyboard },
   { id: "config", label: "配置", icon: Download },
+  { id: "uhist", label: "更新历史", icon: History },
   { id: "cli", label: "命令参数", icon: Terminal },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -178,6 +182,13 @@ export function SettingsPanel() {
   const [clipClearDays, setClipClearDays] = useState(3);
   /** 设置搜索（2026-11-25）：非空时左栏导航切换为跨分类命中清单 */
   const [navQuery, setNavQuery] = useState("");
+  /** 当前运行版本（更新历史 tab 标记「当前版本」行；node 测试环境 getVersion 缺失静默跳过） */
+  const [curVer, setCurVer] = useState<string | null>(null);
+  useEffect(() => {
+    getVersion()
+      .then(setCurVer)
+      .catch(() => undefined);
+  }, []);
   /** 工作日历分类新增（设置 → 日历，2026-11-13 增强批） */
   useEffect(() => {
     if (settingsTab) {
@@ -309,7 +320,9 @@ export function SettingsPanel() {
       icon={ic(Settings)}
       canOutsideClickClose
       className="np-dialog np-settingsdlg"
-      style={{ width: "min(720px, 92vw)" }}
+      /* 宽度按 1/--np-ui-zoom 补偿（2026-12-07 用户需求）：WebView 缩放只作用
+         内容，外框占窗比例恒定——92vw 项本就是视窗比例不随缩放，仅 px 档补偿 */
+      style={{ width: "min(calc(720px / var(--np-ui-zoom, 1)), 92vw)" }}
     >
       <DialogBody>
         <div className="np-settings">
@@ -1165,6 +1178,29 @@ export function SettingsPanel() {
               </Button>
             </SetRow>
           </>
+        )}
+        {tab === "uhist" && (
+          <div className="np-uhist">
+            <div className="np-uhist-intro">{t("每个版本发布的更新内容，新版本在最上")}</div>
+            {UPDATE_HISTORY.map((v) => {
+              const cur =
+                curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
+              return (
+                <section key={v.version} className="np-uhist-ver">
+                  <div className="np-uhist-head">
+                    <span className="np-uhist-tag">{v.version}</span>
+                    {cur && <span className="np-uhist-cur">{t("当前版本")}</span>}
+                    <span className="np-uhist-date">{v.date}</span>
+                  </div>
+                  <ul className="np-uhist-notes">
+                    {v.notes.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
         )}
         {tab === "cli" && (
           <div className="np-cli-top">

@@ -361,11 +361,18 @@ export function applyTheme(theme: Settings["theme"]) {
   if (!themeFxInFlight) syncBorderColor();
 }
 
-/** 界面缩放走 WebView2 原生 ZoomFactor（与浏览器缩放同源） */
+/** 界面缩放走 WebView2 原生 ZoomFactor（与浏览器缩放同源）。
+ *  同步下发 --np-ui-zoom（缩放倒数补偿变量）：设置浮窗等固定 px 外框按
+ *  1/zoom 取值，缩放只作用于内容——外框占窗比例恒定（2026-12-07 用户需求
+ *  「设置界面与主窗口界面的比例保持一致：内部缩放、外框尺寸比例不缩放」） */
 export function applyZoom(zoom: number) {
+  const z = zoomClamp(zoom);
   getCurrentWebview()
-    .setZoom(zoomClamp(zoom))
+    .setZoom(z)
     .catch(() => undefined);
+  if (typeof document !== "undefined") {
+    document.documentElement.style.setProperty("--np-ui-zoom", String(z));
+  }
 }
 
 /** 界面度量（2026-11-03 统一规范）：面板统一圆角与组件间隔都以 :root 内联

@@ -91,6 +91,9 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "cli", title: "--help、-h" },
   { tab: "cli", title: "--version" },
   { tab: "cli", title: "--check-updates" },
+  // ── 更新历史（2026-12-07）：版本清单页无 SetRow，索引入口供分类名/关键词直达 ──
+  { tab: "uhist", title: "更新历史" },
+  { tab: "uhist", title: "版本发布记录" },
 ];
 
 /** 过滤：标题/分类名的子串匹配（大小写不敏感；空查询 = 全部）。 */

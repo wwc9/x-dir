@@ -15,6 +15,9 @@
 ## 1. 版本与标签（先于一切产物）
 
 1. `node tools/bump-version.mjs <新版本号>` 改五处版本号；`update.json` 填本次 notes（中文事实数据源）。
+   随 bump 一并执行 `node tools/gen-update-history.mjs` 重建 `src/lib/updateHistory.ts`
+   （设置 → 更新历史的数据源：扫 `dist-release/v*/release-notes.md`，无说明的早期版本走脚本内
+   EXTRA 映射），生成物与 bump 同提交入库。
 2. 全绿校验：`npx vitest run` + `cargo test` + `npm run build` + `cargo check`。
 3. 提交 → `git push origin main`（双端）→ `git tag vX.Y.Z` → `git push origin vX.Y.Z`。
    **tag 必须先到远端**：Gitee 发行版页面的标签框按远端已有标签校验，GitHub API 也按已有 tag 挂接。

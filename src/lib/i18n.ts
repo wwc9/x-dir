@@ -2144,6 +2144,11 @@ export const EN: Record<string, string> = {
   "重做失败：{e}": "Redo failed: {e}",
   // ── CLI 命令行接口（2026-12-07 v1.5）：设置「命令参数」页 + cliBridge 提示 ──
   "命令参数": "Command line",
+  // ── 设置「更新历史」页 + 设置浮窗缩放恒比（2026-12-07 用户需求）──
+  "更新历史": "Update history",
+  "版本发布记录": "Release log",
+  "当前版本": "Current version",
+  "每个版本发布的更新内容，新版本在最上": "What each release shipped, newest first",
   "打开类": "Open",
   "查询类（只读）": "Query (read-only)",
   "工具类": "Tools",

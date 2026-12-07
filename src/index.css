@@ -2506,8 +2506,12 @@ body.np-col-resizing .np-menued-grip::after {
 .np-settingsdlg .bp6-dialog-body {
   padding: 8px 16px 14px;
 }
+/* 高度按 1/--np-ui-zoom 补偿（2026-12-07 用户需求「设置浮窗与主窗口的比例保持
+   一致」）：WebView 缩放只作用于内容——外框 px 档按缩放倒数取值保持物理占窗
+   不变（宽度补偿同口径，见 SettingsPanel 内联 style）；66vh 项本就是视窗比例
+   不随缩放。变量由 stores/settings.applyZoom 每次加载/缩放同步下发 */
 .np-settingsdlg .np-settings {
-  height: min(520px, 66vh);
+  height: min(calc(520px / var(--np-ui-zoom, 1)), 66vh);
 }
 .np-settings {
   flex: 1;
@@ -2523,6 +2527,9 @@ body.np-col-resizing .np-menued-grip::after {
   gap: 2px;
   padding: 4px 10px 4px 0;
   border-right: 1px solid var(--np-hairline);
+  /* 13 分类（2026-12-07 增「更新历史」）：内容超高时导航列内滚动，
+     不撑破浮窗（高缩放档下内容区 CSS 高度变小，此项是兜底） */
+  overflow-y: auto;
 }
 .np-settings-nav-item {
   display: flex;
@@ -2707,8 +2714,67 @@ html.bp6-dark .np-accent-dot {
   /* 断行走 ZWSP（渲染串在路径分隔符后插零宽空格，见 SettingsPanel）；
      overflow-wrap:anywhere 兜底超长单段（无分隔符的深层目录名） */
   overflow-wrap: anywhere;
-  font-size: var(--np-font-aux);
+  /* 2026-12-07 修正：原 var(--np-font-aux) 为未定义 token（不存在的名字），
+     回落继承字号——对齐辅助档同名同值 token --np-font-sm */
+  font-size: var(--np-font-sm);
   color: var(--np-muted);
+}
+
+/* 更新历史页（2026-12-07 用户需求）：版本号 + 发布日期 + 更新内容清单。
+   数据源 = lib/updateHistory.ts（tools/gen-update-history.mjs 生成，
+   发布新版后重跑）；notes 条目自带分类前缀（✨/⚡/🐛）直接渲染 */
+.np-uhist {
+  display: flex;
+  flex-direction: column;
+}
+.np-uhist-intro {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  padding: 2px 0 6px;
+}
+.np-uhist-ver {
+  padding: 6px 0 8px;
+  border-bottom: 1px solid var(--np-hairline);
+}
+.np-uhist-ver:last-of-type {
+  border-bottom: 0;
+}
+.np-uhist-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+.np-uhist-tag {
+  font-size: var(--np-font-ui);
+  font-weight: 600;
+  color: var(--np-fg);
+}
+/* 「当前版本」标记：sel 淡染 accent pill（np-menupage-back 同语言） */
+.np-uhist-cur {
+  font-size: var(--np-font-sm);
+  color: var(--np-accent);
+  background: var(--np-sel);
+  border-radius: var(--np-radius-pill);
+  padding: 1px 8px;
+}
+.np-uhist-date {
+  margin-left: auto;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
+.np-uhist-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.np-uhist-notes li {
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+  line-height: 1.5;
 }
 .np-set-pathline .bp6-button {
   flex: none;

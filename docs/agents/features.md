@@ -567,10 +567,12 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 **组件与模块**：Dialog 浮窗（np-settingsdlg）+ `components/SettingsPanel.tsx`（左分类导航 + 内容页）。
 
-- 九类 tab：外观/浏览/文件操作/全盘搜索/截图/剪贴板/着色规则/快捷键/配置（状态在 useUi.settingsTab，设置钮开「外观」页，开合与直达分类经同一状态驱动）。
+- 十三类 tab（2026-12-07 起）：外观/性能/浏览/文件操作/全盘搜索/截图/剪贴板/日历/着色规则/快捷键/配置/**更新历史**/命令参数（状态在 useUi.settingsTab，设置钮开「外观」页，开合与直达分类经同一状态驱动）。
 - 行 = 标题+说明 ▸ 控件（`.np-set-row`）；分段选择走通用 np-seg；规则编辑区 = surface-2 凹陷面板；快捷键页数据源 = `lib/shortcuts.ts`（键帽 np-kbd）；配置导出/导入走原生保存框。
 - 主题切换圆形扩散特效：View Transitions 从触发点 clip-path 圆形揭示新主题（`setThemeWithFx`），减少动效偏好/不支持时直切。
 - 索引模式开关已移出设置（入全盘搜索面板状态条，见 4.3）。
+- **缩放恒比外框（2026-12-07 用户需求「设置界面与主窗口界面的比例保持一致：内部缩放、外框尺寸比例不缩放」）**：WebView 缩放（`applyZoom` → setZoom）会等比放大固定 px 外框，占窗比例随缩放漂移——修复 = `applyZoom` 同步下发 `--np-ui-zoom` 根变量（缩放因子），设置浮窗宽度 `min(calc(720px / var(--np-ui-zoom,1)), 92vw)`、内容区高度 `min(calc(520px / var(--np-ui-zoom,1)), 66vh)` 按 1/zoom 补偿（vw/vh 项本就是视窗比例不参与补偿）：缩放只作用于内容，外框物理占窗恒定，与主窗口比例逐档一致。
+- **更新历史页（2026-12-07 用户需求「展示每一个版本的更新内容、版本号、更新时间」）**：tab id `uhist`（lucide History 图标），渲染 `lib/updateHistory.ts` 的 `UPDATE_HISTORY`（版本号/发布日期/notes 清单，新版本在前；notes 条目自带 ✨/⚡/🐛 分类前缀直接展示）；当前运行版本经 `getVersion()` 对比打「当前版本」sel 淡染 accent pill。**数据为生成物勿手改**：`node tools/gen-update-history.mjs` 扫 `dist-release/v*/release-notes.md` 重建（每条取「双语短标题 —— 中文描述」行、前缀分类标签，英文行不收录，与 update.json notes 口径一致；无说明的早期版本走脚本内 EXTRA 事实映射；日期取 latest.json pub_date 回退 git tag）；发布流水线 §1 已纳入重跑步骤（docs/release.md）。设置搜索索引 `settingsSearch.ts` 补「更新历史/版本发布记录」两条目。顺手修正 np-set-path 引用未定义 token `--np-font-aux` → `--np-font-sm`（原回落继承字号，辅助档失效）。
 
 ### 12.2 顶栏灵动岛
 
