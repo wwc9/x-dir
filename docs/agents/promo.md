@@ -60,8 +60,8 @@
   | `split`（宣传） | 收单窗格 → Ctrl+Shift+V → 导航新格 → Ctrl+Shift+H 三连拍 |
   | `gsearch-pinyin`（宣传） | 路径词 + 拼音首字母 `bg` 命中高亮 + 右栏预览 |
   | `welcome` / `dark`（宣传） | 首启引导弹窗（Crop-Exact）/ 深色主题整窗；配 `-Theme dark` |
-  | `clip`（宣传） | 种演示条目（文本/链接/路径/降采样位图四型真写剪贴板）→ 唤剪贴板浮窗拍 2 帧（列表 / 搜索框输入 `ys` 过滤）；收场走页内「关闭」钮 |
-  | `shot`（宣传） | CDP 点截图钮 → 主窗临时撑满工作区 → 拖拽框选 → **主屏 DC 抓帧**（覆盖窗 PrintWindow 有 DPI 虚拟化病，见 §3.6）→ CDP 点贴图钮拍贴图窗 → 还原主窗矩形 |
+  | `clip`（宣传） | 种演示条目（文本/链接/路径/降采样位图四型真写剪贴板）→ 唤剪贴板浮窗拍 3 帧全流程（列表 / 搜索框 `ys` 过滤 / 收浮窗起记事本收焦后重新唤出、合成 keydown 选中条目 Enter 直接粘贴进记事本）；收场走页内「关闭」钮 |
+  | `shot`（宣传） | CDP 点截图钮 → 主窗临时撑满工作区 → 拖拽框选 → **主屏 DC 抓帧**（覆盖窗 PrintWindow 有 DPI 虚拟化病，见 §3.5）→ CDP 点贴图钮拍贴图窗（透明 pad 余量按 alpha 阈值裁到内容本体）→ 还原主窗矩形 |
 - **过程帧机制**：`preview`/`gsearch` 场景内置操作前帧；工具场景 hashtable 开关
   `preShot`（默认参数态）/`fillText`+`fillTarget`（CDP 找值含目标的输入框替换
   文本）/`drill`（空间分析色块下钻）/`chips`+`waitAfter`（常用任务加规则）。
@@ -215,6 +215,24 @@
   独立 title，旧版按「X-Dir 截图」找贴图窗三轮全空，而日志实锤贴图窗每轮
   都建成并 show（2026-12-06 翻车主因之二）；找贴图窗按「X-Dir 贴图」全 PID
   枚举即得，收窗 Esc 不奏效再走页内合成 Escape keydown。
+- **贴图窗帧必须裁掉 pad 黑框，且 alpha 裁切无效**——窗口 = 内容区外扩 pad
+  阴影（36×scale 物理像素）；PrintWindow 对透明面丢 alpha，pad 区渲染成
+  **不透明黑**，`Trim-AlphaBBox`（alpha 阈值包围盒）裁不掉（2026-12-06 用户
+  反馈「黑边太大」后二轮实测）。正解 = 从贴图页 CDP 查 `<img>` 内容矩形
+  getBoundingClientRect，按窗口实际尺寸 / document client 尺寸比尺换算
+  物理坐标，对 PrintWindow 位图几何裁切 + 圆角蒙版；Trim 仅作兜底。
+- **剪贴板「直接粘贴」帧的输入窗口用记事本**——直接粘贴目标 = 呼出时刻的
+  前台窗口：先收浮窗 → 起空白记事本收焦 → 点顶栏剪贴板钮重新唤出（CDP
+  点击不依赖 OS 焦点）→ 合成 keydown 选中条目（window 级捕获监听不查
+  isTrusted）→ Enter 触发回写+还焦点+Ctrl+V，PrintWindow 记事本成帧；
+  收场 taskkill /T /F 记事本（内容未保存也强杀，无弹窗）。
+- **起记事本三坑**：① 裸 `notepad` 命中 Win11 应用执行别名，Start-Process
+  抛「系统找不到所需的全部信息」且 PID 是 stub 的（真窗口属另一进程）——
+  一律 `$env:SystemRoot\System32\notepad.exe` 全路径 + 按标题枚举拿 HWND/PID；
+  ② 标题双语：本机 Win11 记事本标题 = 「无标题 - Notepad」（应用语言不随
+  系统 zh-CN），只找「记事本」恒落空；③ 冷启动 >10s，等待要给足 20s 级，
+  且启动前先快照既有 Notepad 窗排除（防把粘贴打进残留窗、捕获到旧内容）。
+  共三坑全实机复现（2026-12-06）。
 - **shot 场景主窗临时撑满工作区拍完必须还原**（finally `SetWindowPos` 回原
   矩形），桌面图标/真实墙纸免入镜，且不污染后续场景取景。
 
