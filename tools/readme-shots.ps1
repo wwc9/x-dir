@@ -1255,8 +1255,11 @@ try {
             Start-Sleep -Milliseconds 600   # 去罩后首绘余量（十字线/放大镜同帧原子呈现）
             $wr = New-Object RN+RECT
             [RN]::GetWindowRect($hwnd, [ref]$wr) | Out-Null
-            $fx1 = $wr.L + [int](($wr.R - $wr.L) * 0.06); $fy1 = $wr.T + [int](($wr.B - $wr.T) * 0.19)
-            $fx2 = $wr.L + [int](($wr.R - $wr.L) * 0.45); $fy2 = $wr.T + [int](($wr.B - $wr.T) * 0.40)
+            # 框选区 = 预览网格表格实际边界（4 列表约占窗口 x 0.048–0.391、
+            # y 0.131–0.304，实测自 3840×2160 撑满口径）外扩 ~1% 余量——
+            # 选区歪出表格会带一片空白玻璃（2026-12-07 用户反馈「截歪了」）
+            $fx1 = $wr.L + [int](($wr.R - $wr.L) * 0.044); $fy1 = $wr.T + [int](($wr.B - $wr.T) * 0.126)
+            $fx2 = $wr.L + [int](($wr.R - $wr.L) * 0.395); $fy2 = $wr.T + [int](($wr.B - $wr.T) * 0.310)
             [void][RN]::SetCursorPos($fx1, $fy1)
             Start-Sleep -Milliseconds 250
             [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)   # LEFTDOWN
@@ -1370,12 +1373,13 @@ try {
             }
             if (-not $pv2) { throw "预览未切换到 2 月表（对比构图失败）" }
             Start-Sleep -Milliseconds 900   # 2 月网格渲染落定
-            # trusted 序列整窗拖拽到面板右侧空白（贴图由 Rust 线程 125Hz 驱动，
-            # 零抖动跟随；中心点远离右上角悬停关闭钮）
+            # trusted 序列整窗拖到表格右侧紧邻处（内容左缘贴表格右缘 + 一条
+            # 缝、顶对齐表头——贴图由 Rust 线程 125Hz 驱动零抖动跟随；拖拽
+            # 中心远离右上角悬停关闭钮）。拖远到半屏外不直观（2026-12-07
+            # 用户反馈）
             $pinPad = [int](36 * $script:scale)
-            $tgtL = [int]($scrB.Width * 0.54) - $pinPad
-            $tgtT = [int]($scrB.Height * 0.46) - $pinPad
-            $ndx = $tgtL - $wrP.L; $ndy = $tgtT - $wrP.T
+            $tgtL = [int]($scrB.Width * 0.405) - $pinPad
+            $ndx = $tgtL - $wrP.L; $ndy = 0   # 顶行对齐，纯水平拖
             $pcx = [int](($wrP.L + $wrP.R) / 2); $pcy = [int](($wrP.T + $wrP.B) / 2)
             [void][RN]::SetCursorPos($pcx, $pcy)
             Start-Sleep -Milliseconds 250
@@ -1392,11 +1396,11 @@ try {
             if ([Math]::Abs(($wrP2.L - $wrP.L)) -lt 200 -and [Math]::Abs(($wrP2.T - $wrP.T)) -lt 200) {
                 throw "贴图未随拖拽移动（drift=$($wrP2.L - $wrP.L),$($wrP2.T - $wrP.T)）"
             }
-            # 对比构图帧 = 预览面板整幅（左 2 月网格、右 1 月贴图）
-            $mvX = $wr.L + [int](($wr.R - $wr.L) * 0.03)
-            $mvY = $wr.T + [int](($wr.B - $wr.T) * 0.06)
-            $mvW = [int](($wr.R - $wr.L) * 0.92)
-            $mvH = [int](($wr.B - $wr.T) * 0.80)
+            # 对比构图帧 = 表格 + 紧邻贴图的紧邻构图（不带远处空白）
+            $mvX = $wr.L + [int](($wr.R - $wr.L) * 0.025)
+            $mvY = $wr.T + [int](($wr.B - $wr.T) * 0.085)
+            $mvW = [int](($wr.R - $wr.L) * 0.80)
+            $mvH = [int](($wr.B - $wr.T) * 0.36)
             Shot-Region $mvX $mvY $mvW $mvH "shot-pin-move"
             # 收场：Esc 关预览浮层（焦点在主窗列表）→ 贴图窗没关就逐页合成
             # Escape（页面 target 标题全是「X-Dir 截图」，" *" 全池轮询；主窗
