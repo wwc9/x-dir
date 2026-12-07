@@ -186,6 +186,17 @@ export function splitNoteCredit(
   if (last < note.length) parts.push({ text: note.slice(last), credit: false });
   return parts.length ? parts : [{ text: note, credit: false }];
 }
+
+/** 条目拆解为标题行与描述行（2026-12-07 用户需求：标题/描述换行分开、
+ *  描述小一号浅色）。zh 分隔 = 「——」，en 分隔 = 「— 」；无分隔符整条
+ *  作为标题（描述为空串不渲染） */
+export function splitNoteHeadDesc(note: string): { head: string; desc: string } {
+  const zh = note.indexOf("——");
+  if (zh >= 0) return { head: note.slice(0, zh).trimEnd(), desc: note.slice(zh + 2).trim() };
+  const en = note.indexOf("— ");
+  if (en >= 0) return { head: note.slice(0, en).trimEnd(), desc: note.slice(en + 1).trim() };
+  return { head: note, desc: "" };
+}
 `;
 
 writeFileSync(join(ROOT, "src", "lib", "updateHistory.ts"), out, "utf8");

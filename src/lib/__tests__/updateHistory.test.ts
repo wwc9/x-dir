@@ -3,7 +3,7 @@
 // 条目内「（感谢@名字）」/(Thanks @名字) 由渲染端以主题色单独标记；
 // notes = { zh, en } 双语行，随界面语言选择（2026-12-07 用户需求）。
 import { describe, expect, it } from "vitest";
-import { UPDATE_HISTORY, splitNoteCredit } from "../updateHistory";
+import { UPDATE_HISTORY, splitNoteCredit, splitNoteHeadDesc } from "../updateHistory";
 
 describe("updateHistory 数据", () => {
   it("版本新在前且首版为 v0.5.0", () => {
@@ -67,5 +67,25 @@ describe("splitNoteCredit 致谢拆分", () => {
 
   it("空串兜底：返回单个空段", () => {
     expect(splitNoteCredit("")).toEqual([{ text: "", credit: false }]);
+  });
+});
+
+describe("splitNoteHeadDesc 标题/描述拆行", () => {
+  it("中文条目按「——」拆分", () => {
+    expect(splitNoteHeadDesc("✨ 新增 功能X（感谢@a） —— 描述文本")).toEqual({
+      head: "✨ 新增 功能X（感谢@a）",
+      desc: "描述文本",
+    });
+  });
+
+  it("英文条目按「— 」拆分", () => {
+    expect(splitNoteHeadDesc("✨ Added Feature X (Thanks @Yo) — desc text")).toEqual({
+      head: "✨ Added Feature X (Thanks @Yo)",
+      desc: "desc text",
+    });
+  });
+
+  it("无分隔符：整条作为标题，描述为空", () => {
+    expect(splitNoteHeadDesc("早期版本")).toEqual({ head: "早期版本", desc: "" });
   });
 });

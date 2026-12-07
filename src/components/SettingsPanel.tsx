@@ -39,7 +39,7 @@ import { ZOOM_STEPS } from "../lib/zoom";
 import { DENSITY } from "../lib/tokens";
 import { SHORTCUT_GROUPS } from "../lib/shortcuts";
 import { CLI_ARG_GROUPS, cliExampleArgs } from "../lib/cliArgs";
-import { UPDATE_HISTORY, splitNoteCredit } from "../lib/updateHistory";
+import { UPDATE_HISTORY, splitNoteCredit, splitNoteHeadDesc } from "../lib/updateHistory";
 import { hotkeySpecs } from "../lib/hotkey";
 import { setThemeWithFx, settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
@@ -1223,12 +1223,14 @@ export function SettingsPanel() {
                       {cur && <span className="np-uhist-cur">{t("当前版本")}</span>}
                       <span className="np-uhist-date">{v.date}</span>
                     </div>
-                    <ul className="np-uhist-notes">
-                      {v.notes.map((n, i) => {
-                        const text = lang === "en" ? n.en : n.zh;
-                        return (
-                          <li key={i}>
-                            {splitNoteCredit(text).map((p, j) =>
+                  <ul className="np-uhist-notes">
+                    {v.notes.map((n, i) => {
+                      const text = lang === "en" ? n.en : n.zh;
+                      const { head, desc } = splitNoteHeadDesc(text);
+                      return (
+                        <li key={i}>
+                          <div className="np-uhist-note-title">
+                            {splitNoteCredit(head).map((p, j) =>
                               p.credit ? (
                                 <span key={j} className="np-uhist-credit">
                                   {p.text}
@@ -1237,10 +1239,12 @@ export function SettingsPanel() {
                                 <span key={j}>{p.text}</span>
                               ),
                             )}
-                          </li>
-                        );
-                      })}
-                    </ul>
+                          </div>
+                          {desc && <div className="np-uhist-note-desc">{desc}</div>}
+                        </li>
+                      );
+                    })}
+                  </ul>
                   </section>
                 );
               })}

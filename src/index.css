@@ -2851,12 +2851,24 @@ html.bp6-dark .np-accent-dot {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
 }
+/* 条目两行结构（2026-12-07 用户需求）：标题行正文 13px，描述行降辅助档
+   11px 浅色（muted）独立一行 */
 .np-uhist-notes li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.np-uhist-note-title {
   font-size: var(--np-font-ui);
   color: var(--np-fg);
-  line-height: 1.5;
+  line-height: 1.45;
+}
+.np-uhist-note-desc {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  line-height: 1.45;
 }
 .np-set-pathline .bp6-button {
   flex: none;
