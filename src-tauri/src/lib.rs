@@ -380,6 +380,8 @@ pub fn run() {
             commands::config_cmds::get_launch_args,
             commands::cli_cmds::cli_take_open,
             commands::cli_cmds::cli_query_reply,
+            commands::cli_cmds::cli_exe_path,
+            commands::cli_cmds::cli_example_run,
             commands::config_cmds::list_workspaces,
             commands::config_cmds::load_workspace,
             commands::config_cmds::save_workspace,

@@ -16,6 +16,7 @@ import {
   CalendarDays,
   Camera,
   ClipboardList,
+  Copy,
   Download,
   Files,
   Gauge,
@@ -35,7 +36,7 @@ import { api, type ColorRule, type SortKey, type SystemInfo, type TagColor, type
 import { ZOOM_STEPS } from "../lib/zoom";
 import { DENSITY } from "../lib/tokens";
 import { SHORTCUT_GROUPS } from "../lib/shortcuts";
-import { CLI_ARG_GROUPS } from "../lib/cliArgs";
+import { CLI_ARG_GROUPS, cliExampleArgs } from "../lib/cliArgs";
 import { hotkeySpecs } from "../lib/hotkey";
 import { setThemeWithFx, settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
@@ -185,6 +186,16 @@ export function SettingsPanel() {
       setNavQuery("");
     }
   }, [settingsTab]);
+
+  /** CLI 示例用的当前 exe 路径（设置 → 命令参数，2026-12-07）：进该页才拉取一次 */
+  const [cliExe, setCliExe] = useState<string | null>(null);
+  useEffect(() => {
+    if (tab !== "cli" || cliExe) return;
+    api
+      .cliExePath()
+      .then(setCliExe)
+      .catch(() => undefined);
+  }, [tab, cliExe]);
 
   /** 清空最近 N 天剪贴板条目：确认弹窗 → 命令（置顶/收藏豁免）→ 回执条数 */
   const clearRecentClips = async () => {
@@ -1141,23 +1152,66 @@ export function SettingsPanel() {
             </SetRow>
           </>
         )}
+        {tab === "cli" && (
+          <div className="np-set-hint">
+            {cliExe
+              ? `${t("当前程序路径（示例命令已按它生成）")}：${cliExe}`
+              : t("正在读取程序路径…")}
+          </div>
+        )}
         {tab === "cli" &&
           CLI_ARG_GROUPS.map((g) => (
             <section key={g.title}>
               <div className="np-set-group-title">{t(g.title)}</div>
-              {g.items.map((it) => (
-                <SetRow
-                  key={it.id}
-                  label={t(it.name)}
-                  desc={
-                    it.example
-                      ? `${t(it.desc)}（${t("示例")}：${it.example}）`
-                      : t(it.desc)
-                  }
-                >
-                  <span />
-                </SetRow>
-              ))}
+              {g.items.map((it) => {
+                const resolved =
+                  cliExe && it.example
+                    ? `${cliExe} ${cliExampleArgs(it.example)}`
+                    : null;
+                return (
+                  <div className="np-set-row" key={it.id}>
+                    <div className="np-set-info">
+                      <span className="np-set-label">{t(it.name)}</span>
+                      <span className="np-set-desc">{t(it.desc)}</span>
+                      {resolved && <span className="np-cli-cmd">{resolved}</span>}
+                    </div>
+                    {it.example && (
+                      <div className="np-cli-actions">
+                        <Button
+                          minimal
+                          size="small"
+                          icon={ic(Copy)}
+                          text={t("复制")}
+                          title={t("复制示例命令")}
+                          onClick={() => {
+                            if (!resolved) return;
+                            navigator.clipboard.writeText(resolved).then(
+                              () => useUi.getState().toast(t("已复制")),
+                              () => useUi.getState().toast(t("复制失败"), "error"),
+                            );
+                          }}
+                        />
+                        <Button
+                          minimal
+                          size="small"
+                          icon={ic(Terminal)}
+                          text={t("运行")}
+                          title={t("在新 cmd 窗口试运行（保留窗口查看输出）")}
+                          onClick={() => {
+                            void api
+                              .cliRunExample(cliExampleArgs(it.example ?? ""))
+                              .catch((err) =>
+                                useUi
+                                  .getState()
+                                  .toast(t("运行失败：{e}", { e: String(err) }), "error"),
+                              );
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </section>
           ))}
         {tab === "cli" && (

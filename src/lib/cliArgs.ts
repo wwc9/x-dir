@@ -13,6 +13,12 @@ export interface CliArgGroup {
   items: CliArgItem[];
 }
 
+/** 示例 → 实参串：剥掉文档用可执行名前缀（X-Dir.exe），供设置页「运行」拼上
+ *  当前真实 exe 路径（Rust cli_exe_path）；无前缀则原样返回 */
+export function cliExampleArgs(example: string): string {
+  return example.replace(/^"?X-Dir\.exe"?\s+/i, "");
+}
+
 export const CLI_ARG_GROUPS: CliArgGroup[] = [
   {
     title: "打开类",

@@ -1241,6 +1241,10 @@ export const api = {
   /** CLI 查询应答（§3.4）：cli-query 事件 → 前端取选中/目录快照 → 回传管道线程 */
   cliQueryReply: (id: string, data: CliQueryReplyData) =>
     cmd<boolean>("cli_query_reply", { id, data }),
+  /** CLI（设置「命令参数」页）：当前 exe 路径，示例命令按它生成 */
+  cliExePath: () => cmd<string>("cli_exe_path"),
+  /** CLI（设置「命令参数」页）：示例在新可见 cmd 窗口试运行（/K 保留窗口看输出） */
+  cliRunExample: (args: string) => cmd<void>("cli_example_run", { args }),
   watchDir: (path: string) => cmd<void>("watch_dir", { path }),
   unwatchDir: (path: string) => cmd<void>("unwatch_dir", { path }),
   setClipboardFiles: (paths: string[], cut: boolean) =>

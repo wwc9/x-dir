@@ -13,3 +13,30 @@ pub fn cli_take_open() -> Option<crate::cli_instance::OpenForward> {
 pub fn cli_query_reply(id: String, data: serde_json::Value) -> bool {
     crate::cli_instance::deliver_query_reply(&id, data)
 }
+
+/// 当前主程序 exe 路径（设置「命令参数」页示例命令按它生成）
+#[tauri::command]
+pub fn cli_exe_path() -> Result<String, String> {
+    std::env::current_exe()
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| format!("无法获取程序路径（{e}）"))
+}
+
+/// 设置「命令参数」页示例「运行」：在新可见 cmd 窗口执行 "<exe> <args>"，/K
+/// 保留窗口看输出（查询类结果、退出码直接可见）。外层 cmd 以 CREATE_NO_WINDOW
+/// 隐藏防闪窗，start 弹出可见窗口；raw_arg 绕过 std 自动引号包裹——cmd /K 的
+/// 嵌套引号规则靠首尾成对引号剥离（""exe" args"）
+#[tauri::command]
+pub fn cli_example_run(args: String) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let exe = std::env::current_exe().map_err(|e| format!("无法获取程序路径（{e}）"))?;
+    let inner = format!("\"{}\" {}", exe.to_string_lossy(), args);
+    std::process::Command::new("cmd")
+        .raw_arg("/C")
+        .raw_arg(format!("start \"X-Dir CLI\" cmd /K \"{inner}\""))
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| format!("无法启动 cmd（{e}）"))?;
+    Ok(())
+}

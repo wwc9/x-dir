@@ -2160,6 +2160,12 @@ export const EN: Record<string, string> = {
   "检查更新并输出结果（当前/最新版本、下载地址；独立执行不经运行实例；只报告不下载不安装）": "Check for updates and print the result (current / latest version, download URL; runs standalone without the running instance; reports only, never downloads or installs)",
   "前缀 --x / /x / -x 等价、大小写不敏感；未知参数报错退出（1）。退出码：0 成功、1 参数错误、2 查询失败（无实例/超时/检查失败）。权威定义：docs/cli-interface.md": "Prefixes --x / /x / -x are equivalent and case-insensitive; unknown flags exit with code 1. Exit codes: 0 success, 1 bad args, 2 query failure (no instance / timeout / check failed). Authoritative spec: docs/cli-interface.md",
   "路径不存在：{p}": "Path not found: {p}",
+  "运行": "Run",
+  "复制示例命令": "Copy example command",
+  "在新 cmd 窗口试运行（保留窗口查看输出）": "Try the command in a new cmd window (the window stays open so you can read the output)",
+  "当前程序路径（示例命令已按它生成）": "Current executable path (example commands are generated from it)",
+  "正在读取程序路径…": "Reading program path…",
+  "运行失败：{e}": "Run failed: {e}",
 };
 
 /** 翻译：zh 原样返回；en 查词典、未收录回落中文；params 替换 {x} 占位符 */
