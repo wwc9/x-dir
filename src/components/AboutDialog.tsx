@@ -156,9 +156,9 @@ export function AboutDialog() {
       icon={ic(Info)}
       canOutsideClickClose
       className="np-dialog"
-      /* 宽度按 1/--np-ui-zoom 补偿（缩放恒比，ui-standards §4.7）：与设置浮窗
-         同口径——缩放只作用内容，外框占窗比例恒定 */
-      style={{ width: "min(calc(680px / var(--np-ui-zoom, 1)), 92vw)" }}
+      /* 宽度：≤125% 按 1/--np-ui-zoom 补偿，>125% 保底 560 CSS（双栏内容
+         可用性优先，与设置浮窗同口径；92vw 兜底永不溢出窗口） */
+      style={{ width: "min(max(560px, calc(680px / var(--np-ui-zoom, 1))), 92vw)" }}
     >
       <DialogBody>
         {/* 左右分栏（2026-11-06 用户需求）：左 = 身份/简介/固定信息/设备环境，

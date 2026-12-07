@@ -2521,6 +2521,29 @@ body.np-col-resizing .np-menued-grip::after {
   min-width: 0;
   display: flex;
   align-items: stretch;
+  /* 收纳梯度载体（2026-12-07）：高缩放档 92vw 兜底把浮窗压到下限之下时，
+     左导航折叠成图标列把宽度还给内容区（下方 @container） */
+  container-type: inline-size;
+}
+/* 窄框收纳（框宽 < 560 = 宽度下限档）：导航收成 48px 图标列——搜索框与
+   文字标签隐藏（图标钮带 data-tip 承载可发现性），搜索命中清单随之隐藏 */
+@container (max-width: 559px) {
+  .np-settings-nav {
+    width: 48px;
+    padding-right: 6px;
+  }
+  .np-settings-nav .np-settings-search,
+  .np-settings-nav .np-settings-hit,
+  .np-settings-nav .np-settings-nohit {
+    display: none;
+  }
+  .np-settings-nav-item {
+    justify-content: center;
+    padding: 0;
+  }
+  .np-settings-nav-item span {
+    display: none;
+  }
 }
 .np-settings-nav {
   flex: 0 0 auto;

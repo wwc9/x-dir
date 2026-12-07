@@ -320,9 +320,10 @@ export function SettingsPanel() {
       icon={ic(Settings)}
       canOutsideClickClose
       className="np-dialog np-settingsdlg"
-      /* 宽度按 1/--np-ui-zoom 补偿（2026-12-07 用户需求）：WebView 缩放只作用
-         内容，外框占窗比例恒定——92vw 项本就是视窗比例不随缩放，仅 px 档补偿 */
-      style={{ width: "min(calc(720px / var(--np-ui-zoom, 1)), 92vw)" }}
+      /* 宽度：≤125% 按 1/--np-ui-zoom 补偿（占窗比例恒定）；>125% 起保底
+         560 CSS（2026-12-07 用户反馈「175% 时设置页不能看了」——恒比外框
+         在高缩放档会把内容区压瘪，下限保内容可用；92vw 兜底永不溢出窗口） */
+      style={{ width: "min(max(560px, calc(720px / var(--np-ui-zoom, 1))), 92vw)" }}
     >
       <DialogBody>
         <div className="np-settings">
@@ -370,6 +371,8 @@ export function SettingsPanel() {
               key={tb.id}
               className={`np-settings-nav-item ${tab === tb.id ? "is-on" : ""}`}
               onClick={() => setTab(tb.id)}
+              /* 窄框折叠态（@container 导航收成图标列）标签隐藏，提示承载可发现性 */
+              data-tip={t(tb.label)}
             >
               <AppIcon icon={tb.icon} size={DENSITY.iconSm} />
               <span className="np-ellipsis">{t(tb.label)}</span>
