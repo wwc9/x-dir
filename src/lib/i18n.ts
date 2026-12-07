@@ -2149,6 +2149,8 @@ export const EN: Record<string, string> = {
   "版本发布记录": "Release log",
   "当前版本": "Current version",
   "每个版本发布的更新内容，新版本在最上": "What each release shipped, newest first",
+  "Gitee 开源地址": "Gitee repository",
+  "GitHub 开源地址": "GitHub repository",
   "打开类": "Open",
   "查询类（只读）": "Query (read-only)",
   "工具类": "Tools",

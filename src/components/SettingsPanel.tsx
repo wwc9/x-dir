@@ -40,11 +40,13 @@ import { DENSITY } from "../lib/tokens";
 import { SHORTCUT_GROUPS } from "../lib/shortcuts";
 import { CLI_ARG_GROUPS, cliExampleArgs } from "../lib/cliArgs";
 import { UPDATE_HISTORY, splitNoteCredit, splitNoteHeadDesc } from "../lib/updateHistory";
+import { REPO_URLS } from "../lib/update";
 import { hotkeySpecs } from "../lib/hotkey";
 import { setThemeWithFx, settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
-import { AppIcon, ic } from "./AppIcon";
+import { AppIcon, GiteeIcon, GithubIcon, ic } from "./AppIcon";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { HotkeyRecorder } from "./HotkeyRecorder";
 import { Seg } from "./ImgDialogs";
 import { PERF_TABLE, detectTier, type PerfTier } from "../lib/perf";
@@ -1191,27 +1193,46 @@ export function SettingsPanel() {
                 版本清单在下方独立内滚容器滚动——内容永不经过目录下方，
                 规避对话框内 backdrop-filter 采样失效的穿透陷阱 */}
             <div className="np-uhist-top">
-              <div className="np-uhist-intro">{t("每个版本发布的更新内容，新版本在最上")}</div>
-              {/* 版本目录（2026-12-07 用户需求）：chip 行点击平滑跳转到对应版本块 */}
-              <nav className="np-uhist-toc">
-                {UPDATE_HISTORY.map((v) => {
-                  const cur = curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
-                  return (
-                    <button
-                      key={v.version}
-                      className={`np-uhist-toc-item${cur ? " is-cur" : ""}`}
-                      data-tip={`${v.version} · ${v.date}`}
-                      onClick={() =>
-                        document
-                          .getElementById(`uhist-${v.version}`)
-                          ?.scrollIntoView({ behavior: "smooth", block: "start" })
-                      }
-                    >
-                      {v.version}
-                    </button>
-                  );
-                })}
-              </nav>
+              <div className="np-uhist-headcol">
+                <div className="np-uhist-intro">{t("每个版本发布的更新内容，新版本在最上")}</div>
+                {/* 版本目录（2026-12-07 用户需求）：chip 行点击平滑跳转到对应版本块 */}
+                <nav className="np-uhist-toc">
+                  {UPDATE_HISTORY.map((v) => {
+                    const cur = curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
+                    return (
+                      <button
+                        key={v.version}
+                        className={`np-uhist-toc-item${cur ? " is-cur" : ""}`}
+                        data-tip={`${v.version} · ${v.date}`}
+                        onClick={() =>
+                          document
+                            .getElementById(`uhist-${v.version}`)
+                            ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                        }
+                      >
+                        {v.version}
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+              {/* 仓库跳转（2026-12-07 用户需求）：右上角 Gitee / GitHub 开源地址 */}
+              <div className="np-uhist-srcs">
+                <Button
+                  minimal
+                  size="small"
+                  icon={ic(GiteeIcon)}
+                  data-tip={t("Gitee 开源地址")}
+                  onClick={() => void openUrl(REPO_URLS.gitee).catch(() => undefined)}
+                />
+                <Button
+                  minimal
+                  size="small"
+                  icon={ic(GithubIcon)}
+                  data-tip={t("GitHub 开源地址")}
+                  onClick={() => void openUrl(REPO_URLS.github).catch(() => undefined)}
+                />
+              </div>
             </div>
             <div className="np-uhist-list">
               {UPDATE_HISTORY.map((v) => {

@@ -2554,7 +2554,10 @@ body.np-col-resizing .np-menued-grip::after {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 4px 10px 4px 0;
+  /* 左 4px：导航是 overflow 滚动容器（13 分类兜底），搜索框聚焦 ring 与
+     圆角贴边会被容器裁切（2026-12-07 用户反馈「左边框不完整」）——
+     内容整体内缩让出裁切边距 */
+  padding: 4px 10px 4px 4px;
   border-right: 1px solid var(--np-hairline);
   /* 13 分类（2026-12-07 增「更新历史」）：内容超高时导航列内滚动，
      不撑破浮窗（高缩放档下内容区 CSS 高度变小，此项是兜底） */
@@ -2771,7 +2774,21 @@ html.bp6-dark .np-accent-dot {
 }
 .np-uhist-top {
   flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--np-gutter);
   padding-bottom: 2px;
+}
+.np-uhist-headcol {
+  flex: 1;
+  min-width: 0;
+}
+/* 仓库跳转（2026-12-07 用户需求）：右上角 Gitee / GitHub 开源地址钮 */
+.np-uhist-srcs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 /* 版本清单独立内滚容器 */
 .np-uhist-list {
