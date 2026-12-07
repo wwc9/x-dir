@@ -1216,7 +1216,7 @@ export function SettingsPanel() {
           ))}
         {tab === "cli" && (
           <div className="np-set-hint">
-            {t("前缀 --x / /x / -x 等价；未知参数报错（退出码 1）；查询类需 X-Dir 正在运行（否则退出码 2）。详见 docs/cli-interface.md")}
+            {t("定位/选中速记：--locate = 当前标签+选中；--select = 新标签+选中；--set-selection = 仅选中不导航；--goto = 仅跳转不选中。前缀 --x / /x / -x 等价；未知参数报错（退出码 1）；查询类需 X-Dir 正在运行（否则退出码 2）。详见 docs/cli-interface.md")}
           </div>
         )}
         </div>
