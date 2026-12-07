@@ -33,6 +33,10 @@ pub struct OpenInstruction {
     /// 标签多选，§3.3）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub select: Option<Vec<CliTarget>>,
+    /// --set-selection <名称|路径>…：当前文件夹内选中模式（不导航，§3.3）。
+    /// token 原样保留不绝对化——前端按文件名与焦点标签当前目录条目匹配
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set_selection: Option<Vec<CliTarget>>,
     /// 位置路径（1 个 = 焦点窗格新标签；2 个 = 左/右窗格；≥3 截断为前两个；
     /// 文件路径自动按新标签定位处理）
     pub paths: Vec<CliTarget>,
@@ -90,6 +94,7 @@ const KNOWN_FLAGS: &[&str] = &[
     "version",
     "select",
     "locate",
+    "set-selection",
     "new",
     "minimized",
     "config",
@@ -146,6 +151,8 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
     let mut select_raw: Vec<String> = Vec::new();
     let mut locate_mode = false;
     let mut locate_raw: Vec<String> = Vec::new();
+    let mut set_sel_mode = false;
+    let mut set_sel_raw: Vec<String> = Vec::new();
     let mut paths_raw: Vec<String> = Vec::new();
     let mut new_instance = false;
     let mut minimized = false;
@@ -168,6 +175,8 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
                 select_raw.push(raw.clone());
             } else if locate_mode {
                 locate_raw.push(raw.clone());
+            } else if set_sel_mode {
+                set_sel_raw.push(raw.clone());
             } else {
                 paths_raw.push(raw.clone());
             }
@@ -188,6 +197,13 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
                 locate_mode = true;
                 match val {
                     Some(v) if !v.is_empty() => locate_raw.push(v),
+                    _ => {}
+                }
+            }
+            "set-selection" => {
+                set_sel_mode = true;
+                match val {
+                    Some(v) if !v.is_empty() => set_sel_raw.push(v),
                     _ => {}
                 }
             }
@@ -261,10 +277,17 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
     }
 
     let has_query = selection || cwd_q;
-    let has_open = !paths_raw.is_empty() || select_mode || locate_mode || new_instance || minimized;
-    if select_mode && locate_mode {
+    let has_open = !paths_raw.is_empty()
+        || select_mode
+        || locate_mode
+        || set_sel_mode
+        || new_instance
+        || minimized;
+    // 三种定位/选中模式互斥（焦点标签定位 / 新标签定位 / 当前文件夹内选中）
+    let locate_like = select_mode as u8 + locate_mode as u8 + set_sel_mode as u8;
+    if locate_like > 1 {
         return Err(CliError::Conflict(
-            "--locate 与 --select 互斥（焦点标签定位 / 新标签定位不能混用）".into(),
+            "--locate / --select / --set-selection 互斥（不能混用多种定位或选中模式）".into(),
         ));
     }
     if json && !(has_query || check_updates) {
@@ -288,6 +311,9 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
     if locate_mode && locate_raw.is_empty() {
         return Err(CliError::MissingValue("--locate"));
     }
+    if set_sel_mode && set_sel_raw.is_empty() {
+        return Err(CliError::MissingValue("--set-selection"));
+    }
     // §3.1：≥3 个位置路径仅前两个生效，其余忽略
     paths_raw.truncate(2);
     let paths: Vec<CliTarget> = paths_raw.iter().map(|r| resolve_target(cwd, r)).collect();
@@ -303,6 +329,18 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
         CliCommand::Open(OpenInstruction {
             locate: locate_mode
                 .then(|| locate_raw.iter().map(|r| resolve_target(cwd, r)).collect()),
+            set_selection: set_sel_mode.then(|| {
+                set_sel_raw
+                    .iter()
+                    .map(|r| CliTarget {
+                        // 名称/路径原样保留（不按调用方 cwd 绝对化），前端按
+                        // 文件名与焦点标签当前目录条目匹配
+                        path: r.clone(),
+                        is_dir: false,
+                        missing: false,
+                    })
+                    .collect()
+            }),
             select: select_mode
                 .then(|| select_raw.iter().map(|r| resolve_target(cwd, r)).collect()),
             paths,
@@ -328,6 +366,7 @@ X-Dir 命令行接口（权威定义：docs/cli-interface.md）
   X-Dir.exe \"C:\\Photos\" \"D:\\Docs\"        左、右窗格各开一个
   X-Dir.exe --locate \"C:\\f.txt\"          焦点标签定位（当前标签导航过去并选中）
   X-Dir.exe --select \"C:\\f.txt\"          新标签定位（打开所在目录并选中）
+  X-Dir.exe --set-selection a.jpg b.jpg   当前文件夹内设为选中（不导航）
   X-Dir.exe --new \"C:\\Photos\"            强制新实例打开
   --minimized                            最小化启动且不抢焦点（开机自启场景）
   --config <目录>                        指定配置根目录（仅本次启动生效）
@@ -367,6 +406,7 @@ mod tests {
             CliCommand::Open(OpenInstruction {
                 locate: None,
                 select: None,
+                set_selection: None,
                 paths: vec![],
                 new_instance: false,
                 minimized: false,
@@ -565,6 +605,35 @@ mod tests {
         assert!(matches!(
             parse(&s(&["--select"]), &cwd()),
             Err(CliError::MissingValue("--select"))
+        ));
+    }
+
+    #[test]
+    fn set_selection_mode_and_three_way_conflict() {
+        let p = parse(&s(&["--set-selection", "a.jpg", "b.jpg"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        // token 原样保留（名称不按调用方 cwd 绝对化）
+        let sel = o.set_selection.as_ref().unwrap();
+        assert_eq!(sel.len(), 2);
+        assert_eq!(sel[0].path, "a.jpg");
+        // 三种定位/选中模式两两互斥
+        for pair in [
+            vec!["--locate", "C:\\a", "--select", "C:\\b"],
+            vec!["--locate", "C:\\a", "--set-selection", "b.jpg"],
+            vec!["--select", "C:\\a", "--set-selection", "b.jpg"],
+        ] {
+            assert!(
+                matches!(parse(&s(&pair), &cwd()), Err(CliError::Conflict(_))),
+                "应冲突：{:?}",
+                pair
+            );
+        }
+        // 裸 --set-selection 无目标 = 缺值
+        assert!(matches!(
+            parse(&s(&["--set-selection"]), &cwd()),
+            Err(CliError::MissingValue("--set-selection"))
         ));
     }
 

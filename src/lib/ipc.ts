@@ -962,6 +962,8 @@ export interface CliOpenPayload {
   locate: CliPathTarget[] | null;
   /** --select：焦点窗格新标签页定位（§3.3） */
   select: CliPathTarget[] | null;
+  /** --set-selection：焦点标签当前文件夹内选中（token 为文件名或路径原样，§3.3） */
+  setSelection: CliPathTarget[] | null;
   paths: CliPathTarget[] | null;
 }
 

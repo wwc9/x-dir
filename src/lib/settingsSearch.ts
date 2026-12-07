@@ -77,6 +77,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "cli", title: "<路径> [路径]" },
   { tab: "cli", title: "--locate <路径>…" },
   { tab: "cli", title: "--select <路径>…" },
+  { tab: "cli", title: "--set-selection <名称|路径>…" },
   { tab: "cli", title: "--new" },
   { tab: "cli", title: "--minimized" },
   { tab: "cli", title: "--config <目录>" },

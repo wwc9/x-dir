@@ -61,6 +61,32 @@ export function applyCliOpen(p: CliOpenPayload): void {
   for (const { paneId, path } of assignPaneTargets((p.paths ?? []).map((x) => x.path), paneIds)) {
     openTarget(paneIds, paneId, (p.paths ?? []).find((x) => x.path === path) as CliPathTarget);
   }
+  // --set-selection：焦点标签当前文件夹内选中（§3.3）：名称/路径取文件名与当前
+  // 目录条目匹配（大小写不敏感，Windows FS 口径），命中设为多选，未命中提示
+  const setSel = p.setSelection ?? [];
+  if (setSel.length) {
+    const tabId = useLayout.getState().activeTabId();
+    if (!tabId) return;
+    const entries = getList(tabId)?.getSnapshot().entries ?? [];
+    const curPath = useLayout.getState().activePath();
+    const matched: string[] = [];
+    const missed: string[] = [];
+    for (const tok of setSel) {
+      const name = (fileNameOf(tok.path) || tok.path).toLowerCase();
+      const hit = entries.find((e) => e.name.toLowerCase() === name);
+      if (hit) matched.push(hit.path);
+      // 目录清单未含该名称时，绝对路径且父目录即当前目录 → 直接采用（清单可能
+      // 尚未加载完）；否则提示未找到
+      else if (parentPath(tok.path) === curPath) matched.push(tok.path);
+      else missed.push(name);
+    }
+    for (const m of missed) {
+      useUi.getState().toast(t("当前目录未找到：{p}", { p: m }), "error");
+    }
+    if (matched.length) {
+      usePanes.getState().setSelected(tabId, matched, matched[0]);
+    }
+  }
   // --select：新标签页定位（同父目录合并一个标签多选，跨父各一标签，§3.3）
   const select = p.select ?? [];
   if (select.length) {

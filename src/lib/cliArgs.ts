@@ -42,6 +42,12 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
         example: 'X-Dir.exe --select "D:\\a.jpg" "D:\\b.jpg"',
       },
       {
+        id: "set-selection",
+        name: "--set-selection <名称|路径>…",
+        desc: "在焦点窗格焦点标签的当前文件夹中把指定条目设为选中状态（多选，替换现有选中；不导航不新开标签）；输入文件名或完整路径（路径取文件名与当前目录匹配）",
+        example: "X-Dir.exe --set-selection a.jpg b.jpg",
+      },
+      {
         id: "new",
         name: "--new",
         desc: "忽略已有实例，强制启动新进程（可与路径参数组合）；此后新调用转发到最新实例",

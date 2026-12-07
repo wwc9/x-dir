@@ -158,6 +158,7 @@ pub fn launch_minimized() -> bool {
 pub struct OpenForward {
     pub locate: Option<Vec<crate::cli::CliTarget>>,
     pub select: Option<Vec<crate::cli::CliTarget>>,
+    pub set_selection: Option<Vec<crate::cli::CliTarget>>,
     pub paths: Vec<crate::cli::CliTarget>,
 }
 
@@ -165,6 +166,7 @@ pub fn take_open_forward() -> Option<OpenForward> {
     CLI_OPEN.get().map(|i| OpenForward {
         locate: i.locate.clone(),
         select: i.select.clone(),
+        set_selection: i.set_selection.clone(),
         paths: i.paths.clone(),
     })
 }
@@ -280,6 +282,7 @@ pub fn forward_open(inst: &OpenInstruction) -> bool {
         "op": "open",
         "locate": inst.locate,
         "select": inst.select,
+        "setSelection": inst.set_selection,
         "paths": inst.paths,
     });
     for _ in 0..3 {
@@ -400,6 +403,7 @@ fn handle_client(pipe: PipeHandle, app: tauri::AppHandle) {
                 let payload = json!({
                     "locate": v.get("locate"),
                     "select": v.get("select"),
+                    "setSelection": v.get("setSelection"),
                     "paths": v.get("paths"),
                 });
                 let _ = app.emit_to("main", "cli-open", payload);
