@@ -59,12 +59,22 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { id: "pane-focus-n", keys: ["Ctrl+1 ~ 9"], label: "聚焦第 N 窗格（布局 DFS 序）", scope: "global" },
       {
         id: "pane-focus-dir",
-        keys: ["Alt+← / → / ↑ / ↓"],
-        label: "焦点移至该方向最近的窗格；该方向无邻居窗格时退化为导航：Alt+← 后退 / Alt+→ 前进 / Alt+↑ 上级目录（资源管理器兼容）",
+        // 2026-12-07 用户定案「快捷键以 Windows 默认为准」：Alt+←/→/↑ 归还
+        // 资源管理器导航（无条件后退/前进/上级，不再被窗格焦点抢占），
+        // 窗格方向焦点整体让位 Alt+Shift+方向键（无邻居窗格时焦点不动）
+        keys: ["Alt+Shift+← / → / ↑ / ↓"],
+        label: "焦点移至该方向最近的窗格（Windows 默认导航键 Alt+← / → / ↑ 已归还后退 / 前进 / 上级目录，不被占用）",
         scope: "global",
       },
       { id: "pane-split", keys: ["Ctrl+Shift+H", "Ctrl+Shift+V"], label: "活动窗格横向 / 纵向分裂", scope: "global" },
-      { id: "pane-close", keys: ["Ctrl+Shift+W"], label: "关闭活动窗格", scope: "global" },
+      {
+        id: "pane-close",
+        // 2026-12-07 移自 Ctrl+Shift+W（资源管理器 = 关闭窗口，X-Dir 不绑窗口级）；
+        // MDI 子窗口关闭惯例，与 Ctrl+W 关标签构成阶梯
+        keys: ["Ctrl+F4"],
+        label: "关闭活动窗格",
+        scope: "global",
+      },
       {
         id: "copy-to-pane",
         keys: ["Ctrl+Shift+C"],
@@ -100,13 +110,35 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { id: "search-pane", keys: ["Ctrl+F"], label: "搜索当前文件夹（递归）", scope: "global" },
       {
         id: "view-filter",
-        keys: ["Ctrl+E"],
+        // 2026-12-07 移自 Ctrl+E（资源管理器 Ctrl+E = 聚焦搜索框；搜索由 Ctrl+F
+        // 承担）——应用内全盘搜索 2026-11-27 退役后空出的 Ctrl+Shift+F 回收复用
+        keys: ["Ctrl+Shift+F"],
         label: "视图内过滤当前文件夹（名称 / 拼音首字母，不递归；Esc 退出还原）",
         scope: "global",
       },
-      { id: "nav-up", keys: ["Backspace"], label: "上级目录", scope: "global" },
+      {
+        id: "nav-back-fwd",
+        keys: ["Alt+← / →"],
+        label: "后退 / 前进（资源管理器默认键位，作用于活动标签历史）",
+        scope: "global",
+      },
+      {
+        id: "nav-up",
+        // Alt+↑ = Win11 资源管理器默认上级键（2026-12-07 归还）；Backspace 沿用
+        // 经典 Explorer 上级语义（Win11 原生改为后退，此处刻意保留经典行为）
+        keys: ["Backspace", "Alt+↑"],
+        label: "上级目录",
+        scope: "global",
+      },
       { id: "refresh", keys: ["F5"], label: "刷新活动窗格", scope: "global" },
-      { id: "view-cycle", keys: ["F3"], label: "循环切换视图（详细信息 ↔ 列表 ↔ 缩略图）", scope: "global" },
+      {
+        id: "view-mode",
+        // 2026-12-07 移自 F3（资源管理器 F3 = 聚焦搜索框）；采用 Windows 视图模式
+        // Ctrl+Shift+数字 家族（Win11 Explorer 视图 = Ctrl+Shift+1..8）
+        keys: ["Ctrl+Shift+1", "Ctrl+Shift+2", "Ctrl+Shift+3"],
+        label: "视图直选：详细信息 / 列表 / 缩略图（导航栏视图下拉点击仍循环）",
+        scope: "global",
+      },
       { id: "mouse-nav", keys: ["鼠标 X1 / X2"], label: "后退 / 前进（活动标签历史）", scope: "component" },
     ],
   },

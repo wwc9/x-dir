@@ -37,7 +37,7 @@ export interface TabUi {
   /** 窗格搜索是否穿透子文件夹（2026-11-01）：false 仅当前目录（默认）、true 递归。
    *  搜索行为偏好，跨导航粘性（不随换目录重置，区别于 searchType） */
   searchDeep: boolean;
-  /** 视图内过滤（Ctrl+E）：非 null = 过滤态（值为过滤词，Rust 端 nameFilter）。
+  /** 视图内过滤（Ctrl+Shift+F）：非 null = 过滤态（值为过滤词，Rust 端 nameFilter）。
    *  与递归搜索（search）互斥展示：搜索浮层打开期间过滤条隐藏 */
   filter: string | null;
   /** 按路径记忆的选中集（导航离开时快照，回到该目录恢复；上限 SEL_MEMORY_MAX）。
@@ -115,7 +115,7 @@ interface PanesStore {
   setSearch(tabId: string, query: string | null): void;
   setSearchType(tabId: string, t: string): void;
   setSearchDeep(tabId: string, deep: boolean): void;
-  /** 视图内过滤（Ctrl+E）：null = 关闭；空串 = 过滤条开着待输入 */
+  /** 视图内过滤（Ctrl+Shift+F）：null = 关闭；空串 = 过滤条开着待输入 */
   setFilter(tabId: string, query: string | null): void;
   bumpRefresh(tabId: string): void;
   /** dirs 内目录有变更：immediate = 主动动作收尾同步刷新（零延迟）；缺省走

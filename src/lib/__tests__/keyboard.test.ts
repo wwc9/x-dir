@@ -283,9 +283,11 @@ describe("全局守卫", () => {
     expect(fire({ key: "r", ctrl: true }).prevented).toBe(true);
     expect(fire({ key: "p", ctrl: true }).prevented).toBe(true);
     useUi.setState({ dialog: null });
-    // 列表态：同样只拦截不动作（刷新走 F5 分支，Ctrl+R 无应用语义）
+    // 列表态：同样只拦截不动作（刷新走 F5 分支，Ctrl+R 无应用语义；
+    // F3 已释放给 Explorer 搜索框语义，2026-12-07 起只拦 WebView2 查找栏不动作）
     expect(fire({ key: "r", ctrl: true }).prevented).toBe(true);
     expect(fire({ key: "p", ctrl: true }).prevented).toBe(true);
+    expect(fire({ key: "F3" }).prevented).toBe(true);
     expect(h.onRefresh).not.toHaveBeenCalled();
   });
 });
@@ -302,11 +304,20 @@ describe("窗格与布局", () => {
     covered.add("pane-focus-n");
   });
 
-  it("pane-focus-dir：Alt+方向键调用最近窗格聚焦（无候选时保持原焦点）", () => {
+  it("pane-focus-dir：Alt+Shift+方向键调用最近窗格聚焦（无候选时保持原焦点）", () => {
     const before = useLayout.getState().activePaneId;
-    expect(fire({ key: "ArrowRight", alt: true }).prevented).toBe(true);
+    expect(fire({ key: "ArrowRight", alt: true, shift: true }).prevented).toBe(true);
     expect(useLayout.getState().activePaneId).toBe(before);
     covered.add("pane-focus-dir");
+  });
+
+  it("nav-back-fwd：Alt+← / → 活动标签历史后退 / 前进（Windows 默认，无条件生效）", () => {
+    usePanes.getState().navigate(tabId, "C:\\dir2");
+    fire({ key: "ArrowLeft", alt: true });
+    expect(usePanes.getState().currentPathOf(tabId)).toBe("C:\\dir");
+    fire({ key: "ArrowRight", alt: true });
+    expect(usePanes.getState().currentPathOf(tabId)).toBe("C:\\dir2");
+    covered.add("nav-back-fwd");
   });
 
   it("pane-split：Ctrl+Shift+H / V 横向与纵向分裂", () => {
@@ -317,9 +328,9 @@ describe("窗格与布局", () => {
     covered.add("pane-split");
   });
 
-  it("pane-close：Ctrl+Shift+W 触发活动窗格关闭确认", () => {
+  it("pane-close：Ctrl+F4 触发活动窗格关闭确认", () => {
     const active = useLayout.getState().activePaneId!;
-    fire({ key: "W", ctrl: true, shift: true });
+    fire({ key: "F4", ctrl: true });
     expect(uiFns.closePaneConfirmed).toHaveBeenCalledWith(active);
     covered.add("pane-close");
   });
@@ -383,8 +394,8 @@ describe("导航与视图", () => {
     covered.add("search-pane");
   });
 
-  it("view-filter：Ctrl+E 打开视图内过滤（空串待输入；Esc 分层退出）", () => {
-    fire({ key: "e", ctrl: true });
+  it("view-filter：Ctrl+Shift+F 打开视图内过滤（空串待输入；Esc 分层退出）", () => {
+    fire({ key: "f", ctrl: true, shift: true });
     expect(usePanes.getState().tabs[tabId]?.filter).toBe("");
     // 过滤词生效后 Esc：先关搜索/过滤，最后才清选择
     usePanes.getState().setFilter(tabId, "abc");
@@ -395,9 +406,11 @@ describe("导航与视图", () => {
     covered.add("view-filter");
   });
 
-  it("nav-up：Backspace 上级目录（路由到列表处理器）", () => {
+  it("nav-up：Backspace / Alt+↑ 上级目录（路由到列表处理器）", () => {
     fire({ key: "Backspace" });
     expect(h.onBackspace).toHaveBeenCalledOnce();
+    fire({ key: "ArrowUp", alt: true });
+    expect(h.onBackspace).toHaveBeenCalledTimes(2);
     covered.add("nav-up");
   });
 
@@ -407,16 +420,15 @@ describe("导航与视图", () => {
     covered.add("refresh");
   });
 
-  it("view-cycle：F3 在 详细信息 → 列表 → 缩略图 间循环", () => {
+  it("view-mode：Ctrl+Shift+1/2/3 直选 详细信息 / 列表 / 缩略图", () => {
     expect(usePanes.getState().tabs[tabId]?.viewMode).toBe("details");
-    fire({ key: "F3" });
+    fire({ key: "2", ctrl: true, shift: true });
     expect(usePanes.getState().tabs[tabId]?.viewMode).toBe("list");
-    fire({ key: "F3" });
-    // 2026-11-25 加 grid：详细信息 → 列表 → 缩略图 → 详细信息
+    fire({ key: "3", ctrl: true, shift: true });
     expect(usePanes.getState().tabs[tabId]?.viewMode).toBe("grid");
-    fire({ key: "F3" });
+    fire({ key: "1", ctrl: true, shift: true });
     expect(usePanes.getState().tabs[tabId]?.viewMode).toBe("details");
-    covered.add("view-cycle");
+    covered.add("view-mode");
   });
 });
 

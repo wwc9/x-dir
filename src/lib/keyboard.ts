@@ -90,12 +90,14 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
   const ctrl0 = e.ctrlKey || e.metaKey;
   // Esc 的任何取消路径都顺带清掉 type-ahead 缓冲与回显 pill（若在缓冲中）
   if (k0 === "Escape") typeAheadReset();
-  // WebView2 浏览器加速键（F5/Ctrl+R 重载、Ctrl+F 查找栏、Ctrl+P 打印）已在
-  // Rust 侧关闭（src-tauri lib.rs），此处兜底：这些键在任何早退分支（输入框
-  // 聚焦/模态守卫）都不得漏给 WebView2，否则整页重载（内存态全丢）/系统查找
-  // 栏/打印框会抢在应用前面。F5 拦截后继续下落，由下方正常分支刷新活动窗格。
+  // WebView2 浏览器加速键（F5/F3 重载与查找栏、Ctrl+R 重载、Ctrl+F 查找栏、
+  // Ctrl+P 打印）已在 Rust 侧关闭（src-tauri lib.rs），此处兜底：这些键在任何
+  // 早退分支（输入框聚焦/模态守卫）都不得漏给 WebView2，否则整页重载（内存态
+  // 全丢）/系统查找栏/打印框会抢在应用前面。F5 拦截后继续下落，由下方正常分支
+  // 刷新活动窗格；F3 已释放给 Explorer 搜索框语义（2026-12-07），只拦不动作
   if (
     k0 === "F5" ||
+    k0 === "F3" ||
     (ctrl0 && !e.altKey && ["r", "f", "p"].includes(k0.toLowerCase()))
   ) {
     e.preventDefault();
@@ -398,26 +400,35 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
   }
 
   // 窗格与标签
-  if (ctrl && /^[1-9]$/.test(k)) {
+  // Ctrl+Shift+1/2/3：视图三档直选（置于 Ctrl+数字 窗格聚焦之前；2026-12-07 移自
+  // F3——资源管理器 F3/Ctrl+E = 聚焦搜索框，采用 Windows 视图模式 Ctrl+Shift+数字 家族）
+  if (ctrl && e.shiftKey && ["1", "2", "3"].includes(k) && tabId) {
+    const order: ViewMode[] = ["details", "list", "grid"];
+    usePanes.getState().setView(tabId, order[Number(k) - 1]);
+    e.preventDefault();
+    return;
+  }
+  if (ctrl && !e.shiftKey && /^[1-9]$/.test(k)) {
     const target = dfsPanes(tree)[Number(k) - 1];
     if (target) useLayout.getState().setActive(target.id);
     e.preventDefault();
     return;
   }
-  if (e.altKey && k.startsWith("Arrow")) {
-    const moved = focusNearest(activePaneId, k.slice(5).toLowerCase() as Dir);
-    if (!moved) {
-      // Explorer 兼容退化（2026-11-25 规范化）：唯一窗格 / 该方向无邻居窗格时，
-      // Alt+← = 后退、Alt+→ = 前进、Alt+↑ = 上级目录（Win11 Alt+↑ 惯例）——
-      // 多窗格下方向键仍优先切焦点（Q-Dir 核心），不受影响
-      if (tabId) {
-        if (k === "ArrowLeft") usePanes.getState().back(tabId);
-        else if (k === "ArrowRight") usePanes.getState().forward(tabId);
-        else if (k === "ArrowUp") list?.onBackspace();
-      }
-      e.preventDefault();
-      return;
+  // Alt+←/→/↑：资源管理器默认导航，无条件生效（2026-12-07 用户定案「快捷键以
+  // Windows 默认为准」——不再被窗格焦点抢占；Alt+↓ 无 Explorer 语义不绑定）
+  if (e.altKey && !e.shiftKey && !e.ctrlKey && (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp")) {
+    if (tabId) {
+      if (k === "ArrowLeft") usePanes.getState().back(tabId);
+      else if (k === "ArrowRight") usePanes.getState().forward(tabId);
+      else list?.onBackspace();
     }
+    e.preventDefault();
+    return;
+  }
+  // Alt+Shift+方向键：焦点移至该方向最近的窗格（避开 Windows 默认导航键；
+  // 该方向无邻居窗格时保持原焦点不动——导航语义已在 Alt+裸方向键上）
+  if (e.altKey && e.shiftKey && !e.ctrlKey && k.startsWith("Arrow")) {
+    focusNearest(activePaneId, k.slice(5).toLowerCase() as Dir);
     e.preventDefault();
     return;
   }
@@ -433,6 +444,14 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
   }
   if (ctrl && e.shiftKey && lower === "n") {
     list?.onNewFolder();
+    e.preventDefault();
+    return;
+  }
+  // Ctrl+F4：关闭活动窗格（2026-12-07 移自 Ctrl+Shift+W——资源管理器
+  // Ctrl+Shift+W = 关闭窗口，X-Dir 不绑窗口级（Alt+F4/标题栏已有）；MDI 子窗口
+  // 关闭惯例，窗格 ≈ 子窗。Ctrl+W 关标签仍是资源管理器标签惯例，阶梯自洽）
+  if (ctrl && k === "F4" && !e.shiftKey && !e.altKey) {
+    closePaneConfirmed(activePaneId);
     e.preventDefault();
     return;
   }
@@ -467,8 +486,9 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
-  // Ctrl+F：打开/聚焦活动窗格的递归搜索框（V2 §3.2）
-  if (ctrl && lower === "f" && tabId) {
+  // Ctrl+F：打开/聚焦活动窗格的递归搜索框（V2 §3.2；排除 Shift——Ctrl+Shift+F
+  // 是下方视图内过滤，2026-12-07 移自 Ctrl+E 后与搜索同字母成组）
+  if (ctrl && !e.shiftKey && lower === "f" && tabId) {
     const cur = usePanes.getState().tabs[tabId];
     usePanes.getState().setSearch(tabId, cur?.search ?? "");
     requestAnimationFrame(() => {
@@ -481,9 +501,10 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
-  // Ctrl+E：视图内过滤（就地收窄当前目录，不递归；Esc 退出还原）。
-  // "此电脑"伪页无名称可过滤，不响应
-  if (ctrl && lower === "e" && tabId && usePanes.getState().currentPathOf(tabId) !== THIS_PC) {
+  // Ctrl+Shift+F：视图内过滤（就地收窄当前目录，不递归；Esc 退出还原）。
+  // 2026-12-07 移自 Ctrl+E——资源管理器 Ctrl+E = 聚焦搜索框（应用内全盘搜索
+  // 退役后空出的键位回收复用）。"此电脑"伪页无名称可过滤，不响应
+  if (ctrl && e.shiftKey && lower === "f" && tabId && usePanes.getState().currentPathOf(tabId) !== THIS_PC) {
     usePanes.getState().setFilter(tabId, usePanes.getState().tabs[tabId]?.filter ?? "");
     requestAnimationFrame(() => {
       (
@@ -502,14 +523,8 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
-  // F3：循环切换活动窗格视图（详细信息 → 列表 → 缩略图，2026-11-25 加 grid）
-  if (k === "F3" && pane && tabId) {
-    const order: ViewMode[] = ["details", "list", "grid"];
-    const cur = usePanes.getState().tabs[tabId]?.viewMode ?? "details";
-    usePanes.getState().setView(tabId, order[(order.indexOf(cur) + 1) % order.length]);
-    e.preventDefault();
-    return;
-  }
+  // F3 已释放（2026-12-07）：资源管理器 F3 = 聚焦搜索框，视图改 Ctrl+Shift+1/2/3
+  // 直选（分支见上），此处不再拦截——WebView2 兜底已对 Ctrl+F/系统键 preventDefault
   if (k === "F5") {
     list?.onRefresh(true);
     e.preventDefault();

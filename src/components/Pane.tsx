@@ -136,7 +136,7 @@ const TOOL_KBD: Record<string, string> = {
   newFolder: "Ctrl+Shift+N",
   search: "Ctrl+F",
   refresh: "F5",
-  view: "F3",
+  view: "Ctrl+Shift+1~3",
   splitH: "Ctrl+Shift+H",
   splitV: "Ctrl+Shift+V",
   open: "Enter",
@@ -180,7 +180,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
   const searching = (ui?.search ?? null) !== null;
   const filtering = (ui?.filter ?? null) !== null;
 
-  // ── 视图过滤条（Ctrl+E）本地输入：200ms 防抖提交到 panes.filter，
+  // ── 视图过滤条（Ctrl+Shift+F）本地输入：200ms 防抖提交到 panes.filter，
   //    FileList 以 nameFilter 取数；关闭即清本地态与在途防抖 ──
   const [ftext, setFtext] = useState("");
   const fDebounce = useRef<number | undefined>(undefined);
@@ -898,7 +898,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
         </div>
       );
     }
-    // 视图类型下拉（F3 仍可循环切换）；PopoverNext 不透传 className，档位类挂 wrapper
+    // 视图类型下拉（Ctrl+Shift+1/2/3 键盘直选）；PopoverNext 不透传 className，档位类挂 wrapper
     if (key === "view") {
       return (
         <div key={en.id} className={tierCls(key)}>
@@ -1197,7 +1197,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
           icon={ic(X)}
           disabled={dfsPanes(useLayout.getState().tree!).length <= 1}
           onClick={() => closePaneConfirmed(pane.id)}
-          data-tip={t("关闭窗格")} data-kbd="Ctrl+Shift+W"
+          data-tip={t("关闭窗格")} data-kbd="Ctrl+F4"
         />
       </div>
 
@@ -1305,7 +1305,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
         />
       </div>
 
-      {/* 视图过滤条（Ctrl+E）：就地收窄当前目录（Rust 端 nameFilter，不递归）；
+      {/* 视图过滤条（Ctrl+Shift+F）：就地收窄当前目录（Rust 端 nameFilter，不递归）；
           递归搜索打开期间让位（结果视图自有一套过滤语义）；"此电脑"页无名称可过滤 */}
       {filtering && !searching && path !== THIS_PC && (
         <div className="np-filterbar">

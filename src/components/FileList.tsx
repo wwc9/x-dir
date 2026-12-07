@@ -346,7 +346,7 @@ export function FileList({
   const editing = ui?.editing ?? null;
   const pendingNew = ui?.pendingNew ?? null;
   const search = ui?.search ?? null;
-  // 视图内过滤（Ctrl+E）：null = 关闭；非空词经 Rust 端 nameFilter 就地收窄
+  // 视图内过滤（Ctrl+Shift+F）：null = 关闭；非空词经 Rust 端 nameFilter 就地收窄
   const filter = ui?.filter ?? null;
   const filterActive = filter !== null && !!filter.trim();
 
@@ -2794,7 +2794,7 @@ export function FileList({
                     : ""
               }${searchRes?.truncated ? t("（已截断）") : ""}`
             : filterActive
-              ? t("过滤 “{q}” · {n} 项（Ctrl+E 编辑 · Esc 退出）", { q: filter?.trim(), n: count.toLocaleString() })
+              ? t("过滤 “{q}” · {n} 项（Ctrl+Shift+F 编辑 · Esc 退出）", { q: filter?.trim(), n: count.toLocaleString() })
               : t("Σ {n} 个对象", { n: count.toLocaleString() })}
           {!searchActive &&
             visibleSelCount > 0 &&
