@@ -120,6 +120,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     gsearchPreview: s.gsearchPreview,
     gsearchPreviewWidth: s.gsearchPreviewWidth,
     pvDockWidth: s.pvDockWidth,
+    pvMode: s.pvMode,
     navTreeWidth: s.navTreeWidth,
     navTreeVisible: s.navTreeVisible,
     navTreeExpanded: s.navTreeExpanded,
@@ -531,6 +532,13 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       merged.pvSheetRowMode !== "relaxed"
     )
       merged.pvSheetRowMode = DEFAULT_SETTINGS.pvSheetRowMode;
+    // 预览模式三档（2026-12-07）：旧档缺键由 DEFAULT 兜底，脏档回落自动
+    if (
+      merged.pvMode !== "auto" &&
+      merged.pvMode !== "global" &&
+      merged.pvMode !== "pane"
+    )
+      merged.pvMode = DEFAULT_SETTINGS.pvMode;
     // 强调色预设（2026-11-25）：未知 id（手改档/旧版枚举漂移）回落默认
     if (
       typeof merged.accent !== "string" ||

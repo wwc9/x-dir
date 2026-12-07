@@ -528,6 +528,31 @@ describe("快速预览", () => {
     usePreview.getState().openRouted([FILE_A, b], -1);
     expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\b.txt"]);
   });
+
+  it("pvMode 三档：pane 恒开栏（无栏也开）；global 恒浮层（有栏在场也不劫持）", () => {
+    h.getSnapshot.mockReturnValue({ entries: [FILE_A], selected: ["C:\\a.txt"] });
+    const paneId = dfsPanes(useLayout.getState().tree!)[0].id;
+    const b = { ...FILE_A, name: "b.txt", path: "C:\\b.txt" };
+    // ① pane 模式：无任何停靠栏，openRouted 仍开活动窗格栏 + 置选
+    useSettings.setState({ pvMode: "pane" });
+    usePreview.getState().openRouted([FILE_A, b], 1);
+    expect(dfsPanes(useLayout.getState().tree!)[0].pvDock).toBe(true);
+    expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\b.txt"]);
+    expect(usePreview.getState().queue).toEqual([]);
+    // ② pane 模式 Space：开着的栏被切换关闭
+    fire({ key: " " });
+    expect(dfsPanes(useLayout.getState().tree!)[0].pvDock).toBe(false);
+    // ③ global 模式：有栏在场，openRouted 与 Space 都走浮层
+    useLayout.getState().setPanePvDock(paneId, true);
+    useSettings.setState({ pvMode: "global" });
+    usePreview.getState().openRouted([FILE_A], 0);
+    expect(usePreview.getState().queue).toHaveLength(1);
+    usePreview.getState().close();
+    fire({ key: " " });
+    expect(usePreview.getState().queue).toHaveLength(1);
+    // 还原默认档，避免泄漏到其他用例
+    useSettings.setState({ pvMode: "auto" });
+  });
 });
 
 describe("列表选择", () => {

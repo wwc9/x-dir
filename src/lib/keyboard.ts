@@ -260,12 +260,12 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
       return;
     }
   } else if (k === " " && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
-    // 停靠模式路由（2026-12-07 用户定案「Explorer 预览窗格口径」）：任意窗格
-    // 停靠栏在场时，Space 改为开/关活动窗格的停靠栏（各窗格独立、跟随选中），
-    // 不再弹全局浮层；最后一个停靠栏关闭后自然回落浮层模式（无全局设置开关，
-    // 模式随「是否还有停靠栏在场」演化）。判定单源 anyPvDockOpen（功能区
-    // 「预览」openRouted 同源）
-    if (anyPvDockOpen()) {
+    // 停靠模式路由（2026-12-07 用户定案「Explorer 预览窗格口径」，三档
+    // settings.pvMode）：global 恒浮层（有栏在场也不劫持 Space）；pane 恒
+    // 切换活动窗格停靠栏（无栏也开）；auto = 有栏在场切换、否则浮层（初始
+    // 行为）。判定单源 anyPvDockOpen（功能区「预览」openRouted 同源）
+    const pvMode = useSettings.getState().pvMode;
+    if (pvMode !== "global" && (pvMode === "pane" || anyPvDockOpen())) {
       useLayout.getState().setPanePvDock(activePaneId, !pane?.pvDock);
       e.preventDefault();
       return;

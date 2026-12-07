@@ -395,6 +395,10 @@ export interface RenameScheme {
  *  （候选预览 design/glassbg-proposals-v2.html） */
 export type GlassBg = "aurora" | "custom";
 
+/** 快速预览唤起模式三档（2026-12-07 用户需求）：决定 Space 与功能区「预览」
+ *  的路由口径（单源在 stores/preview.openRouted） */
+export type PreviewLaunchMode = "auto" | "global" | "pane";
+
 export interface Settings {
   theme: "system" | "light" | "dark";
   /** 界面语言（2026-10-21）：zh=中文 / en=English，暂只此两种 */
@@ -498,6 +502,10 @@ export interface Settings {
    *  拖拽覆写，覆写值存布局树 PaneNode.pvDockW 随工作区持久化；px，绝对钳
    *  220–560，实际拖拽/渲染上限 = 窗格宽 80%） */
   pvDockWidth: number;
+  /** 快速预览唤起模式三档（2026-12-07 用户需求）：Space 与功能区「预览」
+   *  共用路由口径——auto = 有停靠栏在场进停靠否则浮层（初始行为）；global =
+   *  恒用全局浮层；pane = 恒开活动窗格停靠栏（各窗格独立） */
+  pvMode: PreviewLaunchMode;
   navTreeWidth: number;
   navTreeVisible: boolean;
   navTreeExpanded: string[];
@@ -735,6 +743,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gsearchHotkey: "Ctrl+Alt+F",
   pvSheetRowMode: "wrap",
   pvDockWidth: 340,
+  pvMode: "auto",
   navTreeWidth: 200,
   navTreeVisible: true,
   navTreeExpanded: [THIS_PC],

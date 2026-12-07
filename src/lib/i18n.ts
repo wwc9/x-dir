@@ -621,6 +621,10 @@ export const EN: Record<string, string> = {
   "「自动」按设备判定（远程会话/CPU/内存/显卡），切换即应用下表差异，可随时改回":
     "“Auto” picks a tier from your device (remote session / CPU / memory / GPU); switching applies the differences below, change back anytime",
   "自动": "Auto",
+  "预览模式": "Preview mode",
+  "全局共享": "Global overlay",
+  "窗格独立": "Per-pane docks",
+  "空格与「预览」的唤起口径：自动 = 有窗格预览栏在场时预览开在窗格右侧，否则弹全局浮层；全局共享 = 恒用全局浮层；窗格独立 = 恒开活动窗格右侧预览栏（每窗格独立）": "How Space and the Preview action launch: Auto = open in the pane dock when one is present, else the global overlay; Global overlay = always the global overlay; Per-pane docks = always the active pane's dock",
   "无": "None",
   "1 行": "1 row",
   "2 行": "2 rows",

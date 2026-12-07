@@ -11,6 +11,7 @@ import type { FileEntry } from "../lib/ipc";
 import { bumpTool } from "../lib/toolStats";
 import { useLayout } from "./layout";
 import { usePanes } from "./panes";
+import { useSettings } from "./settings";
 
 interface PreviewStore {
   queue: FileEntry[];
@@ -19,9 +20,9 @@ interface PreviewStore {
   searchOpen: boolean;
   /** 预览是否打开（queue 非空即视为打开） */
   openPreview(queue: FileEntry[], index: number): void;
-  /** 唤起统一路由（2026-12-07 停靠模式；Space 与功能区「预览」共用）：任意
-   *  窗格停靠栏在场 = 停靠模式——确保活动窗格停靠栏开启并把目标条目置选
-   *  （停靠栏跟随选中显示）；否则 Quick Look 浮层（队列模型） */
+  /** 唤起统一路由（2026-12-07 停靠模式；Space 与功能区「预览」共用，三档
+   *  settings.pvMode）：global = 恒浮层；pane = 恒开活动窗格停靠栏 + 目标
+   *  置选；auto = 有停靠栏在场进停靠否则浮层（初始行为） */
   openRouted(queue: FileEntry[], index: number): void;
   close(): void;
   /** 循环切换（Quick Look 惯例：到尾回头） */
@@ -71,20 +72,26 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
 
   openRouted(queue, index) {
     if (!queue.length) return;
-    if (!anyPvDockOpen()) {
-      get().openPreview(queue, index);
+    // 三档模式（settings.pvMode）：global 恒浮层；pane 恒停靠；auto = 有
+    // 停靠栏在场进停靠否则浮层（2026-12-07 用户定案原规则）
+    const mode = useSettings.getState().pvMode;
+    if (mode === "pane" || (mode === "auto" && anyPvDockOpen())) {
+      // 停靠路径：活动窗格开栏 + 目标条目置选（停靠栏跟随选中显示；目标序位
+      // 与浮层同 wrap 口径——功能区「预览」空选传 -1 时同样回绕末项）
+      const pane = useLayout.getState().activePane();
+      const tabId = pane?.tabs[pane.activeTab]?.id;
+      if (!pane || !tabId) {
+        get().openPreview(queue, index);
+        return;
+      }
+      const target = queue[wrap(index, queue.length)];
+      if (!target) return;
+      bumpTool("preview");
+      useLayout.getState().setPanePvDock(pane.id, true);
+      usePanes.getState().setSelected(tabId, [target.path], target.path);
       return;
     }
-    // 停靠模式：活动窗格开栏 + 目标条目置选（停靠栏跟随选中显示；目标序位
-    // 与浮层同 wrap 口径——功能区「预览」空选传 -1 时同样回绕末项）
-    const pane = useLayout.getState().activePane();
-    const tabId = pane?.tabs[pane.activeTab]?.id;
-    if (!pane || !tabId) return;
-    const target = queue[wrap(index, queue.length)];
-    if (!target) return;
-    bumpTool("preview");
-    useLayout.getState().setPanePvDock(pane.id, true);
-    usePanes.getState().setSelected(tabId, [target.path], target.path);
+    get().openPreview(queue, index);
   },
 
   close() {
