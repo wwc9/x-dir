@@ -104,6 +104,7 @@ export const EN: Record<string, string> = {
     "Nothing to undo (only the most recent rename is kept)",
   "清空暂存区": "Clear staging",
   "移出暂存区": "Remove from staging",
+  "移出所选 {n} 项": "Remove {n} selected",
   "拖动调整上下高度": "Drag to resize height",
   "拖动调整宽度": "Drag to resize width",
   "移动：拖动条目到窗格即移动，并移出暂存（当前模式）":

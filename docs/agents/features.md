@@ -586,6 +586,7 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 - `lib/shelf.ts`：路径大小写不敏感去重、上限 200 整条忽略、无扩展名≈文件夹的展示类型启发。
 - 布局方案卡行操作 = 点击应用 / 拖动排序（workspaceOrder）/ 悬停重命名（`rename_workspace`：同名冲突拒绝不静默覆盖）/ 删除。
 - 拖入 = `oleDispatch.handleDrop` 前置分流（命中 `[data-shelf]` 即入库返回，Explorer 拖入同管线）；OLE 悬停高亮 = 组件订阅 `useDnd` 坐标与自身矩形判定；拖出 = 行 mousedown 位移 ≥5px 触发 `api.startDrag`，落点语义由 `settings.stagingMode` 决定（移动=move+移出暂存【默认】/复制=copy+条目保留）；**暂存条目拖回暂存区 = 完全无操作**；`start_drag` Rust 端返回 `"drop"`（WebView2 网页落点不回写 effect 标志，据 hr 区分「已放置/取消」）。
+- **行多选（2026-12-07 用户需求「暂存区要支持多选」）**：选中模型纯函数在 `lib/shelf.ts`（`ShelfSel` 小写键集合 + anchor，配 vitest），状态由 `useShelfSel` 钩子持有（展开卡/折叠飞出面板各自实例，两者不同时挂载）。Explorer 口径：plain 点击 = 单选（未选中行按下即选；已选中行 up 未拖拽才折叠到该条，保住多选拖出）；Ctrl 点击 = 增减选（减选延迟到 up 未拖拽才生效，Ctrl+拖拽仍带整份选中）；Shift 点击 = anchor 连选区间；Esc / 列表空白按下 = 清选；条目变动后 `shelfPruneSel` 修剪选中集。**≥5px 拖出载荷 = 整份选中**（顺序同暂存列表），Explorer 落点回传 move 成批移出（`removeShelfMany` 一次 staging 回写；应用内落点仍由 handleDrop 统一成批决策）。右键行 = 应用菜单「全选 / 移出所选 {n} 项 / 清空暂存区」，作用于当前选中集（右键落在未选中行先单选该条）；选中态 `.np-shelf-row.is-sel` 与 `.np-row.is-sel` 同语言（`--np-sel` 淡染底 + accent 文字），标题行几何不动（modeseg 对齐契约不破）。
 
 ### 12.4 界面语言
 

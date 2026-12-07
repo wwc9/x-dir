@@ -123,7 +123,7 @@ async function handleDrop(paths: string[], cssX: number, cssY: number) {
     const mode = await dropMode(paths, targetPath);
     await transfer(paths, targetPath, mode);
     if (shelfDragActive && mode === "move") {
-      for (const p of paths) useSettings.getState().removeShelf(p);
+      useSettings.getState().removeShelfMany(paths);
     }
     return;
   }
@@ -152,7 +152,7 @@ async function handleDrop(paths: string[], cssX: number, cssY: number) {
   // 暂存区拖出 + move 语义 = 原件移走，同步移出暂存条目（copy 语义保留条目）。
   // 移出决策收拢在此（应用内落点有完整上下文）；armRowDrag 只结算 Explorer 落点
   if (shelfDragActive && mode === "move") {
-    for (const p of paths) useSettings.getState().removeShelf(p);
+    useSettings.getState().removeShelfMany(paths);
   }
 }
 

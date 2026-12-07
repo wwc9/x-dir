@@ -27,7 +27,7 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT_ID, resolveAccent } from "../lib/accent"
 import { clampGsPreviewW, sanitizeColWidths, sanitizeGsColWidths } from "../lib/columns";
 import { sanitizeDialogPrefs } from "../lib/dialogPrefs";
 import { fileNameOf } from "../lib/path";
-import { shelfAdd, shelfRemove } from "../lib/shelf";
+import { shelfAdd, shelfRemove, shelfRemoveMany } from "../lib/shelf";
 import {
   builtinToolbarEntry,
   defaultMenuEntries,
@@ -57,6 +57,8 @@ interface SettingsStore extends Settings {
   /** 暂存区：追加（去重 + 上限截断），返回实际新增数（0 = 全部重复或已满） */
   addShelf(paths: string[]): number;
   removeShelf(path: string): void;
+  /** 暂存区：批量移出（多选删除/多选拖出 move 结算共用，一次 staging 回写） */
+  removeShelfMany(paths: string[]): void;
   clearShelf(): void;
 }
 
@@ -717,6 +719,11 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
 
   removeShelf(path) {
     get().update({ staging: shelfRemove(get().staging, path) });
+  },
+
+  removeShelfMany(paths) {
+    if (!paths.length) return;
+    get().update({ staging: shelfRemoveMany(get().staging, paths) });
   },
 
   clearShelf() {

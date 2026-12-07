@@ -22,7 +22,17 @@ import {
 } from "../lib/layoutTree";
 import { extOf, fileIcon } from "../lib/fileIcons";
 import { fileNameOf } from "../lib/path";
-import { shelfEntryIsDir } from "../lib/shelf";
+import {
+  shelfCtrlToggle,
+  shelfEmptySel,
+  shelfEntryIsDir,
+  shelfPruneSel,
+  shelfSelectAll,
+  shelfSelectOnly,
+  shelfSelectedPaths,
+  shelfShiftRange,
+  type ShelfSel,
+} from "../lib/shelf";
 import { randomSchemeName } from "../lib/schemeName";
 import { moveWorkspace, orderWorkspaces } from "../lib/workspaceOrder";
 import { DENSITY } from "../lib/tokens";
@@ -136,39 +146,155 @@ export function PresetPicker() {
   );
 }
 
-/** 暂存行拖拽臂（展开卡与折叠飞出面板共用，2026-11-12 提到模块级）：
- *  行拖起走 startDrag 管线，落窗格即移动/复制（按暂存区模式），落 Explorer
- *  由 OLE 结算（明确回传 move 才移出暂存，copy 保留条目） */
-function armShelfRowDrag(e: React.MouseEvent, path: string) {
-  if (e.button !== 0) return;
-  const startX = e.clientX;
-  const startY = e.clientY;
-  const onMove = (ev: MouseEvent) => {
-    if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
-    cleanup();
-    // 标记暂存区拖拽源：落点分发按标题切换钮的 移动/复制 语义执行传输；
-    // 应用内落点（窗格/暂存区）的移出由 handleDrop 统一决策（有完整落点
-    // 上下文，暂存条目拖回暂存区 = 无操作），这里只结算拖出到 Explorer
-    // 的 OLE 效果（明确回传 move 才移出暂存，copy 保留条目）
-    beginShelfDrag();
-    api
-      .startDrag([path])
-      .then((effect) => {
-        endShelfDrag();
-        if (effect === "move") useSettings.getState().removeShelf(path);
-      })
-      .catch((err) => {
-        endShelfDrag();
-        useUi.getState().toast(String(err), "error");
-      });
-  };
-  const onUp = () => cleanup();
-  const cleanup = () => {
-    window.removeEventListener("mousemove", onMove);
-    window.removeEventListener("mouseup", onUp);
-  };
-  window.addEventListener("mousemove", onMove);
-  window.addEventListener("mouseup", onUp);
+/** 暂存区多选 + 行拖出（展开卡与折叠飞出面板共用，2026-12-07 用户需求
+ *  「暂存区要支持多选」；选中模型纯函数在 lib/shelf.ts 配单测）：Explorer
+ *  口径——plain 点击 = 单选（按下即选，未选中行；已选中行 up 未拖拽才折叠
+ *  到该条，保住多选拖出）；Ctrl 点击 = 增减选（减选延迟到 up 未拖拽才生效，
+ *  Ctrl+拖拽仍带整份选中）；Shift 点击 = anchor 连选区间。≥5px 位移进入
+ *  OLE 拖出，载荷 = 整份选中（顺序同暂存列表）；Explorer 落点明确回传 move
+ *  才成批移出暂存（应用内落点由 oleDispatch.handleDrop 统一决策）。右键 =
+ *  应用菜单（全选/移出所选/清空），作用于当前选中集；右键落在未选中行先
+ *  单选该条（Explorer 惯例）。 */
+function useShelfSel(items: string[]) {
+  const t = useT();
+  const [sel, setSel] = useState<ShelfSel>(shelfEmptySel);
+  const selRef = useRef(sel);
+  const applySel = useCallback((next: ShelfSel) => {
+    selRef.current = next;
+    setSel(next);
+  }, []);
+
+  // 条目变动（行内 X/批量移出/拖出 move 结算/外部拖入）后修剪选中集；
+  // 无变化时 shelfPruneSel 返回同引用，React 同值跳出不再渲染
+  useEffect(() => {
+    applySel(shelfPruneSel(selRef.current, items));
+  }, [items, applySel]);
+
+  // Esc 清选（捕获；飞出面板的 Esc 关面板并存——关面板卸载同样清空）
+  useEffect(() => {
+    if (!sel.keys.size) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") applySel(shelfEmptySel);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [sel.keys.size, applySel]);
+
+  const removeSelected = useCallback(() => {
+    const paths = shelfSelectedPaths(useSettings.getState().staging, selRef.current);
+    if (!paths.length) return;
+    useSettings.getState().removeShelfMany(paths);
+    applySel(shelfEmptySel);
+  }, [applySel]);
+
+  /** 行右键菜单：作用于当前选中集（未选中行先单选该条） */
+  const rowContextMenu = useCallback(
+    (e: React.MouseEvent, path: string) => {
+      const key = path.toLowerCase();
+      if (!selRef.current.keys.has(key)) applySel(shelfSelectOnly(key));
+      const n = selRef.current.keys.size;
+      useUi.getState().openMenu(
+        [
+          {
+            label: t("全选"),
+            disabled: n >= items.length,
+            action: () => applySel(shelfSelectAll(items)),
+          },
+          { label: t("移出所选 {n} 项", { n }), danger: true, action: removeSelected },
+          { sep: true },
+          {
+            label: t("清空暂存区"),
+            danger: true,
+            action: () => {
+              useSettings.getState().clearShelf();
+              applySel(shelfEmptySel);
+            },
+          },
+        ],
+        e.clientX,
+        e.clientY,
+      );
+    },
+    [items, applySel, removeSelected, t],
+  );
+
+  /** 行 mousedown：多选语义（见顶部注释）+ ≥5px 臂 OLE 拖出 */
+  const rowMouseDown = useCallback(
+    (e: React.MouseEvent, path: string) => {
+      if (e.button !== 0) return; // 右键走 rowContextMenu，中键无语义
+      const key = path.toLowerCase();
+      const pressed = selRef.current.keys.has(key);
+      const ctrl = e.ctrlKey || e.metaKey;
+      let pendingCtrlRemove = false;
+      let pendingCollapse = false;
+      if (e.shiftKey) {
+        applySel(shelfShiftRange(selRef.current, items, key));
+      } else if (ctrl) {
+        if (pressed) {
+          // 视觉暂留：up 未拖拽才真减选（Ctrl+拖拽仍带整份选中）
+          pendingCtrlRemove = true;
+        } else {
+          applySel(shelfCtrlToggle(selRef.current, key));
+        }
+      } else if (pressed) {
+        // 已选中行 plain 按下：保持多选（拖出 = 整份），up 未拖拽折叠单选
+        pendingCollapse = true;
+      } else {
+        applySel(shelfSelectOnly(key));
+      }
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const onMove = (ev: MouseEvent) => {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+        cleanup();
+        // 标记暂存区拖拽源：落点分发按标题切换钮的 移动/复制 语义执行传输；
+        // 应用内落点（窗格/暂存区）的移出由 handleDrop 统一决策（有完整落点
+        // 上下文，暂存条目拖回暂存区 = 无操作），这里只结算拖出到 Explorer
+        // 的 OLE 效果（明确回传 move 才成批移出暂存，copy 保留条目）
+        const paths = shelfSelectedPaths(useSettings.getState().staging, selRef.current);
+        const drag = paths.length ? paths : [path];
+        beginShelfDrag();
+        api
+          .startDrag(drag)
+          .then((effect) => {
+            endShelfDrag();
+            if (effect === "move") useSettings.getState().removeShelfMany(drag);
+          })
+          .catch((err) => {
+            endShelfDrag();
+            useUi.getState().toast(String(err), "error");
+          });
+      };
+      const onUp = () => {
+        cleanup();
+        // 按下期间条目可能已被移走（理论边界），不回选已不存在的键
+        const live = useSettings.getState().staging.some((p) => p.toLowerCase() === key);
+        if (!live) return;
+        if (pendingCtrlRemove) applySel(shelfCtrlToggle(selRef.current, key));
+        else if (pendingCollapse) applySel(shelfSelectOnly(key));
+      };
+      const cleanup = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
+    [items, applySel],
+  );
+
+  /** 列表空白按下 = 清选（Explorer 口径；行内按下冒泡 target ≠ 容器不触发） */
+  const listMouseDown = useCallback(
+    (e: React.MouseEvent) => {
+      if (e.target === e.currentTarget && selRef.current.keys.size) {
+        applySel(shelfEmptySel);
+      }
+    },
+    [applySel],
+  );
+
+  return { sel, rowMouseDown, rowContextMenu, listMouseDown, removeSelected };
 }
 
 /** 暂存区（侧边栏下半）：临时拖放文件/文件夹，用到时拖出到目标窗格。
@@ -182,6 +308,7 @@ function Shelf() {
   const iconMap = useIcons((s) => s.icons);
   const extMap = useIcons((s) => s.exts);
   const point = useDnd((s) => s.point);
+  const shelfSel = useShelfSel(items);
   const ref = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
 
@@ -267,17 +394,19 @@ function Shelf() {
           <div className="np-shelf-empty-sub">{t("拖入文件/文件夹即可暂存，跨会话保留")}</div>
         </div>
       ) : (
-        <div className="np-shelf-list">
+        <div className="np-shelf-list" onMouseDown={shelfSel.listMouseDown}>
           {items.map((p) => {
             const name = fileNameOf(p);
             const isDir = shelfEntryIsDir(p);
             const spec = fileIcon(name, isDir);
+            const k = p.toLowerCase();
             return (
               <div
-                key={p.toLowerCase()}
-                className="np-shelf-row"
+                key={k}
+                className={`np-shelf-row${shelfSel.sel.keys.has(k) ? " is-sel" : ""}`}
                 data-tip={p}
-                onMouseDown={(e) => armShelfRowDrag(e, p)}
+                onMouseDown={(e) => shelfSel.rowMouseDown(e, p)}
+                onContextMenu={(e) => shelfSel.rowContextMenu(e, p)}
               >
                 {realIcons ? (
                   (() => {
@@ -331,6 +460,7 @@ function ShelfMini() {
   const iconMap = useIcons((s) => s.icons);
   const extMap = useIcons((s) => s.exts);
   const point = useDnd((s) => s.point);
+  const shelfSel = useShelfSel(items);
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -430,17 +560,19 @@ function ShelfMini() {
               <AppIcon icon={Trash2} size={DENSITY.iconSm} />
             </button>
           </div>
-          <div className="np-shelf-flyout-list">
+          <div className="np-shelf-flyout-list" onMouseDown={shelfSel.listMouseDown}>
               {items.map((p) => {
                 const name = fileNameOf(p);
                 const isDir = shelfEntryIsDir(p);
                 const spec = fileIcon(name, isDir);
+                const k = p.toLowerCase();
                 return (
                   <div
-                    key={p.toLowerCase()}
-                    className="np-shelf-row"
+                    key={k}
+                    className={`np-shelf-row${shelfSel.sel.keys.has(k) ? " is-sel" : ""}`}
                     data-tip={p}
-                    onMouseDown={(e) => armShelfRowDrag(e, p)}
+                    onMouseDown={(e) => shelfSel.rowMouseDown(e, p)}
+                    onContextMenu={(e) => shelfSel.rowContextMenu(e, p)}
                   >
                     {realIcons ? (
                       (() => {

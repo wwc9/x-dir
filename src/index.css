@@ -2321,6 +2321,14 @@ body.np-col-resizing .np-menued-grip::after {
 .np-shelf-row:hover {
   background: var(--np-hover);
 }
+/* 多选选中行（2026-12-07「暂存区支持多选」）：与文件列表行选中同语言
+   （sel 淡染底 + accent 文字，.np-row.is-sel 口径）；置于 :hover 之后声明，
+   选中行悬停保持选中底色不被 hover 灰盖回 */
+.np-shelf-row.is-sel,
+.np-shelf-row.is-sel:hover {
+  background: var(--np-sel);
+  color: var(--np-accent);
+}
 .np-shelf-name {
   flex: 1;
   min-width: 0;
