@@ -12,7 +12,7 @@
 #       docs/promo/shots + 场景子集；-Theme dark 配 dark 场景拍深色整窗；
 #       gsearch-pinyin / dark / clip / shot 四场景仅在 -Scenarios 显式点名时
 #       运行（默认全拍不含；clip=剪贴板浮窗 3 帧全流程、shot=截图覆盖层+
-#       贴图 2 帧，2026-12-06 增，配套 PROMO.md 镜头 6/7）。
+#       贴图钉住/拖动 3 帧，2026-12-06 增，配套 PROMO.md 镜头 5/6）。
 param(
     [string]$Exe = "E:\Code\AIProject\x-dir\src-tauri\target\debug\x-dir.exe",
     [string]$Demo = "E:\xdir-demo",
@@ -555,44 +555,23 @@ try {
         }
         return ((Find-OnScreenWin "X-Dir 剪贴板") -eq [IntPtr]::Zero)
     }
-    function Trim-AlphaBBox([System.Drawing.Bitmap]$bmp, [int]$th) {
-        # 裁掉四周 alpha < th 的余量：贴图窗 = 内容区外扩 pad 阴影余量（4K
-        # 口径 pad=72 物理像素），整圈近乎全透明——GitHub/预览器深色主题把
-        # 透明渲染成黑框，观感即「贴图窗黑边太大」（2026-12-06 用户反馈）。
-        # 按行/列渐进扫描 alpha 阈值包围盒，裁到内容区本体（圆角保留）
-        $w = $bmp.Width; $h = $bmp.Height
-        $rect = New-Object System.Drawing.Rectangle(0, 0, $w, $h)
-        $data = $bmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-        $stride = $data.Stride
-        $bytes = New-Object byte[] ($stride * $h)
-        [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
-        $bmp.UnlockBits($data)
-        $minY = -1; $maxY = -1
-        for ($y = 0; $y -lt $h; $y++) {
-            $rowOff = $y * $stride
-            for ($x = 0; $x -lt $w; $x++) {
-                if ($bytes[$rowOff + $x * 4 + 3] -ge $th) { if ($minY -lt 0) { $minY = $y }; $maxY = $y; break }
-            }
-        }
-        if ($maxY -lt 0) { return $bmp }
-        $minX = $w; $maxX = -1
-        for ($x = 0; $x -lt $w; $x++) {
-            for ($y = $minY; $y -le $maxY; $y++) {
-                if ($bytes[$y * $stride + $x * 4 + 3] -ge $th) {
-                    if ($x -lt $minX) { $minX = $x }
-                    if ($x -gt $maxX) { $maxX = $x }
-                    break
-                }
-            }
-        }
-        if ($maxX -lt 0) { return $bmp }
-        $cw = $maxX - $minX + 1; $ch = $maxY - $minY + 1
-        $out = New-Object System.Drawing.Bitmap($cw, $ch)
-        $g = [System.Drawing.Graphics]::FromImage($out)
-        $g.DrawImage($bmp, (New-Object System.Drawing.Rectangle(0, 0, $cw, $ch)), (New-Object System.Drawing.Rectangle($minX, $minY, $cw, $ch)), [System.Drawing.GraphicsUnit]::Pixel)
+    function Shot-Region([int]$x, [int]$y, [int]$w, [int]$h, [string]$name) {
+        # 主屏 DC 区域抓帧：真实合成像素（透明/阴影/圆角保真，光标不入镜）。
+        # 贴图窗专用——PrintWindow 对透明 pad 渲染成不透明黑，唯有屏幕 DC
+        # 能保住四周投影
+        $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        if ($x -lt $b.Left) { $w += $x - $b.Left; $x = $b.Left }
+        if ($y -lt $b.Top) { $h += $y - $b.Top; $y = $b.Top }
+        if ($x + $w -gt $b.Right) { $w = $b.Right - $x }
+        if ($y + $h -gt $b.Bottom) { $h = $b.Bottom - $y }
+        if ($w -le 0 -or $h -le 0) { throw "Shot-Region 矩形非法: $name" }
+        $bmp = New-Object System.Drawing.Bitmap($w, $h)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.CopyFromScreen($x, $y, 0, 0, [System.Drawing.Size]::new($w, $h))
         $g.Dispose()
+        $bmp.Save((Join-Path $ShotDir "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
         $bmp.Dispose()
-        return $out
+        Write-Host "  shot ok: $name.png ($($w)x$($h) 屏幕 DC 区域)"
     }
     function Crop-Exact($shot, $el, [string]$outName) {
         # UIA 矩形 → 截图内坐标，精确裁剪 + 对话框圆角蒙版（贴合边框，不带背景）
@@ -1200,7 +1179,9 @@ try {
     # 2000×1125 面，2026-12-06 实测；屏幕 DC = 物理分辨率实况像素）
     # → CDP 点覆盖层「贴图」钮（debug 构建 Ctrl+P 会被 WebView2 浏览器加速键
     # 劫成打印预览，lib.rs 仅 release 关加速键，按钮最稳）→ 贴图窗原地顶替
-    # 选区 → PrintWindow 整窗帧（贴图窗与主窗同族，无此病）→ Esc 关贴图收场。
+    # 选区 → 贴图两帧均为主屏 DC 区域抓帧（含四周 pad 投影；PrintWindow 对
+    # 透明 pad 渲染成不透明黑已弃）：钉在原地一张 + 整窗拖到别处一张
+    # （trusted 拖拽序列，验证窗口位移后拍）→ Esc 关贴图收场。
     # 覆盖窗与伴生预热窗同标题「X-Dir 截图」（覆盖窗 = 宽 ≥ 0.8 屏宽），
     # 贴图窗独立标题「X-Dir 贴图」——旧版按「X-Dir 截图」找贴图窗三轮全空，
     # 日志实锤贴图窗每轮都建成并 show（2026-12-06）；CDP 点击按同标题序号
@@ -1339,61 +1320,33 @@ try {
             }
             if ($pinH -eq [IntPtr]::Zero) { throw "贴图窗未出现（合成点击/可信点击/Ctrl+P 三级都未生效）" }
             Start-Sleep -Milliseconds 700   # pin-shown 收蒙层 + 圆角阴影渲染余量
-            $pShot = Shot-Hwnd "shot-pin" $pinH
-            # 内容区精确裁切：贴图窗 = 内容区外扩 pad 阴影余量（36×scale 物理
-            # 像素），PrintWindow 下透明面丢 alpha 渲染成不透明黑框，alpha
-            # 阈值裁切无效（2026-12-06 二轮实测）——改从贴图页查 <img> 内容
-            # 矩形，按窗口实际尺寸/页面 client 比尺换算物理坐标裁切，Trim 兜底
-            $pinBmp = $pShot.Bmp
-            $geo = $null
-            # 页面 target 的 title 一律是 shot.html 的 <title>=「X-Dir 截图」
-            # （「X-Dir 贴图」只是窗口标题，/json/list 里查不到）——"*" 全池
-            # 轮询 + img[alt=贴图] 探针（全应用唯 PinWindow 的内容图带此 alt），
-            # 无该元素页返回 0 无害
-            for ($pi = 0; $pi -lt 16 -and -not $geo; $pi++) {
-                $g = & $cdpT '(()=>{const el=document.querySelector(`img[alt=`+String.raw`贴图`+`]`);if(!el)return 0;const r=el.getBoundingClientRect();return JSON.stringify({x:r.left,y:r.top,w:r.width,h:r.height,cw:document.documentElement.clientWidth,ch:document.documentElement.clientHeight});})()' "*" $pi
-                if ($g -match "\{") { $geo = $g }
+            # 贴图两帧（2026-12-07 用户反馈）：① 钉在原地 = 窗口矩形整幅屏
+            # DC 抓帧，四周 pad 投影照收（真实合成像素，PrintWindow 对透明
+            # pad 渲染成不透明黑已弃用）；② 整窗拖到别处再拍一张——贴图 =
+            # 可挪动的置顶小窗，挪一张才看得出来
+            $wrP = New-Object RN+RECT
+            [RN]::GetWindowRect($pinH, [ref]$wrP) | Out-Null
+            Shot-Region $wrP.L $wrP.T ($wrP.R - $wrP.L) ($wrP.B - $wrP.T) "shot-pin"
+            # trusted 序列按内容中心整窗拖拽（贴图由 Rust 线程 125Hz 驱动，
+            # 零抖动跟随；中心点远离右上角悬停关闭钮）
+            $pcx = [int](($wrP.L + $wrP.R) / 2); $pcy = [int](($wrP.T + $wrP.B) / 2)
+            $pdx = 780; $pdy = 520
+            [void][RN]::SetCursorPos($pcx, $pcy)
+            Start-Sleep -Milliseconds 250
+            [RN]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)   # LEFTDOWN
+            Start-Sleep -Milliseconds 150
+            for ($i = 1; $i -le 14; $i++) {
+                [void][RN]::SetCursorPos($pcx + [int]($pdx * $i / 14), $pcy + [int]($pdy * $i / 14))
+                Start-Sleep -Milliseconds 30
             }
-            $geoOk = $false
-            if ($geo) {
-                $j = $null
-                $gi = $geo.IndexOf("{")
-                if ($gi -ge 0) {
-                    $jj = $geo.Substring($gi) -replace '\\"', '"'
-                    if ($jj.EndsWith('"')) { $jj = $jj.Substring(0, $jj.Length - 1) }
-                    try { $j = $jj | ConvertFrom-Json } catch { $j = $null }
-                }
-                if ($j -and $j.cw -gt 0) {
-                    $wrP = New-Object RN+RECT
-                    [RN]::GetWindowRect($pinH, [ref]$wrP) | Out-Null
-                    $winW = $wrP.R - $wrP.L; $winH = $wrP.B - $wrP.T
-                    if ($winW -gt 0 -and $winH -gt 0) {
-                        $cx = [int](($wrP.L + $j.x * $winW / $j.cw) - $pShot.OffL)
-                        $cy = [int](($wrP.T + $j.y * $winH / $j.ch) - $pShot.OffT)
-                        $cw2 = [int]($j.w * $winW / $j.cw); $ch2 = [int]($j.h * $winH / $j.ch)
-                        $m = 2   # 内缩防内容边缘抗锯齿混入 pad 黑
-                        $cx += $m; $cy += $m; $cw2 -= $m * 2; $ch2 -= $m * 2
-                        if ($cx -lt 0) { $cx = 0 }
-                        if ($cy -lt 0) { $cy = 0 }
-                        if ($cx + $cw2 -gt $pinBmp.Width) { $cw2 = $pinBmp.Width - $cx }
-                        if ($cy + $ch2 -gt $pinBmp.Height) { $ch2 = $pinBmp.Height - $cy }
-                        if ($cw2 -gt 0 -and $ch2 -gt 0) {
-                            $crop2 = New-Object System.Drawing.Bitmap($cw2, $ch2)
-                            $g2 = [System.Drawing.Graphics]::FromImage($crop2)
-                            $g2.DrawImage($pinBmp, (New-Object System.Drawing.Rectangle(0, 0, $cw2, $ch2)), (New-Object System.Drawing.Rectangle($cx, $cy, $cw2, $ch2)), [System.Drawing.GraphicsUnit]::Pixel)
-                            $g2.Dispose()
-                            $crop2 = Apply-RoundMask $crop2 $script:winRadius
-                            $pinBmp.Dispose()
-                            $pinBmp = $crop2
-                            $geoOk = $true
-                        }
-                    }
-                }
+            [RN]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)   # LEFTUP
+            Start-Sleep -Milliseconds 700   # 落位 + 阴影渲染
+            $wrP2 = New-Object RN+RECT
+            [RN]::GetWindowRect($pinH, [ref]$wrP2) | Out-Null
+            if ([Math]::Abs(($wrP2.L - $wrP.L)) -lt 200 -and [Math]::Abs(($wrP2.T - $wrP.T)) -lt 200) {
+                throw "贴图未随拖拽移动（drift=$($wrP2.L - $wrP.L),$($wrP2.T - $wrP.T)）"
             }
-            if (-not $geoOk) { $pinBmp = Trim-AlphaBBox $pinBmp 200 }
-            $pinBmp.Save((Join-Path $ShotDir "shot-pin.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-            $pinBmp.Dispose()
-            Write-Host "  shot ok: shot-pin.png（内容区裁切 geo=$geoOk）"
+            Shot-Region $wrP2.L $wrP2.T ($wrP2.R - $wrP2.L) ($wrP2.B - $wrP2.T) "shot-pin-move"
             # 收场：Esc 关贴图（Shot-Hwnd 已把焦点交给贴图窗）；没关成就走
             # 页内合成 Esc（PinWindow keydown 处理器接管，不依赖 OS 焦点）
             Send-Key "{ESC}"
