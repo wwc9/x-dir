@@ -673,9 +673,7 @@ html.glasswin.bp6-dark .np-shelf {
    Enter/双击看全文的浮层面板，浮于网格之上）/ 窗格搜索浮层（np-search-pop，
    2026-11-27 用户核查「搜索面板的磨玻璃效果用了二级界面的效果吗」发现同病
    ——旧版走 --np-surface 卡片霜面且无 blur，glasswin 下经 token 继承半透明
-   无模糊即穿透病，收编入族随弹层模糊/弹层浓度参数）/ 更新历史 sticky 目录条
-   （np-uhist-sticky，2026-12-07：版本目录钉在滚动容器顶缘，长清单内容从其下
-   滚过，glasswin 下 --np-surface 半透明无 blur 即穿透病，入族随弹层参数）——
+   无模糊即穿透病，收编入族随弹层模糊/弹层浓度参数）——
    前三者为 2026-11-18 全量审计扩员（旧版半透明面无模糊，背后内容锐利穿透
    同病）；ctx 子菜单弹层外壳按定稿保持透明（菜单自带霜面），:not 排除防
    双重霜。弹窗已升级染色极光玻璃（下方独立规则），不再共用本段。
@@ -689,8 +687,7 @@ html.glasswin .np-cal-hits,
 html.glasswin .np-palette,
 html.glasswin .np-clip-srcmenu,
 html.glasswin .np-pv-sheet-detail,
-html.glasswin .np-search-pop,
-html.glasswin .np-uhist-sticky {
+html.glasswin .np-search-pop {
   background: var(--np-surface-glass-strong);
   border-color: var(--np-glass-ring);
   box-shadow: var(--np-glass-shadow);
@@ -2756,20 +2753,31 @@ html.bp6-dark .np-accent-dot {
    数据源 = lib/updateHistory.ts（tools/gen-update-history.mjs 生成，
    发布新版后重跑）；notes 条目自带分类前缀（✨/⚡/🐛）直接渲染；
    中英文双语按界面语言选择（notes = { zh, en }，2026-12-07 用户需求） */
+/* 目录区域结构性固定（2026-12-07 用户需求「版本目录区域固定住」）：
+   说明行 + 版本目录不参与滚动，版本清单在独立内滚容器滚动（定制页
+   「页面本体不滚动」同款）——内容永不经过目录下方，规避对话框内
+   backdrop-filter 采样失效的穿透陷阱（sticky 覆盖式方案 CDP 实测
+   模糊不生效已废弃）。本 tab 让页面本体改不滚动：has() 定向覆写 */
+.np-settings-page:has(.np-uhist) {
+  display: flex;
+  flex-direction: column;
+  overflow-y: hidden;
+}
 .np-uhist {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
-/* 目录区域 sticky 固定（2026-12-07 用户需求「版本目录区域固定住」）：
-   说明行 + 版本目录 chip 行钉在滚动容器顶缘，长清单滚动时不随之滚走；
-   普通模式实底 surface（不透底），glasswin 下入强霜家族（见家族规则段） */
-.np-uhist-sticky {
-  position: sticky;
-  top: -2px;
-  z-index: 2;
-  background: var(--np-surface);
-  margin-bottom: 2px;
+.np-uhist-top {
+  flex: 0 0 auto;
   padding-bottom: 2px;
+}
+/* 版本清单独立内滚容器 */
+.np-uhist-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .np-uhist-intro {
   font-size: var(--np-font-sm);
@@ -2810,8 +2818,6 @@ html.bp6-dark .np-accent-dot {
 .np-uhist-ver {
   padding: 6px 0 8px;
   border-bottom: 1px solid var(--np-hairline);
-  /* 目录 chip 跳转落点：跳过 sticky 目录条高度（说明行 + chip 行 ~56px） */
-  scroll-margin-top: 64px;
 }
 .np-uhist-ver:last-of-type {
   border-bottom: 0;

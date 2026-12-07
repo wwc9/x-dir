@@ -1186,8 +1186,11 @@ export function SettingsPanel() {
         )}
         {tab === "uhist" && (
           <div className="np-uhist">
-            {/* 目录区域 sticky 固定：说明行 + 版本目录钉在滚动容器顶缘（glasswin 下入强霜家族） */}
-            <div className="np-uhist-sticky">
+            {/* 目录区域结构性固定（2026-12-07 用户需求「版本目录区域固定住」）：
+                说明行 + 版本目录不参与滚动（定制页「页面本体不滚动」同款），
+                版本清单在下方独立内滚容器滚动——内容永不经过目录下方，
+                规避对话框内 backdrop-filter 采样失效的穿透陷阱 */}
+            <div className="np-uhist-top">
               <div className="np-uhist-intro">{t("每个版本发布的更新内容，新版本在最上")}</div>
               {/* 版本目录（2026-12-07 用户需求）：chip 行点击平滑跳转到对应版本块 */}
               <nav className="np-uhist-toc">
@@ -1210,36 +1213,38 @@ export function SettingsPanel() {
                 })}
               </nav>
             </div>
-            {UPDATE_HISTORY.map((v) => {
-              const cur = curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
-              return (
-                <section key={v.version} id={`uhist-${v.version}`} className="np-uhist-ver">
-                  <div className="np-uhist-head">
-                    <span className="np-uhist-tag">{v.version}</span>
-                    {cur && <span className="np-uhist-cur">{t("当前版本")}</span>}
-                    <span className="np-uhist-date">{v.date}</span>
-                  </div>
-                  <ul className="np-uhist-notes">
-                    {v.notes.map((n, i) => {
-                      const text = lang === "en" ? n.en : n.zh;
-                      return (
-                        <li key={i}>
-                          {splitNoteCredit(text).map((p, j) =>
-                            p.credit ? (
-                              <span key={j} className="np-uhist-credit">
-                                {p.text}
-                              </span>
-                            ) : (
-                              <span key={j}>{p.text}</span>
-                            ),
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              );
-            })}
+            <div className="np-uhist-list">
+              {UPDATE_HISTORY.map((v) => {
+                const cur = curVer != null && v.version.replace(/^v/, "") === curVer.replace(/^v/, "");
+                return (
+                  <section key={v.version} id={`uhist-${v.version}`} className="np-uhist-ver">
+                    <div className="np-uhist-head">
+                      <span className="np-uhist-tag">{v.version}</span>
+                      {cur && <span className="np-uhist-cur">{t("当前版本")}</span>}
+                      <span className="np-uhist-date">{v.date}</span>
+                    </div>
+                    <ul className="np-uhist-notes">
+                      {v.notes.map((n, i) => {
+                        const text = lang === "en" ? n.en : n.zh;
+                        return (
+                          <li key={i}>
+                            {splitNoteCredit(text).map((p, j) =>
+                              p.credit ? (
+                                <span key={j} className="np-uhist-credit">
+                                  {p.text}
+                                </span>
+                              ) : (
+                                <span key={j}>{p.text}</span>
+                              ),
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
           </div>
         )}
         {tab === "cli" && (
