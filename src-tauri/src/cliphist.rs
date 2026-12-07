@@ -1015,9 +1015,11 @@ fn handle_clipboard_change(app: &AppHandle) {
         let keep_days = h.keep_days.load(Ordering::SeqCst);
         let _ = cleanup(&conn, capacity, keep_days, now);
     }
-    // 工具使用统计：新条目入库成功 = 剪贴板拾取 +1（开关由 record 读档裁决），
-    // 并广播最新快照供统计页实时刷新
-    crate::stats::record_and_notify(app, "cliphist", 1, 0);
+    // 工具使用统计：新条目入库成功 = 剪贴板拾取活动次数 +1（开关由 record
+    // 读档裁决），并广播最新快照供统计页实时刷新。files/bytes 恒 0——剪贴板
+    // 拾取是被动监听活动量、非文件处理产出，不进「处理成果」聚合（2026-12-07
+    // 用户反馈「92 个文件 0 B」口径病；读取端 sanitize_snapshot 兼洗历史脏档）
+    crate::stats::record_and_notify(app, "cliphist", 0, 0);
     let _ = app.emit("cliphist-updated", ());
 }
 

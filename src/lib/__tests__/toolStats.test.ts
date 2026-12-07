@@ -158,6 +158,17 @@ describe("时间范围与按工具聚合", () => {
     expect(o.bytes).toBe(1_500_000);
     expect(o.items.map((a) => a.key)).toEqual(["imgCompress", "pdfMerge"]);
   });
+
+  it("outcomeFromAgg：剪贴板拾取为活动量（f/b=0）不入处理成果（2026-12-07 用户反馈口径病）", () => {
+    const agg = [
+      { key: "cliphist", c: 92, f: 0, b: 0 },
+      { key: "preview", c: 25, f: 0, b: 0 },
+    ];
+    const o = outcomeFromAgg(agg);
+    expect(o.files).toBe(0);
+    expect(o.bytes).toBe(0);
+    expect(o.items).toEqual([]);
+  });
 });
 
 describe("定义表一致性", () => {

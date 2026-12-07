@@ -186,10 +186,40 @@ pub fn bump(
     true
 }
 
+/// 读取端归一化副本（stats_get 返回；不落盘）。剪贴板拾取为被动监听
+/// 活动量、非文件处理产出：历史脏数据（旧版按 files=1 记账）在读取路径
+/// 统一清零 f/b（只洗快照不动盘，随保留天数窗口自然淘汰），次数照常
+/// 计入累计/趋势/Top 排行（2026-12-07 用户反馈「92 个文件 0 B」口径病）
+fn sanitize_snapshot(copy: &mut Value) {
+    let clean = |m: &mut Map<String, Value>| {
+        if let Some(e) = m.get_mut("cliphist").and_then(Value::as_object_mut) {
+            if let Some(f) = e.get_mut("f") {
+                *f = json!(0);
+            }
+            if let Some(b) = e.get_mut("b") {
+                *b = json!(0);
+            }
+        }
+    };
+    if let Some(ts) = copy.get_mut(FIELD).and_then(Value::as_object_mut) {
+        if let Some(d) = ts.get_mut("byTool").and_then(Value::as_object_mut) {
+            clean(d);
+        }
+        if let Some(dt) = ts.get_mut("dailyTool").and_then(Value::as_object_mut) {
+            for (_day, tools) in dt.iter_mut() {
+                if let Some(m) = tools.as_object_mut() {
+                    clean(m);
+                }
+            }
+        }
+    }
+}
+
 /// 读取端归一化副本（stats_get 返回；不落盘）
 pub fn snapshot(doc: &Value, today: &str) -> Value {
     let mut copy = doc.clone();
     ensure_object(&mut copy, today);
+    sanitize_snapshot(&mut copy);
     copy.get(FIELD).cloned().unwrap_or_else(|| empty(today))
 }
 
@@ -389,6 +419,41 @@ mod tests {
         assert_eq!(s["firstDay"], "2026-12-03");
         assert!(s["byTool"].is_object());
         assert!(s["daily"].is_object());
+    }
+
+    #[test]
+    fn snapshot_zeroes_legacy_cliphist_files_bytes() {
+        // 剪贴板拾取历史脏档（旧版按 files=1 记账）读取时清零 f/b，
+        // 次数保留、其余工具不受影响（2026-12-07 用户反馈口径病）
+        let mut doc = json!({});
+        assert!(bump(
+            &mut doc,
+            "cliphist",
+            true,
+            180,
+            1000,
+            "2026-12-07",
+            92,
+            0
+        ));
+        assert!(bump(
+            &mut doc,
+            "zip",
+            true,
+            180,
+            2000,
+            "2026-12-07",
+            3,
+            4096
+        ));
+        let s = snapshot(&doc, "2026-12-07");
+        assert_eq!(s["byTool"]["cliphist"]["c"], 1);
+        assert_eq!(s["byTool"]["cliphist"]["f"], 0);
+        assert_eq!(s["byTool"]["cliphist"]["b"], 0);
+        assert_eq!(s["dailyTool"]["2026-12-07"]["cliphist"]["f"], 0);
+        assert_eq!(s["dailyTool"]["2026-12-07"]["cliphist"]["b"], 0);
+        assert_eq!(s["byTool"]["zip"]["f"], 3);
+        assert_eq!(s["byTool"]["zip"]["b"], 4096);
     }
 
     #[test]
