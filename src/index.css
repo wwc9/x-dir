@@ -2774,18 +2774,19 @@ html.bp6-dark .np-accent-dot {
 }
 .np-uhist-top {
   flex: 0 0 auto;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--np-gutter);
   padding-bottom: 2px;
 }
-.np-uhist-headcol {
-  flex: 1;
-  min-width: 0;
+/* 说明行 = 文字 + 仓库跳转钮居左并排（2026-12-07 用户需求「移动到左侧」） */
+.np-uhist-intro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  padding: 2px 0 6px;
 }
-/* 仓库跳转（2026-12-07 用户需求）：右上角 Gitee / GitHub 开源地址钮 */
+/* 仓库跳转（Gitee / GitHub 开源地址钮） */
 .np-uhist-srcs {
-  flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -2795,11 +2796,6 @@ html.bp6-dark .np-accent-dot {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-}
-.np-uhist-intro {
-  font-size: var(--np-font-sm);
-  color: var(--np-muted);
-  padding: 2px 0 6px;
 }
 /* 版本目录（2026-12-07 用户需求）：顶部版本 chip 行，点击平滑跳转到对应
    版本块；当前运行版本 chip 以 sel 淡染 accent 高亮（与 .np-uhist-cur 同语言） */
