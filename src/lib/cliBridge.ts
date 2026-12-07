@@ -1,0 +1,138 @@
+// CLI 桥（docs/cli-interface.md §3/§8.2）：打开指令（冷启动 cli_take_open 拉取
+// + 热转发 cli-open 事件，两路在此汇合）落到「新标签/选中/滚动定位」；查询请求
+// （cli-query 事件）从 store 取焦点窗格选中项 / 当前目录 / 全量快照回传管道。
+// 打开编排的分组口径在 cliOpenPlan.ts（纯函数，vitest 锁定）。
+import { listen } from "@tauri-apps/api/event";
+
+import {
+  api,
+  THIS_PC,
+  type CliOpenPayload,
+  type CliPathTarget,
+  type CliQueryReplyData,
+  type CliQueryRequest,
+  type CliPaneSnapshot,
+} from "./ipc";
+import { assignPaneTargets, groupByParent } from "./cliOpenPlan";
+import { getList } from "./listRegistry";
+import { t } from "./i18n";
+import { dfsPanes } from "./layoutTree";
+import { fileNameOf, parentPath } from "./path";
+import { useLayout } from "../stores/layout";
+import { usePanes } from "../stores/panes";
+import { useUi } from "../stores/ui";
+
+/** 注册 CLI 桥：返回反注册函数（App 启动 effect 统一管理生命周期） */
+export async function initCliBridge(): Promise<() => void> {
+  const unOpen = await listen<CliOpenPayload>("cli-open", (e) => {
+    applyCliOpen(e.payload);
+  });
+  const unQuery = await listen<CliQueryRequest>("cli-query", (e) => {
+    void answerQuery(e.payload);
+  });
+  // 冷启动指令：实例本进程带参建窗时 setup 早于前端就绪（事件会丢），改拉取；
+  // 热转发（已有实例）只走事件
+  const cold = await api.cliTakeOpen().catch(() => null);
+  if (cold && ((cold.paths?.length ?? 0) > 0 || (cold.select?.length ?? 0) > 0)) {
+    applyCliOpen(cold);
+  }
+  return () => {
+    unOpen();
+    unQuery();
+  };
+}
+
+/** 应用打开指令（§3.1）：位置路径按左/右窗格各开一个；--select 同父目录一个
+ *  标签多选、不同父目录各一标签（按输入顺序）；文件路径 = 所在目录 + 选中；
+ *  解析期判定不存在的路径 toast 提示不静默丢弃（§3.3） */
+export function applyCliOpen(p: CliOpenPayload): void {
+  const { tree } = useLayout.getState();
+  if (!tree) return;
+  const paneIds = dfsPanes(tree).map((pn) => pn.id);
+  if (!paneIds.length) return;
+
+  const missing = [...(p.paths ?? []), ...(p.select ?? [])].filter((x) => x.missing);
+  for (const m of missing) {
+    useUi.getState().toast(t("路径不存在：{p}", { p: m.path }), "error");
+  }
+
+  for (const { paneId, path } of assignPaneTargets((p.paths ?? []).map((x) => x.path), paneIds)) {
+    openTarget(paneIds, paneId, (p.paths ?? []).find((x) => x.path === path) as CliPathTarget);
+  }
+  const select = p.select ?? [];
+  if (select.length) {
+    const focusPaneId = useLayout.getState().activePaneId ?? paneIds[0];
+    for (const g of groupByParent(select.map((x) => x.path))) {
+      openDirWithSelection(focusPaneId, g.parent, g.items);
+    }
+  }
+}
+
+/** 单目标：目录 = 新标签打开；文件 = 所在目录新标签 + 选中定位 */
+function openTarget(_paneIds: string[], paneId: string, tgt: CliPathTarget): void {
+  if (tgt.isDir) {
+    useLayout.getState().newTab(paneId, tgt.path);
+  } else {
+    openDirWithSelection(paneId, parentPath(tgt.path) ?? tgt.path, [tgt.path]);
+  }
+}
+
+/** 新标签到 parent 并选中 items[0]；选中先行，条目随分页到达后补滚动定位
+ *  （reveal.ts 同口径：80ms 轮询、3s 未到放弃保留选中态） */
+function openDirWithSelection(paneId: string, parent: string, items: string[]): void {
+  useLayout.getState().newTab(paneId, parent);
+  const tabId = useLayout.getState().activeTabId();
+  if (!tabId) return;
+  usePanes.getState().setSelected(tabId, items, items[0]);
+  const t0 = Date.now();
+  const timer = window.setInterval(() => {
+    const l = getList(tabId);
+    if (l?.getSnapshot().entries.some((e) => e.path === items[0])) {
+      window.clearInterval(timer);
+      l!.revealEntry(items[0]);
+    } else if (Date.now() - t0 > 3000) {
+      window.clearInterval(timer);
+    }
+  }, 80);
+}
+
+/** 焦点窗格（最近操作窗格，§3.4 口径）当前标签的选中项路径 */
+function focusSelection(): string[] {
+  const tabId = useLayout.getState().activeTabId();
+  return tabId ? (usePanes.getState().tabs[tabId]?.selected ?? []) : [];
+}
+
+/** 标签标题（快照展示用）：此电脑专用标签、目录名，其余回落全路径 */
+function tabTitle(path: string): string {
+  if (path === THIS_PC) return t("此电脑");
+  return fileNameOf(path) || path;
+}
+
+/** 全量快照（§3.4 schema xdir.query/1）：全部窗格（DFS 序）× 各标签路径与选中项 */
+function buildSnapshot(): CliPaneSnapshot[] {
+  const { tree, activePaneId } = useLayout.getState();
+  if (!tree) return [];
+  const tabUi = usePanes.getState().tabs;
+  return dfsPanes(tree).map((pn) => ({
+    id: pn.id,
+    active: pn.id === activePaneId,
+    activeTab: pn.activeTab,
+    tabs: pn.tabs.map((tb) => ({
+      title: tabTitle(tb.path),
+      path: tb.path,
+      selected: tabUi[tb.id]?.selected ?? [],
+    })),
+  }));
+}
+
+/** cli-query 应答：按请求面组装数据，经 cli_query_reply 投回管道线程 */
+async function answerQuery(req: CliQueryRequest): Promise<void> {
+  const data: CliQueryReplyData = {};
+  if (req.json) {
+    data.snapshot = buildSnapshot();
+  } else {
+    if (req.selection) data.selection = focusSelection();
+    if (req.cwd) data.cwd = useLayout.getState().activePath();
+  }
+  await api.cliQueryReply(req.id, data).catch(() => undefined);
+}

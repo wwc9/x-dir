@@ -96,6 +96,11 @@ pub fn restore(app: &tauri::AppHandle) {
         }
     }
     let _ = w.show();
+    // CLI --minimized（docs/cli-interface.md §3.5）：最小化启动且不抢焦点——
+    // show 后立即最小化（任务栏保留入口）；冷启动专用，转发场景该开关被忽略
+    if crate::cli_instance::launch_minimized() {
+        let _ = w.minimize();
+    }
 }
 
 /// 关窗/退出钩子：主窗当前几何补丁进 settings.json（RMW 保留其余键）。

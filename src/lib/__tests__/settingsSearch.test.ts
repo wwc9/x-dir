@@ -36,9 +36,9 @@ describe("设置页搜索（lib/settingsSearch，2026-11-25）", () => {
     expect(hits.every((h) => h.tab === "appearance")).toBe(true);
   });
 
-  it("索引覆盖全部 11 个分类", () => {
+  it("索引覆盖全部 12 个分类", () => {
     const tabs = new Set(SETTINGS_INDEX.map((e) => e.tab));
-    expect(tabs.size).toBe(11);
+    expect(tabs.size).toBe(12);
     for (const e of SETTINGS_INDEX) expect(e.title.length).toBeGreaterThan(0);
   });
 });

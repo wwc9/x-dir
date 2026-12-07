@@ -73,6 +73,18 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "config", title: "导出配置文件" },
   { tab: "config", title: "导入配置文件" },
   { tab: "config", title: "欢迎引导" },
+  // ── 命令参数（2026-12-07 CLI v1.2，标题 = 参数名形，与 cliArgs.ts 逐字对齐）──
+  { tab: "cli", title: "<路径> [路径]" },
+  { tab: "cli", title: "--select <路径>…" },
+  { tab: "cli", title: "--new" },
+  { tab: "cli", title: "--minimized" },
+  { tab: "cli", title: "--config <目录>" },
+  { tab: "cli", title: "--get-selection" },
+  { tab: "cli", title: "--get-cwd" },
+  { tab: "cli", title: "--json" },
+  { tab: "cli", title: "--help、-h" },
+  { tab: "cli", title: "--version" },
+  { tab: "cli", title: "--check-updates" },
 ];
 
 /** 过滤：标题/分类名的子串匹配（大小写不敏感；空查询 = 全部）。 */

@@ -65,7 +65,8 @@ fn parse_manifest(text: &str, source: &str) -> Result<UpdateManifestDto, String>
 
 /// 单源拉取：成功返回响应文本；失败返回 UI 可读原因。
 /// IWR 对非 2xx 抛异常，catch 里输出机器可读标记 __ERR__<statusCode>（0 = 连不上/超时）。
-fn ps_fetch(url: &str) -> Result<String, String> {
+/// pub(crate)：CLI --check-updates（cli_check.rs）复用同一通道
+pub(crate) fn ps_fetch(url: &str) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let script = format!(

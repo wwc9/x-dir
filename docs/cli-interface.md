@@ -1,6 +1,6 @@
 # CLI 接口规范 · X-Dir 命令行参数
 
-> 状态：**v1.2 定案（2026-12-07），待实现**——现状是启动参数经 `LAUNCH_ARGS` 原样透传前端（`get_launch_args` 命令），尚无解析层、单实例转发与查询监听，落地清单见 §8
+> 状态：**v1.2 已实现（2026-12-07）**——解析层 `src-tauri/src/cli.rs`（纯函数 + cargo 单测）、单实例转发与查询监听 `cli_instance.rs`（自实现命名互斥量 + 命名管道，管道/互斥量名按配置根 FNV 哈希隔离）、`--check-updates` `cli_check.rs`（复用 update.rs 的 PowerShell 直取通道）、设置「命令参数」页（`lib/cliArgs.ts` 清单）；内部保留参数（`--bench` 系 / `--self-update-test`）仍走 `LAUNCH_ARGS` 原样透传
 > 目标读者：第三方集成器（Listary / Everything / uTools 等启动器与自动化工具）、脚本作者、本仓库实现者
 > 权威性：本文档是对外 CLI 的唯一权威定义；新增/改动参数必须在同一提交内同步本文档、`src-tauri` 解析实现与 §6 对照表
 > 决策源：对外集成通道定案为「命令行参数 + 查询模式」（2026-12-07）：打开类能力走启动参数，读取运行中实例状态走查询模式（CLI 进程兼任查询客户端），工具类（更新检查/启动形态/配置隔离）补齐脚本化场景；事件订阅 / COM 自动化对象列为未来预留（§7）
@@ -58,7 +58,7 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 | `--json` | 无值 | 与查询参数或 `--check-updates` 组合使用：改以 JSON 输出（schema 见 §3.4 / §3.5）；单独使用视为参数错误 |
 | `--check-updates` | 无值 | **工具类**：检查更新并输出结果（当前版本 / 最新版本 / 是否可更新 / 下载地址）；**独立执行，不需要运行实例**；不下载不安装。细则见 §3.5 |
 | `--help`、`-h` | 无值 | 输出用法说明后退出（控制台注意事项见 §8.3）；与其它参数组合时优先执行并忽略其余 |
-| `--version` | 无值 | 输出版本号后退出（读 `tauri.conf.json` 的 `version`，禁止第二来源） |
+| `--version` | 无值 | 输出版本号后退出（构建期嵌入版本号，`tauri.conf.json` / `Cargo.toml` 五处同 bump 同值，§8.8） |
 
 ### 3.2 内部保留参数（非对外接口，集成器不得依赖）
 
@@ -125,8 +125,8 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
   - 可与路径参数 / `--select` / `--new` / `--config` 组合；已有实例时被忽略（激活行为不变）。
 - **`--config <目录>`**：
   - 覆盖 §6.9 配置根探测链（exe 旁便携优先 → %APPDATA% 降级），`settings.json`、`workspaces/` 等整体切到指定目录；目录不存在时自动创建。
-  - 仅对**本次启动的进程**生效；转发给已运行实例时忽略该开关（实例的配置根在其启动时已定）；与查询类组合时无效果（不报错）。
-  - 范围口径：v1.2 仅覆盖主程序的配置读取；`x-dir-daemon`（全文索引守护进程）是否跟随配置根，实现时评估后在此补记。
+  - 仅对**本次启动的进程**生效；转发给已运行实例时忽略该开关（实例的配置根在其启动时已定）；与查询类组合时按覆盖后的配置根定位实例——管道/互斥量名按配置根哈希隔离，每份配置互为独立单实例域，`--new` 只绕行本配置域的互斥量。
+  - 范围口径（已定案）：v1.2 仅覆盖主程序；`x-dir-daemon`（全文索引守护进程）不跟随——守护进程由计划任务/UAC 拉起、无命令行上下文，索引数据仍按默认配置根。
 
 ## 4. 解析与书写规则
 
@@ -188,7 +188,17 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 5. **`--minimized` 窗口形态**：主窗口本就 `visible: false` 启动、前端 ready 后再 show——`--minimized` 时改为以最小化态 show 或保持后台（实现时经解析层传入窗口创建/显示逻辑，不抢焦点）。
 6. **`--config` 注入时机**：`config_root()`（`config.rs`）增加解析层注入的覆盖层（OnceLock），必须在任何配置读取之前初始化（进程入口最早期）；守护进程 `x-dir-daemon` 的跟随口径见 §3.5。
 7. **集成器定位窗口口径**：按进程名 `X-Dir.exe` 匹配主窗口——WebView 运行时的窗口类名不稳定，不作为集成依据；本文档与集成示例统一此口径。
-8. **版本号单一来源**：`--version` 读 `tauri.conf.json` 的 `version`，与构建、更新器共用同一来源。
+8. **版本号单一来源**：`--version` 输出构建期嵌入的 `CARGO_PKG_VERSION`（Cargo.toml）；`tools/bump-version.mjs` 五处同 bump（package.json / package-lock / tauri.conf.json / Cargo.toml / update.json）+ `--check` 校验一致，单一来源口径成立。
+
+## 8a. 实现现状（2026-12-07 落地）
+
+- **解析层** `src-tauri/src/cli.rs`：§3/§4 全量语义（前缀等价/白名单、互斥、优先级、相对路径绝对化、dir/file 与 missing 探测），16 个 cargo 单测锁定；未知 `--`/`-` 参数报错、`/` 前缀仅在名段命中已知标志时认作标志（`/Photos` 保持为盘根相对路径）。
+- **实例层** `src-tauri/src/cli_instance.rs`：命名互斥量（`Local\<管道名>`，`--new` 绕行）+ 命名管道服务端（字节模式 JSON 行协议，独立线程阻塞 accept，每客户端一线程）；转发/查询客户端 2-3 次快重试；查询经 `cli-query` 事件下发前端、`cli_query_reply` 命令回传、2s 超时兜底；管道与互斥量名 = `x-dir-<fnv1a64(配置根)>`，多份 `--config` 配置互为独立单实例域。
+- **更新检查** `src-tauri/src/cli_check.rs`：复用 `commands/update.rs::ps_fetch` 双源拉 latest.json（updater 端点同源，含平台安装包 url），自实现三段宽松 semver 比较（纯函数带单测）。
+- **前端** `src/lib/cliBridge.ts`：冷启动 `cli_take_open` 拉取 + 热转发 `cli-open` 事件两路汇合；打开编排纯函数 `cliOpenPlan.ts`（vitest 锁定）；查询快照 `xdir.query/1` 取自 layout/panes store。
+- **窗口形态**：`--minimized` 在 `winstate::restore` show 后立即最小化（不抢焦点）；转发场景被忽略。
+- **stdout**：先试继承句柄（Git Bash 等管道场景），无效再 `AttachConsole(ATTACH_PARENT_PROCESS)`；完全脱离控制台的启动写入静默失败，语义由退出码承载（§8.3 备选的独立 console 辅助 exe 暂不需要）。
+- **设置页**：「命令参数」tab（`lib/cliArgs.ts` 清单 → SettingsPanel 渲染，settingsSearch 可搜索，EN 词条入 i18nCoverage ③ 审计）。
 
 ## 9. 集成示例
 
@@ -231,6 +241,6 @@ cd "$(X-Dir.exe --get-cwd)"
 
 ## 10. 变更记录
 
-- v1.2（2026-12-07）：新增**工具类参数**：`--check-updates`（独立更新检查：不经实例、只报告不安装、退出码 0/2）、`--minimized`（最小化启动不抢焦点，开机自启入口）、`--config <目录>`（配置根覆盖，仅本次进程生效）；预留 `--self-update`；互斥规则与退出码口径随工具类补全（§4.6 / §8.4）。
+- v1.2（2026-12-07）：新增**工具类参数**：`--check-updates`（独立更新检查：不经实例、只报告不安装、退出码 0/2）、`--minimized`（最小化启动不抢焦点，开机自启入口）、`--config <目录>`（配置根覆盖，仅本次进程生效）；预留 `--self-update`；互斥规则与退出码口径随工具类补全（§4.6 / §8.4）。同日实现落地：解析层 / 单实例管道转发与查询 / `--check-updates` / 设置「命令参数」页全量完成（§8a），实现口径两处修正——`--config` 与查询类组合改为"按覆盖后配置根定位实例"（配置根哈希隔离管道域）、`--version` 源确认为构建期嵌入版本号（五处同 bump）。
 - v1.1（2026-12-07）：新增**查询模式** `--get-selection` / `--get-cwd` / `--json`（只读无副作用、与打开类互斥、无实例不拉起、退出码 2、JSON schema `xdir.query/1`）；§6 中"读取选中项 / 读取当前目录"由 ⏭ 升级为 ✅；事件订阅移入 §7 预留。
 - v1.0（2026-12-07）：初版定案。对外参数：位置路径（含文件自动升级选中语义）、`--select`、`--new`、`--help`、`--version`；预留 `--root`、`shell:` 前缀、运行期读取接口、URI scheme。

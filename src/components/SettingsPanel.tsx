@@ -27,6 +27,7 @@ import {
   Search,
   Settings,
   Tag,
+  Terminal,
   X,
 } from "lucide-react";
 
@@ -34,6 +35,7 @@ import { api, type ColorRule, type SortKey, type SystemInfo, type TagColor, type
 import { ZOOM_STEPS } from "../lib/zoom";
 import { DENSITY } from "../lib/tokens";
 import { SHORTCUT_GROUPS } from "../lib/shortcuts";
+import { CLI_ARG_GROUPS } from "../lib/cliArgs";
 import { hotkeySpecs } from "../lib/hotkey";
 import { setThemeWithFx, settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
@@ -74,6 +76,7 @@ const TABS = [
   { id: "rules", label: "着色规则", icon: Tag },
   { id: "keys", label: "快捷键", icon: Keyboard },
   { id: "config", label: "配置", icon: Download },
+  { id: "cli", label: "命令参数", icon: Terminal },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 /** 顶栏按钮直达某分类（如"自定义右键命令"钮 → commands） */
@@ -1137,6 +1140,30 @@ export function SettingsPanel() {
               </Button>
             </SetRow>
           </>
+        )}
+        {tab === "cli" &&
+          CLI_ARG_GROUPS.map((g) => (
+            <section key={g.title}>
+              <div className="np-set-group-title">{t(g.title)}</div>
+              {g.items.map((it) => (
+                <SetRow
+                  key={it.id}
+                  label={t(it.name)}
+                  desc={
+                    it.example
+                      ? `${t(it.desc)}（${t("示例")}：${it.example}）`
+                      : t(it.desc)
+                  }
+                >
+                  <span />
+                </SetRow>
+              ))}
+            </section>
+          ))}
+        {tab === "cli" && (
+          <div className="np-set-hint">
+            {t("前缀 --x / /x / -x 等价、大小写不敏感；未知参数报错退出（1）。退出码：0 成功、1 参数错误、2 查询失败（无实例/超时/检查失败）。权威定义：docs/cli-interface.md")}
+          </div>
         )}
         </div>
       </div>

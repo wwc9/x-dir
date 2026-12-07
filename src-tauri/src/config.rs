@@ -1,9 +1,23 @@
 //! 便携化配置根目录（§6.9）：优先 exe 旁，不可写时降级 %APPDATA%\x-dir。
+//! CLI --config 覆盖层（docs/cli-interface.md §3.5）：解析层在进程入口最早期
+//! 注入（先于一切 config_root() 读取），管道/互斥量按配置根哈希隔离（多份配置
+//! = 独立单实例域）；仅影响本次启动的进程。
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+static CONFIG_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
+
+/// CLI --config 注入点（lib.rs run() 解析后立即调用）；仅首次生效，重复注入忽略
+pub fn set_config_override(dir: PathBuf) {
+    let _ = CONFIG_OVERRIDE.set(dir);
+}
 
 pub fn config_root() -> PathBuf {
+    if let Some(d) = CONFIG_OVERRIDE.get() {
+        return d.clone();
+    }
     if let Some(dir) = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))

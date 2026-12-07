@@ -945,6 +945,51 @@ function frameBody(
   return body;
 }
 
+// ── CLI 命令行接口（docs/cli-interface.md，2026-12-07 v1.2）：与 Rust
+// cli.rs / cli_instance.rs 结构体镜像（serde rename_all = "camelCase"）──
+
+/** 位置路径 / --select 目标：发送方进程已绝对化 + 判定目录/文件；missing =
+ *  metadata 失败（实例内 toast 提示，§3.3 不静默丢弃） */
+export interface CliPathTarget {
+  path: string;
+  isDir: boolean;
+  missing?: boolean;
+}
+
+/** 打开指令（cli-open 事件 / cli_take_open 冷启动拉取共用载荷） */
+export interface CliOpenPayload {
+  select: CliPathTarget[] | null;
+  paths: CliPathTarget[] | null;
+}
+
+/** 查询请求面（cli-query 事件）：selection/cwd 至少一者 true；json = 快照口径 */
+export interface CliQueryRequest {
+  id: string;
+  selection: boolean;
+  cwd: boolean;
+  json: boolean;
+}
+
+/** 快照（schema xdir.query/1）：全部窗格（DFS 序）× 各标签路径/标题/选中项 */
+export interface CliTabSnapshot {
+  title: string;
+  path: string;
+  selected: string[];
+}
+export interface CliPaneSnapshot {
+  id: string;
+  active: boolean;
+  activeTab: number;
+  tabs: CliTabSnapshot[];
+}
+
+/** 查询应答载荷：按请求面填装（--json → snapshot；否则 selection/cwd） */
+export interface CliQueryReplyData {
+  selection?: string[];
+  cwd?: string;
+  snapshot?: CliPaneSnapshot[];
+}
+
 export const api = {
   listDir: (o: {
     path: string;
@@ -1191,6 +1236,11 @@ export const api = {
   getLaunchArgs: () => cmd<string[]>("get_launch_args"),
   /** 关于浮窗更新检查：Rust 侧双源直取 update.json（绕开 WebView CORS/代理态不稳） */
   fetchUpdateManifest: () => cmd<UpdateFetchResult>("fetch_update_manifest"),
+  /** CLI（§8.2）：前端启动后拉取冷启动打开指令（热转发走 cli-open 事件） */
+  cliTakeOpen: () => cmd<CliOpenPayload | null>("cli_take_open"),
+  /** CLI 查询应答（§3.4）：cli-query 事件 → 前端取选中/目录快照 → 回传管道线程 */
+  cliQueryReply: (id: string, data: CliQueryReplyData) =>
+    cmd<boolean>("cli_query_reply", { id, data }),
   watchDir: (path: string) => cmd<void>("watch_dir", { path }),
   unwatchDir: (path: string) => cmd<void>("unwatch_dir", { path }),
   setClipboardFiles: (paths: string[], cut: boolean) =>

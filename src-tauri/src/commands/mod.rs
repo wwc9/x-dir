@@ -1,5 +1,6 @@
 pub mod analyze_cmds;
 pub mod archive_cmds;
+pub mod cli_cmds;
 pub mod clipboard;
 pub mod cliphist;
 pub mod config_cmds;

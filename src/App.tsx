@@ -50,6 +50,7 @@ import { TitleBar } from "./components/TitleBar";
 import { MenuEditorPage } from "./components/MenuEditorPage";
 import { CalendarPage } from "./components/CalendarPage";
 import { StatsPage } from "./components/StatsPage";
+import { initCliBridge } from "./lib/cliBridge";
 
 export default function App() {
   const tree = useLayout((s) => s.tree);
@@ -74,6 +75,7 @@ export default function App() {
     let unsubPastePane: (() => void) | undefined;
     let unsubCalendar: (() => void) | undefined;
     let unsubGsearch: (() => void) | undefined;
+    let unsubCli: (() => void) | undefined;
     (async () => {
       try {
         await useSettings.getState().load();
@@ -260,6 +262,14 @@ export default function App() {
           unsubOle = undefined;
           return;
         }
+        // CLI 桥（命令行接口 §8.2）：布局树 init 之后注册——冷启动指令拉取 +
+        // 热转发 cli-open / 查询 cli-query 事件
+        unsubCli = await initCliBridge();
+        if (disposed) {
+          unsubCli();
+          unsubCli = undefined;
+          return;
+        }
         window.addEventListener("keydown", onGlobalKeyDown);
         window.addEventListener("wheel", onZoomWheel, { passive: false });
         // V2：从 Explorer 复制后切回本窗口时同步系统剪贴板（CF_HDROP）
@@ -326,6 +336,7 @@ export default function App() {
       unsubPastePane?.();
       unsubCalendar?.();
       unsubGsearch?.();
+      unsubCli?.();
       window.removeEventListener("keydown", onGlobalKeyDown);
       window.removeEventListener("wheel", onZoomWheel);
       window.removeEventListener("focus", onFocusSyncClipboard);

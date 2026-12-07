@@ -1,0 +1,526 @@
+//! CLI 命令行参数解析（docs/cli-interface.md 为权威定义，本模块 = §3/§4 的实现）。
+//! 纯解析层：不触碰 IPC/窗口，独立 cargo 单测锁定行为。
+//!
+//! 解析口径（§4）：`--x` / `/x` / `-x` 前缀等价、大小写不敏感、`--x=v` ≡ `--x v`；
+//! 未知 `--`/`-` 参数报错退出 1 不静默忽略；`/` 前缀在 Windows 上与"当前盘根
+//! 相对路径"歧义，仅当名段命中已知标志才认作标志（`/Photos` 保持为路径）。
+//! 打开类（位置路径/--select/--new/--minimized）与查询类（--get-selection/
+//! --get-cwd）、--check-updates 互斥；--json 仅可与查询类或 --check-updates
+//! 组合；--help/--version 优先级最高，出现即执行并忽略其余。
+
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+/// 位置路径 / 选中目标：解析期完成绝对化与目录/文件判定（§4.4 转发前在发送方
+/// 进程做掉，实例侧不再触碰调用方工作目录）；missing = metadata 失败（§3.3
+/// 实例内提示，不静默丢弃）
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CliTarget {
+    pub path: String,
+    pub is_dir: bool,
+    pub missing: bool,
+}
+
+/// 打开类指令（§3.1）：转发或本进程启动时交给前端应用
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenInstruction {
+    /// --select <路径>…：选中模式（同父目录合并一个标签多选，§3.3）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub select: Option<Vec<CliTarget>>,
+    /// 位置路径（1 个 = 焦点窗格新标签；2 个 = 左/右窗格；≥3 截断为前两个）
+    pub paths: Vec<CliTarget>,
+    pub new_instance: bool,
+    pub minimized: bool,
+}
+
+/// 查询类（§3.4）：selection/cwd 至少一者 true
+#[derive(Clone, Debug, PartialEq)]
+pub struct QueryRequest {
+    pub selection: bool,
+    pub cwd: bool,
+    pub json: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum CliCommand {
+    Open(OpenInstruction),
+    Query(QueryRequest),
+    CheckUpdates { json: bool },
+    Help,
+    Version,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CliPlan {
+    pub command: CliCommand,
+    pub config_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum CliError {
+    UnknownFlag(String),
+    MissingValue(&'static str),
+    UnexpectedValue(&'static str),
+    Conflict(String),
+}
+
+impl CliError {
+    /// stderr 输出（退出码 1，§8.4）
+    pub fn message(&self) -> String {
+        match self {
+            CliError::UnknownFlag(t) => format!("未知参数：{t}（--help 查看用法）"),
+            CliError::MissingValue(f) => format!("参数 {f} 缺少取值"),
+            CliError::UnexpectedValue(f) => format!("参数 {f} 不接受取值"),
+            CliError::Conflict(s) => s.clone(),
+        }
+    }
+}
+
+/// 已知标志名（小写）；前缀判定以此为白名单（见模块注释）
+const KNOWN_FLAGS: &[&str] = &[
+    "h",
+    "help",
+    "version",
+    "select",
+    "new",
+    "minimized",
+    "config",
+    "get-selection",
+    "get-cwd",
+    "json",
+    "check-updates",
+];
+
+/// 拆标志 token → (小写名, `=` 内联值)。Ok(None) = 不是标志（按位置路径处理）
+fn split_flag(raw: &str) -> Result<Option<(String, Option<String>)>, CliError> {
+    let rest = if let Some(r) = raw.strip_prefix("--") {
+        r
+    } else if let Some(r) = raw.strip_prefix('/') {
+        let name = r.split('=').next().unwrap_or("").to_ascii_lowercase();
+        if !KNOWN_FLAGS.contains(&name.as_str()) {
+            return Ok(None); // "/Photos" 等按根相对路径处理
+        }
+        r
+    } else if let Some(r) = raw.strip_prefix('-') {
+        r
+    } else {
+        return Ok(None);
+    };
+    let (name, val) = match rest.split_once('=') {
+        Some((n, v)) => (n.to_ascii_lowercase(), Some(v.to_string())),
+        None => (rest.to_ascii_lowercase(), None),
+    };
+    if !KNOWN_FLAGS.contains(&name.as_str()) {
+        return Err(CliError::UnknownFlag(raw.to_string()));
+    }
+    Ok(Some((name, val)))
+}
+
+fn resolve_target(cwd: &Path, raw: &str) -> CliTarget {
+    let p = Path::new(raw);
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        cwd.join(p)
+    };
+    let md = std::fs::metadata(&abs).ok();
+    CliTarget {
+        path: abs.to_string_lossy().into_owned(),
+        is_dir: md.as_ref().is_some_and(|m| m.is_dir()),
+        missing: md.is_none(),
+    }
+}
+
+pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
+    let mut help = false;
+    let mut version = false;
+    let mut select_mode = false;
+    let mut select_raw: Vec<String> = Vec::new();
+    let mut paths_raw: Vec<String> = Vec::new();
+    let mut new_instance = false;
+    let mut minimized = false;
+    let mut selection = false;
+    let mut cwd_q = false;
+    let mut json = false;
+    let mut check_updates = false;
+    let mut config_dir: Option<PathBuf> = None;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        // --help/--version 优先级最高（§4.6）：出现即执行并忽略其余
+        if help || version {
+            break;
+        }
+        let raw = &args[i];
+        i += 1;
+        let Some((name, val)) = split_flag(raw)? else {
+            if select_mode {
+                select_raw.push(raw.clone());
+            } else {
+                paths_raw.push(raw.clone());
+            }
+            continue;
+        };
+        match name.as_str() {
+            "h" | "help" => help = true,
+            "version" => version = true,
+            "select" => {
+                select_mode = true;
+                match val {
+                    Some(v) if !v.is_empty() => select_raw.push(v),
+                    // `--select=`（空内联值）与裸 `--select` 都等待后续位置路径
+                    _ => {}
+                }
+            }
+            "new" => {
+                if val.is_some() {
+                    return Err(CliError::UnexpectedValue("--new"));
+                }
+                new_instance = true;
+            }
+            "minimized" => {
+                if val.is_some() {
+                    return Err(CliError::UnexpectedValue("--minimized"));
+                }
+                minimized = true;
+            }
+            "get-selection" => {
+                if val.is_some() {
+                    return Err(CliError::UnexpectedValue("--get-selection"));
+                }
+                selection = true;
+            }
+            "get-cwd" => {
+                if val.is_some() {
+                    return Err(CliError::UnexpectedValue("--get-cwd"));
+                }
+                cwd_q = true;
+            }
+            "json" => {
+                if val.is_some() {
+                    return Err(CliError::UnexpectedValue("--json"));
+                }
+                json = true;
+            }
+            "check-updates" => {
+                if val.is_some() {
+                    return Err(CliError::UnexpectedValue("--check-updates"));
+                }
+                check_updates = true;
+            }
+            "config" => {
+                let v = match val {
+                    Some(v) => v,
+                    None => match args.get(i) {
+                        Some(next) => {
+                            i += 1;
+                            next.clone()
+                        }
+                        None => return Err(CliError::MissingValue("--config")),
+                    },
+                };
+                if v.is_empty() {
+                    return Err(CliError::MissingValue("--config"));
+                }
+                config_dir = Some(resolve_target(cwd, &v).path.into());
+            }
+            _ => unreachable!("split_flag 已过滤未知标志"),
+        }
+    }
+
+    if help {
+        return Ok(CliPlan {
+            command: CliCommand::Help,
+            config_dir: None,
+        });
+    }
+    if version {
+        return Ok(CliPlan {
+            command: CliCommand::Version,
+            config_dir: None,
+        });
+    }
+
+    let has_query = selection || cwd_q;
+    let has_open = !paths_raw.is_empty() || select_mode || new_instance || minimized;
+    if json && !(has_query || check_updates) {
+        return Err(CliError::Conflict(
+            "--json 需与查询参数（--get-selection / --get-cwd）或 --check-updates 组合使用".into(),
+        ));
+    }
+    if has_query && (has_open || check_updates) {
+        return Err(CliError::Conflict(
+            "查询类参数与打开类参数 / --check-updates 互斥".into(),
+        ));
+    }
+    if check_updates && has_open {
+        return Err(CliError::Conflict(
+            "--check-updates 与打开类参数互斥".into(),
+        ));
+    }
+    if select_mode && select_raw.is_empty() {
+        return Err(CliError::MissingValue("--select"));
+    }
+    // §3.1：≥3 个位置路径仅前两个生效，其余忽略
+    paths_raw.truncate(2);
+    let paths: Vec<CliTarget> = paths_raw.iter().map(|r| resolve_target(cwd, r)).collect();
+    let command = if check_updates {
+        CliCommand::CheckUpdates { json }
+    } else if has_query {
+        CliCommand::Query(QueryRequest {
+            selection,
+            cwd: cwd_q,
+            json,
+        })
+    } else {
+        CliCommand::Open(OpenInstruction {
+            select: select_mode
+                .then(|| select_raw.iter().map(|r| resolve_target(cwd, r)).collect()),
+            paths,
+            new_instance,
+            minimized,
+        })
+    };
+    Ok(CliPlan {
+        command,
+        config_dir,
+    })
+}
+
+/// `--help` 输出（§2 用法速览的 CLI 侧镜像；改动须同步文档）
+pub const HELP_TEXT: &str = "\
+X-Dir 命令行接口（权威定义：docs/cli-interface.md）
+
+用法: X-Dir.exe [选项] [路径...]
+
+打开类:
+  X-Dir.exe                              启动；已有实例则仅激活窗口
+  X-Dir.exe \"C:\\Photos\"                  打开目录（焦点窗格新标签）
+  X-Dir.exe \"C:\\Photos\" \"D:\\Docs\"        左、右窗格各开一个
+  X-Dir.exe \"D:\\Photos\\a.jpg\"            打开所在目录并选中该文件
+  X-Dir.exe --select a.jpg b.jpg         打开所在目录并选中多个目标
+  X-Dir.exe --new \"C:\\Photos\"            强制新实例打开
+  --minimized                            最小化启动且不抢焦点（开机自启场景）
+  --config <目录>                        指定配置根目录（仅本次启动生效）
+
+查询类（只读、无副作用；无运行实例时退出码 2，不自动拉起）:
+  --get-selection                        输出焦点窗格选中项（每行一个路径）
+  --get-cwd                              输出焦点窗格当前目录
+  --json                                 与查询参数或 --check-updates 组合：JSON 输出
+
+工具类:
+  --check-updates                        检查更新（只报告，不下载不安装）
+  --help, -h                             显示本说明
+  --version                              显示版本号
+
+规则: --x / /x / -x 前缀等价、大小写不敏感；--x=v 与 --x v 等价
+退出码: 0 成功（含转发）  1 参数错误  2 查询失败（无实例/超时/检查失败）
+";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+    fn cwd() -> PathBuf {
+        // 存在的目录（metadata 探测需要）；系统临时目录恒在
+        std::env::temp_dir()
+    }
+
+    #[test]
+    fn empty_args_defaults_to_open() {
+        let p = parse(&s(&[]), &cwd()).unwrap();
+        assert_eq!(
+            p.command,
+            CliCommand::Open(OpenInstruction {
+                select: None,
+                paths: vec![],
+                new_instance: false,
+                minimized: false,
+            })
+        );
+        assert_eq!(p.config_dir, None);
+    }
+
+    #[test]
+    fn single_dir_positional() {
+        let dir = cwd().to_string_lossy().replace('/', "\\");
+        let p = parse(&s(&[&dir]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert_eq!(o.paths.len(), 1);
+        assert!(o.paths[0].is_dir);
+        assert!(!o.paths[0].missing);
+    }
+
+    #[test]
+    fn three_positional_truncated_to_two() {
+        let p = parse(&s(&["C:\\a", "C:\\b", "C:\\c"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert_eq!(o.paths.len(), 2);
+        assert!(o.paths.iter().all(|t| t.missing)); // 不存在的路径标记 missing
+    }
+
+    #[test]
+    fn file_and_missing_flags() {
+        let p = parse(&s(&["no_such_file.xyz"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert!(!o.paths[0].is_dir);
+        assert!(o.paths[0].missing);
+    }
+
+    #[test]
+    fn select_mode_collects_all_positional() {
+        let p = parse(&s(&["--select", "C:\\a.jpg", "C:\\b.jpg"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert_eq!(o.select.as_ref().unwrap().len(), 2);
+        assert!(o.paths.is_empty());
+    }
+
+    #[test]
+    fn select_inline_value_and_prefix_equivalence() {
+        let a = parse(&s(&["--select=C:\\a.jpg"]), &cwd()).unwrap();
+        let b = parse(&s(&["/select=C:\\a.jpg"]), &cwd()).unwrap();
+        let c = parse(&s(&["-select", "C:\\a.jpg"]), &cwd()).unwrap();
+        assert_eq!(a.command, b.command);
+        assert_eq!(b.command, c.command);
+    }
+
+    #[test]
+    fn case_insensitive_flags() {
+        let a = parse(&s(&["--SELECT", "C:\\a.jpg"]), &cwd()).unwrap();
+        let b = parse(&s(&["--select", "C:\\a.jpg"]), &cwd()).unwrap();
+        assert_eq!(a.command, b.command);
+    }
+
+    #[test]
+    fn slash_unknown_is_positional_but_dash_unknown_errors() {
+        // "/Photos" 是合法的盘根相对路径 → 位置参数；"-Photos" 是未知参数 → 报错
+        let p = parse(&s(&["/Photos"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert_eq!(o.paths.len(), 1);
+        assert!(matches!(
+            parse(&s(&["-Photos"]), &cwd()),
+            Err(CliError::UnknownFlag(_))
+        ));
+        assert!(matches!(
+            parse(&s(&["--nope"]), &cwd()),
+            Err(CliError::UnknownFlag(_))
+        ));
+    }
+
+    #[test]
+    fn relative_resolved_against_cwd() {
+        let p = parse(&s(&["sub\\dir"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert!(
+            o.paths[0]
+                .path
+                .to_ascii_lowercase()
+                .starts_with(&cwd().to_string_lossy().to_ascii_lowercase())
+        );
+    }
+
+    #[test]
+    fn help_overrides_everything_including_unknown_later() {
+        let p = parse(&s(&["--help", "--nope"]), &cwd()).unwrap();
+        assert_eq!(p.command, CliCommand::Help);
+        let p = parse(&s(&["--version", "--select"]), &cwd()).unwrap();
+        assert_eq!(p.command, CliCommand::Version);
+    }
+
+    #[test]
+    fn json_requires_query_or_check_updates() {
+        assert!(matches!(
+            parse(&s(&["--json"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+        let p = parse(&s(&["--get-selection", "--json"]), &cwd()).unwrap();
+        assert_eq!(
+            p.command,
+            CliCommand::Query(QueryRequest {
+                selection: true,
+                cwd: false,
+                json: true
+            })
+        );
+        let p = parse(&s(&["--check-updates", "--json"]), &cwd()).unwrap();
+        assert_eq!(p.command, CliCommand::CheckUpdates { json: true });
+    }
+
+    #[test]
+    fn query_conflicts_with_open_and_check() {
+        assert!(matches!(
+            parse(&s(&["--get-cwd", "C:\\a"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+        assert!(matches!(
+            parse(&s(&["--get-selection", "--new"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+        assert!(matches!(
+            parse(&s(&["--check-updates", "--get-cwd"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+        assert!(matches!(
+            parse(&s(&["--check-updates", "--minimized"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+    }
+
+    #[test]
+    fn valueless_flag_rejects_inline_value() {
+        assert!(matches!(
+            parse(&s(&["--new=1"]), &cwd()),
+            Err(CliError::UnexpectedValue("--new"))
+        ));
+    }
+
+    #[test]
+    fn config_space_and_inline_and_missing() {
+        let p = parse(&s(&["--config", "cfg2", "C:\\a"]), &cwd()).unwrap();
+        assert_eq!(p.config_dir, Some(cwd().join("cfg2")));
+        let p = parse(&s(&["--config=D:\\cfg"]), &cwd()).unwrap();
+        assert_eq!(p.config_dir, Some(PathBuf::from("D:\\cfg")));
+        assert!(matches!(
+            parse(&s(&["--config"]), &cwd()),
+            Err(CliError::MissingValue("--config"))
+        ));
+        assert!(matches!(
+            parse(&s(&["--config="]), &cwd()),
+            Err(CliError::MissingValue("--config"))
+        ));
+    }
+
+    #[test]
+    fn select_without_paths_errors() {
+        assert!(matches!(
+            parse(&s(&["--select"]), &cwd()),
+            Err(CliError::MissingValue("--select"))
+        ));
+    }
+
+    #[test]
+    fn minimized_and_new_combine_with_paths() {
+        let p = parse(&s(&["--minimized", "--new", "C:\\a"]), &cwd()).unwrap();
+        let CliCommand::Open(o) = p.command else {
+            panic!("应为 Open")
+        };
+        assert!(o.minimized && o.new_instance && o.paths.len() == 1);
+    }
+}

@@ -16,6 +16,7 @@ import { BUILTIN_FNS } from "../menuCommands";
 import { PREVIEW_LABELS } from "../previewKind";
 import { SEARCH_TYPE_OPTIONS } from "../searchStream";
 import { SHORTCUT_GROUPS } from "../shortcuts";
+import { CLI_ARG_GROUPS } from "../cliArgs";
 import { JOB_LABELS } from "../island";
 import { BLANK_MODES } from "../pdfOps";
 import { REN_TEMPLATES } from "../batchRename";
@@ -98,6 +99,15 @@ describe("i18n 英文覆盖审计（EN 模式不允许漏翻）", () => {
     for (const g of SHORTCUT_GROUPS) {
       indirect.add(g.title);
       for (const it of g.items) indirect.add(it.label);
+    }
+    // CLI 参数清单（设置「命令参数」页，2026-12-07）：分组标题 + 参数名形/说明/示例
+    for (const g of CLI_ARG_GROUPS) {
+      indirect.add(g.title);
+      for (const it of g.items) {
+        indirect.add(it.name);
+        indirect.add(it.desc);
+        if (it.example) indirect.add(it.example);
+      }
     }
     for (const v of Object.values(JOB_LABELS)) indirect.add(v);
     for (const m of BLANK_MODES) indirect.add(m.label);

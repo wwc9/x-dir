@@ -1,3 +1,6 @@
+mod cli;
+mod cli_check;
+mod cli_instance;
 mod clip;
 mod cliphist;
 mod commands;
@@ -51,6 +54,43 @@ pub fn daemon_main() -> ! {
 pub fn run() {
     use tauri::Manager;
     let _ = LAUNCH_ARGS.set(std::env::args().skip(1).collect::<Vec<_>>());
+    // CLI v1.2（docs/cli-interface.md）：解析 → 即时类（help/version/查询/更新
+    // 检查）当场输出退出；打开类先试转发已运行实例（成功即退 0），否则本进程
+    // 成为实例（互斥量 + 管道端点）继续建窗。--config 注入必须先于一切
+    // config_root() 读取——转发目标与管道名都按配置根隔离
+    let cli_args = LAUNCH_ARGS.get().cloned().unwrap_or_default();
+    let cli_cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    match cli::parse(&cli_args, &cli_cwd) {
+        Err(e) => {
+            cli_instance::print_err_ln(&e.message());
+            std::process::exit(1);
+        }
+        Ok(plan) => match plan.command {
+            cli::CliCommand::Help => {
+                cli_instance::print_out(cli::HELP_TEXT);
+                std::process::exit(0);
+            }
+            cli::CliCommand::Version => {
+                // Cargo.toml version（tauri.conf.json 同值，bump-version.mjs 五处
+                // 同 bump 保证一致，§8.8）
+                cli_instance::print_out(&format!("X-Dir {}\n", env!("CARGO_PKG_VERSION")));
+                std::process::exit(0);
+            }
+            cli::CliCommand::CheckUpdates { json } => {
+                std::process::exit(cli_check::run(json));
+            }
+            cli::CliCommand::Query(q) => std::process::exit(cli_instance::run_query_client(&q)),
+            cli::CliCommand::Open(inst) => {
+                if let Some(dir) = plan.config_dir {
+                    config::set_config_override(dir);
+                }
+                if !inst.new_instance && cli_instance::forward_open(&inst) {
+                    std::process::exit(0);
+                }
+                cli_instance::become_instance(inst);
+            }
+        },
+    }
     // 便携化：WebView2 用户数据目录指向程序本地（必须先于 WebView2 环境创建，§6.9）
     if let Some(dir) = std::env::current_exe()
         .ok()
@@ -118,6 +158,8 @@ pub fn run() {
             // 几何就绪再显示防默认位置闪现）；保存走关窗 CloseRequested +
             // 退出 ExitRequested 双钩子
             winstate::restore(_app.handle());
+            // CLI 单实例常驻监听（§8.2）：承载打开类转发与查询类应答
+            cli_instance::start_server(_app.handle().clone());
             // 静默更新完成感知（2026-11-12 用户反馈「更新后没有提示」）：
             // 启动对比上次运行版本，变化即发 app-updated（前端灵动岛回执「已更新到」）
             commands::update::check_app_updated(_app.handle());
@@ -336,6 +378,8 @@ pub fn run() {
             commands::system_info::is_remote_session,
             commands::config_cmds::cliphist_save_size,
             commands::config_cmds::get_launch_args,
+            commands::cli_cmds::cli_take_open,
+            commands::cli_cmds::cli_query_reply,
             commands::config_cmds::list_workspaces,
             commands::config_cmds::load_workspace,
             commands::config_cmds::save_workspace,

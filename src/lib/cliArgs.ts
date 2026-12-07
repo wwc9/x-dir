@@ -1,0 +1,95 @@
+// 命令行参数清单（设置「命令参数」页渲染唯一来源；权威定义 = docs/cli-interface.md，
+// 改参数须同一提交同步文档 + src-tauri/src/cli.rs + 本清单）。
+// 中文串直接作数据值、渲染端 t() 间接键——i18nCoverage.test ③ 收录审计。
+export interface CliArgItem {
+  id: string;
+  /** 参数名/用法形（与 SetRow label 一致，settingsSearch 索引对齐） */
+  name: string;
+  desc: string;
+  example?: string;
+}
+export interface CliArgGroup {
+  title: string;
+  items: CliArgItem[];
+}
+
+export const CLI_ARG_GROUPS: CliArgGroup[] = [
+  {
+    title: "打开类",
+    items: [
+      {
+        id: "positional",
+        name: "<路径> [路径]",
+        desc: "打开目录（焦点窗格新标签）；两个路径依次开到左、右窗格；文件路径自动变为「打开所在目录并选中」",
+        example: 'X-Dir.exe "C:\\Photos" "D:\\Docs"',
+      },
+      {
+        id: "select",
+        name: "--select <路径>…",
+        desc: "打开各目标所在目录并选中（同父目录合并为一个标签多选，§3.3）",
+        example: 'X-Dir.exe --select "D:\\a.jpg" "D:\\b.jpg"',
+      },
+      {
+        id: "new",
+        name: "--new",
+        desc: "忽略已有实例，强制启动新进程（可与路径参数组合）；此后新调用转发到最新实例",
+        example: 'X-Dir.exe --new "C:\\Photos"',
+      },
+      {
+        id: "minimized",
+        name: "--minimized",
+        desc: "最小化启动且不抢焦点（开机自启场景）；已有实例时被忽略",
+      },
+      {
+        id: "config",
+        name: "--config <目录>",
+        desc: "覆盖配置根目录（settings.json / 工作区整体切换，多份配置 = 独立单实例域）；仅对本次启动生效",
+        example: 'X-Dir.exe --config "D:\\xdir-cfg2"',
+      },
+    ],
+  },
+  {
+    title: "查询类（只读、无副作用）",
+    items: [
+      {
+        id: "get-selection",
+        name: "--get-selection",
+        desc: "输出焦点窗格选中项（每行一个绝对路径）；不激活窗口，无运行实例时报错退出（2）不拉起",
+        example: "X-Dir.exe --get-selection",
+      },
+      {
+        id: "get-cwd",
+        name: "--get-cwd",
+        desc: "输出焦点窗格当前目录（最近操作窗格的活动标签）",
+        example: "X-Dir.exe --get-cwd",
+      },
+      {
+        id: "json",
+        name: "--json",
+        desc: "与查询参数或 --check-updates 组合：改以 JSON 快照输出（schema xdir.query/1，含全部窗格/标签/选中项）",
+        example: "X-Dir.exe --get-selection --json",
+      },
+    ],
+  },
+  {
+    title: "工具类",
+    items: [
+      {
+        id: "help",
+        name: "--help、-h",
+        desc: "输出用法说明后退出（优先级最高，忽略其余参数）",
+      },
+      {
+        id: "version",
+        name: "--version",
+        desc: "输出版本号后退出（与设置、构建、更新器同源）",
+      },
+      {
+        id: "check-updates",
+        name: "--check-updates",
+        desc: "检查更新并输出结果（当前/最新版本、下载地址；独立执行不经运行实例；只报告不下载不安装）",
+        example: "X-Dir.exe --check-updates --json",
+      },
+    ],
+  },
+];
