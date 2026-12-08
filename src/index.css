@@ -10245,12 +10245,21 @@ body.np-col-resizing * {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
 }
-/* 快速添加行（滴答清单式，2026-12-08）：常驻输入回车即建 + 日期前缀解析 */
+/* 快速添加行（滴答清单式，2026-12-08）：常驻输入回车即建 + 日期前缀解析；
+   右侧分类选择随任务带入（默认未分类，添加后保留便于同分类连续录入） */
 .np-cal-quick {
   flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .np-cal-quick .np-cal-quickinput {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+.np-cal-quickcat {
+  flex: 0 0 auto;
+  width: 104px;
 }
 /* 任务行（紧凑清单）：一键勾选 + 点文字即改 + 悬停删除；文字多行完整展示
    （2026-12-08 用户需求「每条任务的内容要展示完整」），行内分类下拉已移除
@@ -10345,6 +10354,13 @@ body.np-col-resizing * {
 }
 .np-cal-trow .np-cal-chip {
   margin-top: 2px;
+}
+/* 拖拽排序（2026-12-08）：源行半透明、目标行上缘 accent 插入线（同收藏夹语言） */
+.np-cal-trow.dragging {
+  opacity: 0.45;
+}
+.np-cal-trow.drag-over {
+  box-shadow: inset 0 2px 0 var(--np-accent);
 }
 .np-cal-edel {
   display: grid;

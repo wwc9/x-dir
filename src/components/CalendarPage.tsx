@@ -6,7 +6,7 @@
 // 数据在 Rust 端 config/worklog.json（铁律 3：按月下发，前端不囤全量）。
 // 键盘：方向键移格 / Enter 新增 / T 今天 / PgUp PgDn 翻月 / Ctrl-C·V 跨日
 // 复制粘贴 / Delete 删除选中条目。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Button, Dialog, DialogBody, InputGroup, Switch } from "@blueprintjs/core";
 import {
   ArrowLeft,
@@ -467,6 +467,9 @@ export function CalendarPage() {
   //    跨月目标自动扩窗；回车后清空并保持焦点 = 连续录入 ──
   const [quickText, setQuickText] = useState("");
   const quickRef = useRef<HTMLInputElement | null>(null);
+  // 快速添加的分类选择（2026-12-08 用户需求「输入框支持同时选择一个任务分类，
+  // 默认不设置」）："" = 未分类；添加后保留选择便于同分类连续录入
+  const [quickCat, setQuickCat] = useState("");
   const quickAdd = useCallback(() => {
     if (!quickText.trim()) return;
     const { date, text } = parseQuickTask(quickText, sel, TODAY);
@@ -481,7 +484,14 @@ export function CalendarPage() {
       window.setTimeout(() => quickRef.current?.focus(), 0);
       return;
     }
-    mutate(date, [...(worklogRef.current[date] ?? []), { text: text.trim(), status: "todo" }]);
+    mutate(
+      date,
+      [
+        ...(worklogRef.current[date] ?? []),
+        // 分类随快速添加框选择（2026-12-08 用户需求；默认未分类 = undefined）
+        { text: text.trim(), status: "todo", category: quickCat || undefined },
+      ],
+    );
     setQuickText("");
     if (date !== sel) {
       const p = date.split("-").map(Number);
@@ -491,7 +501,59 @@ export function CalendarPage() {
       ensureMonth(p[0], p[1]);
     }
     window.setTimeout(() => quickRef.current?.focus(), 0);
-  }, [quickText, sel, TODAY, mutate, ensureMonth]);
+  }, [quickText, quickCat, sel, TODAY, mutate, ensureMonth]);
+
+  // ── 右栏任务行拖拽排序（2026-12-08 用户需求）：行上按下 ≥4px 起拖，插入
+  //    位 = 上缘 accent 指示线（同收藏夹/标签语言），松手按相对序 splice；
+  //    拖后 300ms 吞点击（防松手落点误触勾选/编辑）；行内点选/编辑不受影响 ──
+  const [rowDragIdx, setRowDragIdx] = useState<number | null>(null);
+  const [rowOverIdx, setRowOverIdx] = useState<number | null>(null);
+  const rowDragRef = useRef<{ index: number; x: number; y: number; moved: boolean } | null>(null);
+  const rowSwallowRef = useRef(0);
+  const rowOverIdxRef = useRef<number | null>(null);
+  rowOverIdxRef.current = rowOverIdx;
+  const listElRef = useRef<HTMLDivElement | null>(null);
+  const onRowMouseDown = (e: React.MouseEvent, index: number) => {
+    if (e.button !== 0) return;
+    setSelEntry(index);
+    rowDragRef.current = { index, x: e.clientX, y: e.clientY, moved: false };
+    const onMove = (ev: PointerEvent) => {
+      const ss = rowDragRef.current;
+      if (!ss) return;
+      if (!ss.moved && Math.hypot(ev.clientX - ss.x, ev.clientY - ss.y) < 4) return;
+      if (!ss.moved) {
+        ss.moved = true;
+        setRowDragIdx(ss.index);
+      }
+      const els = document.elementsFromPoint(ev.clientX, ev.clientY);
+      const rowHit = els.find(
+        (el) => el instanceof HTMLElement && el.dataset.trowIdx !== undefined,
+      ) as HTMLElement | undefined;
+      setRowOverIdx(rowHit ? Number(rowHit.dataset.trowIdx) : null);
+    };
+    const onUp = () => {
+      const ss = rowDragRef.current;
+      rowDragRef.current = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      if (!ss?.moved) return;
+      rowSwallowRef.current = Date.now() + 300;
+      const target = rowOverIdxRef.current;
+      setRowDragIdx(null);
+      setRowOverIdx(null);
+      if (target === null || target === ss.index) return;
+      const cur = worklogRef.current[sel] ?? [];
+      if (target >= cur.length) return;
+      const next = [...cur];
+      const [moved] = next.splice(ss.index, 1);
+      if (!moved) return;
+      const to = next.findIndex((_, j) => j === (target > ss.index ? target - 1 : target));
+      next.splice(to < 0 ? next.length : to, 0, moved);
+      mutate(sel, next);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   /** 条目迁移（拖放 / 右键菜单同源）：源日删除 + 目标日追加 */
   const moveEntry = useCallback(
@@ -1202,7 +1264,8 @@ export function CalendarPage() {
                   {kind.kind === "work" && <span className="np-cal-chip">{t("工作日")}</span>}
                 </div>
                 {/* 快速添加（滴答清单式，2026-12-08）：常驻输入回车即建，支持
-                    日期前缀解析；回车后清空保持焦点 = 连续录入 */}
+                    日期前缀解析；分类随右侧选择带入（默认未分类，添加后保留
+                    选择便于同分类连续录入） */}
                 <div className="np-cal-quick">
                   <InputGroup
                     small
@@ -1221,8 +1284,34 @@ export function CalendarPage() {
                       }
                     }}
                   />
+                  <NpSelect<string>
+                    className="np-cal-quickcat"
+                    value={quickCat}
+                    title={t("任务分类")}
+                    data-tip={t("新任务的分类（默认未分类）")}
+                    options={[
+                      { value: "", label: t("未分类") },
+                      ...categories.map((c) => ({ value: c.id, label: c.name })),
+                      { value: "__new__", label: t("＋ 新建分类…") },
+                    ]}
+                    onChange={(v) => {
+                      if (v === "__new__") {
+                        void useUi
+                          .getState()
+                          .openDialog<string>({ type: "categoryNew" })
+                          .then((id) => {
+                            if (id) setQuickCat(id);
+                          });
+                        return;
+                      }
+                      setQuickCat(v);
+                    }}
+                  />
                 </div>
-                <div className="np-cal-elist">
+                <div
+                  ref={listElRef}
+                  className="np-cal-elist"
+                >
                   {selEntries.length === 0 && (
                     <div className="np-cal-empty">
                       {t("这一天还没有记录，在上方输入框回车即可添加。")}
@@ -1231,11 +1320,16 @@ export function CalendarPage() {
                   {selEntries.map((e, i) => (
                     <EntryRow
                       key={i}
+                      index={i}
                       entry={e}
                       overdue={selOverdue && e.status !== "done"}
                       selected={selEntry === i}
+                      dragging={rowDragIdx === i}
+                      dragOver={rowOverIdx === i && rowDragIdx !== null && rowDragIdx !== i}
+                      swallowRef={rowSwallowRef}
                       categories={categories}
                       onSelect={() => setSelEntry(i)}
+                      onRowMouseDown={(ev) => onRowMouseDown(ev, i)}
                       onToggle={() => {
                         const list = [...selEntries];
                         if (!list[i]) return;
@@ -1448,24 +1542,35 @@ function offsetKey(key: string, days: number): string {
 /** 单条任务行（滴答清单式紧凑清单，2026-12-08 右栏重设计）：一键勾选完成 /
  *  点文字即改（行内输入，Enter·失焦提交，清空 = 删除）/ 悬停删除 / 右键
  *  迁移与分类菜单；分类以行尾色点标识（常驻下拉 2026-12-08 移除——占横向
- *  空间，指派入口收编右键「分类 ▸」）；文字多行完整展示；已完成划线淡化、
+ *  空间，指派入口收编右键「分类 ▸」）；文字多行完整展示；支持拖拽排序
+ *  （dragging 半透明 / drag-over 上缘 accent 插入线）；已完成划线淡化、
  *  过期标红、单击选中供 Delete */
 function EntryRow({
+  index,
   entry,
   overdue,
   selected,
+  dragging,
+  dragOver,
+  swallowRef,
   categories,
   onSelect,
+  onRowMouseDown,
   onToggle,
   onChange,
   onRemove,
   onContextMenu,
 }: {
+  index: number;
   entry: WorkEntry;
   overdue: boolean;
   selected: boolean;
+  dragging: boolean;
+  dragOver: boolean;
+  swallowRef: RefObject<number>;
   categories: Array<{ id: string; name: string; color: string }>;
   onSelect(): void;
+  onRowMouseDown(e: React.MouseEvent): void;
   onToggle(): void;
   onChange(next: WorkEntry): void;
   onRemove(): void;
@@ -1476,6 +1581,7 @@ function EntryRow({
   const [draft, setDraft] = useState(entry.text);
   const done = entry.status === "done";
   const cat = categories.find((c) => c.id === entry.category);
+  const swallowed = () => Date.now() < swallowRef.current;
   const commit = () => {
     setEditing(false);
     const v = draft.trim();
@@ -1491,11 +1597,21 @@ function EntryRow({
     done ? "is-done" : "",
     overdue ? "is-overdue" : "",
     selected ? "is-sel" : "",
+    dragging ? "dragging" : "",
+    dragOver ? "drag-over" : "",
   ]
     .filter(Boolean)
     .join(" ");
   return (
-    <div className={cls} onMouseDown={onSelect} onContextMenu={onContextMenu}>
+    <div
+      className={cls}
+      data-trow-idx={index}
+      onMouseDown={(e) => {
+        onSelect();
+        onRowMouseDown(e);
+      }}
+      onContextMenu={onContextMenu}
+    >
       <button
         className={"np-cal-tcheck" + (done ? " is-on" : "")}
         aria-label={done ? t("标记待办") : t("标记已完成")}
@@ -1503,6 +1619,7 @@ function EntryRow({
         tabIndex={-1}
         onClick={(e) => {
           e.stopPropagation();
+          if (swallowed()) return; // 拖拽松手落点防误触
           onToggle();
         }}
       >
@@ -1527,6 +1644,7 @@ function EntryRow({
           data-tip={entry.text}
           onClick={(e) => {
             e.stopPropagation();
+            if (swallowed()) return;
             setDraft(entry.text);
             setEditing(true);
           }}
@@ -1548,6 +1666,7 @@ function EntryRow({
         data-tip={t("删除这条工作")}
         onClick={(e) => {
           e.stopPropagation();
+          if (swallowed()) return;
           onRemove();
         }}
       >
