@@ -2301,6 +2301,11 @@ body.np-col-resizing .np-menued-grip::after {
   color: var(--np-muted);
   font-variant-numeric: tabular-nums;
 }
+/* 折叠态分组头缩进占位（与展开态 chevron 同宽对齐） */
+.np-fav-gchevron {
+  width: 12px;
+  flex: none;
+}
 /* 卡内过滤行（C1）：>10 条时经标题钮展开，输入行紧贴标题行下方 */
 .np-fav-filter {
   display: flex;

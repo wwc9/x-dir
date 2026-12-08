@@ -110,7 +110,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     toolbarEntries: s.toolbarEntries,
     restoreLastSession: s.restoreLastSession,
     favorites: s.favorites,
-    favSort: s.favSort,
+    favGroups: s.favGroups,
     customCommands: s.customCommands,
     menuEntries: s.menuEntries,
     menuSeedV: s.menuSeedV,
@@ -517,13 +517,10 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       typeof merged.sideSplitRatio === "number" && Number.isFinite(merged.sideSplitRatio)
         ? Math.min(0.8, Math.max(0.2, merged.sideSplitRatio))
         : DEFAULT_SETTINGS.sideSplitRatio;
-    // 收藏夹排序档（2026-12-08 增强方案 A2）：白名单脏档回落手动
-    if (
-      merged.favSort !== "manual" &&
-      merged.favSort !== "name" &&
-      merged.favSort !== "type"
-    )
-      merged.favSort = DEFAULT_SETTINGS.favSort;
+    // 收藏分组注册表（2026-12-08 方案 D3）：非数组/非串条目清洗
+    merged.favGroups = Array.isArray(merged.favGroups)
+      ? merged.favGroups.filter((x): x is string => typeof x === "string" && !!x.trim())
+      : [];
     // 收藏夹/暂存卡独立显隐（2026-12-08 用户需求「开关是独立的」）：非布尔脏档回落默认
     if (typeof merged.favVisible !== "boolean")
       merged.favVisible = DEFAULT_SETTINGS.favVisible;
@@ -774,9 +771,11 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
   },
 
   addFavorite(path, name) {
+    // 头部插入（2026-12-08 用户反馈「拖放不是实时展示」——尾部追加的新条目
+    // 沉在长列表底不可见）：新收藏置顶立即可见
     const favs = get().favorites.filter((f) => f.path !== path);
     get().update({
-      favorites: [...favs, { name: name ?? fileNameOf(path), path }],
+      favorites: [{ name: name ?? fileNameOf(path), path }, ...favs],
     });
   },
 

@@ -2216,12 +2216,6 @@ export const EN: Record<string, string> = {
   "关闭暂存区（顶栏「暂存区」开关可再开启）":
     "Close staging (reopen from the toolbar switch)",
   // ── 收藏夹增强管理（2026-12-08 方案 A1/A2/B1/B2/B3/C1/C2/D1）──
-  "排序：手动（拖动条目调整顺序，点击切换为按名称）":
-    "Sort: manual (drag to reorder; click to switch to by name)",
-  "排序：按名称（点击切换为按类型，文件夹在前）":
-    "Sort: by name (click to switch to by type, folders first)",
-  "排序：按类型（文件夹在前；点击切回手动排序）":
-    "Sort: by type, folders first (click to switch back to manual)",
   "过滤收藏（名称 / 路径）": "Filter favorites (name / path)",
   "过滤收藏": "Filter favorites",
   "路径已不存在": "Path no longer exists",
@@ -2253,6 +2247,9 @@ export const EN: Record<string, string> = {
   "面板显示": "Panels",
   "开关即时生效": "Toggles take effect immediately",
   "移动到分组 ▸": "Move to group",
+  "点击折叠/展开 · 右键重命名/删除分组": "Click to fold/unfold · right-click to rename/remove the group",
+  "展开分组": "Expand group",
+  "收起分组": "Collapse group",
   "未分组": "Ungrouped",
   "新建分组…": "New group…",
   "新建分组": "New group",

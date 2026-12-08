@@ -483,9 +483,9 @@ export interface Settings {
    *  经 --np-font-scale 根变量只缩放文字 token（--np-font-ui/sm），不放大
    *  窗口与控件（区别于界面缩放的等比全局放大） */
   fontUi: number;
-  /** 收藏夹排序档（2026-12-08 增强方案 A2）：manual = 拖拽自定义序（favorites
-   *  数组原序，拖拽排序仅此档可用）；name = 按名称；type = 文件夹在前+名称 */
-  favSort: "manual" | "name" | "type";
+  /** 收藏分组注册表（2026-12-08 方案 D3）：分组名清单（顺序 = 展示序，命名
+   *  分组节头按此渲染）；条目的 group 字段引用此处名称，空分组可存在 */
+  favGroups: string[];
   /** 全局置顶文件/文件夹（2026-12-08 用户需求）：绝对路径清单（尾部追加，
    *  上限 200）；列表按置顶优先排序——纯应用内虚拟排序，不改磁盘；
    *  Rust 端 list_dir 读本字段排序（save_settings/导入/启动三处刷新缓存） */
@@ -752,8 +752,8 @@ export const DEFAULT_SETTINGS: Settings = {
   // 基准值同源，改默认必须两处同改
   fontUi: 13,
   pinnedFiles: [],
-  // 收藏夹默认手动序（2026-12-08 增强方案 A2：拖拽排序仅手动档可用）
-  favSort: "manual",
+  // 收藏分组默认空（2026-12-08 方案 D3：卡头「新增分组」钮创建）
+  favGroups: [],
   // 布局方案条带默认开启（2026-12-08「默认是激活布局栏状态」）
   schemeStripVisible: true,
   // 布局方案边栏默认宽（2026-11-25 用户反馈 136 时标题「布局方案」折两行）：
