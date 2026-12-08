@@ -610,6 +610,18 @@ function ShelfMini() {
 function FavoritesCard({ ratio }: { ratio: number }) {
   const t = useT();
   const favorites = useSettings((s) => s.favorites);
+  // 真实图标（2026-12-08 用户需求「收藏夹图标也判断是否启用真实图标」）：
+  // 与文件列表/暂存区同源——realIcons 开关 + icons store 路径表/扩展名共享表；
+  // 收藏条目少全量直发（immediate 跳过防抖）
+  const realIcons = useSettings((s) => s.realIcons);
+  const iconMap = useIcons((s) => s.icons);
+  const extMap = useIcons((s) => s.exts);
+  useEffect(() => {
+    if (!realIcons || !favorites.length) return;
+    useIcons
+      .getState()
+      .requestIcons(favorites.map((f) => f.path), true);
+  }, [favorites, realIcons]);
   // OLE 拖入悬停高亮（2026-12-08 用户需求「拖入收藏夹 = 收藏」，同暂存卡口径：
   // dnd store 推 CSS 坐标与自身矩形判定，命中即淡染 + 落点徽标）
   const ref = useRef<HTMLDivElement>(null);
@@ -706,11 +718,22 @@ function FavoritesCard({ ratio }: { ratio: number }) {
                 onClick={() => openFav(f.name, f.path)}
               >
                 <span className="np-fav-item-l1">
-                  <AppIcon
-                    icon={spec.icon}
-                    size={DENSITY.iconMd}
-                    colorVar={spec.colorVar}
-                  />
+                  {realIcons ? (
+                    (() => {
+                      const u = iconMap[f.path] ?? extMap[extOf(f.name)] ?? undefined;
+                      return u ? (
+                        <FadeInIcon src={u} />
+                      ) : (
+                        <span className="np-icon-slot" />
+                      );
+                    })()
+                  ) : (
+                    <AppIcon
+                      icon={spec.icon}
+                      size={DENSITY.iconMd}
+                      colorVar={spec.colorVar}
+                    />
+                  )}
                   <span className="np-fav-name">{f.name}</span>
                 </span>
                 <span className="np-fav-path">{f.path}</span>
