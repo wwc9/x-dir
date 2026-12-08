@@ -10278,7 +10278,7 @@ body.np-col-resizing * {
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
-  margin-top: 2px;
+  margin-top: 3px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -10300,7 +10300,7 @@ body.np-col-resizing * {
   min-width: 0;
   font-size: var(--np-font-ui);
   color: var(--np-fg);
-  line-height: 1.5;
+  line-height: 20px;
   word-break: break-word;
   cursor: text;
 }
@@ -10313,13 +10313,15 @@ body.np-col-resizing * {
   color: var(--np-fg);
   font: inherit;
   font-size: var(--np-font-ui);
-  line-height: 1.5;
   padding: 0;
-  margin-top: 2px;
   border-radius: 0;
-  /* 压掉全局输入框聚焦规则（surface 白底 + accent ring 套在行内 double 描边
-     ——编辑态的反馈由行自身 is-sel 描边承担，2026-12-08 用户截图反馈） */
+  /* 显示态/编辑态同一行盒（高 20px + 行高 20px，无外边距）：input 内文字
+     垂直居中与 span 行盒完全同位——旧 margin-top 2px 让切换时文本下跳
+     （2026-12-08 用户反馈「编辑状态文本往下偏移」）；压掉全局输入框聚焦
+     白底 + ring（反馈由行自身 is-sel 描边承担） */
   box-shadow: none;
+  height: 20px;
+  line-height: 20px;
 }
 .np-cal-tedit:focus {
   background: transparent;
@@ -10329,12 +10331,12 @@ body.np-col-resizing * {
   flex: 0 0 auto;
   width: 8px;
   height: 8px;
-  margin-top: 4px;
+  margin-top: 6px;
   border-radius: var(--np-radius-pill);
 }
 .np-cal-trow .np-cal-edel {
   margin-left: 0;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .np-cal-trow .np-cal-chip {
   margin-top: 2px;
