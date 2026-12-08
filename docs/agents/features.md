@@ -683,6 +683,15 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 - **统计页**：数字卡行（累计使用/近 30 天/活跃天数（窗口内有记录天数）/连续使用（streak：今天无记录自昨天起算不断签，纯函数配测））+ 最常用 Top 8 横向条形（名称/条形/count/最近使用相对日）+ 近 30 天迷你柱状（悬停 data-tip 回显日期与次数，零值日轨道色矮格）+ 分组占比堆叠条与图例 + 口径尾注；空态两分支（已关闭 / 暂无记录）。页头管理区 = 「记录工具使用」Switch（`toolStatsEnabled` 脏档回落开）+ 保留天数 NpSelect + 清空钮（confirmDialog 二次确认 → `stats_reset` 幂等移除 toolStats 字段）。整页互斥：`ui.statsOpen` 入 `exitPages` 与其余三页互斥，欢迎/更新自动弹层的占用判定同步纳入；Esc 关闭走 np-menupage 既有 Esc 返回链。
 - **依赖合规**：`time` crate 补 `local-offset` 特性（本地今日键；同树内 MIT/Apache-2.0 仅加特性零新依赖）；前端零新依赖、零新增 token（复用 accent/tag/surface 族）。
 
+### 12.12 使用量遥测（2026-12-08 用户需求「统计有多少用户在使用工具」）
+
+**组件与模块**：Rust `telemetry.rs`（门闸/安装 ID/payload 纯函数配 cargo test + reqwest blocking 上报，lib.rs setup 后台线程延迟错峰）+ `components/TelemetryDialog.tsx`（首启询问，App.tsx 常驻挂载自编排）+ 设置 → 配置页「使用统计」Switch + 契约文档 `docs/telemetry-api.md`（双端唯一依据）。端点 = 维护者自建 `https://xlsj.net/x-dir/ping`（国内轻量服务器；路径内嵌工具名、无版本号，演进「只加不减」）。
+
+- **opt-in 三态（定案核心）**：settings.json `telemetryEnabled`——`null`/缺键 = 未询问 = 不上报（Rust 门闸 `as_bool` 落空），首启对话框一次性询问（Esc/点外部 = 不开启落盘，永不再问），true/false = 用户选择；脏档清洗回落 null。未询问前零网络请求；选择经 `settlePendingSave` 立即冲刷，防「选完即崩重复询问」。对话框打开时机 = settings 载入后评估、欢迎引导 900ms 先落位、遥测 1.6s 且其关闭后串行弹出，双向占用守卫（`ui.telemetryOpen` 已入欢迎/更新自动弹层的占用清单）防堆叠。
+- **上报口径（契约 §2/§7）**：每日一次（UTC 日期桶 = 服务端同口径，与 stats::today_str 本地时区刻意不同）、启动延迟 15s 错峰、5s 超时失败静默不重试（成功才 RMW 写 `telemetryLastDay`，失败下次启动自然重试）；字段仅 `installId`/`appVersion`（CARGO_PKG_VERSION）/`os`（std::env::consts::OS），无任何路径与隐私数据。
+- **写权分界**：`telemetryId`/`telemetryLastDay` = Rust 独有写权（PATCH_OWNED_KEYS 防前端整对象保存回滚，安装 ID 落不了盘则不发送防每次启动换 ID 污染统计）；`telemetryEnabled` 归前端（对话框/设置页写入）。接口验证七项全过（204/400×3/405/404/未知字段兼容）+ 限流护栏实测（单 IP 每秒 >2 即 429）。
+- **依赖合规**：reqwest（blocking + rustls-tls）与 uuid（v4）均 MIT/Apache-2.0 且已在依赖树（rustls 随 updater、uuid 随 tauri，零新外部代码；opensource.md §3.2 台账已录）；CSS 仅新增 `.np-tel-body` 布局类（13px 正文档），披露清单复用 `np-dialog-note`，零新 token。
+
 ## 13. 横切改造记录（跨功能域批量改造，按时间倒序）
 
 ### 13.0 顶栏显示快捷面板（缩放/主题/语言/毛玻璃四钮合一）

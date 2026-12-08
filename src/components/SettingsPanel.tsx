@@ -1235,6 +1235,17 @@ export function SettingsPanel() {
                 {t("查看…")}
               </Button>
             </SetRow>
+            <SetRow
+              label={t("使用统计")}
+              desc={t("匿名上报随机安装 ID、版本与系统平台（不含文件路径与隐私数据），帮助改进功能")}
+            >
+              <Switch
+                checked={s.telemetryEnabled === true}
+                onChange={(e) => {
+                  s.update({ telemetryEnabled: e.currentTarget.checked });
+                }}
+              />
+            </SetRow>
           </>
         )}
         {tab === "uhist" && (

@@ -19,6 +19,7 @@ mod pdf;
 mod recyclebin;
 mod sheet_fmt;
 mod stats;
+mod telemetry;
 mod watch;
 mod winstate;
 mod worklog;
@@ -193,6 +194,10 @@ pub fn run() {
             // 开机自启偏好回放（settings.json 单一事实源 → HKCU Run 键；
             // 幂等，手动删键/清理工具的漂移在每次启动拉齐）
             commands::config_cmds::apply_autostart_pref(_app.handle());
+            // 使用量遥测（2026-12-08，docs/telemetry-api.md）：opt-in 后每日
+            // 一次匿名心跳（随机安装 ID + 版本 + 平台）；后台线程延迟错峰，
+            // 未询问/关闭时零网络请求
+            telemetry::spawn();
             // 盘符插拔感知（2026-11-27 审查修复）：message-only 窗收
             // WM_DEVICECHANGE，事件驱动前端重拉盘符清单（导航树/收藏/面包屑）
             commands::drive_watch::spawn_drive_watch(_app.handle().clone());

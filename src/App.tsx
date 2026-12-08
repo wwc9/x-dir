@@ -37,6 +37,7 @@ import { t } from "./lib/i18n";
 import { detectTier, resolvePerf } from "./lib/perf";
 import { AboutDialog } from "./components/AboutDialog";
 import { WelcomeDialog } from "./components/WelcomeDialog";
+import { TelemetryDialog } from "./components/TelemetryDialog";
 import { ContextMenu } from "./components/ContextMenu";
 import { CommandPalette } from "./components/CommandPalette";
 import { DialogHost } from "./components/DialogHost";
@@ -204,7 +205,8 @@ export default function App() {
               ui.globalSearch ||
               ui.calendarOpen ||
               ui.statsOpen ||
-              ui.aboutOpen
+              ui.aboutOpen ||
+              ui.telemetryOpen
             )
               return;
             ui.openWelcome();
@@ -315,7 +317,8 @@ export default function App() {
                 ui.globalSearch ||
                 ui.calendarOpen ||
                 ui.statsOpen ||
-                ui.aboutOpen
+                ui.aboutOpen ||
+                ui.telemetryOpen
               ) {
                 return; // 有界面占用：只留角标，用户点关于钮仍可见新版提示
               }
@@ -445,6 +448,9 @@ export default function App() {
       <AboutDialog />
       {/* 欢迎引导（2026-11-25）：常驻挂载，首启 welcomeSeen 门闸自动弹，配置页可重开 */}
       <WelcomeDialog />
+      {/* 使用量遥测首启询问（2026-12-08）：常驻挂载，telemetryEnabled 未询问
+          门闸自动弹（欢迎引导关闭后串行），配置页开关可随时更改 */}
+      <TelemetryDialog />
       <QuickPreviewHost />
       <ContextMenu />
       {/* 功能库快速命令面板（2026-11-11 方案 C）：右键菜单「功能库…」唤起，常驻挂载 */}

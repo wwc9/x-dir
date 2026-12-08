@@ -140,6 +140,10 @@ const PATCH_OWNED_KEYS: &[&str] = &[
     // 工具使用统计数据（stats.rs record 读改写，前端/截图窗/剪贴板线程多端
     // 写入）：前端 store 只经 stats_get 读、永不写，save_settings 保磁盘值
     crate::stats::FIELD,
+    // 使用量遥测（telemetry.rs 后台线程直写，2026-12-08）：安装 ID 与上次
+    // 上报日期为 Rust 独有写权，防前端整对象保存回滚（enabled 键归前端所有）
+    crate::telemetry::ID_KEY,
+    crate::telemetry::LAST_DAY_KEY,
 ];
 
 #[tauri::command]

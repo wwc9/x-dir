@@ -140,6 +140,18 @@ clipboard-rs = "0.3"
 windows-future = "0.3"
 rusqlite = { version = "0.32", features = ["bundled"] }
 
+# 使用量遥测（2026-12-08，docs/telemetry-api.md）：opt-in 每日一次匿名心跳
+# （随机安装 ID + 版本 + 平台，见 telemetry.rs）。TLS 组合镜像 tauri-plugin-
+# updater（reqwest 0.13 的 rustls 特性默认绑 aws-lc-sys 构建依赖 cmake/NASM
+# 不采用）：reqwest rustls-no-provider + rustls 0.23 ring provider（全部
+# MIT/Apache-2.0 且已在依赖树零新外部代码）；uuid v4 生成安装 ID（同在树）
+reqwest = { version = "0.13", default-features = false, features = [
+    "rustls-no-provider",
+    "blocking",
+] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+uuid = { version = "1", features = ["v4"] }
+
 # Windows 专属：关闭 WebView2 浏览器加速键（F5/Ctrl+R 重载、Ctrl+F 查找栏、
 # Ctrl+P 打印、F12 DevTools——全局快捷键由前端 lib/keyboard.ts 全权路由），
 # 编辑类按键（Ctrl+C/V/X/A/Z 等）不受影响；与 wry 同版本保证类型统一

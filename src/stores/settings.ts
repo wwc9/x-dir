@@ -176,6 +176,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     toolStatsEnabled: s.toolStatsEnabled,
     toolStatsKeepDays: s.toolStatsKeepDays,
     toolStatsRange: s.toolStatsRange,
+    telemetryEnabled: s.telemetryEnabled,
   };
 }
 
@@ -612,6 +613,12 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     // 展示时间范围白名单（0 = 窗口内全部）
     if (![30, 90, 180, 0].includes(merged.toolStatsRange))
       merged.toolStatsRange = DEFAULT_SETTINGS.toolStatsRange;
+    // 使用量遥测（2026-12-08）：三态清洗——仅 true/false 合法，脏档/缺键回落
+    // null = 未询问（首启对话框重问；Rust 端 null 视为关闭零网络请求）
+    merged.telemetryEnabled =
+      merged.telemetryEnabled === true || merged.telemetryEnabled === false
+        ? merged.telemetryEnabled
+        : null;
     // 分类/着色维度/定期模板（2026-11-13 增强批）：脏档回落默认
     if (!Array.isArray(merged.calendarCategories)) merged.calendarCategories = DEFAULT_SETTINGS.calendarCategories;
     if (merged.calendarColorBy !== "category") merged.calendarColorBy = "status";

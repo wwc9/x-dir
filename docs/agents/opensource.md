@@ -86,6 +86,8 @@
 | clipboard-rs | MIT | 剪贴板变化监听信号源（Windows 内部走 AddClipboardFormatListener 真事件） |
 | rusqlite | MIT | 剪贴板历史 SQLite 存储（bundled，项目首个数据库） |
 | gif | MIT OR Apache-2.0 | GIF 录制流式编码（原为 image gif feature 的传递依赖，2026-11-19 转直接声明复用同版本 0.14；weezl LZW 后端随行，同协议） |
+| reqwest | MIT OR Apache-2.0 | 使用量遥测每日一次匿名心跳的 HTTP 客户端（blocking + rustls-tls；crate 与 rustls 后端均随 tauri-plugin-updater 已在依赖树，2026-12-08） |
+| uuid | MIT OR Apache-2.0 | 遥测安装 ID uuid v4 生成（crate 已在依赖树，2026-12-08） |
 
 ## 4. 例外资产备案
 

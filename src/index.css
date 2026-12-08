@@ -3178,6 +3178,12 @@ html.bp6-dark .np-accent-dot {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
 }
+/* 使用量遥测首启询问（2026-12-08）正文：13px 档；披露清单复用 np-dialog-note */
+.np-tel-body {
+  margin: 0 0 var(--np-gutter);
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+}
 .np-settings-page {
   flex: 1;
   min-width: 0;

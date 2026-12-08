@@ -635,6 +635,11 @@ export interface Settings {
   toolStatsKeepDays: number;
   /** 统计页展示时间范围（天；0 = 保留窗口内全部，默认） */
   toolStatsRange: number;
+  /** ── 使用量遥测（2026-12-08，docs/telemetry-api.md）：opt-in 匿名心跳 ──
+   *  三态：null = 未询问（首启对话框待选，Rust 端视为关闭零网络请求）/
+   *  true / false。上报仅 installId（Rust 端 telemetryId 键，不在本类型）、
+   *  版本、平台，无任何文件路径与隐私数据 */
+  telemetryEnabled: boolean | null;
 }
 
 /** 单工具统计条目：次数 / 处理文件数 / 处理字节数（成果量指标） */
@@ -822,6 +827,8 @@ export const DEFAULT_SETTINGS: Settings = {
   toolStatsEnabled: true,
   toolStatsKeepDays: 180,
   toolStatsRange: 0,
+  // 使用量遥测默认「未询问」：首启对话框让用户选择（Rust 端 null = 不上报）
+  telemetryEnabled: null,
 };
 export const PAGE_SIZE = 500;
 
