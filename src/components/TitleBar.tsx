@@ -66,7 +66,8 @@ const HISTORY_SHOW_MAX = 20;
 /** 顶栏图标逐个收纳档（2026-12-08 用户需求「随宽度减少逐个收纳/隐藏图标」，
  *  取代旧「按组同收」梯度）：键 = 收纳序（低频先收），值 = 顶栏 content-box
  *  CSS 宽 ≤值 时该钮隐藏并入「更多」菜单；index.css「顶栏渐进收纳」段同名
- *  data-tb 档同值，改一处必须改另一处。「更多」钮出现档 = 表内最小值。
+ *  data-tb 档同值，改一处必须改另一处。「更多」钮出现档 = 表内最大值（宽度
+ *  递减时首个被收纳的档，1120）——被收纳图标从那一刻起全部经更多菜单可达。
  *  右段不进表：关于钮 ≤640（.np-about-btn，档不变）、显示与外观 ≤780
  *  （tb-sys，原 np-pop-trigger 组收档平移）、设置/窗口控制永不收纳。 */
 const TB_HIDE_AT: Record<string, number> = {
@@ -80,7 +81,9 @@ const TB_HIDE_AT: Record<string, number> = {
   history: 560, // 浏览记录
   gsearch: 280, // 全盘搜索（深水档左段最后一钮）
 };
-const TB_MORE_AT = Math.min(...Object.values(TB_HIDE_AT)); // 更多钮出现 = 首个收纳档
+// 更多钮出现 = 首个收纳档（宽度递减方向的最大阈值）：取最小值会让更多钮
+// 迟到 280px——首个被藏图标（1120 起）整段无入口（2026-12-08 用户实测修复）
+const TB_MORE_AT = Math.max(...Object.values(TB_HIDE_AT));
 const TB_FLOOR = 250; // 物理下限：更多钮自身隐藏
 
 
