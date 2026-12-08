@@ -2223,6 +2223,7 @@ export const EN: Record<string, string> = {
   "排序：按类型（文件夹在前；点击切回手动排序）":
     "Sort: by type, folders first (click to switch back to manual)",
   "过滤收藏（名称 / 路径）": "Filter favorites (name / path)",
+  "过滤收藏": "Filter favorites",
   "路径已不存在": "Path no longer exists",
   "清除失效收藏（{n} 项）": "Remove {n} missing favorites",
   "已移除失效收藏 {n} 项": "Removed {n} missing favorites",

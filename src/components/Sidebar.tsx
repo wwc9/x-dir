@@ -912,7 +912,7 @@ function FavoritesCard({
           <input
             autoFocus
             value={filterText}
-            placeholder={t("过滤收藏（名称 / 路径）")}
+            placeholder={t("过滤收藏")}
             onChange={(e) => setFilterText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
