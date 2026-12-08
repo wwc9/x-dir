@@ -111,6 +111,9 @@ export type DialogSpec =
 /** 提示弹窗语义级别：info=主操作、warn=警示、danger=不可逆/错误 */
 export type DialogKind = "info" | "warn" | "danger";
 
+/** 窗格交换动效信号序号（模块级递增，nonce 防同窗格重复触发） */
+let swapFxSeq = 0;
+
 /** 标准确认弹窗（取消/确定，Esc 或点遮罩 = 取消）；rememberLabel/onRemember
  *  = 可选「以后不再确认」勾选（勾选并确定时触发，见 DialogSpec confirm） */
 export function confirmDialog(opts: {
@@ -216,6 +219,11 @@ interface UiStore {
   paneDragFrom: string | null;
   paneDragOver: string | null;
   setPaneDrag(from: string | null, over?: string | null): void;
+  /** 窗格交换动效信号（2026-12-08 用户需求「拖拽到其他窗格交换位置的动效"）：
+   *  拖拽落位与交换模式点选共用——nonce 递增防重复触发，涉及的两个窗格各自
+   *  播放 内容淡入（落点窗格加 accent 描边脉冲），~0.4s 后由组件自行清除 */
+  paneSwapFx: { a: string; b: string; nonce: number } | null;
+  fireSwapFx(a: string, b: string): void;
   /** 窗格临时放大开/关（同 id 再调 = 还原） */
   toggleZoomPane(paneId: string): void;
   closeZoomPane(): void;
@@ -285,11 +293,16 @@ export const useUi = create<UiStore>()((set, get) => ({
   zoomPaneId: null,
   paneDragFrom: null,
   paneDragOver: null,
+  paneSwapFx: null,
   tabDragCross: null,
   typeAhead: null,
 
   setPaneDrag(from, over = null) {
     set({ paneDragFrom: from, paneDragOver: from ? over : null });
+  },
+
+  fireSwapFx(a, b) {
+    set({ paneSwapFx: { a, b, nonce: ++swapFxSeq } });
   },
 
   toggleZoomPane(paneId) {

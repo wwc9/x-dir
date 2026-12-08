@@ -165,6 +165,19 @@ export function Pane({ pane }: { pane: PaneNode }) {
   // 窗格指针拖拽交换（标签条空白处拖动发起）：源/悬停目标（跨实例共享态）
   const paneDragFrom = useUi((s) => s.paneDragFrom);
   const paneDragOver = useUi((s) => s.paneDragOver);
+  // 交换动效（2026-12-08 用户需求）：涉及本窗格且 nonce 未消费过 → 播放
+  // 内容淡入（落点窗格另有 accent 描边脉冲），动画时长后自行摘除
+  const swapFx = useUi((s) => s.paneSwapFx);
+  const [swapFxOn, setSwapFxOn] = useState(false);
+  const swapFxNonceRef = useRef(0);
+  useEffect(() => {
+    if (!swapFx || (swapFx.a !== pane.id && swapFx.b !== pane.id)) return;
+    if (swapFx.nonce === swapFxNonceRef.current) return;
+    swapFxNonceRef.current = swapFx.nonce;
+    setSwapFxOn(true);
+    const t = window.setTimeout(() => setSwapFxOn(false), 620);
+    return () => window.clearTimeout(t);
+  }, [swapFx, pane.id]);
   // 窗格工具栏配置（定制「窗格工具栏」区；启用条目有序，未列入不显示）
   const toolbarEntries = useSettings((s) => s.toolbarEntries);
   const tab = pane.tabs[pane.activeTab];
@@ -677,6 +690,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
       useUi.getState().setPaneDrag(null);
       if (commit && over && over !== ss.paneId) {
         useLayout.getState().exchangePanes(ss.paneId, over);
+        useUi.getState().fireSwapFx(ss.paneId, over);
       }
     };
     const onUp = () => finish(true);
@@ -1119,7 +1133,10 @@ export function Pane({ pane }: { pane: PaneNode }) {
         if (ui.swapFrom) {
           const from = ui.swapFrom;
           ui.cancelSwap();
-          if (from !== pane.id) useLayout.getState().exchangePanes(from, pane.id);
+          if (from !== pane.id) {
+            useLayout.getState().exchangePanes(from, pane.id);
+            ui.fireSwapFx(from, pane.id);
+          }
           return;
         }
         useLayout.getState().setActive(pane.id);
@@ -1128,7 +1145,13 @@ export function Pane({ pane }: { pane: PaneNode }) {
         swapFrom && swapFrom !== pane.id ? "np-swap-pick" : ""
       } ${zoomed ? "np-pane-zoom" : ""} ${
         paneDragFrom === pane.id ? "np-pane-dragging" : ""
-      } ${paneDragOver === pane.id ? "np-pane-drag-over" : ""}`}
+      } ${paneDragOver === pane.id ? "np-pane-drag-over" : ""} ${
+        swapFxOn
+          ? swapFx && swapFx.b === pane.id
+            ? "np-swap-fx np-swap-fx-target"
+            : "np-swap-fx"
+          : ""
+      }`}
     >
       {/* 导航栏（§7.1：仅作用于本窗格）；历史经地址栏右侧下拉。
           工具栏由「定制」页编排（settings.toolbarEntries）*/}

@@ -2348,6 +2348,43 @@ body.np-col-resizing .np-menued-grip::after {
 .np-pane.np-pane-drag-over {
   box-shadow: inset 0 0 0 2px var(--np-accent);
 }
+/* 窗格交换落位动效（2026-12-08 用户需求）：两窗格内容轻淡入示意内容互换，
+   落点窗格（b）另加 accent 描边脉冲一圈；性能模式关动效（nofx-anim）与
+   系统减弱动效同守卫 */
+@keyframes np-swap-content {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes np-swap-ring {
+  0% {
+    box-shadow: inset 0 0 0 3px var(--np-accent);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px transparent;
+  }
+}
+.np-pane.np-swap-fx {
+  animation: np-swap-content 0.32s ease;
+}
+.np-pane.np-swap-fx-target {
+  animation:
+    np-swap-content 0.32s ease,
+    np-swap-ring 0.6s ease;
+}
+html.nofx-anim .np-pane.np-swap-fx,
+html.nofx-anim .np-pane.np-swap-fx-target {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-pane.np-swap-fx,
+  .np-pane.np-swap-fx-target {
+    animation: none;
+  }
+}
 /* 窗格拖拽把手（2026-12-08 用户反馈「顶栏没有空白处可拖拽」）：常显
    GripHorizontal 贴标签条右缘，grab 光标承载可拖语义 */
 .np-pane-grip {
