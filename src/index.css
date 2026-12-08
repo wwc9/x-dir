@@ -10265,6 +10265,18 @@ body.np-col-resizing * {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* 滚动条槽恒定占位（同 .np-rows 口径，2026-12-08 用户需求「滚动条不要遮挡
+     任务列表条目」）：胶囊滚动条浮出时落在槽内，行尾的修改/删除钮不再被压住 */
+  scrollbar-gutter: stable;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  /* 组间空隙 = 区块间距 --np-gutter，大于组内行距 --np-gap，分组层次更清晰
+     （2026-12-08 用户需求「任务列表稍微留一点间距」） */
+  gap: var(--np-gutter);
+}
+/* 组内任务行距由容器 gap 供给（此前 0，行首尾相贴显拥挤） */
+.np-cal-sec {
   display: flex;
   flex-direction: column;
   gap: var(--np-gap);
@@ -10330,7 +10342,6 @@ body.np-col-resizing * {
   align-items: center;
   gap: 6px;
   height: 22px;
-  margin-top: 2px;
   padding: 0 6px;
   border-radius: var(--np-radius);
   font-size: var(--np-font-ui);
@@ -10339,9 +10350,6 @@ body.np-col-resizing * {
 }
 .np-cal-tghead:hover {
   background: var(--np-hover);
-}
-.np-cal-tghead:first-child {
-  margin-top: 0;
 }
 .np-cal-tghead.is-dragover {
   background: var(--np-hover);
