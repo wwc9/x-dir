@@ -2218,10 +2218,12 @@ export const EN: Record<string, string> = {
   "还原窗格（铺满顶层的临时放大态）":
     "Restore pane (currently zoomed above everything)",
   "临时放大窗格": "Zoom pane temporarily",
-  "窗格浮到最顶层铺满窗口（Esc 还原）":
-    "Float the pane above everything filling the window (Esc to restore)",
+  "窗格浮到最顶层铺满窗口（Ctrl+M 再按或 Esc 还原）":
+    "Float the pane above everything filling the window (Ctrl+M again or Esc to restore)",
   "还原临时放大的窗格（铺满顶层的窗格；双击标签条或工具钮可再次进入）":
     "Restore the zoomed pane (filling the window; double-click the tab strip or use the toolbar button to zoom again)",
+  "临时放大 / 还原活动窗格（铺满顶层；再按还原）":
+    "Temporarily zoom / restore the active pane (fills the window; press again to restore)",
   // 方案条带二轮（2026-12-08 用户反馈：顶栏开合钮 + 栏尾折叠钮）
   "布局方案栏": "Layout scheme bar",
   "显示/隐藏布局方案栏（默认开启）": "Show/hide the layout scheme bar (on by default)",

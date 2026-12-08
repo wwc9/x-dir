@@ -141,6 +141,7 @@ const TOOL_KBD: Record<string, string> = {
   view: "Ctrl+Shift+1~3",
   splitH: "Ctrl+Shift+H",
   splitV: "Ctrl+Shift+V",
+  zoomPane: "Ctrl+M",
   open: "Enter",
   cut: "Ctrl+X",
   copy: "Ctrl+C",
@@ -1274,7 +1275,8 @@ export function Pane({ pane }: { pane: PaneNode }) {
           data-tip={t("关闭窗格")} data-kbd="Ctrl+F4"
         />
         {/* 临时放大（2026-12-08）：放大态在窗格导航栏尾端补还原钮（鼠标路径，
-            键盘 Esc 同效）；icon=active 走 accent 激活语言提示当前处于放大态 */}
+            键盘 Esc / Ctrl+M 同效）；icon=active 走 accent 激活语言提示当前
+            处于放大态 */}
         {zoomed && (
           <Button
             minimal
@@ -1282,7 +1284,8 @@ export function Pane({ pane }: { pane: PaneNode }) {
             icon={ic(Minimize2)}
             active
             aria-label={t("还原窗格")}
-            data-tip={t("还原窗格（铺满顶层的临时放大态）")} data-kbd="Esc"
+            data-tip={t("还原窗格（铺满顶层的临时放大态）")}
+            data-kbd="Esc"
             onClick={() => useUi.getState().closeZoomPane()}
           />
         )}

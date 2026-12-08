@@ -94,6 +94,12 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         label: "还原临时放大的窗格（铺满顶层的窗格；双击标签条或工具钮可再次进入）",
         scope: "global",
       },
+      {
+        id: "pane-zoom",
+        keys: ["Ctrl+M"],
+        label: "临时放大 / 还原活动窗格（铺满顶层；再按还原）",
+        scope: "global",
+      },
     ],
   },
   {

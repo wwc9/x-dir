@@ -454,6 +454,13 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
+  // Ctrl+M：临时放大/还原活动窗格（2026-12-08 用户需求；M = Maximize 助记，
+  // 与系统级热键族 Ctrl+Alt+* 错开。再按还原；放大别的窗格时切换放大对象）
+  if (ctrl && !e.shiftKey && !e.altKey && lower === "m") {
+    useUi.getState().toggleZoomPane(activePaneId);
+    e.preventDefault();
+    return;
+  }
   // 无 Shift 的字母键 e.key 为小写（Ctrl+T → "t"），一律比对 lower——
   // 比对大写原值会让快捷键在真实键盘上永不命中
   if (ctrl && lower === "t") {

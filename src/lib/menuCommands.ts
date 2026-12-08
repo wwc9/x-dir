@@ -170,9 +170,9 @@ export const BUILTIN_FNS: BuiltinFn[] = [
   { key: "splitH", label: "横向分裂", desc: "横向分裂出新窗格", group: "窗格", icon: Columns2, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   { key: "splitV", label: "纵向分裂", desc: "纵向分裂出新窗格", group: "窗格", icon: Rows2, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   { key: "swap", label: "交换窗格", desc: "交换两窗格位置", group: "窗格", icon: ArrowLeftRight, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
-  // 临时放大窗格（2026-12-08 用户需求）：窗格浮升最顶层铺满整窗，Esc/再点还原；
-  // 组件不重挂，列表/选中/滚动状态全保
-  { key: "zoomPane", label: "临时放大窗格", desc: "窗格浮到最顶层铺满窗口（Esc 还原）", group: "窗格", icon: Maximize2, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
+  // 临时放大窗格（2026-12-08 用户需求）：窗格浮升最顶层铺满整窗，Ctrl+M/Esc/
+  // 再点还原；组件不重挂，列表/选中/滚动状态全保
+  { key: "zoomPane", label: "临时放大窗格", desc: "窗格浮到最顶层铺满窗口（Ctrl+M 再按或 Esc 还原）", group: "窗格", icon: Maximize2, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   // ── 标记与系统 ──
   { key: "colorTag", label: "颜色标记", desc: "用颜色给文件做标记", group: "标记与系统", icon: Palette, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   { key: "addFavorite", label: "添加到收藏夹", desc: "收藏此文件夹", group: "标记与系统", icon: BookmarkPlus, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ target: "dir" }) },
