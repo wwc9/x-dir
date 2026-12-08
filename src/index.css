@@ -10341,6 +10341,7 @@ body.np-col-resizing * {
 .np-cal-trow .np-cal-edel {
   margin-left: 0;
   margin-top: 3px;
+  height: 14px; /* 与勾选框同高：图标中心 = 首行居中线 13px（原无定高差 1px） */
 }
 .np-cal-trow .np-cal-chip {
   margin-top: 2px;
