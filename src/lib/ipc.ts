@@ -492,8 +492,15 @@ export interface Settings {
   schemeStripVisible: boolean;
   /** ── UI 偏好（2026-10-12 集中化：原散落 localStorage，随 settings.json 保存/导出）── */
   sidebarWidth: number;
-  sidebarCollapsed: boolean;
-  /** 边栏「布局方案 / 暂存区」两卡的上下分割比例（布局方案占比，0.2–0.8；拖中间把手调整） */
+  /** 收藏夹+暂存区侧栏整体开合（2026-12-08 用户需求「顶栏一个按钮开启关闭」）：
+   *  false = 侧栏整体不渲染（顶栏按钮开回）；取代旧 sidebarCollapsed 窄条模式 */
+  sidebarVisible: boolean;
+  /** 收藏夹卡折叠（2026-12-08 用户需求「收藏夹和暂存区各自支持折叠收起」）：
+   *  true = 只保留标题行，空间让给暂存卡 */
+  favCollapsed: boolean;
+  /** 暂存卡折叠（同上，折叠时空间让给收藏卡） */
+  shelfCollapsed: boolean;
+  /** 边栏「收藏夹 / 暂存区」两卡的上下分割比例（收藏夹占比，0.2–0.8；拖中间把手调整） */
   sideSplitRatio: number;
   colWidths: { name: number; mtime: number; type: number; size: number; loc: number };
   /** 全盘搜索结果列宽（独立于文件列表：弹窗宽固定，两侧比例偏好互不干扰） */
@@ -751,7 +758,10 @@ export const DEFAULT_SETTINGS: Settings = {
   // 标题行最小需求 ≈146（卡 padding 12 + 行 padding 10 + 四字 52 + 三钮 70 + gap），
   // 取 168 留余量；旧档 136 由 settings.load 一次性迁移
   sidebarWidth: 168,
-  sidebarCollapsed: false,
+  // 收藏夹+暂存区侧栏默认显示，两卡默认展开（2026-12-08 用户需求）
+  sidebarVisible: true,
+  favCollapsed: false,
+  shelfCollapsed: false,
   sideSplitRatio: 0.5,
   colWidths: { name: 240, mtime: 130, type: 110, size: 80, loc: 160 },
   gsearchColWidths: { name: 168, loc: 134, size: 72, type: 72, mtime: 132 },

@@ -124,7 +124,9 @@ function toPlain(s: SettingsStore): Settings {  return {
     pinnedFiles: s.pinnedFiles,
     schemeStripVisible: s.schemeStripVisible,
     sidebarWidth: s.sidebarWidth,
-    sidebarCollapsed: s.sidebarCollapsed,
+    sidebarVisible: s.sidebarVisible,
+    favCollapsed: s.favCollapsed,
+    shelfCollapsed: s.shelfCollapsed,
     sideSplitRatio: s.sideSplitRatio,
     colWidths: s.colWidths,
     gsearchColWidths: s.gsearchColWidths,
@@ -189,9 +191,8 @@ function migrateLegacyPrefs(target: Settings, saved: Partial<Settings>) {
     const w = num("np.sidebar.width.v3");
     if (w !== undefined && w >= 140 && w <= 340) target.sidebarWidth = w;
   }
-  if (saved.sidebarCollapsed === undefined) {
-    target.sidebarCollapsed = ls("np.sidebar.collapsed") === "1";
-  }
+  // 旧键 np.sidebar.collapsed（窄条折叠模式）已随 2026-12-08 侧栏开关 +
+  // 两卡各自折叠的定案退役：仅清残留 localStorage，不再迁移进任何字段
   if (saved.colWidths === undefined) {
     try {
       const raw = ls("x-dir.colw");
@@ -516,6 +517,13 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       typeof merged.sideSplitRatio === "number" && Number.isFinite(merged.sideSplitRatio)
         ? Math.min(0.8, Math.max(0.2, merged.sideSplitRatio))
         : DEFAULT_SETTINGS.sideSplitRatio;
+    // 侧栏开合与两卡折叠（2026-12-08 用户需求）：非布尔脏档回落默认
+    if (typeof merged.sidebarVisible !== "boolean")
+      merged.sidebarVisible = DEFAULT_SETTINGS.sidebarVisible;
+    if (typeof merged.favCollapsed !== "boolean")
+      merged.favCollapsed = DEFAULT_SETTINGS.favCollapsed;
+    if (typeof merged.shelfCollapsed !== "boolean")
+      merged.shelfCollapsed = DEFAULT_SETTINGS.shelfCollapsed;
     // 界面度量钳制：圆角 0–24 / 间隔 0–24（0 = 窗格贴合，分隔条热区悬跨
     // 缝隙仍可拖拽，设置滑杆两档同口径）；脏数据（非有限数/越界）回落默认
     const clampMetric = (v: number | undefined, lo: number, hi: number, dflt: number) =>

@@ -3,9 +3,9 @@ import {
   BookmarkPlus,
   Copy,
   FolderInput,
+  ChevronDown,
+  ChevronUp,
   Inbox,
-  PanelLeftClose,
-  PanelLeftOpen,
   Trash2,
   X,
 } from "lucide-react";
@@ -294,7 +294,7 @@ function useShelfSel(items: string[]) {
 /** 暂存区（侧边栏下半）：临时拖放文件/文件夹，用到时拖出到目标窗格。
  *  拖入 = OLE 落点分流（oleDispatch 命中 [data-shelf] 即入库，Explorer 拖入同管线）；
  *  拖出 = 行拖起走同一 startDrag 管线，落窗格即移动，effect ≠ none 视为已取走并移出暂存。 */
-function Shelf() {
+function Shelf({ folded }: { folded: boolean }) {
   const t = useT();
   const items = useSettings((s) => s.staging);
   const realIcons = useSettings((s) => s.realIcons);
@@ -326,9 +326,24 @@ function Shelf() {
   }, [point]);
 
   return (
-    <div ref={ref} className={`np-shelf${over ? " on" : ""}`} data-shelf>
+    <div
+      ref={ref}
+      className={`np-shelf${over ? " on" : ""}`}
+      style={folded ? { flex: "0 0 auto" } : undefined}
+      data-shelf
+    >
       <div className="np-side-h">
+        <button
+          className="np-side-add"
+          aria-label={t(folded ? "展开暂存区" : "收起暂存区")}
+          data-tip={t(folded ? "展开暂存区" : "收起暂存区")}
+          onClick={() => useSettings.getState().update({ shelfCollapsed: !folded })}
+        >
+          <AppIcon icon={folded ? ChevronDown : ChevronUp} size={DENSITY.iconSm} />
+        </button>
         <span className="np-shelf-title">{t("暂存区")}</span>
+        {folded && <span className="np-side-count">{items.length}</span>}
+        {!folded && (
         <div className="np-side-actions">
           {/* 拖出语义切换（2026-10-21 定案 · 方案 F 滑块式双图标分段，替换原双段
               文字分段）：thumb 滑块平移指示当前态，folder-input = 移动、copy = 复制，
@@ -378,8 +393,9 @@ function Shelf() {
             <AppIcon icon={Trash2} size={DENSITY.iconSm} />
           </button>
         </div>
+        )}
       </div>
-      {items.length === 0 ? (
+      {!folded && (items.length === 0 ? (
         <div className="np-shelf-empty">
           <div className="np-shelf-empty-badge">
             <AppIcon icon={Inbox} size={DENSITY.iconLg} />
@@ -431,7 +447,7 @@ function Shelf() {
             );
           })}
         </div>
-      )}
+      ))}
       {/* 拖放语义徽标（2026-11-25）：与窗格落点徽标同款 accent pill，居中暂存卡 */}
       {over && (
         <span className="np-drop-badge">
@@ -443,171 +459,12 @@ function Shelf() {
   );
 }
 
-/** 折叠边栏的暂存区（2026-11-12 用户需求「暂存区也要有折叠效果」）：mini 钮
- *  （Inbox + 计数占 char 槽）承接展开卡两个职责——① data-shelf 落点：拖文件
- *  到钮上即暂存（OLE 分流同展开卡，dnd 悬停同款淡染+虚线高亮）；② 点击弹
- *  右侧飞出面板列条目，行内拖出/移出/清空与展开卡同一管线（armShelfRowDrag） */
-function ShelfMini() {
-  const t = useT();
-  const items = useSettings((s) => s.staging);
-  const realIcons = useSettings((s) => s.realIcons);
-  const iconMap = useIcons((s) => s.icons);
-  const extMap = useIcons((s) => s.exts);
-  const point = useDnd((s) => s.point);
-  const shelfSel = useShelfSel(items);
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const popRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const [over, setOver] = useState(false);
-  const [pos, setPos] = useState({ x: 0, y: 0 });
-
-  // 拖拽悬停高亮：dnd store 推 CSS 坐标，与钮矩形判定（同展开卡口径）
-  useEffect(() => {
-    if (!point || !btnRef.current) {
-      setOver(false);
-      return;
-    }
-    const r = btnRef.current.getBoundingClientRect();
-    setOver(
-      point.x >= r.left && point.x <= r.right && point.y >= r.top && point.y <= r.bottom,
-    );
-  }, [point]);
-
-  const toggle = () => {
-    // 空暂存不弹面板（钮上的 data-tip 已表达空态，面板只剩一句空话）；
-    // 非空才定位展开：钮右侧 8px，右/下溢出回推（行高按两行名 40px 估，
-    // 面板根再夹 maxHeight 兜底——估算误差不致溢出窗口）
-    if (open || !items.length) {
-      setOpen(false);
-      return;
-    }
-    const r = btnRef.current?.getBoundingClientRect();
-    if (!r) return;
-    const h = Math.min(items.length, 12) * 40 + 42;
-    setPos({
-      x: Math.min(r.right + 8, Math.max(8, window.innerWidth - 272)),
-      y: Math.min(Math.max(8, r.top - 4), Math.max(8, window.innerHeight - h - 8)),
-    });
-    setOpen(true);
-  };
-
-  // Esc / 点击外部关闭（捕获；钮与面板内部点击不关）
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const el = e.target as Node;
-      if (popRef.current?.contains(el) || btnRef.current?.contains(el)) return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown, true);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("mousedown", onDown, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [open]);
-
-  return (
-    <>
-      <button
-        ref={btnRef}
-        className={`np-side-mini np-side-shelfmini${open ? " on" : ""}${over ? " dnd-on" : ""}`}
-        data-shelf
-        data-tip={
-          items.length
-            ? t("暂存区 {n} 项（点击查看 · 拖文件到这里暂存）", { n: items.length })
-            : t("暂存区还是空的（拖文件到这里暂存）")
-        }
-        onClick={toggle}
-      >
-        <span className="np-side-thumb">
-          <AppIcon icon={Inbox} size={DENSITY.iconSm} />
-        </span>
-        <span className="np-side-char">
-          {items.length > 99 ? "99+" : items.length}
-        </span>
-      </button>
-      {open && items.length > 0 && (
-        <div
-          ref={popRef}
-          className="np-shelf-flyout"
-          data-shelf
-          style={{
-            left: pos.x,
-            top: pos.y,
-            maxHeight: window.innerHeight - pos.y - 8,
-          }}
-        >
-          <div className="np-shelf-flyout-h">
-            <span>
-              {t("暂存区")} · {items.length}
-            </span>
-            <button
-              className="np-side-add"
-              data-tip={t("清空暂存区")}
-              disabled={!items.length}
-              onClick={() => useSettings.getState().clearShelf()}
-            >
-              <AppIcon icon={Trash2} size={DENSITY.iconSm} />
-            </button>
-          </div>
-          <div className="np-shelf-flyout-list" onMouseDown={shelfSel.listMouseDown}>
-              {items.map((p) => {
-                const name = fileNameOf(p);
-                const isDir = shelfEntryIsDir(p);
-                const spec = fileIcon(name, isDir);
-                const k = p.toLowerCase();
-                return (
-                  <div
-                    key={k}
-                    className={`np-shelf-row${shelfSel.sel.keys.has(k) ? " is-sel" : ""}`}
-                    data-tip={p}
-                    onMouseDown={(e) => shelfSel.rowMouseDown(e, p)}
-                    onContextMenu={(e) => shelfSel.rowContextMenu(e, p)}
-                  >
-                    {realIcons ? (
-                      (() => {
-                        const u = iconMap[p] ?? extMap[extOf(name)] ?? undefined;
-                        return u ? (
-                          <FadeInIcon src={u} />
-                        ) : (
-                          <span className="np-icon-slot" />
-                        );
-                      })()
-                    ) : (
-                      <AppIcon
-                        icon={spec.icon}
-                        size={DENSITY.iconMd}
-                        colorVar={spec.colorVar}
-                      />
-                    )}
-                    <span className="np-shelf-name">{name}</span>
-                    <button
-                      className="np-shelf-del"
-                      data-tip={t("移出暂存区")}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={() => useSettings.getState().removeShelf(p)}
-                    >
-                      <AppIcon icon={X} size={DENSITY.iconXs} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-        </div>
-      )}
-    </>
-  );
-}
-
 /** 收藏夹卡（2026-12-08 用户需求「左侧布局方案的空间换成收藏夹」）：收藏的
  *  文件夹列表换入左侧栏主位（布局方案卡迁往顶部条带 SchemeStrip）。
- *  行 = 名称 + 完整路径（两行），点击活动窗格导航；行悬停移除、标题行
- *  「＋」收藏当前文件夹（与顶栏收藏夹弹层同一份 settings.favorites） */
-function FavoritesCard({ ratio }: { ratio: number }) {
+ *  行 = 类型图标 + 名称 + 完整路径（两行），点击分流（文件夹导航/文件真定位）；
+ *  行悬停移除、标题行「＋」收藏当前文件夹、拖入即收藏；**支持折叠收起**
+ *  （2026-12-08 用户需求：标题行 + 计数保留，空间让给暂存卡） */
+function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
   const t = useT();
   const favorites = useSettings((s) => s.favorites);
   // 真实图标（2026-12-08 用户需求「收藏夹图标也判断是否启用真实图标」）：
@@ -665,11 +522,24 @@ function FavoritesCard({ ratio }: { ratio: number }) {
     <div
       ref={ref}
       className={`np-side-card np-favcard${over ? " on" : ""}`}
-      style={{ flex: `0 1 ${ratio * 100}%`, minHeight: 96 }}
+      style={
+        folded
+          ? { flex: "0 0 auto" }
+          : { flex: `0 1 ${ratio * 100}%`, minHeight: 96 }
+      }
       data-favcard
     >
       <div className="np-side-h">
+        <button
+          className="np-side-add"
+          aria-label={t(folded ? "展开收藏夹" : "收起收藏夹")}
+          data-tip={t(folded ? "展开收藏夹" : "收起收藏夹")}
+          onClick={() => useSettings.getState().update({ favCollapsed: !folded })}
+        >
+          <AppIcon icon={folded ? ChevronDown : ChevronUp} size={DENSITY.iconSm} />
+        </button>
         <span>{t("收藏夹")}</span>
+        {folded && <span className="np-side-count">{favorites.length}</span>}
         <div className="np-side-actions">
           <button
             className="np-side-add"
@@ -685,16 +555,9 @@ function FavoritesCard({ ratio }: { ratio: number }) {
           >
             <AppIcon icon={BookmarkPlus} size={DENSITY.iconSm} />
           </button>
-          <button
-            className="np-side-add"
-            data-tip={t("折叠边栏")}
-            onClick={() => useSettings.getState().update({ sidebarCollapsed: true })}
-          >
-            <AppIcon icon={PanelLeftClose} size={DENSITY.iconSm} />
-          </button>
         </div>
       </div>
-      {favorites.length === 0 ? (
+      {!folded && (favorites.length === 0 ? (
         <div className="np-fav-empty">
           <div className="np-shelf-empty-badge">
             <AppIcon icon={BookmarkPlus} size={DENSITY.iconLg} />
@@ -751,7 +614,7 @@ function FavoritesCard({ ratio }: { ratio: number }) {
             );
           })}
         </div>
-      )}
+      ))}
       {/* 拖放落点徽标（2026-12-08 用户需求「增加拖动的组件和动效」）：与暂存区
           落点徽标同款 accent pill，居中收藏卡 */}
       {over && (
@@ -771,7 +634,10 @@ export function Sidebar() {
   const t = useT();
   // 宽度/折叠/上下分割集中存 settings（2026-10-12 配置集中化）；拖动经本地态实时反馈、松手提交
   const savedWidth = useSettings((s) => s.sidebarWidth);
-  const collapsed = useSettings((s) => s.sidebarCollapsed);
+  // 两卡各自折叠（2026-12-08 用户需求「收藏夹和暂存区各自支持折叠收起」）：
+  // 折叠卡只保留标题行，空间让给另一卡；任一折叠时上下分割把手隐藏（比例失义）
+  const favFolded = useSettings((s) => s.favCollapsed);
+  const shelfFolded = useSettings((s) => s.shelfCollapsed);
   const savedRatio = useSettings((s) => s.sideSplitRatio);
   const [dragW, setDragW] = useState<number | null>(null);
   const dragWRef = useRef<number | null>(null);
@@ -852,34 +718,20 @@ export function Sidebar() {
     window.addEventListener("mouseup", up);
   }
 
-  if (collapsed) {
-    // 折叠态（2026-12-08 简化）：方案快捷切换已随方案卡迁往顶部条带，
-    // 折叠侧栏只剩展开钮与暂存区 mini
-    return (
-      <aside className="np-sidebar np-sidebar-collapsed">
-        <button
-          className="np-side-add"
-          data-tip={t("展开边栏")}
-          onClick={() => useSettings.getState().update({ sidebarCollapsed: false })}
-        >
-          <AppIcon icon={PanelLeftOpen} size={DENSITY.iconSm} />
-        </button>
-        <ShelfMini />
-      </aside>
-    );
-  }
-
   return (
     <aside ref={asideRef} className="np-sidebar" style={{ flexBasis: width }}>
-      <FavoritesCard ratio={ratio} />
+      <FavoritesCard ratio={favFolded ? 0 : ratio} folded={favFolded} />
 
-      <div
-        className="np-side-split"
-        onMouseDown={startSplit}
-        data-tip={t("拖动调整上下高度")}
-      />
+      {/* 任一卡折叠时上下分割把手隐藏（折叠卡 flex 已退化为固定标题行，比例失义） */}
+      {!favFolded && !shelfFolded && (
+        <div
+          className="np-side-split"
+          onMouseDown={startSplit}
+          data-tip={t("拖动调整上下高度")}
+        />
+      )}
 
-      <Shelf />
+      <Shelf folded={shelfFolded} />
 
       <div className="np-side-resize" onMouseDown={startResize} data-tip={t("拖动调整宽度")} />
     </aside>

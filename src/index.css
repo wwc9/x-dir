@@ -2442,6 +2442,13 @@ html.nofx-anim .np-pane.np-pane-enter {
   color: var(--np-muted);
   flex: 0 0 auto;
 }
+/* 折叠卡计数徽标（2026-12-08 两卡各自折叠）：标题旁 muted 小胶囊 */
+.np-side-count {
+  font-size: var(--np-font-sm);
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-pill);
+  padding: 1px 7px;
+}
 /* 标题行右端操作组：保存 / 另存为新方案 / 折叠（2026-10-12 自第二行并入标题行，
    与导航树头同构，两卡标题行高随之对齐） */
 .np-side-actions {

@@ -586,7 +586,7 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 **组件与模块**：Sidebar 下方 `.np-shelf` 卡（`data-shelf` 投放区）+ `settings.staging`（`lib/shelf.ts` 纯函数配 vitest）+ 菜单功能 shelfAdd。
 
-- 边栏 = 透明沟槽容器：布局方案卡 `.np-side-card` 与暂存区卡两张独立卡片，中间 `.np-side-split` 横向把手上下拖动调比例（比例存 `settings.sideSplitRatio`，0.2–0.8 钳制）。
+- 边栏 = 透明沟槽容器：收藏夹卡 `.np-side-card`（2026-12-08 起主位，布局方案卡已迁顶部条带 SchemeStrip）与暂存区卡两张独立卡片，中间 `.np-side-split` 横向把手上下拖动调比例（比例存 `settings.sideSplitRatio`，0.2–0.8 钳制）。**侧栏整体开合（2026-12-08 用户需求「顶栏一个按钮开启关闭」）**：`settings.sidebarVisible`（默认开）——顶栏「收藏夹与暂存区」钮（PanelsLeftBottom，与导航树钮同组 data-tb=tree 收纳 ≤380 入更多菜单）；**两卡各自折叠**（同日用户需求）：`settings.favCollapsed`/`shelfCollapsed`——卡头 chevron 收起为标题行+计数徽标（`.np-side-count`），折叠卡 flex 退化为固定标题行、空间让给另一卡，任一折叠时分割把手隐藏（比例失义）；旧 sidebarCollapsed 窄条模式退役（字段删除，ShelfMini/飞出面板拆除，legacy localStorage 键仅清理不迁移）。
 - `lib/shelf.ts`：路径大小写不敏感去重、上限 200 整条忽略、无扩展名≈文件夹的展示类型启发。
 - 布局方案卡行操作 = 点击应用 / 拖动排序（workspaceOrder）/ 悬停重命名（`rename_workspace`：同名冲突拒绝不静默覆盖）/ 删除。
 - 拖入 = `oleDispatch.handleDrop` 前置分流（命中 `[data-shelf]` 即入库返回，Explorer 拖入同管线）；OLE 悬停高亮 = 组件订阅 `useDnd` 坐标与自身矩形判定；拖出 = 行 mousedown 位移 ≥5px 触发 `api.startDrag`，落点语义由 `settings.stagingMode` 决定（移动=move+移出暂存【默认】/复制=copy+条目保留）；**暂存条目拖回暂存区 = 完全无操作**；`start_drag` Rust 端返回 `"drop"`（WebView2 网页落点不回写 effect 标志，据 hr 区分「已放置/取消」）。

@@ -55,6 +55,8 @@ import { initCliBridge } from "./lib/cliBridge";
 
 export default function App() {
   const tree = useLayout((s) => s.tree);
+  // 收藏夹+暂存区侧栏整体开合（2026-12-08 用户需求「顶栏一个按钮开启关闭」）
+  const sidebarVisible = useSettings((s) => s.sidebarVisible);
   // 独立页（占满顶栏以下整区）：打开时替换侧栏 + 导航树 + 窗格区
   const menuPage = useUi((s) => s.menuPage);
   const gsearchOpen = useUi((s) => s.globalSearch);
@@ -428,7 +430,7 @@ export default function App() {
           <StatsPage />
         ) : (
           <>
-            <Sidebar />
+            {sidebarVisible && <Sidebar />}
             <NavTree />
             <main className="np-main">{tree ? <LayoutView node={tree} /> : null}</main>
           </>
