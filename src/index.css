@@ -10259,7 +10259,11 @@ body.np-col-resizing * {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 4px 6px;
+  /* 下内边距 +2px：中文字形（微软雅黑）在行盒内重心天然偏下，此补偿让
+     文字视觉垂直居中（2026-12-08 用户反馈「非编辑状态文本上下间距不一致」）；
+     首行行盒 20px，居中参考线 = 3 + 10 = 13px（勾选框 mt3 / 色点 mt6 /
+     删除钮 mt3 均按此线对齐） */
+  padding: 3px 6px 5px;
   border-radius: var(--np-radius);
   background: var(--np-surface-2);
   min-height: 26px;
