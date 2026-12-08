@@ -1,4 +1,4 @@
-# 使用量遥测接口契约 · v1
+# 使用量遥测接口契约
 
 > X-Dir 客户端 ↔ 自建统计服务端的接口文档与限制要求。
 > 服务端由维护者自建自托管（国内轻量服务器或国内 Serverless）；本文档是双端实现的唯一契约，
@@ -10,10 +10,11 @@
 ## 1. 端点定义
 
 ```
-POST https://<统计服务域名>/v1/ping
+POST https://<统计服务域名>/x-dir/ping
 Content-Type: application/json
 ```
 
+- 路径内嵌工具名 `x-dir` 作为命名空间，同一服务端未来可并挂多个工具的统计端点而互不干扰。
 - 仅接受 `POST`，其他方法返回 `405`；路径不匹配返回 `404`。
 - 必须 HTTPS（标准 443 端口，证书需系统可验证）。
 - **无鉴权**：这是设计为接收匿名公开流量的端点，防滥用靠「校验 + 限流」（见 §5），不靠 token。
@@ -99,21 +100,22 @@ ON CONFLICT(install_id, day) DO UPDATE SET
 ## 8. 联调示例
 
 ```bash
-curl -i -X POST https://<统计服务域名>/v1/ping \
+curl -i -X POST https://<统计服务域名>/x-dir/ping \
   -H "Content-Type: application/json" \
   -d '{"installId":"3d6f8a52-9b1e-4c47-a3d0-8f2e5b90c7a1","appVersion":"0.2.1","os":"windows"}'
 # 期望：HTTP/1.1 204 No Content，无 body
 
 # 校验失败示例（installId 非 UUID）：
-curl -i -X POST https://<统计服务域名>/v1/ping \
+curl -i -X POST https://<统计服务域名>/x-dir/ping \
   -H "Content-Type: application/json" \
   -d '{"installId":"not-a-uuid","appVersion":"0.2.1","os":"windows"}'
 # 期望：HTTP/1.1 400 Bad Request，无 body
 ```
 
-## 9. 版本与演进
+## 9. 演进策略
 
-- 契约版本体现在路径（`/v1/ping`）。未来加字段（如 `arch`、`locale`、安装渠道）：
+- 路径不带版本号，演进以「只加不减」为准：未来加字段（如 `arch`、`locale`、安装渠道）时，
   客户端直接加字段即可，服务端按「未知字段忽略」规则天然兼容，无需先升级；
   服务端要消费新字段时，先在本文件补充字段定义与校验规则，再更新服务端与客户端。
-- 移除字段或改变语义必须升 `/v2/` 并保留 `/v1/` 至少一个版本周期。
+- 若将来确需破坏性变更（移除字段或改变语义），届时启用新路径（如 `/x-dir/ping2`）
+  并保留旧路径至少一个版本周期，由客户端按版本灰度切换。
