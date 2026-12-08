@@ -584,6 +584,11 @@ export function Pane({ pane }: { pane: PaneNode }) {
 
   function beginTabDrag(e: React.PointerEvent, paneId: string, idx: number) {
     if (e.button !== 0) return;
+    // 关闭钮按下不进入拖拽会话、不设指针捕获——捕获会把后续指针事件（含补发
+    // click）重定向到标签本体，× 的 onClick 永不触发（2026-12-08 用户反馈
+    // 「标签页不支持手动删除」根因，2026-11-28 引入捕获后回归；浏览器实测
+    // 确认：捕获时 click 落在标签 div，跳过捕获时正确落在关闭钮）
+    if ((e.target as HTMLElement).closest(".np-tab-close")) return;
     tabDragRef.current = {
       paneId,
       fromIdx: idx,
