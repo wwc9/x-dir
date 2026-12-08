@@ -56,14 +56,12 @@ export const EN: Record<string, string> = {
   "统计口径：只记成功完成（取消与失败不计）；数据保存在集中配置 settings.json，随配置导出/导入迁移": "Only successful runs are counted (cancellations and failures are not); data lives in the central settings.json and travels with config export/import",
   "首次使用 {d}": "First used {d}",
   "共 {n} 项功能在统计范围内": "{n} features are tracked",
-  // ── 使用量遥测首启询问（2026-12-08，docs/telemetry-api.md）：设置行 + 对话框 ──
+  // ── 使用量遥测（2026-12-08，docs/telemetry-api.md）：合并进欢迎引导的选择块 + 设置行 ──
   "匿名上报随机安装 ID、版本与系统平台（不含文件路径与隐私数据），帮助改进功能": "Anonymously reports a random install ID, app version and OS platform (no file paths or personal data) to help improve X-Dir",
-  "帮助我们了解 X-Dir 的使用情况，持续改进功能。会上报的内容只有：": "Help us understand how X-Dir is used so we can keep improving. The only data sent is:",
+  "开启使用统计": "Enable usage stats",
   "随机生成的安装 ID（不含任何个人信息）、应用版本号、操作系统平台": "A randomly generated install ID (no personal info), the app version and the OS platform",
   "任何文件路径、文件名或个人隐私数据都不会上报": "File paths, file names and any personal data are never sent",
   "默认不开启；可随时在 设置 → 配置 中更改。": "Off by default; change it anytime in Settings → Config.",
-  "开启统计": "Enable stats",
-  "不开启": "Not now",
   // ── 顶栏 ──
   "浏览记录": "History",
   "移除收藏": "Remove favorite",

@@ -202,13 +202,10 @@ interface UiStore {
   statsOpen: boolean;
   /** 关于浮窗（Dialog）：工具简介/开源地址/作者 + 更新检查（顶栏信息钮与启动检查共用） */
   aboutOpen: boolean;
-  /** 欢迎引导浮窗（2026-11-25）：首次启动自动弹（settings.welcomeSeen 门闸），
-   *  设置 → 配置页「欢迎引导」可重开 */
+  /** 首启合并弹窗（2026-11-25 欢迎引导；2026-12-08 与使用统计选择合并）：
+   *  门闸 = settings.welcomeSeen 未看过 或 telemetryEnabled 未询问（升级
+   *  用户只看紧凑「使用统计」卡）；设置 → 配置页可重开与改开关 */
   welcomeOpen: boolean;
-  /** 使用量遥测首启询问（2026-12-08，docs/telemetry-api.md）：settings
-   *  .telemetryEnabled 未询问（null）时一次性弹出（欢迎引导关闭后串行）；
-   *  设置 → 配置页「使用统计」开关可随时更改 */
-  telemetryOpen: boolean;
   /** 更新检查结果：null = 尚未检查过；manifest 为 null = 双源都拉取失败 */
   updateCheck: UpdateCheck | null;
   /** 窗格交换选择模式：非空 = 该窗格已按下"交换"，等待点选目标窗格 */
@@ -269,8 +266,6 @@ interface UiStore {
   closeAbout(): void;
   openWelcome(): void;
   closeWelcome(): void;
-  openTelemetry(): void;
-  closeTelemetry(): void;
   setUpdateCheck(c: UpdateCheck): void;
   beginSwap(paneId: string): void;
   cancelSwap(): void;
@@ -302,7 +297,6 @@ export const useUi = create<UiStore>()((set, get) => ({
 
   aboutOpen: false,
   welcomeOpen: false,
-  telemetryOpen: false,
   updateCheck: null,
   swapFrom: null,
   zoomPaneId: null,
@@ -431,14 +425,6 @@ export const useUi = create<UiStore>()((set, get) => ({
 
   closeWelcome() {
     set({ welcomeOpen: false });
-  },
-
-  openTelemetry() {
-    set({ telemetryOpen: true });
-  },
-
-  closeTelemetry() {
-    set({ telemetryOpen: false });
   },
 
   setUpdateCheck(c) {

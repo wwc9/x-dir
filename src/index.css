@@ -3130,9 +3130,12 @@ html.nofx-anim .np-pane.np-pane-exit {
 html.bp6-dark .np-accent-dot {
   background: var(--sw-d, var(--np-accent));
 }
-/* 欢迎引导（2026-11-25）：2×2 亮点卡片 + 页脚提示 */
+/* 欢迎引导（2026-11-25）：2×2 亮点卡片 + 页脚提示；2026-12-08 合并使用统计
+   选择块后内容可能超高——体部自滚（min-height:0 允许 flex 收缩），Dialog 不爆高 */
 .np-welcomedlg .bp6-dialog-body {
   padding-top: 4px;
+  min-height: 0;
+  overflow-y: auto;
 }
 .np-welcome-grid {
   display: grid;
@@ -3178,11 +3181,13 @@ html.bp6-dark .np-accent-dot {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
 }
-/* 使用量遥测首启询问（2026-12-08）正文：13px 档；披露清单复用 np-dialog-note */
-.np-tel-body {
-  margin: 0 0 var(--np-gutter);
-  font-size: var(--np-font-ui);
-  color: var(--np-fg);
+/* 使用统计合并块（2026-12-08 两弹窗合一）：开关行 + 披露清单（复用
+   np-dialog-note 左竖线引用式）+ 说明行；间距同 np-welcome-hint 10px 档 */
+.np-welcome-tel {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 10px;
 }
 .np-settings-page {
   flex: 1;

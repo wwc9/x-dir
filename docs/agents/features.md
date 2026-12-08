@@ -685,12 +685,12 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 ### 12.12 使用量遥测（2026-12-08 用户需求「统计有多少用户在使用工具」）
 
-**组件与模块**：Rust `telemetry.rs`（门闸/安装 ID/payload 纯函数配 cargo test + reqwest blocking 上报，lib.rs setup 后台线程延迟错峰）+ `components/TelemetryDialog.tsx`（首启询问，App.tsx 常驻挂载自编排）+ 设置 → 配置页「使用统计」Switch + 契约文档 `docs/telemetry-api.md`（双端唯一依据）。端点 = 维护者自建 `https://xlsj.net/x-dir/ping`（国内轻量服务器；路径内嵌工具名、无版本号，演进「只加不减」）。
+**组件与模块**：Rust `telemetry.rs`（门闸/安装 ID/payload 纯函数配 cargo test + reqwest blocking 上报，lib.rs setup 后台线程延迟错峰）+ 欢迎引导合并弹窗 `components/WelcomeDialog.tsx`（2026-12-08 同日用户需求「两个弹窗优化成一个」：功能亮点卡与使用统计选择块同窗分段按需渲染，原 ui.telemetryOpen 串行通道删除）+ 设置 → 配置页「使用统计」Switch + 契约文档 `docs/telemetry-api.md`（双端唯一依据）。端点 = 维护者自建 `https://xlsj.net/x-dir/ping`（国内轻量服务器；路径内嵌工具名、无版本号，演进「只加不减」）。
 
-- **opt-in 三态（定案核心）**：settings.json `telemetryEnabled`——`null`/缺键 = 未询问 = 不上报（Rust 门闸 `as_bool` 落空），首启对话框一次性询问（Esc/点外部 = 不开启落盘，永不再问），true/false = 用户选择；脏档清洗回落 null。未询问前零网络请求；选择经 `settlePendingSave` 立即冲刷，防「选完即崩重复询问」。对话框打开时机 = settings 载入后评估、欢迎引导 900ms 先落位、遥测 1.6s 且其关闭后串行弹出，双向占用守卫（`ui.telemetryOpen` 已入欢迎/更新自动弹层的占用清单）防堆叠。
+- **opt-in 三态（定案核心）**：settings.json `telemetryEnabled`——`null`/缺键 = 未询问 = 不上报（Rust 门闸 `as_bool` 落空），合并弹窗一次性询问（开关默认关 = opt-in，任意关闭路径一次落盘 `welcomeSeen=true` + `telemetryEnabled=开关值`，永不再问），true/false = 用户选择；脏档清洗回落 null。未询问前零网络请求；选择经 `settlePendingSave` 立即冲刷，防「选完即崩重复询问」。弹窗打开门闸 = `!welcomeSeen || telemetryEnabled === null`（升级用户只看紧凑「使用统计」卡；设置 → 配置「查看…」重开时已决定项不再出现）。
 - **上报口径（契约 §2/§7）**：每日一次（UTC 日期桶 = 服务端同口径，与 stats::today_str 本地时区刻意不同）、启动延迟 15s 错峰、5s 超时失败静默不重试（成功才 RMW 写 `telemetryLastDay`，失败下次启动自然重试）；字段仅 `installId`/`appVersion`（CARGO_PKG_VERSION）/`os`（std::env::consts::OS），无任何路径与隐私数据。
 - **写权分界**：`telemetryId`/`telemetryLastDay` = Rust 独有写权（PATCH_OWNED_KEYS 防前端整对象保存回滚，安装 ID 落不了盘则不发送防每次启动换 ID 污染统计）；`telemetryEnabled` 归前端（对话框/设置页写入）。接口验证七项全过（204/400×3/405/404/未知字段兼容）+ 限流护栏实测（单 IP 每秒 >2 即 429）。
-- **依赖合规**：reqwest（blocking + rustls-tls）与 uuid（v4）均 MIT/Apache-2.0 且已在依赖树（rustls 随 updater、uuid 随 tauri，零新外部代码；opensource.md §3.2 台账已录）；CSS 仅新增 `.np-tel-body` 布局类（13px 正文档），披露清单复用 `np-dialog-note`，零新 token。
+- **依赖合规**：reqwest（blocking + rustls-no-provider）与 uuid（v4）均 MIT/Apache-2.0 且已在依赖树（TLS 组合镜像 tauri-plugin-updater：rustls 0.23 ring provider 进程级幂等安装——reqwest 0.13 的 `rustls` 特性默认绑 aws-lc-sys 需 cmake/NASM 构建不采用；Cargo.lock 零新增 crate，opensource.md §3.2 台账已录）；CSS 仅新增 `.np-welcome-tel` 布局块，披露清单复用 `np-dialog-note`，零新 token。
 
 ## 13. 横切改造记录（跨功能域批量改造，按时间倒序）
 
