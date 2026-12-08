@@ -289,6 +289,11 @@ body {
   border-radius: var(--np-radius-lg);
   padding: 4px;
   background: var(--np-surface);
+  /* 宽度随内容收紧（2026-12-08 用户反馈「分类下拉选项空白太多，浪费空间」）：
+     Blueprint 自带 min-width:180px 把短标签菜单（分类/状态等 2-3 字项）撑出
+     大片右侧空白；菜单 ul 在 Popover 内本就 shrink-to-fit，去掉下限即内容宽，
+     长标签菜单（右键迁移/收藏夹等）不受影响 */
+  min-width: 0;
   /* 发丝线 ring + 投影：白底浮层叠在白底卡片上时仅靠投影边界不清（2026-10-17） */
   box-shadow:
     0 0 0 1px var(--np-border),
@@ -1140,6 +1145,13 @@ html.glasswin .np-winedge-top {
 }
 .np-select.is-open .np-select-chev {
   transform: rotate(180deg);
+}
+/* 定宽触发钮里超长分类名的降级（2026-12-08）：文字省略号而非溢出压住箭头；
+   内容自适应的触发钮文字永不收缩，此规则不生效 */
+.np-select .bp6-button-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* InputGroup 左侧自定义元素槽（leftElement → .bp6-input-left-container）：
    Blueprint 的 margin/居中规则只认 .bp6-icon 包裹，ic() 渲染的裸 SVG 需自行对齐；
@@ -10302,8 +10314,9 @@ body.np-col-resizing * {
   margin-top: 2px;
 }
 .np-cal-quickcat {
-  flex: 0 0 auto;
-  width: 108px;
+  /* 任务分类触发钮收窄（2026-12-08 用户反馈「组件空白太多」）：108px 对
+     2-3 字分类名留白过多，88px 恰容 4 字；超长自定义名走省略号 */
+  width: 88px;
 }
 .np-cal-quickadd {
   margin-left: auto;
@@ -10648,7 +10661,9 @@ body.np-col-resizing * {
   background: var(--np-tag-purple);
 }
 .np-cal-catsel {
-  width: 130px;
+  /* 与 np-cal-quickcat 同语义同值（任务分类选择）：130px 对 2-3 字分类名
+     留白过多（分类管理行的颜色选择更是单字项） */
+  width: 88px;
 }
 /* 年视图年度一览（2026-12-08 用户参考图重构为 12 迷你月历）：每行 4 个月、
    卡宽 ≥1500px 时 6 个月；每日按条目数着色（l0-l4 accent 色阶），今天 =
