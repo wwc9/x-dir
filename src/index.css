@@ -2389,37 +2389,6 @@ body.np-col-resizing .np-menued-grip::after {
   position: static;
   display: flex;
 }
-/* 多选批量操作条（2026-12-08 用户需求「批量移出收藏夹」）：surface-2 填充条
-   同过滤行/内联建组行壳；动作钮复用 .np-fav-del（行内为 absolute 悬停叉，
-   此处按既有 .np-fav-filter 覆盖口径转 static） */
-.np-fav-selbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 2px 4px 0;
-  padding: 0 8px;
-  height: var(--np-ctl-h);
-  background: var(--np-surface-2);
-  border-radius: var(--np-radius);
-}
-.np-fav-selbar-t {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--np-font-sm);
-  color: var(--np-muted);
-  font-variant-numeric: tabular-nums;
-}
-.np-fav-selbar-actions {
-  display: inline-flex;
-  gap: 2px;
-}
-.np-fav-selbar .np-fav-del {
-  position: static;
-  display: flex;
-}
 /* 失效清理条（B3）：贴过滤行下方的一键清理条 */
 .np-fav-clean {
   display: flex;
@@ -2438,6 +2407,7 @@ body.np-col-resizing .np-menued-grip::after {
   background: var(--np-hover);
 }
 .np-fav-list {
+  position: relative; /* 空白框选橡皮筋（.np-marquee）的定位宿主 */
   flex: 1;
   min-height: 0;
   overflow-y: auto;

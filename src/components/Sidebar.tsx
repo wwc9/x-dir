@@ -18,6 +18,7 @@ import {
 import { api, THIS_PC } from "../lib/ipc";
 import { applyPreset, mkPane, treeDividers, type LayoutNode, type Preset } from "../lib/layoutTree";
 import { favMoveBlock, favRangeSelect } from "../lib/favorites";
+import { rectsIntersect } from "../lib/hitTest";
 import { extOf, fileIcon } from "../lib/fileIcons";
 import { fileNameOf } from "../lib/path";
 import {
@@ -467,7 +468,8 @@ function Shelf() {
  *  C1 卡内过滤（>10 条出现过滤钮，名称/路径即时收窄）；
  *  D1 颜色标记联动（colorTags 同源）；
  *  多选批管（2026-12-08 用户需求「划过/Ctrl 多选 + 批量拖拽到其他分组」）：
- *  划选/Ctrl 点选/选中块整块拖拽移组，右键批操作（同日）；
+ *  空白处框选（同文件列表 rubber band 语言）/行上划选/Ctrl 点选/选中块整块
+ *  拖拽移组；右键选中块任一行 = 批量移出收藏/移入分组（同日）；
  *  内联新建分组（同日「用搜索框类似组件，避免中间弹窗打扰」）；
  *  折叠/展开所有分组卡头钮（同日）；
  *  拖入收藏/类型图标/真图标/点击分流/悬停移除（前批既有能力保留）；
@@ -873,6 +875,78 @@ function FavoritesCard({
     };
   }, []);
 
+  // ── 空白处框选（rubber band，2026-12-08 用户需求「类似窗格文件列表一样，
+  //    从空白处划选条目」，同 FileList.startMarquee 语言）：列表空白按下左键
+  //    拖拽画带（.np-marquee），带内可见行实时选中；Ctrl 拖 = 在原选中上
+  //    累加；行/节头按下走既有划选链路；内容坐标锚定 + 贴缘自动滚动（带随
+  //    滚动不漂移）；过滤态禁用（同划选口径）──
+  const [band, setBand] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  function startFavMarquee(e: React.MouseEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    const sc = e.currentTarget;
+    if (
+      (e.target as HTMLElement).closest(
+        "[data-fav-path], [data-fav-group], .np-rename, input, button",
+      )
+    )
+      return;
+    if (filterText.trim()) return;
+    const scRect = sc.getBoundingClientRect();
+    if (e.clientX - scRect.left >= sc.clientWidth) return; // 竖向滚动条
+    // 空白按下时若重命名进行中：主动失焦提交（preventDefault 拦掉默认焦点转移）
+    sc.querySelector<HTMLInputElement>(".np-rename")?.blur();
+    e.preventDefault();
+    const additive = e.ctrlKey || e.metaKey;
+    const base = additive ? new Set(selFavsRef.current) : new Set<string>();
+    if (!additive) setSelFavs(new Set());
+    const anchorX = e.clientX - scRect.left;
+    const anchorY = e.clientY - scRect.top + sc.scrollTop;
+    const onMove = (ev: MouseEvent) => {
+      const rn = sc.getBoundingClientRect();
+      // 指针贴近上下缘：自动滚动
+      if (ev.clientY < rn.top + 24) sc.scrollTop -= 12;
+      else if (ev.clientY > rn.bottom - 24) sc.scrollTop += 12;
+      const bx = ev.clientX - rn.left;
+      const by = ev.clientY - rn.top + sc.scrollTop;
+      const cLeft = Math.min(anchorX, bx);
+      const cTop = Math.min(anchorY, by);
+      const cRight = Math.max(anchorX, bx);
+      const cBottom = Math.max(anchorY, by);
+      setBand({
+        left: cLeft,
+        top: cTop - sc.scrollTop,
+        width: cRight - cLeft,
+        height: cBottom - cTop,
+      });
+      // 带矩形（视口坐标）与可见行真实矩形求交（零 CSS 间距假设）
+      const bandView = {
+        left: cLeft + rn.left,
+        right: cRight + rn.left,
+        top: cTop - sc.scrollTop + rn.top,
+        bottom: cBottom - sc.scrollTop + rn.top,
+      };
+      const paths = new Set<string>();
+      sc.querySelectorAll<HTMLElement>("[data-fav-path]").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (!rectsIntersect(r, bandView)) return;
+        paths.add(el.dataset.favPath!);
+      });
+      setSelFavs(additive ? new Set([...base, ...paths]) : paths);
+    };
+    const onUp = () => {
+      setBand(null);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }
+
   // ── B2 显示名重命名（只改显示名不动磁盘；行内输入框，Enter/Esc/失焦收束）──
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameText, setRenameText] = useState("");
@@ -1058,45 +1132,6 @@ function FavoritesCard({
           </button>
         </div>
       </div>
-      {/* 多选批量操作条（2026-12-08 用户需求「多选后批量移出收藏夹」）：
-          选中 ≥2 时出现，移除 = 整批移出收藏夹，× = 清除选择；计数 tip 附
-          Ctrl 划选累加提示（划选扩展选择的入口说明） */}
-      {selFavs.size >= 2 && (
-        <div className="np-fav-selbar">
-          <span
-            className="np-fav-selbar-t"
-            data-tip={t("按住 Ctrl 划选可在已选基础上累加")}
-          >
-            {t("已选 {n} 项", { n: selFavs.size })}
-          </span>
-          <span className="np-fav-selbar-actions">
-            <button
-              className="np-fav-del"
-              aria-label={t("移除所选收藏")}
-              data-tip={t("移除所选收藏")}
-              onClick={() => {
-                const keys = new Set(selFavs);
-                useSettings.getState().update({
-                  favorites: useSettings
-                    .getState()
-                    .favorites.filter((x) => !keys.has(x.path)),
-                });
-                setSelFavs(new Set());
-              }}
-            >
-              <AppIcon icon={Trash2} size={DENSITY.iconXs} />
-            </button>
-            <button
-              className="np-fav-del"
-              aria-label={t("清除选择")}
-              data-tip={t("清除选择")}
-              onClick={() => setSelFavs(new Set())}
-            >
-              <AppIcon icon={X} size={DENSITY.iconXs} />
-            </button>
-          </span>
-        </div>
-      )}
       {filterOn && (
         <div className="np-fav-filter">
           <AppIcon icon={Search} size={DENSITY.iconXs} />
@@ -1173,7 +1208,14 @@ function FavoritesCard({
           </div>
         </div>
       ) : (
-        <div ref={listRef} className="np-fav-list">
+        <div ref={listRef} className="np-fav-list" onMouseDown={startFavMarquee}>
+          {band && (
+            <div
+              className="np-marquee"
+              style={{ left: band.left, top: band.top, width: band.width, height: band.height }}
+              aria-hidden
+            />
+          )}
           {sections.map((sec) => {
             // D3 分组分节渲染：单节且无分组时不渲染节头（平铺观感不变）；
             // 命名分组按 favGroups 注册表序在前、未分组节固定最后（2026-12-08
