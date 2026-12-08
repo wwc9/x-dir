@@ -41,6 +41,7 @@ vi.mock("../../stores/ui", async () => {
     cancelSwap(): void;
     closeZoomPane(): void;
     toggleZoomPane(paneId: string): void;
+    firePaneFx(kind: string, ids: string[]): void;
     setTypeAhead(t: { buf: string; hit: string | null } | null): void;
     toast(text: string, kind?: "info" | "error"): void;
   }>()((set) => ({
@@ -64,6 +65,7 @@ vi.mock("../../stores/ui", async () => {
     closeZoomPane: () => set({ zoomPaneId: null }),
     toggleZoomPane: (paneId) =>
       set((s) => ({ zoomPaneId: s.zoomPaneId === paneId ? null : paneId })),
+    firePaneFx: () => undefined,
     setTypeAhead: (t) => set({ typeAhead: t }),
     toast: () => undefined,
   }));

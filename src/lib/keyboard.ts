@@ -435,7 +435,11 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     return;
   }
   if (ctrl && e.shiftKey && (lower === "h" || lower === "v")) {
-    useLayout.getState().split(lower === "h" ? "horizontal" : "vertical");
+    // 分裂新窗格（统一动效语言）：新窗格入场动画
+    const created = useLayout
+      .getState()
+      .split(lower === "h" ? "horizontal" : "vertical");
+    if (created) useUi.getState().firePaneFx("create", [created]);
     e.preventDefault();
     return;
   }

@@ -213,17 +213,19 @@ interface UiStore {
    *  Esc 关闭」）：非空 = 该窗格 DOM 浮升到最顶层铺满整窗（CSS fixed 提升，
    *  组件不重挂、列表状态全保）；Esc / 再点工具钮 / 双击标签条还原 */
   zoomPaneId: string | null;
+  /** 窗格级动效信号（2026-12-08 用户需求「窗格之间的动效统一」）：一套动效
+   *  语言覆盖全部跨窗格事件——kind = swap（交换：ids[0] 源/ids[1] 落点，双方
+   *  内容淡入、落点另加 accent 描边脉冲）/ receive（接收：文件产出或标签
+   *  落入目标目录，浏览该目录的窗格播淡入+脉冲）/ create（分裂新窗格入场）。
+   *  nonce 递增防重复触发，动画时长后组件自行摘除 */
+  paneFx: { ids: string[]; kind: "swap" | "receive" | "create"; nonce: number } | null;
+  firePaneFx(kind: "swap" | "receive" | "create", ids: string[]): void;
   /** 窗格指针拖拽交换会话（标签条空白处拖动发起，2026-12-08）：
    *  paneDragFrom = 拖拽源窗格（其标签条/本体贴半透明），paneDragOver =
    *  当前悬停的目标窗格（accent 描边指示）；up 落在目标 = 互换两窗格位置 */
   paneDragFrom: string | null;
   paneDragOver: string | null;
   setPaneDrag(from: string | null, over?: string | null): void;
-  /** 窗格交换动效信号（2026-12-08 用户需求「拖拽到其他窗格交换位置的动效"）：
-   *  拖拽落位与交换模式点选共用——nonce 递增防重复触发，涉及的两个窗格各自
-   *  播放 内容淡入（落点窗格加 accent 描边脉冲），~0.4s 后由组件自行清除 */
-  paneSwapFx: { a: string; b: string; nonce: number } | null;
-  fireSwapFx(a: string, b: string): void;
   /** 窗格临时放大开/关（同 id 再调 = 还原） */
   toggleZoomPane(paneId: string): void;
   closeZoomPane(): void;
@@ -293,7 +295,7 @@ export const useUi = create<UiStore>()((set, get) => ({
   zoomPaneId: null,
   paneDragFrom: null,
   paneDragOver: null,
-  paneSwapFx: null,
+  paneFx: null,
   tabDragCross: null,
   typeAhead: null,
 
@@ -301,8 +303,9 @@ export const useUi = create<UiStore>()((set, get) => ({
     set({ paneDragFrom: from, paneDragOver: from ? over : null });
   },
 
-  fireSwapFx(a, b) {
-    set({ paneSwapFx: { a, b, nonce: ++swapFxSeq } });
+  firePaneFx(kind, ids) {
+    if (!ids.length) return;
+    set({ paneFx: { kind, ids, nonce: ++swapFxSeq } });
   },
 
   toggleZoomPane(paneId) {

@@ -7,6 +7,10 @@ import { JOB_LABELS } from "../lib/island";
 import { bumpTool, JOB_MODE_KEYS } from "../lib/toolStats";
 import { useIsland } from "./island";
 import { usePanes } from "./panes";
+import { useLayout } from "./layout";
+import { useUi } from "./ui";
+import { dfsPanes, currentPath } from "../lib/layoutTree";
+import { normKey } from "../lib/path";
 
 export interface JobInfo {
   jobId: number;
@@ -537,4 +541,18 @@ function bumpAffectedOf(info: JobInfo) {
     ...(info.sourceParents ?? []),
   ];
   if (dirs.length) usePanes.getState().bumpAffected(dirs, { immediate: true });
+  // 窗格接收脉冲（2026-12-08 用户需求「窗格之间的动效统一」）：凡产出/接收
+  // 文件的任务（copy/move/extract/zip/pdf 族/导出等带 destDir 的全部）收尾时，
+  // 正在浏览目标目录的窗格播「接收」动效（内容淡入 + accent 描边脉冲）——
+  // 「哪里落了文件，哪里的窗格提示一下」；删除类无 destDir 天然不触发
+  if (info.destDir) {
+    const tree = useLayout.getState().tree;
+    if (tree) {
+      const dest = normKey(info.destDir);
+      const ids = dfsPanes(tree)
+        .filter((p) => normKey(currentPath(p)) === dest)
+        .map((p) => p.id);
+      if (ids.length) useUi.getState().firePaneFx("receive", ids);
+    }
+  }
 }

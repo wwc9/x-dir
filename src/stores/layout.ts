@@ -39,8 +39,10 @@ interface LayoutStore {
   /** 源窗格的传输目标窗格：显式记忆优先，否则 DFS 序首个其他窗格 */
   paneTargetOf(paneId: string): string | null;
   setPaneTarget(fromPaneId: string, toPaneId: string): void;
-  split(dir: SplitDir): void;
-  splitAt(paneId: string, dir: SplitDir): void;
+  split(dir: SplitDir): string | null;
+  /** 分裂：返回新建窗格 id（调用方据此播入场动效；原窗格仍在返回 null——
+   *  无法分裂时同样 null） */
+  splitAt(paneId: string, dir: SplitDir): string | null;
   /** 交换两窗格位置（互换 tabs/activeTab）；活动焦点留在发起方 a */
   exchangePanes(a: string, b: string): void;
   close(paneId: string): void;
@@ -109,16 +111,18 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
 
   split(dir) {
     const { activePaneId } = get();
-    if (activePaneId) get().splitAt(activePaneId, dir);
+    if (activePaneId) return get().splitAt(activePaneId, dir);
+    return null;
   },
 
   splitAt(paneId, dir) {
     const { tree } = get();
-    if (!tree) return;
+    if (!tree) return null;
     const before = paneIds(tree);
     const next = splitPane(tree, paneId, dir);
     const newPane = paneIds(next).find((id) => !before.includes(id));
     set({ tree: next, activePaneId: newPane ?? paneId });
+    return newPane ?? null;
   },
 
   exchangePanes(a, b) {
