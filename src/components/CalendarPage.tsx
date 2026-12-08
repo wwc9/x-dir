@@ -106,7 +106,6 @@ export function CalendarPage() {
   const [selEntry, setSelEntry] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<WorklogHit[] | null>(null);
-  const [dropKey, setDropKey] = useState<string | null>(null);
   // 连续滚动式月视图（2026-11-14 用户定案）：月份窗口随滚动双向扩展，
   // 页头年月为按钮（智能跳转面板：年份网格 + 12 月网格直达任意年月）
   const [months, setMonths] = useState<Array<[number, number]>>(() => {
@@ -130,7 +129,54 @@ export function CalendarPage() {
   const prevFirstRef = useRef<string | null>(null);
   const headCutRef = useRef(0);
   const growGuardRef = useRef(0);
-  const dragRef = useRef<{ from: string; index: number } | null>(null);
+  // ── 跨格拖拽改期（2026-11-13；2026-12-08 用户实测「没有效果」重构）：
+  //    旧实现走 HTML5 DnD（draggable/onDragOver/onDrop），Tauri 在 Windows
+  //    上注册的原生文件拖放监听会吞掉 WebView2 的 HTML5 拖放事件，功能实际
+  //    从未生效——改指针会话（同收藏夹/方案条带语言）：任务药丸上按下 ≥4px
+  //    起拖，落点格 is-drop 高亮，松手 moveEntry 改期；源药丸半透明 ──
+  const [dragFrom, setDragFrom] = useState<{ key: string; index: number } | null>(null);
+  const [dropKey, setDropKey] = useState<string | null>(null);
+  const cellDragRef = useRef<{
+    from: string;
+    index: number;
+    x: number;
+    y: number;
+    moved: boolean;
+  } | null>(null);
+  const dropKeyRef = useRef<string | null>(null);
+  dropKeyRef.current = dropKey;
+  const startCellDrag = (e: React.PointerEvent, key: string, index: number) => {
+    if (e.button !== 0) return;
+    cellDragRef.current = { from: key, index, x: e.clientX, y: e.clientY, moved: false };
+    const onMove = (ev: PointerEvent) => {
+      const ss = cellDragRef.current;
+      if (!ss) return;
+      if (!ss.moved && Math.hypot(ev.clientX - ss.x, ev.clientY - ss.y) < 4) return;
+      if (!ss.moved) {
+        ss.moved = true;
+        setDragFrom({ key: ss.from, index: ss.index });
+      }
+      const els = document.elementsFromPoint(ev.clientX, ev.clientY);
+      const cellHit = els.find(
+        (el) => el instanceof HTMLElement && el.dataset.calKey,
+      ) as HTMLElement | undefined;
+      const k = cellHit?.dataset.calKey || null;
+      if (k !== dropKeyRef.current) setDropKey(k && k !== ss.from ? k : null);
+    };
+    const onUp = () => {
+      const ss = cellDragRef.current;
+      cellDragRef.current = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      const target = dropKeyRef.current;
+      setDragFrom(null);
+      setDropKey(null);
+      if (!ss?.moved || !target || target === ss.from) return;
+      moveEntry(ss.from, ss.index, target);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
   const dayClipboard = useRef<WorkEntry[] | null>(null);
   const worklogRef = useRef<Worklog>({});
   const pendingRef = useRef<Map<string, WorkEntry[]>>(new Map());
@@ -1190,22 +1236,6 @@ export function CalendarPage() {
                           const k = (e.currentTarget as HTMLElement).dataset.calKey;
                           if (k) cellMenu(k, e.clientX, e.clientY);
                         }}
-                        onDragOver={(e) => {
-                          if (!dragRef.current || !cell.inMonth) return;
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = "move";
-                          if (dropKey !== key) setDropKey(key);
-                        }}
-                        onDragLeave={() => {
-                          if (dropKey === key) setDropKey(null);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const dr = dragRef.current;
-                          if (dr && dr.from !== key) moveEntry(dr.from, dr.index, key);
-                          dragRef.current = null;
-                          setDropKey(null);
-                        }}
                       >
                         <div className="np-cal-crow">
                           <span className={key === TODAY_KEY ? "np-cal-dnum is-today" : "np-cal-dnum"}>
@@ -1226,17 +1256,10 @@ export function CalendarPage() {
                         {list.map((e, j) => (
                           <div
                             key={j}
-                            className={`np-cal-log ${pillCls(e)}`}
-                            draggable
-                            onDragStart={(e) => {
-                              dragRef.current = { from: key, index: j };
-                              e.dataTransfer.effectAllowed = "move";
-                              e.dataTransfer.setData("text/plain", key);
-                            }}
-                            onDragEnd={() => {
-                              dragRef.current = null;
-                              setDropKey(null);
-                            }}
+                            className={`np-cal-log ${pillCls(e)}${
+                              dragFrom?.key === key && dragFrom.index === j ? " dragging" : ""
+                            }`}
+                            onPointerDown={(ev) => startCellDrag(ev, key, j)}
                             onContextMenu={(e) => {
                               e.preventDefault();
                               e.stopPropagation();

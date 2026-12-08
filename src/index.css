@@ -10135,6 +10135,10 @@ body.np-col-resizing * {
 .np-cal-log.is-cat-purple {
   background: color-mix(in srgb, var(--np-tag-purple) 16%, var(--np-surface));
 }
+/* 跨格拖拽改期（指针会话）：源药丸半透明 */
+.np-cal-log.dragging {
+  opacity: 0.45;
+}
 .np-cal-logtext {
   flex: 1;
   min-width: 0;
