@@ -596,15 +596,102 @@ function FavoritesCard({
     return list;
   }, [favorites, favSort, filterText]);
 
-  // ── A1 拖拽排序（仅手动档且未过滤未重命名；指针会话同方案条带，
-  //     命中 [data-fav-path]，上缘 accent 指示线，落位写 favorites 数组序）──
+  // ── D3 分组分节（2026-12-08 用户需求「收藏分组的功能」）：未分组节在最前，
+  //     命名分组按首次出现序；单节且未用分组时不渲染节头（保持平铺观感）──
+  const sections = useMemo(() => {
+    const order: (string | null)[] = [];
+    const map = new Map<string | null, typeof shown>();
+    for (const f of shown) {
+      const g = f.group ?? null;
+      if (!map.has(g)) {
+        map.set(g, []);
+        order.push(g);
+      }
+      map.get(g)!.push(f);
+    }
+    const out: { group: string | null; entries: typeof shown }[] = [];
+    if (map.has(null)) out.push({ group: null, entries: map.get(null)! });
+    for (const g of order) {
+      if (g !== null) out.push({ group: g, entries: map.get(g)! });
+    }
+    return out;
+  }, [shown]);
+  /** 任一条目带分组 = 启用分组观感（节头渲染） */
+  const groupMode = sections.some((sec) => sec.group !== null);
+  /** 现存命名分组（首次出现序，右键移动/分组管理菜单用） */
+  const groupNames = useMemo(
+    () => [...new Set(favorites.map((f) => f.group).filter((g): g is string => !!g))],
+    [favorites],
+  );
+  /** 分组操作：移动条目到分组（null = 未分组） */
+  const setFavGroup = (path: string, group: string | null) => {
+    useSettings.getState().update({
+      favorites: useSettings
+        .getState()
+        .favorites.map((f) => (f.path === path ? { ...f, group: group ?? undefined } : f)),
+    });
+  };
+  const createGroup = (path: string) => {
+    void useUi
+      .getState()
+      .openDialog<string | null>({
+        type: "input",
+        title: t("新建分组"),
+        label: t("分组名称"),
+        okText: t("保存"),
+      })
+      .then((name) => {
+        if (name && name.trim()) setFavGroup(path, name.trim());
+      });
+  };
+  const renameGroup = (group: string) => {
+    void useUi
+      .getState()
+      .openDialog<string | null>({
+        type: "input",
+        title: t("重命名分组"),
+        label: t("分组名称"),
+        initial: group,
+        okText: t("重命名"),
+      })
+      .then((next) => {
+        if (!next || !next.trim() || next.trim() === group) return;
+        useSettings.getState().update({
+          favorites: useSettings
+            .getState()
+            .favorites.map((f) => (f.group === group ? { ...f, group: next.trim() } : f)),
+        });
+      });
+  };
+  const removeGroup = (group: string) => {
+    useSettings.getState().update({
+      favorites: useSettings
+        .getState()
+        .favorites.map((f) => (f.group === group ? { ...f, group: undefined } : f)),
+    });
+  };
+  /** 分组头右键菜单（仅命名分组） */
+  const groupMenu = (e: React.MouseEvent, group: string) => {
+    e.preventDefault();
+    useUi.getState().openMenu(
+      [
+        { label: t("重命名分组"), action: () => renameGroup(group) },
+        { label: t("删除分组"), danger: true, action: () => removeGroup(group) },
+      ],
+      e.clientX,
+      e.clientY,
+    );
+  };
+
+  // ── A1 拖拽排序/移组（仅手动档且未过滤未重命名；命中 [data-fav-path] 行 /
+  //     [data-fav-group] 节头：行落位 = 排序到目标位并随目标分组，节头落位 =
+  //     移入该分组）──
   const [dragName, setDragName] = useState<string | null>(null);
-  const [overName, setOverName] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<{ kind: "row" | "group"; key: string } | null>(null);
   const dragSessionRef = useRef<{ path: string; x: number; y: number; moved: boolean } | null>(null);
-  const overNameRef = useRef<string | null>(null);
-  overNameRef.current = overName;
+  const dragOverRef = useRef<{ kind: "row" | "group"; key: string } | null>(null);
+  dragOverRef.current = dragOver;
   const swallowClickRef = useRef(false);
-  const dragActive = dragName !== null;
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const ss = dragSessionRef.current;
@@ -614,11 +701,20 @@ function FavoritesCard({
         ss.moved = true;
         setDragName(ss.path);
       }
-      const hit = document
-        .elementsFromPoint(e.clientX, e.clientY)
-        .find((el) => el instanceof HTMLElement && el.dataset.favPath) as HTMLElement | undefined;
-      const target = hit?.dataset.favPath ?? null;
-      setOverName(target && target !== ss.path ? target : null);
+      const els = document.elementsFromPoint(e.clientX, e.clientY);
+      const rowHit = els.find(
+        (el) => el instanceof HTMLElement && el.dataset.favPath,
+      ) as HTMLElement | undefined;
+      const groupHit = els.find(
+        (el) => el instanceof HTMLElement && el.dataset.favGroup !== undefined,
+      ) as HTMLElement | undefined;
+      if (rowHit && rowHit.dataset.favPath && rowHit.dataset.favPath !== ss.path) {
+        setDragOver({ kind: "row", key: rowHit.dataset.favPath.toLowerCase() });
+      } else if (groupHit && groupHit.dataset.favGroup !== undefined) {
+        setDragOver({ kind: "group", key: groupHit.dataset.favGroup });
+      } else {
+        setDragOver(null);
+      }
     };
     const onUp = () => {
       const ss = dragSessionRef.current;
@@ -628,20 +724,33 @@ function FavoritesCard({
       window.setTimeout(() => {
         swallowClickRef.current = false;
       }, 0);
-      const target = overNameRef.current;
-      if (target) {
-        const cur = useSettings.getState().favorites;
-        const from = cur.findIndex((f) => f.path.toLowerCase() === ss.path.toLowerCase());
-        const to = cur.findIndex((f) => f.path.toLowerCase() === target.toLowerCase());
-        if (from >= 0 && to >= 0 && from !== to) {
-          const next = [...cur];
-          const [moved] = next.splice(from, 1);
-          next.splice(to, 0, moved);
-          useSettings.getState().update({ favorites: next });
+      const target = dragOverRef.current;
+      const cur = useSettings.getState().favorites;
+      const from = cur.findIndex((f) => f.path.toLowerCase() === ss.path.toLowerCase());
+      if (from >= 0 && target) {
+        const next = [...cur];
+        const [moved] = next.splice(from, 1);
+        if (target.kind === "row") {
+          // 行落位：插到目标条目位并随目标分组（拖到哪个分组就归哪个分组）
+          const to = next.findIndex(
+            (f) => f.path.toLowerCase() === target.key.toLowerCase(),
+          );
+          if (to >= 0) {
+            next.splice(to, 0, { ...moved, group: next[to].group });
+          } else {
+            next.push(moved);
+          }
+        } else {
+          // 节头落位：移入该分组（数组位不动，分节渲染自动归组）
+          next.push({
+            ...moved,
+            group: target.key === "" ? undefined : target.key,
+          });
         }
+        useSettings.getState().update({ favorites: next });
       }
       setDragName(null);
-      setOverName(null);
+      setDragOver(null);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -668,7 +777,7 @@ function FavoritesCard({
   };
 
   // ── B1 行右键菜单 ──
-  const rowMenu = (e: React.MouseEvent, f: { name: string; path: string }) => {
+  const rowMenu = (e: React.MouseEvent, f: { name: string; path: string; group?: string }) => {
     e.preventDefault();
     const isDir = shelfEntryIsDir(f.path);
     const items: UiMenuItem[] = [
@@ -711,6 +820,17 @@ function FavoritesCard({
           setRenaming(f.path);
         },
       },
+      {
+        label: t("移动到分组 ▸"),
+        sub: [
+          { label: t("未分组"), action: () => setFavGroup(f.path, null) },
+          ...groupNames
+            .filter((g) => g !== (f.group ?? null))
+            .map((g) => ({ label: g, action: () => setFavGroup(f.path, g) })),
+          { sep: true },
+          { label: t("新建分组…"), action: () => createGroup(f.path) },
+        ],
+      },
       { sep: true },
       {
         label: t("移除收藏"),
@@ -748,7 +868,6 @@ function FavoritesCard({
             className="np-side-add"
             aria-label={t("过滤收藏（名称 / 路径）")}
             data-tip={t("过滤收藏（名称 / 路径）")}
-            disabled={favorites.length <= 10}
             onClick={() => setFilterOn((o) => !o)}
           >
             <AppIcon icon={Search} size={DENSITY.iconSm} />
@@ -838,7 +957,28 @@ function FavoritesCard({
         </div>
       ) : (
         <div className="np-fav-list">
-          {shown.map((f) => {
+          {sections.map((sec) => {
+            // D3 分组分节渲染：单节且未用分组时不渲染节头（平铺观感不变）；
+            // 未分组节固定最前，命名分组按首次出现序
+            const showHead = groupMode;
+            return (
+              <div key={sec.group ?? "__ungrouped__"}>
+                {showHead && (
+                  <div
+                    className={`np-fav-grouprow${dragOver?.kind === "group" && dragOver.key === (sec.group ?? "") ? " drag-over" : ""}`}
+                    data-fav-group={sec.group ?? ""}
+                    data-tip={sec.group ?? t("未分组")}
+                    onContextMenu={(e) => {
+                      if (sec.group) groupMenu(e, sec.group);
+                    }}
+                  >
+                    <span className="np-ellipsis">
+                      {sec.group ?? t("未分组")}
+                    </span>
+                    <span className="np-fav-gcount">{sec.entries.length}</span>
+                  </div>
+                )}
+                {sec.entries.map((f) => {
             // 类型启发同暂存区（无扩展名 ≈ 文件夹）：行图标随类型、点击分流
             const isDir = shelfEntryIsDir(f.path);
             const spec = fileIcon(f.name, isDir);
@@ -848,7 +988,7 @@ function FavoritesCard({
               <div
                 key={f.path}
                 data-fav-path={f.path}
-                className={`np-fav-item${overName === f.path && dragActive && dragName !== f.path ? " drag-over" : ""}${dragName === f.path ? " dragging" : ""}${isMissing ? " is-missing" : ""}`}
+                className={`np-fav-item${dragOver?.kind === "row" && dragOver.key === f.path.toLowerCase() && dragName !== f.path ? " drag-over" : ""}${dragName === f.path ? " dragging" : ""}${isMissing ? " is-missing" : ""}`}
                 data-tip={isMissing ? `${f.path}（${t("路径已不存在")}）` : f.path}
                 onClick={() => {
                   if (swallowClickRef.current || renaming) return;
@@ -921,7 +1061,6 @@ function FavoritesCard({
                     </span>
                   )}
                 </span>
-                <span className="np-fav-path">{f.path}</span>
                 <button
                   className="np-fav-del"
                   data-tip={t("移除收藏")}
@@ -932,6 +1071,9 @@ function FavoritesCard({
                 >
                   <AppIcon icon={X} size={DENSITY.iconXs} />
                 </button>
+              </div>
+            );
+          })}
               </div>
             );
           })}

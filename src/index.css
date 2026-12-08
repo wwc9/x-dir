@@ -2274,6 +2274,33 @@ body.np-col-resizing .np-menued-grip::after {
 .np-fav-item.is-missing {
   opacity: 0.45;
 }
+/* 分组节头（2026-12-08 方案 D3）：muted 小节标题 + 计数；右键重命名/删除
+   分组；拖拽条目/节头落位 = 上缘 accent 指示线 */
+.np-fav-grouprow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  margin-top: 2px;
+  padding: 0 8px;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  border-radius: var(--np-radius);
+}
+.np-fav-grouprow:first-child {
+  margin-top: 0;
+}
+.np-fav-grouprow:hover {
+  background: var(--np-hover);
+}
+.np-fav-grouprow.drag-over {
+  box-shadow: inset 0 2px 0 var(--np-accent);
+}
+.np-fav-gcount {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  font-variant-numeric: tabular-nums;
+}
 /* 卡内过滤行（C1）：>10 条时经标题钮展开，输入行紧贴标题行下方 */
 .np-fav-filter {
   display: flex;

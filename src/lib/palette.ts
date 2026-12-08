@@ -33,8 +33,9 @@ const QUICK_SET: Set<string> = new Set(PALETTE_QUICK_KEYS as readonly string[]);
 export interface PaletteItem {
   /** 内置功能项（注册表）；收藏夹条目项时为空（走 fav 字段） */
   fn?: BuiltinFn;
-  /** 收藏夹条目项（2026-12-08 用户需求「增强方案 C3」）：面板可搜可跳转 */
-  fav?: { name: string; path: string; isDir: boolean };
+  /** 收藏夹条目项（2026-12-08 用户需求「增强方案 C3」）：面板可搜可跳转；
+   *  group = 收藏分组名（D3） */
+  fav?: { name: string; path: string; isDir: boolean; group?: string };
   /** 右键现场（选中条目/空白）下是否可执行；false = 置灰不可选 */
   available: boolean;
   /** 搜索针（名称+说明+分组拼接小写）：默认注册表原文；i18n 语言非中文时
@@ -83,7 +84,7 @@ export function paletteRelevance(fn: BuiltinFn, sel: FileEntry[]): number {
  *  执行器不在 listRegistry，右键语境无执行路径 */
 export function paletteItems(
   sel: FileEntry[],
-  favorites: { name: string; path: string }[] = [],
+  favorites: { name: string; path: string; group?: string }[] = [],
 ): PaletteItem[] {
   const quick = PALETTE_QUICK_KEYS.map((k) => builtinByKey(k)).filter(
     (f): f is BuiltinFn => !!f,
@@ -113,9 +114,10 @@ export function paletteItems(
       name: f.name,
       path: f.path,
       isDir: shelfEntryIsDir(f.path),
+      group: f.group,
     },
     available: true,
-    search: `${f.name}${f.path}收藏夹favorites`.toLowerCase(),
+    search: `${f.name}${f.path}${f.group ?? ""}收藏夹favorites`.toLowerCase(),
     order: builtins.length + i,
     rel: 0,
   }));

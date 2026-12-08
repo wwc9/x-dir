@@ -454,7 +454,7 @@ export interface Settings {
   /** 开机自启（2026-11-15）：单一事实源在 settings.json，注册表 Run 键为派生态
    *  （Rust 启动回放 apply_autostart_pref；切换经 api.autostartSet 刷注册表） */
   autostart: boolean;
-  favorites: { name: string; path: string }[];
+  favorites: { name: string; path: string; group?: string }[];
   /** 自定义右键命令模板（设置 → 右键菜单 → 命令模板；由菜单条目引用） */
   customCommands: CustomCommand[];
   /** 右键菜单布局（有序条目：内置功能/自定义命令/分割线，含出现条件） */

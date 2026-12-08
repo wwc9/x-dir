@@ -2250,6 +2250,13 @@ export const EN: Record<string, string> = {
   "布局方案栏": "Layout scheme bar",
   "面板显示": "Panels",
   "开关即时生效": "Toggles take effect immediately",
+  "移动到分组 ▸": "Move to group",
+  "未分组": "Ungrouped",
+  "新建分组…": "New group…",
+  "新建分组": "New group",
+  "分组名称": "Group name",
+  "重命名分组": "Rename group",
+  "删除分组": "Remove group",
   "显示/隐藏布局方案栏（默认开启）": "Show/hide the layout scheme bar (on by default)",
   "隐藏布局方案栏": "Hide layout scheme bar",
   "隐藏布局方案栏（顶栏「布局方案栏」按钮可随时开回）":

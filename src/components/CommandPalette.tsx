@@ -224,7 +224,7 @@ export function CommandPalette() {
                   {post}
                 </span>
                 <span className="np-palette-group">
-                  {it.fav ? t("收藏夹") : t(it.fn!.group)}
+                  {it.fav ? (it.fav.group ?? t("收藏夹")) : t(it.fn!.group)}
                 </span>
               </div>
             );
