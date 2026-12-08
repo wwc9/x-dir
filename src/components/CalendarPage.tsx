@@ -692,13 +692,14 @@ export function CalendarPage() {
   }
   const kind = dayKind(selParts[0], selParts[1], selParts[2]);
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  /** 竖条色类：状态维度（默认）/ 分类维度（未分类回落待办灰） */
-  const barCls = useCallback(
+  /** 格内任务药丸着色类（2026-12-08 参考飞书月视图低饱和彩底）：状态维度
+   *  （默认：待办 accent / 已完成 success）/ 分类维度（未分类回落待办） */
+  const pillCls = useCallback(
     (e: WorkEntry): string => {
       if (colorBy === "category" && e.category && catById.has(e.category)) {
-        return `np-cal-bar is-cat-${catById.get(e.category)!.color}`;
+        return `is-cat-${catById.get(e.category)!.color}`;
       }
-      return `np-cal-bar is-${e.status}`;
+      return `is-${e.status}`;
     },
     [colorBy, catById],
   );
@@ -1095,7 +1096,7 @@ export function CalendarPage() {
                         {list.map((e, j) => (
                           <div
                             key={j}
-                            className={e.status === "done" ? "np-cal-log is-done" : "np-cal-log"}
+                            className={`np-cal-log ${pillCls(e)}`}
                             draggable
                             onDragStart={(e) => {
                               dragRef.current = { from: key, index: j };
@@ -1112,7 +1113,6 @@ export function CalendarPage() {
                               entryMenu(key, j, e.clientX, e.clientY);
                             }}
                           >
-                            <i className={barCls(e)} />
                             <span className="np-cal-logtext">{e.text}</span>
                             <button
                               className="np-cal-check"

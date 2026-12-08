@@ -10084,31 +10084,76 @@ body.np-col-resizing * {
 .np-cal-badge.is-on {
   background: var(--np-accent);
 }
+/* 格内任务药丸（2026-12-08 用户参考飞书月视图定案）：低饱和彩色底圆角条，
+   行高随内容自适应全量展示（np-cal-grid auto 行），文字截断走 tooltip；
+   颜色维度随「格子着色维度」设置：状态（待办 accent 蓝 / 已完成 success 绿）
+   或分类（tag 色同款低饱和底），未分类回落待办色 */
 .np-cal-log {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin-top: 3px;
-  height: 16px;
+  margin-top: 2px;
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: var(--np-radius);
   font-size: var(--np-font-sm);
-  color: var(--np-muted);
+  color: var(--np-fg);
   line-height: 1.5;
   min-width: 0;
 }
-.np-cal-bar {
-  flex: 0 0 auto;
-  width: 3px;
-  height: 11px;
-  border-radius: var(--np-radius-pill);
+.np-cal-log.is-done {
+  background: color-mix(in srgb, var(--np-success) 16%, var(--np-surface));
 }
-.np-cal-bar.is-done {
-  background: var(--np-success);
-}
-.np-cal-bar.is-todo {
-  background: color-mix(in srgb, var(--np-muted) 55%, var(--np-surface));
+.np-cal-log.is-todo {
+  background: color-mix(in srgb, var(--np-accent) 14%, var(--np-surface));
 }
 .np-cal-log.is-done .np-cal-logtext {
-  opacity: 0.6;
+  color: var(--np-muted);
+  text-decoration: line-through;
+}
+.np-cal-log.is-cat-red {
+  background: color-mix(in srgb, var(--np-tag-red) 16%, var(--np-surface));
+}
+.np-cal-log.is-cat-orange {
+  background: color-mix(in srgb, var(--np-tag-orange) 18%, var(--np-surface));
+}
+.np-cal-log.is-cat-yellow {
+  background: color-mix(in srgb, var(--np-tag-yellow) 20%, var(--np-surface));
+}
+.np-cal-log.is-cat-green {
+  background: color-mix(in srgb, var(--np-tag-green) 16%, var(--np-surface));
+}
+.np-cal-log.is-cat-blue {
+  background: color-mix(in srgb, var(--np-tag-blue) 16%, var(--np-surface));
+}
+.np-cal-log.is-cat-purple {
+  background: color-mix(in srgb, var(--np-tag-purple) 16%, var(--np-surface));
+}
+.np-cal-logtext {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-cal-check {
+  flex: 0 0 auto;
+  display: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--np-radius-pill);
+  background: var(--np-sel);
+  color: var(--np-accent);
+}
+.np-cal-log:hover .np-cal-check {
+  display: grid;
+}
+.np-cal-check:hover {
+  background: var(--np-success);
+  color: var(--np-accent-fg);
 }
 .np-cal-logtext {
   min-width: 0;
@@ -10433,29 +10478,18 @@ body.np-col-resizing * {
   background: var(--np-sel);
   box-shadow: inset 0 0 0 2px var(--np-accent);
 }
-.np-cal-log {
-  position: relative;
-}
-.np-cal-check {
-  position: absolute;
-  right: 2px;
-  top: 1px;
-  display: none;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: 0;
+/* 搜索命中行的小色条（复用 np-cal-bar 基础形 + 状态色） */
+.np-cal-bar {
+  flex: 0 0 auto;
+  width: 3px;
+  height: 11px;
   border-radius: var(--np-radius-pill);
-  background: var(--np-sel);
-  color: var(--np-accent);
 }
-.np-cal-log:hover .np-cal-check {
-  display: grid;
-}
-.np-cal-check:hover {
+.np-cal-bar.is-done {
   background: var(--np-success);
-  color: var(--np-accent-fg);
+}
+.np-cal-bar.is-todo {
+  background: color-mix(in srgb, var(--np-accent) 70%, var(--np-surface));
 }
 .np-cal-bar.is-cat-red {
   background: var(--np-tag-red);
