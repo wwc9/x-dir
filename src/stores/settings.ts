@@ -164,6 +164,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     calendarCategories: s.calendarCategories,
     calendarColorBy: s.calendarColorBy,
     calendarRecurrence: s.calendarRecurrence,
+    calendarCollapsedCats: s.calendarCollapsedCats,
     shotShadowW: s.shotShadowW,
     shotBorderW: s.shotBorderW,
     shotBorderColor: s.shotBorderColor,
@@ -623,6 +624,7 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     if (!Array.isArray(merged.calendarCategories)) merged.calendarCategories = DEFAULT_SETTINGS.calendarCategories;
     if (merged.calendarColorBy !== "category") merged.calendarColorBy = "status";
     if (!Array.isArray(merged.calendarRecurrence)) merged.calendarRecurrence = [];
+    if (!Array.isArray(merged.calendarCollapsedCats)) merged.calendarCollapsedCats = [];
     // 右键菜单迁移：旧档缺 menuEntries 字段时生成出厂布局（用户刻意清空的
     // 空数组不被重置）。命令模板功能已下线（2026-10-14）：引用自定义命令的
     // 条目一律剔除——模板数据（customCommands）留档但不再渲染/可编辑

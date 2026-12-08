@@ -604,6 +604,8 @@ export interface Settings {
   calendarColorBy: "status" | "category";
   /** 定期任务模板（模板生成式：保存时往后生成 90 天实例，实例独立可改可删） */
   calendarRecurrence: RecurrenceTemplate[];
+  /** 右栏任务清单已折叠的分组（2026-12-08）：key = 分类 id，未分类 = "__uncat__" */
+  calendarCollapsedCats: string[];
   /** 排除应用（逗号/分号分隔进程名，T1-1；命中则该应用复制不入库） */
   cliphistExcludeApps: string;
   /** 富文本保真（T3-1）：文本条目附带存 HTML 片段，粘贴回 Word/浏览器保留格式 */
@@ -818,6 +820,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ],
   calendarColorBy: "status",
   calendarRecurrence: [],
+  calendarCollapsedCats: [],
   cliphistExcludeApps: "keepass.exe,keepassxc.exe,1password.exe",
   cliphistRichText: true,
   uiRadius: 10,

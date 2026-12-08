@@ -10321,8 +10321,10 @@ body.np-col-resizing * {
 .np-cal-quickadd {
   margin-left: auto;
 }
-/* 分组头（右栏任务清单按分类分组，2026-12-08）：分类名 + 计数；跨组拖拽
-   落点 = 悬停淡染 + 上缘 accent 插入线 */
+/* 分组头（右栏任务清单按分类分组，2026-12-08）：折叠箭头 + 分类名 + 计数；
+   字号与任务文本一致（2026-12-08 用户需求，层级靠 muted 色区分）；整行点击
+   折叠/展开（持久化 settings.calendarCollapsedCats）；跨组拖拽落点 = 悬停
+   淡染 + 上缘 accent 插入线 */
 .np-cal-tghead {
   display: flex;
   align-items: center;
@@ -10331,8 +10333,12 @@ body.np-col-resizing * {
   margin-top: 2px;
   padding: 0 6px;
   border-radius: var(--np-radius);
-  font-size: var(--np-font-sm);
+  font-size: var(--np-font-ui);
   color: var(--np-muted);
+  cursor: pointer;
+}
+.np-cal-tghead:hover {
+  background: var(--np-hover);
 }
 .np-cal-tghead:first-child {
   margin-top: 0;
@@ -10340,6 +10346,27 @@ body.np-col-resizing * {
 .np-cal-tghead.is-dragover {
   background: var(--np-hover);
   box-shadow: inset 0 2px 0 var(--np-accent);
+}
+/* 折叠箭头（同导航树语言：ChevronRight 常驻，展开旋转 90°） */
+.np-cal-tgchev {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--np-muted);
+}
+.np-cal-tgchev.is-open svg {
+  transform: rotate(90deg);
+}
+/* 组头色点居中：8px 圆点的 margin-top 6px 是任务行首行对齐口径，组头
+   align-items:center 下归零才与 13px 文字同轴 */
+.np-cal-tghead .np-cal-tdot {
+  margin-top: 0;
+}
+/* 分组下任务条目缩进一级（2026-12-08 用户需求「稍微加一点缩进」）：仅多组
+   （有组头）时生效，单节平铺不缩进 */
+.np-cal-sec.has-head .np-cal-trow {
+  margin-left: 12px;
 }
 .np-cal-tgcount {
   margin-left: auto;
@@ -10349,8 +10376,9 @@ body.np-col-resizing * {
 }
 /* 任务行（紧凑清单）：一键勾选 + 悬停显示 修改/删除 + 文字多行完整展示
    （2026-12-08 用户需求「内容完整展示；悬浮时展示修改和删除按钮，不再
-   支持点击文本直接进入修改」）；分类以行尾色点标识、指派入口在右键
-   「分类」子菜单；支持拖拽排序/跨组拖入（dragging/drag-over） */
+   支持点击文本直接进入修改」）；行尾分类色点撤销（同日用户需求：分组
+   头已带色点，行尾标记冗余）、指派入口在右键「分类」子菜单；支持拖拽
+   排序/跨组拖入（dragging/drag-over） */
 .np-cal-trow {
   display: flex;
   align-items: flex-start;

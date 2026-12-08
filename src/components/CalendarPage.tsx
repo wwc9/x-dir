@@ -96,7 +96,20 @@ export function CalendarPage() {
   const { TODAY, TODAY_KEY } = useToday();
   const showLunar = useSettings((s) => s.calendarShowLunar);
   const categories = useSettings((s) => s.calendarCategories);
+  const collapsedCats = useSettings((s) => s.calendarCollapsedCats);
   const colorBy = useSettings((s) => s.calendarColorBy);
+  /** 折叠/展开右栏任务分组（2026-12-08 用户需求）：折叠 key 持久化进
+   *  settings.calendarCollapsedCats，未分类节 key = "__uncat__" */
+  const toggleSec = (cat: string | null) => {
+    const st = useSettings.getState();
+    const key = cat ?? "__uncat__";
+    const cur = st.calendarCollapsedCats;
+    st.update({
+      calendarCollapsedCats: cur.includes(key)
+        ? cur.filter((k) => k !== key)
+        : [...cur, key],
+    });
+  };
   const [view, setView] = useState<"month" | "year">("month");
   const [y, setY] = useState(TODAY.getFullYear());
   const [m, setM] = useState(TODAY.getMonth() + 1);
@@ -1382,29 +1395,41 @@ export function CalendarPage() {
                       {t("这一天还没有记录，在上方输入框回车即可添加。")}
                     </div>
                   )}
-                  {daySections.map((sec) => (
-                    <div key={sec.cat ?? "__uncat__"}>
-                      {daySections.length > 1 && (
-                        <div
-                          className={
-                            "np-cal-tghead" +
-                            (rowOver?.kind === "cat" && (rowOver.cat ?? "") === (sec.cat ?? "")
-                              ? " is-dragover"
-                              : "")
-                          }
-                          data-cat-head={sec.cat ?? ""}
-                        >
-                          {sec.color && (
-                            <i
-                              className="np-cal-tdot"
-                              style={{ background: `var(--np-tag-${sec.color})` }}
-                            />
-                          )}
-                          <span className="np-ellipsis">{sec.catName}</span>
-                          <span className="np-cal-tgcount">{sec.items.length}</span>
-                        </div>
-                      )}
-                      {sec.items.map(({ e, idx }) => (
+                  {daySections.map((sec) => {
+                    const grouped = daySections.length > 1;
+                    const collapsed = grouped && collapsedCats.includes(sec.cat ?? "__uncat__");
+                    return (
+                      <div
+                        key={sec.cat ?? "__uncat__"}
+                        className={"np-cal-sec" + (grouped ? " has-head" : "")}
+                      >
+                        {grouped && (
+                          <div
+                            className={
+                              "np-cal-tghead" +
+                              (rowOver?.kind === "cat" && (rowOver.cat ?? "") === (sec.cat ?? "")
+                                ? " is-dragover"
+                                : "")
+                            }
+                            data-cat-head={sec.cat ?? ""}
+                            data-tip={collapsed ? t("展开分组") : t("收起分组")}
+                            onClick={() => toggleSec(sec.cat)}
+                          >
+                            <span className={"np-cal-tgchev" + (collapsed ? "" : " is-open")}>
+                              <AppIcon icon={ChevronRight} size={DENSITY.iconSm} />
+                            </span>
+                            {sec.color && (
+                              <i
+                                className="np-cal-tdot"
+                                style={{ background: `var(--np-tag-${sec.color})` }}
+                              />
+                            )}
+                            <span className="np-ellipsis">{sec.catName}</span>
+                            <span className="np-cal-tgcount">{sec.items.length}</span>
+                          </div>
+                        )}
+                        {!collapsed &&
+                          sec.items.map(({ e, idx }) => (
                         <EntryRow
                           key={idx}
                           index={idx}
@@ -1419,7 +1444,6 @@ export function CalendarPage() {
                             rowDragIdx !== idx
                           }
                           swallowRef={rowSwallowRef}
-                          categories={categories}
                           onSelect={() => setSelEntry(idx)}
                           onRowMouseDown={(ev) => onRowMouseDown(ev, idx)}
                           onToggle={() => {
@@ -1447,9 +1471,10 @@ export function CalendarPage() {
                             entryMenu(sel, idx, e.clientX, e.clientY);
                           }}
                         />
-                      ))}
+                        ))}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="np-cal-dfoot">
                   <span>
@@ -1650,7 +1675,6 @@ function EntryRow({
   dragging,
   dragOver,
   swallowRef,
-  categories,
   onSelect,
   onRowMouseDown,
   onToggle,
@@ -1665,7 +1689,6 @@ function EntryRow({
   dragging: boolean;
   dragOver: boolean;
   swallowRef: RefObject<number>;
-  categories: Array<{ id: string; name: string; color: string }>;
   onSelect(): void;
   onRowMouseDown(e: React.MouseEvent): void;
   onToggle(): void;
@@ -1677,7 +1700,6 @@ function EntryRow({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(entry.text);
   const done = entry.status === "done";
-  const cat = categories.find((c) => c.id === entry.category);
   const swallowed = () => Date.now() < swallowRef.current;
   const commit = () => {
     setEditing(false);
@@ -1757,13 +1779,6 @@ function EntryRow({
         </button>
       )}
       {overdue && <span className="np-cal-chip is-off is-small">{t("已过期")}</span>}
-      {cat && (
-        <i
-          className="np-cal-tdot"
-          style={{ background: `var(--np-tag-${cat.color})` }}
-          data-tip={`${t("任务分类")}：${cat.name}`}
-        />
-      )}
       <button
         className="np-cal-edel"
         aria-label={t("删除这条工作")}
