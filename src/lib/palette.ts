@@ -3,6 +3,7 @@
 // components/CommandPalette.tsx；执行走 listRegistry.builtinMenuItem（与右键
 // 菜单同一执行器，闭包持有触发窗格列表上下文）。
 import type { FileEntry } from "./ipc";
+import { shelfEntryIsDir } from "./shelf";
 import {
   BUILTIN_FNS,
   builtinByKey,
@@ -30,11 +31,15 @@ export const PALETTE_QUICK_KEYS = [
 const QUICK_SET: Set<string> = new Set(PALETTE_QUICK_KEYS as readonly string[]);
 
 export interface PaletteItem {
-  fn: BuiltinFn;
+  /** 内置功能项（注册表）；收藏夹条目项时为空（走 fav 字段） */
+  fn?: BuiltinFn;
+  /** 收藏夹条目项（2026-12-08 用户需求「增强方案 C3」）：面板可搜可跳转 */
+  fav?: { name: string; path: string; isDir: boolean };
   /** 右键现场（选中条目/空白）下是否可执行；false = 置灰不可选 */
   available: boolean;
   /** 搜索针（名称+说明+分组拼接小写）：默认注册表原文；i18n 语言非中文时
-   *  调用方以译名重建（CommandPalette 用 t() 重组），保证英文可搜 */
+   *  调用方以译名重建（CommandPalette 用 t() 重组），保证英文可搜；
+   *  收藏项无译名问题（原名即针），重建时原样保留 */
   search: string;
 }
 
@@ -76,7 +81,10 @@ export function paletteRelevance(fn: BuiltinFn, sel: FileEntry[]): number {
  *  （builtin:palette，同日入库）与窗格工具（supportsSel/Blank 双 false，仅
  *  工具栏可用）不入面板——前者是面板自己的唤起入口（自列无意义），后者
  *  执行器不在 listRegistry，右键语境无执行路径 */
-export function paletteItems(sel: FileEntry[]): PaletteItem[] {
+export function paletteItems(
+  sel: FileEntry[],
+  favorites: { name: string; path: string }[] = [],
+): PaletteItem[] {
   const quick = PALETTE_QUICK_KEYS.map((k) => builtinByKey(k)).filter(
     (f): f is BuiltinFn => !!f,
   );
@@ -86,8 +94,8 @@ export function paletteItems(sel: FileEntry[]): PaletteItem[] {
       !QUICK_SET.has(f.key) &&
       (f.supportsSel || f.supportsBlank),
   );
-  return [...quick, ...rest]
-    .map((fn, order) => {
+  const builtins: (PaletteItem & { order: number; rel: number })[] = [...quick, ...rest].map(
+    (fn, order) => {
       const available = paletteAvailable(fn, sel);
       return {
         fn,
@@ -96,14 +104,29 @@ export function paletteItems(sel: FileEntry[]): PaletteItem[] {
         order,
         rel: available ? paletteRelevance(fn, sel) : 0,
       };
-    })
+    },
+  );
+  // 收藏夹条目（2026-12-08 增强方案 C3）：恒可用，排全部内置功能之后
+  //（面板主语言是功能搜索，收藏是补充跳转域；按收藏清单原序）
+  const favs: (PaletteItem & { order: number; rel: number })[] = favorites.map((f, i) => ({
+    fav: {
+      name: f.name,
+      path: f.path,
+      isDir: shelfEntryIsDir(f.path),
+    },
+    available: true,
+    search: `${f.name}${f.path}收藏夹favorites`.toLowerCase(),
+    order: builtins.length + i,
+    rel: 0,
+  }));
+  return [...builtins, ...favs]
     .sort(
       (a, b) =>
         Number(b.available) - Number(a.available) ||
         b.rel - a.rel ||
         a.order - b.order,
     )
-    .map(({ fn, available, search }) => ({ fn, available, search }));
+    .map(({ fn, fav, available, search }) => ({ fn, fav, available, search }));
 }
 
 /** 搜索过滤：search 针小写包含，query 按空格拆多词 AND（每词都须命中，

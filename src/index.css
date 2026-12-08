@@ -2257,6 +2257,101 @@ body.np-col-resizing .np-menued-grip::after {
   outline: 1px dashed var(--np-accent-border);
   outline-offset: -1px;
 }
+/* ── 收藏夹增强管理（2026-12-08 方案 A1/A2/B1/B2/B3/C1/C2/D1）── */
+/* 行拖拽排序：拖拽源半透明、目标行上缘 accent 指示线（插入位语义，同标签
+   拖拽落位）；失效条目整行降灰（B3） */
+.np-fav-item.dragging {
+  opacity: 0.45;
+}
+.np-fav-item.drag-over {
+  box-shadow: inset 0 2px 0 var(--np-accent);
+}
+.np-fav-item.is-missing {
+  opacity: 0.45;
+}
+/* 卡内过滤行（C1）：>10 条时经标题钮展开，输入行紧贴标题行下方 */
+.np-fav-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 4px 4px;
+  padding: 0 6px;
+  height: var(--np-ctl-h);
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius);
+}
+.np-fav-filter svg {
+  color: var(--np-muted);
+  flex: none;
+}
+.np-fav-filter input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  outline: none;
+  color: var(--np-fg);
+  font-size: var(--np-font-ui);
+}
+.np-fav-filter .np-fav-del {
+  position: static;
+  display: flex;
+}
+/* 失效清理条（B3）：贴过滤行下方的一键清理条 */
+.np-fav-clean {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 4px;
+  padding: 0 8px;
+  height: var(--np-ctl-h);
+  border-radius: var(--np-radius);
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  text-align: left;
+}
+.np-fav-clean:hover {
+  color: var(--np-danger);
+  background: var(--np-hover);
+}
+/* 折叠态标题钮（C2）：点击弹飞出面板 */
+.np-fav-foldtitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+}
+.np-fav-foldtitle:hover {
+  color: var(--np-accent);
+}
+/* 折叠态飞出面板（C2）：右侧锚定的收藏清单，行点击跳转/定位 */
+.np-fav-flyout {
+  position: fixed;
+  z-index: 90;
+  width: 272px;
+  background: var(--np-surface);
+  border: 1px solid var(--np-border);
+  border-radius: var(--np-radius-pane);
+  box-shadow: var(--np-shadow-float);
+  padding: 6px;
+}
+.np-fav-flyout-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 2px 4px 4px 6px;
+  font-size: var(--np-font-ui);
+  color: var(--np-muted);
+}
+.np-fav-flyout-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
 .np-fav-list {
   flex: 1;
   min-height: 0;
@@ -2448,6 +2543,9 @@ html.nofx-anim .np-pane.np-pane-enter {
   background: var(--np-surface-2);
   border-radius: var(--np-radius-pill);
   padding: 1px 7px;
+}
+.np-side-count-warn {
+  color: var(--np-danger);
 }
 /* 标题行右端操作组：保存 / 另存为新方案 / 折叠（2026-10-12 自第二行并入标题行，
    与导航树头同构，两卡标题行高随之对齐） */

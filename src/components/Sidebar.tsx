@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowUpDown,
   BookmarkPlus,
-  Copy,
-  FolderInput,
   ChevronDown,
   ChevronUp,
+  Copy,
+  Eraser,
+  FolderInput,
   Inbox,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
 
-import { api, THIS_PC } from "../lib/ipc";
+import { api, THIS_PC, type Settings } from "../lib/ipc";
 import { applyPreset, mkPane, treeDividers, type LayoutNode, type Preset } from "../lib/layoutTree";
 import { extOf, fileIcon } from "../lib/fileIcons";
 import { fileNameOf } from "../lib/path";
@@ -32,7 +35,7 @@ import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 import { useSettings } from "../stores/settings";
 import { useT } from "../lib/i18n";
-import { useUi } from "../stores/ui";
+import { useUi, type MenuItem as UiMenuItem } from "../stores/ui";
 import { beginShelfDrag, endShelfDrag } from "../lib/oleDispatch";
 import { revealInActivePane } from "../lib/reveal";
 import { AppIcon } from "./AppIcon";
@@ -459,14 +462,20 @@ function Shelf({ folded }: { folded: boolean }) {
   );
 }
 
-/** 收藏夹卡（2026-12-08 用户需求「左侧布局方案的空间换成收藏夹」）：收藏的
- *  文件夹列表换入左侧栏主位（布局方案卡迁往顶部条带 SchemeStrip）。
- *  行 = 类型图标 + 名称 + 完整路径（两行），点击分流（文件夹导航/文件真定位）；
- *  行悬停移除、标题行「＋」收藏当前文件夹、拖入即收藏；**支持折叠收起**
- *  （2026-12-08 用户需求：标题行 + 计数保留，空间让给暂存卡） */
+/** 收藏夹卡 v2（2026-12-08 增强方案全量，D3 分组缓议）：
+ *  A1 拖拽排序（仅手动档，指针会话同方案条带，顺序存 favorites 数组原序）；
+ *  A2 排序档循环钮（手动/按名称/按类型）；B1 行右键菜单（打开/新标签/定位/
+ *  复制路径/重命名/移除）；B2 显示名行内重命名（只改显示名不动磁盘）；
+ *  B3 失效降灰 + 一键清理（stat_paths 差集探测，30s 轮询）；
+ *  C1 卡内过滤（>10 条出现过滤钮，名称/路径即时收窄）；
+ *  C2 折叠态飞出面板（点击标题弹出，跳转不展开不挤占另一卡）；
+ *  D1 颜色标记联动（colorTags 同源）；
+ *  拖入收藏/类型图标/真图标/点击分流/悬停移除（前批既有能力保留） */
 function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
   const t = useT();
   const favorites = useSettings((s) => s.favorites);
+  const favSort = useSettings((s) => s.favSort);
+  const colorTags = useSettings((s) => s.colorTags);
   // 真实图标（2026-12-08 用户需求「收藏夹图标也判断是否启用真实图标」）：
   // 与文件列表/暂存区同源——realIcons 开关 + icons store 路径表/扩展名共享表；
   // 收藏条目少全量直发（immediate 跳过防抖）
@@ -518,6 +527,242 @@ function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
     });
   };
 
+  // ── B3 失效探测：stat_paths 对缺失路径过滤返回，差集即失效集；
+  //    收藏变化/每 30s 轮询（护栏：收藏上限即探测上限）──
+  const [missing, setMissing] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!favorites.length) {
+      setMissing(new Set());
+      return;
+    }
+    let alive = true;
+    const probe = () => {
+      api
+        .statPaths(favorites.map((f) => f.path))
+        .then((entries) => {
+          if (!alive) return;
+          const ok = new Set(entries.map((e) => e.path.toLowerCase()));
+          setMissing(
+            new Set(
+              favorites
+                .filter((f) => !ok.has(f.path.toLowerCase()))
+                .map((f) => f.path.toLowerCase()),
+            ),
+          );
+        })
+        .catch(() => undefined);
+    };
+    probe();
+    const iv = window.setInterval(probe, 30_000);
+    return () => {
+      alive = false;
+      window.clearInterval(iv);
+    };
+  }, [favorites]);
+  const cleanMissing = () => {
+    const kept = useSettings
+      .getState()
+      .favorites.filter((f) => !missing.has(f.path.toLowerCase()));
+    useSettings.getState().update({ favorites: kept });
+    useUi
+      .getState()
+      .toast(t("已移除失效收藏 {n} 项", { n: favorites.length - kept.length }));
+  };
+  const missingCount = missing.size;
+
+  // ── C1 卡内过滤：>10 条出现过滤钮，名称/路径即时收窄 ──
+  const [filterOn, setFilterOn] = useState(false);
+  const [filterText, setFilterText] = useState("");
+
+  // ── A2 排序后展示序（manual = favorites 数组原序；name/type 为展示排序，
+  //     数组序不动，切回手动即恢复自定义序）──
+  const shown = useMemo(() => {
+    const zhName = (a: { name: string }, b: { name: string }) =>
+      a.name.localeCompare(b.name, "zh", { numeric: true });
+    let list = favorites;
+    if (favSort === "name") list = [...favorites].sort(zhName);
+    else if (favSort === "type")
+      list = [...favorites].sort(
+        (a, b) =>
+          Number(shelfEntryIsDir(b.path)) - Number(shelfEntryIsDir(a.path)) ||
+          zhName(a, b),
+      );
+    const q = filterText.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (f) => f.name.toLowerCase().includes(q) || f.path.toLowerCase().includes(q),
+      );
+    }
+    return list;
+  }, [favorites, favSort, filterText]);
+
+  // ── A1 拖拽排序（仅手动档且未过滤未重命名；指针会话同方案条带，
+  //     命中 [data-fav-path]，上缘 accent 指示线，落位写 favorites 数组序）──
+  const [dragName, setDragName] = useState<string | null>(null);
+  const [overName, setOverName] = useState<string | null>(null);
+  const dragSessionRef = useRef<{ path: string; x: number; y: number; moved: boolean } | null>(null);
+  const overNameRef = useRef<string | null>(null);
+  overNameRef.current = overName;
+  const swallowClickRef = useRef(false);
+  const dragActive = dragName !== null;
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const ss = dragSessionRef.current;
+      if (!ss) return;
+      if (!ss.moved && Math.hypot(e.clientX - ss.x, e.clientY - ss.y) < 4) return;
+      if (!ss.moved) {
+        ss.moved = true;
+        setDragName(ss.path);
+      }
+      const hit = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .find((el) => el instanceof HTMLElement && el.dataset.favPath) as HTMLElement | undefined;
+      const target = hit?.dataset.favPath ?? null;
+      setOverName(target && target !== ss.path ? target : null);
+    };
+    const onUp = () => {
+      const ss = dragSessionRef.current;
+      dragSessionRef.current = null;
+      if (!ss?.moved) return;
+      swallowClickRef.current = true;
+      window.setTimeout(() => {
+        swallowClickRef.current = false;
+      }, 0);
+      const target = overNameRef.current;
+      if (target) {
+        const cur = useSettings.getState().favorites;
+        const from = cur.findIndex((f) => f.path.toLowerCase() === ss.path.toLowerCase());
+        const to = cur.findIndex((f) => f.path.toLowerCase() === target.toLowerCase());
+        if (from >= 0 && to >= 0 && from !== to) {
+          const next = [...cur];
+          const [moved] = next.splice(from, 1);
+          next.splice(to, 0, moved);
+          useSettings.getState().update({ favorites: next });
+        }
+      }
+      setDragName(null);
+      setOverName(null);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, []);
+
+  // ── B2 显示名重命名（只改显示名不动磁盘；行内输入框，Enter/Esc/失焦收束）──
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState("");
+  const commitRename = () => {
+    const path = renaming;
+    setRenaming(null);
+    if (!path) return;
+    const name = renameText.trim();
+    const cur = useSettings.getState().favorites;
+    const old = cur.find((f) => f.path === path);
+    if (!name || !old || old.name === name) return;
+    useSettings
+      .getState()
+      .update({ favorites: cur.map((f) => (f.path === path ? { ...f, name } : f)) });
+  };
+
+  // ── B1 行右键菜单 ──
+  const rowMenu = (e: React.MouseEvent, f: { name: string; path: string }) => {
+    e.preventDefault();
+    const isDir = shelfEntryIsDir(f.path);
+    const items: UiMenuItem[] = [
+      isDir
+        ? { label: t("打开"), action: () => navigate(f.path) }
+        : {
+            label: t("打开"),
+            action: () =>
+              void api.openItem(f.path).catch((err) => useUi.getState().toast(String(err), "error")),
+          },
+      ...(isDir
+        ? [
+            {
+              label: t("在新标签打开"),
+              action: () => {
+                const pane = useLayout.getState().activePane();
+                if (pane) useLayout.getState().newTab(pane.id, f.path);
+              },
+            },
+          ]
+        : [
+            {
+              label: t("打开所在文件夹并定位"),
+              action: () => openFav(f.name, f.path),
+            },
+          ]),
+      { sep: true },
+      {
+        label: t("复制路径"),
+        action: () =>
+          navigator.clipboard
+            .writeText(f.path)
+            .then(() => useUi.getState().toast(t("路径已复制")))
+            .catch(() => useUi.getState().toast(t("复制失败"), "error")),
+      },
+      {
+        label: t("重命名收藏"),
+        action: () => {
+          setRenameText(f.name);
+          setRenaming(f.path);
+        },
+      },
+      { sep: true },
+      {
+        label: t("移除收藏"),
+        danger: true,
+        action: () => useSettings.getState().removeFavorite(f.path),
+      },
+    ];
+    useUi.getState().openMenu(items, e.clientX, e.clientY);
+  };
+
+  // ── C2 折叠态飞出面板：点击标题弹出（右侧锚定、外点/Esc 关闭），跳转
+  //     不展开不挤占另一卡 ──
+  const [flyout, setFlyout] = useState(false);
+  const flyRef = useRef<HTMLDivElement>(null);
+  const [flyPos, setFlyPos] = useState({ x: 0, y: 0 });
+  const openFlyout = () => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    const h = Math.min(favorites.length, 12) * 40 + 42;
+    setFlyPos({
+      x: Math.min(r.right + 8, Math.max(8, window.innerWidth - 272)),
+      y: Math.min(Math.max(8, r.top - 4), Math.max(8, window.innerHeight - h - 8)),
+    });
+    setFlyout(true);
+  };
+  useEffect(() => {
+    if (!flyout) return;
+    const onDown = (e: MouseEvent) => {
+      const el = e.target as Node;
+      if (flyRef.current?.contains(el) || ref.current?.contains(el)) return;
+      setFlyout(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFlyout(false);
+    };
+    window.addEventListener("mousedown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [flyout]);
+
+  // ── A2 排序档循环钮提示 ──
+  const SORT_TIPS: Record<Settings["favSort"], string> = {
+    manual: t("排序：手动（拖动条目调整顺序，点击切换为按名称）"),
+    name: t("排序：按名称（点击切换为按类型，文件夹在前）"),
+    type: t("排序：按类型（文件夹在前；点击切回手动排序）"),
+  };
+  const nextSort = (k: Settings["favSort"]): Settings["favSort"] =>
+    k === "manual" ? "name" : k === "name" ? "type" : "manual";
+
   return (
     <div
       ref={ref}
@@ -538,9 +783,44 @@ function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
         >
           <AppIcon icon={folded ? ChevronDown : ChevronUp} size={DENSITY.iconSm} />
         </button>
-        <span>{t("收藏夹")}</span>
-        {folded && <span className="np-side-count">{favorites.length}</span>}
+        {/* 折叠态标题可点 = 飞出面板（C2）；展开态为纯标题 */}
+        {folded ? (
+          <button
+            className="np-fav-foldtitle"
+            data-tip={t("收藏夹 {n} 项（点击打开飞出面板）", { n: favorites.length })}
+            onClick={openFlyout}
+          >
+            {t("收藏夹")}
+            <span className="np-side-count">{favorites.length}</span>
+          </button>
+        ) : (
+          <span>{t("收藏夹")}</span>
+        )}
         <div className="np-side-actions">
+          {!folded && (
+            <>
+              <button
+                className="np-side-add"
+                aria-label={t("过滤收藏（名称 / 路径）")}
+                data-tip={t("过滤收藏（名称 / 路径）")}
+                disabled={favorites.length <= 10}
+                onClick={() => setFilterOn((o) => !o)}
+              >
+                <AppIcon icon={Search} size={DENSITY.iconSm} />
+              </button>
+              <button
+                className="np-side-add"
+                aria-label={SORT_TIPS[favSort]}
+                data-tip={SORT_TIPS[favSort]}
+                onClick={() => useSettings.getState().update({ favSort: nextSort(favSort) })}
+              >
+                <AppIcon icon={ArrowUpDown} size={DENSITY.iconSm} />
+              </button>
+            </>
+          )}
+          {folded && missingCount > 0 && (
+            <span className="np-side-count np-side-count-warn">{missingCount}</span>
+          )}
           <button
             className="np-side-add"
             data-tip={t("添加当前文件夹")}
@@ -557,6 +837,45 @@ function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
           </button>
         </div>
       </div>
+      {!folded && filterOn && (
+        <div className="np-fav-filter">
+          <AppIcon icon={Search} size={DENSITY.iconXs} />
+          <input
+            autoFocus
+            value={filterText}
+            placeholder={t("过滤收藏（名称 / 路径）")}
+            onChange={(e) => setFilterText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setFilterText("");
+                setFilterOn(false);
+              }
+            }}
+            spellCheck={false}
+          />
+          <button
+            className="np-fav-del"
+            aria-label={t("退出过滤")}
+            data-tip={t("退出过滤")}
+            onClick={() => {
+              setFilterText("");
+              setFilterOn(false);
+            }}
+          >
+            <AppIcon icon={X} size={DENSITY.iconXs} />
+          </button>
+        </div>
+      )}
+      {!folded && missingCount > 0 && (
+        <button
+          className="np-fav-clean"
+          data-tip={t("清除失效收藏（{n} 项）", { n: missingCount })}
+          onClick={cleanMissing}
+        >
+          <AppIcon icon={Eraser} size={DENSITY.iconXs} />
+          {t("清除失效收藏（{n} 项）", { n: missingCount })}
+        </button>
+      )}
       {!folded && (favorites.length === 0 ? (
         <div className="np-fav-empty">
           <div className="np-shelf-empty-badge">
@@ -569,16 +888,35 @@ function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
         </div>
       ) : (
         <div className="np-fav-list">
-          {favorites.map((f) => {
+          {shown.map((f) => {
             // 类型启发同暂存区（无扩展名 ≈ 文件夹）：行图标随类型、点击分流
             const isDir = shelfEntryIsDir(f.path);
             const spec = fileIcon(f.name, isDir);
+            const isMissing = missing.has(f.path.toLowerCase());
+            const tag = colorTags[f.path] ?? null;
             return (
               <div
                 key={f.path}
-                className="np-fav-item"
-                data-tip={f.path}
-                onClick={() => openFav(f.name, f.path)}
+                data-fav-path={f.path}
+                className={`np-fav-item${overName === f.path && dragActive && dragName !== f.path ? " drag-over" : ""}${dragName === f.path ? " dragging" : ""}${isMissing ? " is-missing" : ""}`}
+                data-tip={isMissing ? `${f.path}（${t("路径已不存在")}）` : f.path}
+                onClick={() => {
+                  if (swallowClickRef.current || renaming) return;
+                  openFav(f.name, f.path);
+                }}
+                onContextMenu={(e) => rowMenu(e, f)}
+                onPointerDown={(e) => {
+                  if (e.button !== 0 || renaming) return;
+                  // 拖拽排序仅手动档（A2 定案）且未过滤——展示序非数组序时
+                  // 落位索引会错位
+                  if (favSort !== "manual" || filterText.trim()) return;
+                  dragSessionRef.current = {
+                    path: f.path,
+                    x: e.clientX,
+                    y: e.clientY,
+                    moved: false,
+                  };
+                }}
               >
                 <span className="np-fav-item-l1">
                   {realIcons ? (
@@ -597,7 +935,41 @@ function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
                       colorVar={spec.colorVar}
                     />
                   )}
-                  <span className="np-fav-name">{f.name}</span>
+                  {renaming === f.path ? (
+                    <input
+                      autoFocus
+                      className="np-rename"
+                      value={renameText}
+                      onClick={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => setRenameText(e.target.value)}
+                      onBlur={commitRename}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") commitRename();
+                        if (e.key === "Escape") setRenaming(null);
+                      }}
+                      spellCheck={false}
+                    />
+                  ) : (
+                    <span
+                      className="np-fav-name"
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setRenameText(f.name);
+                        setRenaming(f.path);
+                      }}
+                      style={tag ? { color: `var(--np-tag-${tag})` } : undefined}
+                    >
+                      {tag && (
+                        <span
+                          className="np-tagdot"
+                          style={{ background: `var(--np-tag-${tag})` }}
+                        />
+                      )}
+                      {f.name}
+                    </span>
+                  )}
                 </span>
                 <span className="np-fav-path">{f.path}</span>
                 <button
@@ -622,6 +994,55 @@ function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
           <AppIcon icon={BookmarkPlus} size={DENSITY.iconSm} />
           {t("释放加入收藏夹")}
         </span>
+      )}
+      {/* 折叠态飞出面板（C2）：右侧锚定，行点击 = 跳转/定位 */}
+      {folded && flyout && (
+        <div ref={flyRef} className="np-fav-flyout" style={{ left: flyPos.x, top: flyPos.y }}>
+          <div className="np-fav-flyout-h">
+            <span>
+              {t("收藏夹")} · {favorites.length}
+            </span>
+            <button
+              className="np-side-add"
+              data-tip={t("添加当前文件夹")}
+              onClick={() => {
+                const p = useLayout.getState().activePath();
+                if (p === THIS_PC) {
+                  useUi.getState().toast(t("“此电脑”不能加入收藏"), "error");
+                } else {
+                  useSettings.getState().addFavorite(p);
+                }
+              }}
+            >
+              <AppIcon icon={BookmarkPlus} size={DENSITY.iconSm} />
+            </button>
+          </div>
+          <div className="np-fav-flyout-list">
+            {favorites.map((f) => {
+              const spec = fileIcon(f.name, shelfEntryIsDir(f.path));
+              return (
+                <div
+                  key={f.path}
+                  className={`np-fav-item${missing.has(f.path.toLowerCase()) ? " is-missing" : ""}`}
+                  data-tip={f.path}
+                  onClick={() => {
+                    setFlyout(false);
+                    openFav(f.name, f.path);
+                  }}
+                >
+                  <span className="np-fav-item-l1">
+                    <AppIcon
+                      icon={spec.icon}
+                      size={DENSITY.iconMd}
+                      colorVar={spec.colorVar}
+                    />
+                    <span className="np-fav-name">{f.name}</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
     </div>
   );

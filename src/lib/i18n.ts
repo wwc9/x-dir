@@ -327,7 +327,7 @@ export const EN: Record<string, string> = {
   "纵向分裂出新窗格": "Split pane vertically",
   "交换两窗格位置": "Swap the two panes",
   "用颜色给文件做标记": "Tag files with colors",
-  "收藏此文件夹": "Add folder to favorites",
+  "收藏此文件/文件夹（拖入左侧收藏夹亦可）": "Favorite this file or folder (or drag it into the left sidebar)",
   "加入暂存架稍后统一处理": "Shelve for later",
   "系统级右键菜单（打开方式等）": "Native shell context menu",
   "在此目录打开终端": "Open terminal here",
@@ -741,6 +741,7 @@ export const EN: Record<string, string> = {
   "打开开关建立索引：毫秒级出结果并实时同步文件变更（开启时弹一次 UAC 授权）。": "Turn on to build the index: results in milliseconds with live updates (one UAC prompt on enable).",
   "打开所在位置": "Show in folder",
   "打开所在文件夹": "Open containing folder",
+  "打开所在文件夹并定位": "Open containing folder and reveal",
   "打开文件夹": "Open folder",
   "拖入左侧菜单即可添加分割线": "Drop onto the left menu to add a separator",
   "拖出语义：复制": "Drag-out mode: Copy",
@@ -2208,6 +2209,19 @@ export const EN: Record<string, string> = {
   "收起收藏夹": "Collapse favorites",
   "展开暂存区": "Expand staging",
   "收起暂存区": "Collapse staging",
+  // ── 收藏夹增强管理（2026-12-08 方案 A1/A2/B1/B2/B3/C1/C2/D1）──
+  "排序：手动（拖动条目调整顺序，点击切换为按名称）":
+    "Sort: manual (drag to reorder; click to switch to by name)",
+  "排序：按名称（点击切换为按类型，文件夹在前）":
+    "Sort: by name (click to switch to by type, folders first)",
+  "排序：按类型（文件夹在前；点击切回手动排序）":
+    "Sort: by type, folders first (click to switch back to manual)",
+  "过滤收藏（名称 / 路径）": "Filter favorites (name / path)",
+  "路径已不存在": "Path no longer exists",
+  "清除失效收藏（{n} 项）": "Remove {n} missing favorites",
+  "已移除失效收藏 {n} 项": "Removed {n} missing favorites",
+  "重命名收藏": "Rename favorite",
+  "收藏夹 {n} 项（点击打开飞出面板）": "{n} favorites (click to open the flyout panel)",
   "向左滑动": "Scroll left",
   "向右滑动": "Scroll right",
   "当前方案（改动后用保存钮覆盖）":

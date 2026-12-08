@@ -110,6 +110,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     toolbarEntries: s.toolbarEntries,
     restoreLastSession: s.restoreLastSession,
     favorites: s.favorites,
+    favSort: s.favSort,
     customCommands: s.customCommands,
     menuEntries: s.menuEntries,
     menuSeedV: s.menuSeedV,
@@ -517,6 +518,13 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       typeof merged.sideSplitRatio === "number" && Number.isFinite(merged.sideSplitRatio)
         ? Math.min(0.8, Math.max(0.2, merged.sideSplitRatio))
         : DEFAULT_SETTINGS.sideSplitRatio;
+    // 收藏夹排序档（2026-12-08 增强方案 A2）：白名单脏档回落手动
+    if (
+      merged.favSort !== "manual" &&
+      merged.favSort !== "name" &&
+      merged.favSort !== "type"
+    )
+      merged.favSort = DEFAULT_SETTINGS.favSort;
     // 侧栏开合与两卡折叠（2026-12-08 用户需求）：非布尔脏档回落默认
     if (typeof merged.sidebarVisible !== "boolean")
       merged.sidebarVisible = DEFAULT_SETTINGS.sidebarVisible;

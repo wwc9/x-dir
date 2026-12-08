@@ -8,7 +8,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 
 import { useUi } from "../stores/ui";
+import { useLayout } from "../stores/layout";
+import { useSettings } from "../stores/settings";
+import { usePanes } from "../stores/panes";
 import { getList } from "../lib/listRegistry";
+import { fileIcon } from "../lib/fileIcons";
+import { revealInActivePane } from "../lib/reveal";
 import {
   clampPalettePos,
   filterPalette,
@@ -38,6 +43,8 @@ function hlRange(text: string, query: string): [string, string, string] {
 export function CommandPalette() {
   const palette = useUi((s) => s.palette);
   const close = useUi((s) => s.closePalette);
+  // 收藏夹条目入面板（2026-12-08 增强方案 C3）：可搜可跳转
+  const favorites = useSettings((s) => s.favorites);
   const [query, setQuery] = useState("");
   const [cur, setCur] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -50,16 +57,21 @@ export function CommandPalette() {
     () =>
       palette
         ? filterPalette(
-            // 搜索针以译名重建（i18n）：EN 语言下英文关键词可搜
-            paletteItems(palette.sel).map((it) => ({
-              ...it,
-              search: `${t(it.fn.label)}${t(it.fn.desc)}${t(it.fn.group)}`.toLowerCase(),
-            })),
+            // 搜索针以译名重建（i18n）：EN 语言下英文关键词可搜；收藏项无译名
+            // 问题，原名原针原样保留
+            paletteItems(palette.sel, favorites).map((it) =>
+              it.fn
+                ? {
+                    ...it,
+                    search: `${t(it.fn.label)}${t(it.fn.desc)}${t(it.fn.group)}`.toLowerCase(),
+                  }
+                : it,
+            ),
             query,
           )
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [palette, query],
+    [palette, query, favorites],
   );
   stateRef.current.items = items;
   stateRef.current.cur = cur;
@@ -72,11 +84,33 @@ export function CommandPalette() {
     inputRef.current?.focus();
   }, [palette]);
 
-  // 执行：与右键菜单同一执行器（listRegistry 闭包持有触发窗格列表上下文）；
-  // available=false 或执行器缺位（列表已卸载）一律不动作
+  // 执行：内置功能走 listRegistry 执行器（与右键菜单同源，闭包持有触发窗格
+  // 上下文）；收藏夹条目 = 文件夹活动窗格导航 / 文件真定位（reveal 选中滚动，
+  // 同收藏卡点击口径，2026-12-08 增强方案 C3）；available=false 一律不动作
   const exec = (it: PaletteItem) => {
     if (!palette || !it.available) return;
-    const mi = getList(palette.tabId)?.builtinMenuItem?.(it.fn.key, palette.sel);
+    if (it.fav) {
+      const pane = useLayout.getState().activePane();
+      const tabId = pane?.tabs[pane.activeTab]?.id;
+      if (!tabId) return;
+      close();
+      if (it.fav.isDir) {
+        usePanes.getState().navigate(tabId, it.fav.path);
+      } else {
+        revealInActivePane({
+          path: it.fav.path,
+          name: it.fav.name,
+          isDir: false,
+          size: 0,
+          mtimeMs: 0,
+          ctimeMs: 0,
+          attrs: { hidden: false, system: false, readonly: false },
+          py: null,
+        });
+      }
+      return;
+    }
+    const mi = getList(palette.tabId)?.builtinMenuItem?.(it.fn!.key, palette.sel);
     if (!mi) return;
     close();
     mi.action?.();
@@ -152,25 +186,46 @@ export function CommandPalette() {
           <div className="np-palette-empty">{t("没有匹配的功能")}</div>
         ) : (
           items.map((it, i) => {
-            const label = t(it.fn.label);
+            // 收藏夹条目：类型图标 + 原名；内置功能：注册表图标 + 译名
+            const label = it.fav ? it.fav.name : t(it.fn!.label);
             const [pre, mid, post] = hlRange(label, query);
             return (
               <div
-                key={it.fn.key}
+                key={it.fav ? `fav:${it.fav.path}` : it.fn!.key}
                 className={`np-palette-row ${i === cur ? "is-on" : ""} ${
                   it.available ? "" : "is-off"
                 }`}
-                data-tip={it.available ? undefined : t("当前选中项不满足此功能的条件")}
+                data-tip={
+                  it.available
+                    ? it.fav
+                      ? it.fav.path
+                      : undefined
+                    : t("当前选中项不满足此功能的条件")
+                }
                 onMouseEnter={() => setCur(i)}
                 onClick={() => exec(it)}
               >
-                <AppIcon icon={it.fn.icon} />
+                {it.fav ? (
+                  (() => {
+                    const spec = fileIcon(it.fav.name, it.fav.isDir);
+                    return (
+                      <AppIcon
+                        icon={spec.icon}
+                        colorVar={spec.colorVar}
+                      />
+                    );
+                  })()
+                ) : (
+                  <AppIcon icon={it.fn!.icon} />
+                )}
                 <span className="np-palette-name">
                   {pre}
                   {mid && <mark>{mid}</mark>}
                   {post}
                 </span>
-                <span className="np-palette-group">{t(it.fn.group)}</span>
+                <span className="np-palette-group">
+                  {it.fav ? t("收藏夹") : t(it.fn!.group)}
+                </span>
               </div>
             );
           })

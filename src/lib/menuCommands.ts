@@ -175,7 +175,7 @@ export const BUILTIN_FNS: BuiltinFn[] = [
   { key: "zoomPane", label: "临时放大窗格", desc: "窗格浮到最顶层铺满窗口（Ctrl+M 再按或 Esc 还原）", group: "窗格", icon: Maximize2, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   // ── 标记与系统 ──
   { key: "colorTag", label: "颜色标记", desc: "用颜色给文件做标记", group: "标记与系统", icon: Palette, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
-  { key: "addFavorite", label: "添加到收藏夹", desc: "收藏此文件夹", group: "标记与系统", icon: BookmarkPlus, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ target: "dir" }) },
+  { key: "addFavorite", label: "添加到收藏夹", desc: "收藏此文件/文件夹（拖入左侧收藏夹亦可）", group: "标记与系统", icon: BookmarkPlus, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   { key: "shelfAdd", label: "添加到暂存区", desc: "加入暂存架稍后统一处理", group: "标记与系统", icon: Bookmark, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   // 置顶（2026-12-08 用户需求）：全局虚拟置顶——应用内所有列表按置顶优先
   // 排序（Rust list_dir 排序层实现），不改磁盘；执行器按当前置顶态翻标签
