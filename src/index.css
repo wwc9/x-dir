@@ -10252,12 +10252,14 @@ body.np-col-resizing * {
 .np-cal-quick .np-cal-quickinput {
   width: 100%;
 }
-/* 任务行（紧凑清单）：一键勾选 + 点文字即改 + 分类迷你选择 + 悬停删除 */
+/* 任务行（紧凑清单）：一键勾选 + 点文字即改 + 悬停删除；文字多行完整展示
+   （2026-12-08 用户需求「每条任务的内容要展示完整」），行内分类下拉已移除
+   （占横向空间）——分类以行尾色点标识、指派入口收编右键「分类 ▸」 */
 .np-cal-trow {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  padding: 3px 6px;
+  padding: 4px 6px;
   border-radius: var(--np-radius);
   background: var(--np-surface-2);
   min-height: 26px;
@@ -10276,6 +10278,7 @@ body.np-col-resizing * {
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
+  margin-top: 2px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -10297,9 +10300,8 @@ body.np-col-resizing * {
   min-width: 0;
   font-size: var(--np-font-ui);
   color: var(--np-fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.5;
+  word-break: break-word;
   cursor: text;
 }
 .np-cal-tedit {
@@ -10311,14 +10313,23 @@ body.np-col-resizing * {
   color: var(--np-fg);
   font: inherit;
   font-size: var(--np-font-ui);
+  line-height: 1.5;
   padding: 0;
+  margin-top: 2px;
 }
-.np-cal-tcat {
+.np-cal-tdot {
   flex: 0 0 auto;
-  width: 84px;
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: var(--np-radius-pill);
 }
 .np-cal-trow .np-cal-edel {
   margin-left: 0;
+  margin-top: 2px;
+}
+.np-cal-trow .np-cal-chip {
+  margin-top: 2px;
 }
 .np-cal-edel {
   display: grid;

@@ -2252,6 +2252,7 @@ export const EN: Record<string, string> = {
   "面板显示": "Panels",
   "开关即时生效": "Toggles take effect immediately",
   "移动到分组 ▸": "Move to group",
+  "分类 ▸": "Category",
   "点击折叠/展开 · 右键重命名/删除分组": "Click to fold/unfold · right-click to rename/remove the group",
   "点击折叠/展开": "Click to fold/unfold",
   "展开分组": "Expand group",

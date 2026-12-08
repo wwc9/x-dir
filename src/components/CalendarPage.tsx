@@ -506,13 +506,20 @@ export function CalendarPage() {
     [mutate],
   );
 
-  /** 条目行右键轻菜单：二态标记 / 迁移 / 删除（useUi.openMenu 现成基建；
-   *  格子摘要行与右栏任务行共用） */
+  /** 条目行右键轻菜单：二态标记 / 分类指派 / 迁移 / 删除（useUi.openMenu
+   *  现成基建；格子摘要行与右栏任务行共用。分类指派自 2026-12-08 右栏
+   *  去常驻下拉后收编入此，避免逐行占横向空间） */
   const entryMenu = useCallback(
     (key: string, index: number, x: number, y: number) => {
       const entry = (worklogRef.current[key] ?? [])[index];
       if (!entry) return;
       const moveTo = (to: string) => moveEntry(key, index, to);
+      const setCat = (cid: string | undefined) => {
+        const list = [...(worklogRef.current[key] ?? [])];
+        if (!list[index]) return;
+        list[index] = { ...list[index], category: cid };
+        mutate(key, list);
+      };
       const items: MenuItem[] = [
         ...STATUS_ORDER.map((s) => ({
           label: statusLabel[s],
@@ -524,6 +531,29 @@ export function CalendarPage() {
             mutate(key, list);
           },
         })),
+        { sep: true },
+        {
+          label: t("分类 ▸"),
+          sub: [
+            { label: t("未分类"), disabled: !entry.category, action: () => setCat(undefined) },
+            ...categories.map((c) => ({
+              label: c.name,
+              disabled: entry.category === c.id,
+              action: () => setCat(c.id),
+            })),
+            { sep: true },
+            {
+              label: t("＋ 新建分类…"),
+              action: () =>
+                void useUi
+                  .getState()
+                  .openDialog<string>({ type: "categoryNew" })
+                  .then((id) => {
+                    if (id) setCat(id);
+                  }),
+            },
+          ],
+        },
         { sep: true },
         { label: t("迁移到昨天"), action: () => moveTo(offsetKey(key, -1)) },
         { label: t("迁移到明天"), action: () => moveTo(offsetKey(key, 1)) },
@@ -558,7 +588,7 @@ export function CalendarPage() {
       ];
       useUi.getState().openMenu(items, x, y);
     },
-    [mutate, moveEntry, statusLabel, t],
+    [mutate, moveEntry, statusLabel, t, categories],
   );
 
   /** 格子空白右键：新增 / 定期任务 / 粘贴 */
@@ -1416,8 +1446,10 @@ function offsetKey(key: string, days: number): string {
 }
 
 /** 单条任务行（滴答清单式紧凑清单，2026-12-08 右栏重设计）：一键勾选完成 /
- *  点文字即改（行内输入，Enter·失焦提交，清空 = 删除）/ 分类迷你选择 /
- *  悬停删除 / 右键迁移菜单；已完成淡化划线、过期标红、单击选中供 Delete */
+ *  点文字即改（行内输入，Enter·失焦提交，清空 = 删除）/ 悬停删除 / 右键
+ *  迁移与分类菜单；分类以行尾色点标识（常驻下拉 2026-12-08 移除——占横向
+ *  空间，指派入口收编右键「分类 ▸」）；文字多行完整展示；已完成划线淡化、
+ *  过期标红、单击选中供 Delete */
 function EntryRow({
   entry,
   overdue,
@@ -1432,7 +1464,7 @@ function EntryRow({
   entry: WorkEntry;
   overdue: boolean;
   selected: boolean;
-  categories: Array<{ id: string; name: string }>;
+  categories: Array<{ id: string; name: string; color: string }>;
   onSelect(): void;
   onToggle(): void;
   onChange(next: WorkEntry): void;
@@ -1443,6 +1475,7 @@ function EntryRow({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(entry.text);
   const done = entry.status === "done";
+  const cat = categories.find((c) => c.id === entry.category);
   const commit = () => {
     setEditing(false);
     const v = draft.trim();
@@ -1502,29 +1535,13 @@ function EntryRow({
         </span>
       )}
       {overdue && <span className="np-cal-chip is-off is-small">{t("已过期")}</span>}
-      <NpSelect<string>
-        className="np-cal-tcat"
-        value={entry.category ?? ""}
-        title={t("任务分类")}
-        options={[
-          { value: "", label: t("未分类") },
-          ...categories.map((c) => ({ value: c.id, label: c.name })),
-          { value: "__new__", label: t("＋ 新建分类…") },
-        ]}
-        onChange={(v) => {
-          if (v === "__new__") {
-            // 即席创建：保存后 resolveDialog 回传新 id，直接选中
-            void useUi
-              .getState()
-              .openDialog<string>({ type: "categoryNew" })
-              .then((id) => {
-                if (id) onChange({ ...entry, category: id });
-              });
-            return;
-          }
-          onChange({ ...entry, category: v || undefined });
-        }}
-      />
+      {cat && (
+        <i
+          className="np-cal-tdot"
+          style={{ background: `var(--np-tag-${cat.color})` }}
+          data-tip={`${t("任务分类")}：${cat.name}`}
+        />
+      )}
       <button
         className="np-cal-edel"
         aria-label={t("删除这条工作")}
