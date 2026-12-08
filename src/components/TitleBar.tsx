@@ -386,7 +386,7 @@ export function TitleBar() {
         arrow={false}
         content={
           <div {...hoverProps(() => setPanelOpen(false))}>
-            <div className="np-qs-panel">
+            <div className="np-qs-panel np-qs-panel-sm">
               <div className="np-qs-row">
                 <AppIcon icon={FolderTree} size={DENSITY.iconSm} className="np-qs-ic" />
                 <span className="np-qs-label">{t("导航树")}</span>

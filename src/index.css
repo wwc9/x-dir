@@ -1761,6 +1761,11 @@ body:has(
   width: 272px;
   padding: 6px;
 }
+/* 紧凑变体（2026-12-08 用户需求「面板显示面板宽度窄一点，中间空白太多」）：
+   纯开关行场景（图标+短标签+Switch），收窄默认 272px 档 */
+.np-qs-panel-sm {
+  width: 200px;
+}
 .np-qs-row {
   display: flex;
   align-items: center;
