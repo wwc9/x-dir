@@ -329,16 +329,6 @@ function Shelf() {
   return (
     <div ref={ref} className={`np-shelf${over ? " on" : ""}`} data-shelf>
       <div className="np-side-h">
-        {/* 关闭钮（2026-12-08 用户需求「三个按钮图标统一，找关闭按钮」）：点击
-            整卡隐藏消失，顶栏「暂存区」独立开关开回 */}
-        <button
-          className="np-side-add"
-          aria-label={t("关闭暂存区")}
-          data-tip={t("关闭暂存区（顶栏「暂存区」开关可再开启）")}
-          onClick={() => useSettings.getState().update({ shelfVisible: false })}
-        >
-          <AppIcon icon={X} size={DENSITY.iconSm} />
-        </button>
         <span className="np-shelf-title">{t("暂存区")}</span>
         <div className="np-side-actions">
           {/* 拖出语义切换（2026-10-21 定案 · 方案 F 滑块式双图标分段，替换原双段
@@ -387,6 +377,16 @@ function Shelf() {
             onClick={() => useSettings.getState().clearShelf()}
           >
             <AppIcon icon={Trash2} size={DENSITY.iconSm} />
+          </button>
+          {/* 关闭钮（2026-12-08 用户需求「关闭图标放到右侧」）：点击整卡隐藏
+              消失，顶栏「暂存区」独立开关开回 */}
+          <button
+            className="np-side-add"
+            aria-label={t("关闭暂存区")}
+            data-tip={t("关闭暂存区（顶栏「暂存区」开关可再开启）")}
+            onClick={() => useSettings.getState().update({ shelfVisible: false })}
+          >
+            <AppIcon icon={X} size={DENSITY.iconSm} />
           </button>
         </div>
       </div>
@@ -742,16 +742,6 @@ function FavoritesCard({
       data-favcard
     >
       <div className="np-side-h">
-        {/* 关闭钮（2026-12-08 用户需求「三个按钮图标统一，找关闭按钮」）：点击
-            整卡隐藏消失，顶栏「收藏夹」独立开关开回 */}
-        <button
-          className="np-side-add"
-          aria-label={t("关闭收藏夹")}
-          data-tip={t("关闭收藏夹（顶栏「收藏夹」开关可再开启）")}
-          onClick={() => useSettings.getState().update({ favVisible: false })}
-        >
-          <AppIcon icon={X} size={DENSITY.iconSm} />
-        </button>
         <span>{t("收藏夹")}</span>
         <div className="np-side-actions">
           <button
@@ -784,6 +774,16 @@ function FavoritesCard({
             }}
           >
             <AppIcon icon={BookmarkPlus} size={DENSITY.iconSm} />
+          </button>
+          {/* 关闭钮（2026-12-08 用户需求「关闭图标放到右侧」）：点击整卡隐藏
+              消失，顶栏「收藏夹」独立开关开回 */}
+          <button
+            className="np-side-add"
+            aria-label={t("关闭收藏夹")}
+            data-tip={t("关闭收藏夹（顶栏「收藏夹」开关可再开启）")}
+            onClick={() => useSettings.getState().update({ favVisible: false })}
+          >
+            <AppIcon icon={X} size={DENSITY.iconSm} />
           </button>
         </div>
       </div>

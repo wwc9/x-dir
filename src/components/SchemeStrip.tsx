@@ -4,7 +4,7 @@
 // （workspaceOrder 沿用原侧栏口径）。方案卡原位（左侧栏）由收藏夹接替（Sidebar.tsx）。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, PanelTopClose, Save, SaveAll } from "lucide-react";
+import { ChevronLeft, ChevronRight, Save, SaveAll, X } from "lucide-react";
 
 import { api, THIS_PC } from "../lib/ipc";
 import { applyPreset, mkPane, type LayoutNode } from "../lib/layoutTree";
@@ -281,17 +281,17 @@ export function SchemeStrip() {
     <div className="np-schemestrip" role="toolbar" aria-label={t("布局方案")}>
       <span className="np-schemestrip-cap">{t("布局方案")}</span>
       {/* 折叠钮 + 两个保存动作同在左侧标题区（2026-12-08 四轮用户反馈
-          「保存钮也移到左侧；折叠图标再换」）：折叠 = PanelTopClose（关闭
-          顶部面板语义，替代 ChevronUp），顶栏「布局方案栏」按钮随时开回
-          （同一 settings.schemeStripVisible 事实源）；保存钮 24px 同规格
-          对齐、全文案走 data-tip */}
+          「保存钮也移到左侧；折叠图标再换」→ 五轮「折叠图标统一为 ×」）：
+          折叠 = X 关闭语义（与收藏夹/暂存卡关闭钮同图标语言），顶栏「布局
+          方案栏」按钮随时开回（同一 settings.schemeStripVisible 事实源）；
+          保存钮 24px 同规格对齐、全文案走 data-tip */}
       <button
         className="np-schemestrip-btn"
         aria-label={t("隐藏布局方案栏")}
         data-tip={t("隐藏布局方案栏（顶栏「布局方案栏」按钮可随时开回）")}
         onClick={() => useSettings.getState().update({ schemeStripVisible: false })}
       >
-        <AppIcon icon={PanelTopClose} size={ICO_SM} />
+        <AppIcon icon={X} size={ICO_SM} />
       </button>
       <button
         className="np-schemestrip-btn"
