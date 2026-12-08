@@ -61,7 +61,7 @@ export const EN: Record<string, string> = {
   "开启使用统计": "Enable usage stats",
   "随机生成的安装 ID（不含任何个人信息）、应用版本号、操作系统平台": "A randomly generated install ID (no personal info), the app version and the OS platform",
   "任何文件路径、文件名或个人隐私数据都不会上报": "File paths, file names and any personal data are never sent",
-  "默认不开启；可随时在 设置 → 配置 中更改。": "Off by default; change it anytime in Settings → Config.",
+  "默认开启；可随时在 设置 → 配置 中更改。": "On by default; change it anytime in Settings → Config.",
   // ── 顶栏 ──
   "浏览记录": "History",
   "移除收藏": "Remove favorite",

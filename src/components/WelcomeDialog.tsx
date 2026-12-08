@@ -4,7 +4,7 @@
 //   询问时显示）独立门闸；升级用户（引导已看过、遥测未询问）只看紧凑
 //   「使用统计」卡；设置 → 配置「查看…」重开时已决定项不再出现。
 // · 任意关闭路径（按钮/Esc/点外部）一次性落盘 welcomeSeen=true 与
-//   telemetryEnabled=开关当前值（默认关 = opt-in，不动开关即不开启），
+//   telemetryEnabled=开关当前值（开关默认开，不动开关关闭即视为开启），
 //   立即冲刷防「选完即崩重复询问」；之后永不再问，配置页开关可随时更改。
 // 打开门闸在 App.tsx（!welcomeSeen || telemetryEnabled === null）；
 // 原 ui.telemetryOpen 串行通道随合并删除。
@@ -64,10 +64,10 @@ export function WelcomeDialog() {
   const open = useUi((s) => s.welcomeOpen);
   const showCards = !useSettings((s) => s.welcomeSeen);
   const telPending = useSettings((s) => s.telemetryEnabled === null);
-  // 遥测开关默认关（opt-in）：每次打开重置，不动开关关闭即视为不开启
-  const [telOn, setTelOn] = useState(false);
+  // 遥测开关默认开（2026-12-08 用户定案）：每次打开重置，不动开关关闭即视为开启
+  const [telOn, setTelOn] = useState(true);
   useEffect(() => {
-    if (open) setTelOn(false);
+    if (open) setTelOn(true);
   }, [open]);
   // 任何关闭路径一次性落盘：仍为未询问才写遥测值（设置页重开场景不得
   // 覆盖既有选择）
@@ -120,7 +120,7 @@ export function WelcomeDialog() {
               </div>
             </div>
             <div className="np-dialog-muted">
-              {t("默认不开启；可随时在 设置 → 配置 中更改。")}
+              {t("默认开启；可随时在 设置 → 配置 中更改。")}
             </div>
           </div>
         )}
