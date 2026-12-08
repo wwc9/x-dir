@@ -1020,7 +1020,7 @@ function FavoritesCard({
         },
       },
       {
-        label: t("移动到分组 ▸"),
+        label: t("移动到分组"),
         sub: [
           { label: t("未分组"), action: () => setGroups(null) },
           ...(batch.length > 1

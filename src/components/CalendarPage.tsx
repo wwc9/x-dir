@@ -595,7 +595,7 @@ export function CalendarPage() {
         })),
         { sep: true },
         {
-          label: t("分类 ▸"),
+          label: t("分类"),
           sub: [
             { label: t("未分类"), disabled: !entry.category, action: () => setCat(undefined) },
             ...categories.map((c) => ({
@@ -1544,7 +1544,7 @@ function offsetKey(key: string, days: number): string {
 /** 单条任务行（滴答清单式紧凑清单，2026-12-08 右栏重设计）：一键勾选完成 /
  *  点文字即改（行内输入，Enter·失焦提交，清空 = 删除）/ 悬停删除 / 右键
  *  迁移与分类菜单；分类以行尾色点标识（常驻下拉 2026-12-08 移除——占横向
- *  空间，指派入口收编右键「分类 ▸」）；文字多行完整展示；支持拖拽排序
+ *  空间，指派入口收编右键「分类」）；文字多行完整展示；支持拖拽排序
  *  （dragging 半透明 / drag-over 上缘 accent 插入线）；已完成划线淡化、
  *  过期标红、单击选中供 Delete */
 function EntryRow({

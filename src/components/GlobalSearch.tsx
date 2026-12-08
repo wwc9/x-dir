@@ -380,7 +380,7 @@ export function GlobalSearchPage() {
     setChecked(new Set());
   }
 
-  /** 复制/移动到窗格 ▸（同 FileList 菜单：点选子菜单即记忆目标窗格） */
+  /** 复制/移动到窗格（同 FileList 菜单：点选子菜单即记忆目标窗格） */
   function paneMenuItems(paths: string[], mode: "copy" | "move"): MenuItem[] {
     const layout = useLayout.getState();
     const others = layout.tree
@@ -451,8 +451,8 @@ export function GlobalSearchPage() {
           : t("复制完整路径（{n} 项）", { n: paths.length }),
         action: copyPaths,
       },
-      { label: t("复制到窗格 ▸"), sub: paneMenuItems(paths, "copy") },
-      { label: t("移动到窗格 ▸"), sub: paneMenuItems(paths, "move") },
+      { label: t("复制到窗格"), sub: paneMenuItems(paths, "copy") },
+      { label: t("移动到窗格"), sub: paneMenuItems(paths, "move") },
       { sep: true },
       {
         label: one

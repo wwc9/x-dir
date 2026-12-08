@@ -159,7 +159,7 @@ describe("smartArchiveStem（压缩包智能默认名干，2026-11-08）", () =>
   });
 });
 
-// ── 复制路径变体（2026-11-09「复制路径 ▸」，路径纯函数行为锁定）──
+// ── 复制路径变体（2026-11-09「复制路径变体」，路径纯函数行为锁定）──
 describe("toForwardSlash / toQuoted", () => {
   it("反斜杠全量转正斜杠", () => {
     expect(toForwardSlash("E:\\a\\b\\c.txt")).toBe("E:/a/b/c.txt");

@@ -1462,7 +1462,7 @@ export function FileList({
       case "copyPathVariants": {
         const items = sel.length ? selectedPaths() : [path];
         return {
-          label: sel.length ? t("复制路径 ▸") : t("复制当前目录路径 ▸"),
+          label: sel.length ? t("复制路径变体") : t("复制路径变体"),
           sub: [
             {
               label: t("复制为正斜杠路径"),
@@ -1512,7 +1512,7 @@ export function FileList({
               }))
           : [];
         const label =
-          key === "copyToPane" ? t("复制到窗格 ▸") : t("移动到窗格 ▸");
+          key === "copyToPane" ? t("复制到窗格") : t("移动到窗格");
         if (!others.length) return { label, disabled: true };
         return {
           label,
@@ -1530,7 +1530,7 @@ export function FileList({
       }
       case "colorTag":
         return {
-          label: t("颜色标记 ▸"),
+          label: t("颜色标记"),
           sub: [
             ...TAG_COLORS.map((c) => ({
               label: c.label,
@@ -1627,7 +1627,7 @@ export function FileList({
         // 三项口径（2026-11-09 P1：原 4 项中「逆时针 90°」与「270°」数学等效
         // 重复）；统一发顺时针等效度数，Rust 旁写 _旋转<度数>.pdf 与菜单一致
         return {
-          label: t("PDF 旋转 ▸"),
+          label: t("PDF 旋转"),
           sub: [
             { deg: 90, label: t("顺时针 {d}°", { d: 90 }) },
             { deg: 180, label: t("旋转 {d}°", { d: 180 }) },
@@ -1669,7 +1669,7 @@ export function FileList({
         return { label: t("导出文本 TXT"), action: () => void exportOfficeText(sel, path) };
       case "csvConvert":
         return {
-          label: t("编码转换 ▸"),
+          label: t("编码转换"),
           sub: [
             { label: t("转为 UTF-8 BOM（Excel 友好）"), action: () => void convertEncoding(sel, "utf8bom") },
             { label: t("转为 UTF-8"), action: () => void convertEncoding(sel, "utf8") },
@@ -1679,7 +1679,7 @@ export function FileList({
       // 行尾转换（2026-11-09）：字节级重写不改编码，旁写 *_crlf/_lf.ext
       case "eolConvert":
         return {
-          label: t("行尾转换 ▸"),
+          label: t("行尾转换"),
           sub: [
             { label: t("转为 CRLF（Windows）"), action: () => void convertEol(sel, "crlf") },
             { label: t("转为 LF（Unix）"), action: () => void convertEol(sel, "lf") },
@@ -1773,7 +1773,7 @@ export function FileList({
         };
       case "organizeBy":
         return {
-          label: t("按规则归类 ▸"),
+          label: t("按规则归类"),
           sub: [
             { label: t("按扩展名分组"), action: () => void organizeEntries(sel, path, "ext") },
             { label: t("按修改年月分组"), action: () => void organizeEntries(sel, path, "month") },
@@ -1800,7 +1800,7 @@ export function FileList({
         };
       case "createLink":
         return {
-          label: t("创建链接 ▸"),
+          label: t("创建链接"),
           sub: [
             {
               label: t("创建硬链接（同卷文件）"),

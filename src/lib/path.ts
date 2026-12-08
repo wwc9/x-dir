@@ -74,7 +74,7 @@ export function smartArchiveStem(
   return fallback;
 }
 
-// ── 复制路径变体（2026-11-09「复制路径 ▸」，对标 XYplorer/TC 多格式复制）──
+// ── 复制路径变体（2026-11-09「复制路径变体」，对标 XYplorer/TC 多格式复制）──
 
 /** 反斜杠 → 正斜杠（Git Bash / WSL / Web 直用） */
 export function toForwardSlash(path: string): string {
