@@ -1243,7 +1243,7 @@ export function SettingsPanel() {
             </SetRow>
             <SetRow
               label={t("使用统计")}
-              desc={t("匿名上报随机安装 ID、版本与系统平台（不含文件路径与隐私数据），帮助改进功能")}
+              desc={t("仅上报随机安装 ID、应用版本与系统平台，帮助我们改进功能；文件与个人隐私永不上报")}
             >
               <Switch
                 checked={s.telemetryEnabled === true}

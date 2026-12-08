@@ -113,14 +113,14 @@ export function WelcomeDialog() {
             />
             <div className="np-dialog-note">
               <div className="np-dialog-note-row">
-                {t("随机生成的安装 ID（不含任何个人信息）、应用版本号、操作系统平台")}
+                {t("✔ 仅上报随机安装 ID、应用版本与系统平台，帮助我们改进功能。")}
               </div>
               <div className="np-dialog-note-row">
-                {t("任何文件路径、文件名或个人隐私数据都不会上报")}
+                {t("× 永不上报文件与个人隐私。")}
               </div>
-            </div>
-            <div className="np-dialog-muted">
-              {t("默认开启；可随时在 设置 → 配置 中更改。")}
+              <div className="np-dialog-note-row">
+                {t("⚙ 设置 → 配置 中可随时更改。")}
+              </div>
             </div>
           </div>
         )}
