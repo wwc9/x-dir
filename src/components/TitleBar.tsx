@@ -64,8 +64,7 @@ const HISTORY_SHOW_MAX = 20;
  *  菜单的档位与对应按钮的 CSS 收纳档同值。档位在 TSX 侧算是因为弹层经
  *  portal 挂 body，容器查询够不着 portal 内容 */
 const TB_MORE_AT = 900; // 更多钮出现 = 快捷组收纳档
-const TB_MORE_POP = 780; // 弹层两件套（浏览记录/布局预设）并入菜单档
-const TB_MORE_TREE = 380; // 导航树并入菜单档（同档还收标题与主题钮）
+const TB_MORE_POP = 780; // 弹层三件套（浏览记录/布局预设/面板显示）并入菜单档
 const TB_MORE_SEARCH = 280; // 全盘搜索并入菜单档
 const TB_FLOOR = 250; // 物理下限：更多钮自身隐藏
 
@@ -73,18 +72,17 @@ const TB_FLOOR = 250; // 物理下限：更多钮自身隐藏
 /** 自绘顶栏（2026-11-11 方案 A 三段居中定案）：三段网格挂 np-tb-grid 内衬层
  *  （2026-11-18 改：容器查询不能样式化容器自身，且中岛撤收后右轨 1fr 转
  *  auto、左轨独享全部余量——旧 1fr auto 1fr 的空轨白吃一半余量，深水档左段
- *  提前挤爆）——左 = 品牌 + 三组（每组三个图标，2026-11-14 用户定案；会话
- *  工具组 2026-12-03 用户需求「使用统计顶栏入口」起为四钮）：弹层
- *  组（浏览记录/布局预设；收藏夹弹层 2026-12-08 用户需求取消——收藏主位在
- *  左侧栏）| 视图与捕获组（导航树/布局方案栏/全盘搜索/截图）| 会话
- *  工具组（剪贴板/工作日历/定制/使用统计）；中 = 灵动岛居中于左右按钮群之间的空白区
- *  （2026-11-24 用户定案，auto 1fr auto 三段网格，非窗口正中）；右 = 设置/关于 +
- *  系统态（缩放/主题/语言）+ 窗口控制。高缩放渐进收纳口径单源 index.css
- *  「顶栏渐进收纳」段：分组分隔线挂同名 data-tb 随组同收（孤儿线防护），
- *  被收纳的左段图标并入「更多」聚合钮（菜单项档位见 TB_MORE_* 常量），
- *  深水档保三段 = logo | 更多钮 | 设置+窗口控制（2026-11-18 用户定案）。
- *  段容器与段尾 np-tb-fill 弹性补白均带拖拽区：顶栏空白处可拖动窗口、
- *  双击最大化/还原 */
+ *  提前挤爆）——左 = 品牌 + 三组各三钮（2026-12-08 用户需求「3个3个一组」
+ *  回正三三制）：弹层组（浏览记录/布局预设/面板显示〔导航树/收藏夹/暂存区/
+ *  布局方案栏四开关合并钮，2026-12-08〕）| 搜索与捕获组（全盘搜索/截图/
+ *  剪贴板历史）| 会话工具组（工作日历/定制/使用统计）；中 = 灵动岛居中于
+ *  左右按钮群之间的空白区（2026-11-24 用户定案，auto 1fr auto 三段网格，
+ *  非窗口正中）；右 = 设置/关于 + 系统态（缩放/主题/语言）+ 窗口控制。
+ *  高缩放渐进收纳口径单源 index.css「顶栏渐进收纳」段：分组分隔线挂同名
+ *  data-tb 随组同收（孤儿线防护），被收纳的左段图标并入「更多」聚合钮
+ *  （菜单项档位见 TB_MORE_* 常量），深水档保三段 = logo | 更多钮 | 设置+
+ *  窗口控制（2026-11-18 用户定案）。段容器与段尾 np-tb-fill 弹性补白均带
+ *  拖拽区：顶栏空白处可拖动窗口、双击最大化/还原 */
 export function TitleBar() {
   const [maximized, setMaximized] = useState(false);
   // 右键菜单独立页/全盘搜索页开合（整页互斥）+ 设置浮窗直达分类（状态在 useUi）
@@ -170,7 +168,6 @@ export function TitleBar() {
   // = 快捷组收纳档 → 物理下限之前；各功能项并入档与对应按钮的 CSS 收纳档同值
   const moreShown = tbW > TB_FLOOR && tbW <= TB_MORE_AT;
   const morePop = moreShown && tbW <= TB_MORE_POP;
-  const moreTree = moreShown && tbW <= TB_MORE_TREE;
   const moreSearch = moreShown && tbW <= TB_MORE_SEARCH;
 
   // ── 弹层按钮悬浮打开（2026-10-17）：浏览记录/收藏夹/布局预设悬浮即开 ──
@@ -372,13 +369,10 @@ export function TitleBar() {
         />
       </PopoverNext>
 
-      {/* 语义分组分隔：快捷弹层组 | 模式切换组（2026-10-20 四次定案 · 方案 B 弹层组最前；
-          data-tb=pop 随弹层组同收） */}
-      <span className="np-tb-sep" aria-hidden data-tb="pop" />
-
       {/* 面板显示合并开关（2026-12-08 用户需求）：导航树/收藏夹/暂存区/布局
           方案栏四枚独立按钮合并为单钮，悬浮弹四行 Switch 面板（np-qs 同款）；
-          与全盘搜索同组，data-tb=tree 收纳 ≤380 入更多菜单 */}
+          同日「3个3个一组」回正归入弹层组第三钮——本体随 np-pop-trigger
+          ≤780 收纳，更多菜单四开关项同档（morePop）出现 */}
       <PopoverNext
         isOpen={panelOpen}
         onClose={() => setPanelOpen(false)}
@@ -457,6 +451,11 @@ export function TitleBar() {
         />
       </PopoverNext>
 
+      {/* 语义分组分隔：弹层组 | 搜索与捕获组（2026-12-08 用户需求「3个3个一组」：
+          浏览记录/布局预设/面板显示 | 全盘搜索/截图/剪贴板历史 | 工作日历/定制/
+          使用统计；data-tb=pop 随弹层组同收 ≤780） */}
+      <span className="np-tb-sep" aria-hidden data-tb="pop" />
+
       {/* 全盘搜索（深水档左段最后一钮，2026-11-18 用户定案三段结构不灭的落点） */}
       <Button
         minimal
@@ -488,12 +487,9 @@ export function TitleBar() {
         }}
       />
 
-      {/* 语义分组分隔：视图与捕获组 | 会话工具组（2026-11-14 用户定案 3/3/3；
-          data-tb=quick 随会话工具组同收，≤900 先撤） */}
-      <span className="np-tb-sep" aria-hidden data-tb="quick" />
-
       {/* 剪贴板历史（2026-11-06）：与系统热键同入口的开/关浮窗；开 = 抓主窗
-          为粘贴目标、光标显示器居中上屏，已开 = 收浮窗 */}
+          为粘贴目标、光标显示器居中上屏，已开 = 收浮窗。2026-12-08「3个3个
+          一组」归入搜索与捕获组第三钮 */}
       <Button
         minimal
         size="small"
@@ -505,6 +501,10 @@ export function TitleBar() {
           void api.cliphistToggle().catch((e) => useUi.getState().toast(String(e), "error"));
         }}
       />
+
+      {/* 语义分组分隔：搜索与捕获组 | 会话工具组（2026-11-14 用户定案 3/3/3，
+          2026-12-08「3个3个一组」回正；data-tb=quick 随组同收，≤900 先撤） */}
+      <span className="np-tb-sep" aria-hidden data-tb="quick" />
 
       {/* 工作日历（2026-11-13）：与系统热键同入口的开/关整页；按钮不受
           calendarEnabled 门控（热键可关，手动入口常开），键帽只在热键启用时展示 */}
@@ -538,9 +538,9 @@ export function TitleBar() {
         }
       />
 
-      {/* 使用统计（2026-12-03 用户需求「顶栏入口」：常驻第 4 钮——更多菜单
-          仅在快捷组收纳档（≤900）后出现，宽窗口下原本无入口可见；≤900 收纳
-          后由更多菜单恒在项接管）。会话工具组自本钮起 3→4 */}
+      {/* 使用统计（2026-12-03 用户需求「顶栏入口」；2026-12-08「3个3个一组」
+          定位会话工具组第三钮——更多菜单仅在快捷组收纳档（≤900）后出现，
+          宽窗口下原本无入口可见；≤900 收纳后由更多菜单恒在项接管） */}
       <Button
         minimal
         size="small"
@@ -557,9 +557,10 @@ export function TitleBar() {
       />
 
       {/* 更多（2026-11-18 用户定案：左段图标被收纳后并入此钮保住入口）。
-          点按开合（非悬浮），项随收纳档位并入：≤780 弹层三件套（子菜单）、
-          ≤380 导航树、≤280 全盘搜索；截图/剪贴板/日历/定制恒在（更多钮只
-          出现在快捷组收纳档之后）。宽度驱动见 TB_MORE_* 常量 */}
+          点按开合（非悬浮），项随收纳档位并入：≤780 弹层组三件（浏览记录/
+          布局预设子菜单 + 面板显示四开关）、≤280 全盘搜索；截图/剪贴板/
+          日历/定制/统计恒在（更多钮只出现在快捷组收纳档之后）。宽度驱动见
+          TB_MORE_* 常量 */}
       {moreShown && (
         <PopoverNext
           isOpen={moreOpen}
@@ -621,51 +622,47 @@ export function TitleBar() {
                   ))}
                 </MenuItem>
               )}
-              {(morePop || moreTree || moreSearch) && <MenuDivider />}
-              {moreTree && (
-                <MenuItem
-                  icon={ic(FolderTree)}
-                  text={t("显示/隐藏导航树（所有窗格共用）")}
-                  onClick={() => {
-                    setMoreOpen(false);
-                    useUi.getState().exitPages();
-                    useSettings.getState().update({ navTreeVisible: !treeVisible });
-                  }}
-                />
+              {morePop && (
+                <MenuItem icon={ic(LayoutPanelLeft)} text={t("面板显示")}>
+                  <MenuItem
+                    icon={ic(FolderTree)}
+                    text={t("显示/隐藏导航树（所有窗格共用）")}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      useUi.getState().exitPages();
+                      useSettings.getState().update({ navTreeVisible: !treeVisible });
+                    }}
+                  />
+                  <MenuItem
+                    icon={ic(FolderBookmark)}
+                    text={t("显示/隐藏收藏夹")}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      useUi.getState().exitPages();
+                      useSettings.getState().update({ favVisible: !favVisible });
+                    }}
+                  />
+                  <MenuItem
+                    icon={ic(Inbox)}
+                    text={t("显示/隐藏暂存区")}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      useUi.getState().exitPages();
+                      useSettings.getState().update({ shelfVisible: !shelfVisible });
+                    }}
+                  />
+                  <MenuItem
+                    icon={ic(PanelsTopLeft)}
+                    text={t("显示/隐藏布局方案栏（默认开启）")}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      useUi.getState().exitPages();
+                      useSettings.getState().update({ schemeStripVisible: !stripVisible });
+                    }}
+                  />
+                </MenuItem>
               )}
-              {moreTree && (
-                <MenuItem
-                  icon={ic(FolderBookmark)}
-                  text={t("显示/隐藏收藏夹")}
-                  onClick={() => {
-                    setMoreOpen(false);
-                    useUi.getState().exitPages();
-                    useSettings.getState().update({ favVisible: !favVisible });
-                  }}
-                />
-              )}
-              {moreTree && (
-                <MenuItem
-                  icon={ic(Inbox)}
-                  text={t("显示/隐藏暂存区")}
-                  onClick={() => {
-                    setMoreOpen(false);
-                    useUi.getState().exitPages();
-                    useSettings.getState().update({ shelfVisible: !shelfVisible });
-                  }}
-                />
-              )}
-              {moreTree && (
-                <MenuItem
-                  icon={ic(PanelsTopLeft)}
-                  text={t("显示/隐藏布局方案栏（默认开启）")}
-                  onClick={() => {
-                    setMoreOpen(false);
-                    useUi.getState().exitPages();
-                    useSettings.getState().update({ schemeStripVisible: !stripVisible });
-                  }}
-                />
-              )}
+              {morePop && <MenuDivider />}
               {moreSearch && (
                 <MenuItem
                   icon={ic(Search)}
@@ -677,7 +674,7 @@ export function TitleBar() {
                   }}
                 />
               )}
-              {(moreTree || moreSearch) && <MenuDivider />}
+              {moreSearch && <MenuDivider />}
               <MenuItem
                 icon={ic(Camera)}
                 text={t("截图")}

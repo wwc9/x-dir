@@ -6,7 +6,7 @@ import {
   Copy,
   Eraser,
   FolderInput,
-  FolderPlus,
+  Folders,
   Inbox,
   Search,
   Trash2,
@@ -594,8 +594,9 @@ function FavoritesCard({
     );
   }, [favorites, filterText]);
 
-  // ── D3 分组分节：未分组节在最前，命名分组按 favGroups 注册表序
-  //     （favGroups 注册表允许空分组存在）；单节且无分组时不渲染节头
+  // ── D3 分组分节：命名分组按 favGroups 注册表序在前，未分组节固定最后
+  //     （2026-12-08 用户需求「未分组放到最下面，其他自定义分组放上面」；
+  //     favGroups 注册表允许空分组存在）；单节且无分组时不渲染节头
   //     （保持平铺观感）──
   const favGroups = useSettings((s) => s.favGroups);
   const sections = useMemo(() => {
@@ -606,10 +607,10 @@ function FavoritesCard({
       map.get(g)!.push(f);
     }
     const out: { group: string | null; entries: typeof shown }[] = [];
-    if (map.has(null)) out.push({ group: null, entries: map.get(null)! });
     for (const g of favGroups) {
       out.push({ group: g, entries: map.get(g) ?? [] });
     }
+    if (map.has(null)) out.push({ group: null, entries: map.get(null)! });
     return out;
   }, [shown, favGroups]);
   /** 任一条目带分组或注册表有分组 = 启用分组观感（节头渲染） */
@@ -845,9 +846,10 @@ function FavoritesCard({
     useUi.getState().openMenu(items, e.clientX, e.clientY);
   };
 
-  // ── 分组折叠（2026-12-08 用户需求「分组要支持折叠」）：会话级，按分组名 ──
-  const [foldedGroups, setFoldedGroups] = useState<Set<string>>(new Set());
-  const toggleGroupFold = (group: string) => {
+  // ── 分组折叠（2026-12-08 用户需求「分组要支持折叠」；同日「未分组也要支持
+  //     折叠」）：会话级，键 = 分组名，null = 未分组节 ──
+  const [foldedGroups, setFoldedGroups] = useState<Set<string | null>>(new Set());
+  const toggleGroupFold = (group: string | null) => {
     setFoldedGroups((prev) => {
       const next = new Set(prev);
       next.has(group) ? next.delete(group) : next.add(group);
@@ -883,7 +885,7 @@ function FavoritesCard({
             data-tip={t("新建分组")}
             onClick={createGroupDialog}
           >
-            <AppIcon icon={FolderPlus} size={DENSITY.iconSm} />
+            <AppIcon icon={Folders} size={DENSITY.iconSm} />
           </button>
           <button
             className="np-side-add"
@@ -964,12 +966,13 @@ function FavoritesCard({
         <div ref={listRef} className="np-fav-list">
           {sections.map((sec) => {
             // D3 分组分节渲染：单节且无分组时不渲染节头（平铺观感不变）；
-            // 未分组节固定最前，命名分组按 favGroups 注册表序；命名分组可折叠
-            // （2026-12-08 用户需求「分组要支持折叠」，会话级）
+            // 命名分组按 favGroups 注册表序在前、未分组节固定最后（2026-12-08
+            // 用户需求「未分组放到最下面」）；全部节头可折叠（会话级，
+            // 键 = 分组名 / null = 未分组）
             const isNamed = sec.group !== null;
             const showHead = groupMode;
             const gName = sec.group as string;
-            const foldedThis = isNamed && foldedGroups.has(gName);
+            const foldedThis = foldedGroups.has(sec.group);
             return (
               <div key={sec.group ?? "__ungrouped__"}>
                 {showHead && (
@@ -981,24 +984,20 @@ function FavoritesCard({
                       if (isNamed) groupMenu(e, gName);
                     }}
                   >
-                    {isNamed ? (
-                      <button
-                        className="np-side-add"
-                        aria-label={t(foldedThis ? "展开分组" : "收起分组")}
-                        data-tip={t(foldedThis ? "展开分组" : "收起分组")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleGroupFold(gName);
-                        }}
-                      >
-                        <AppIcon
-                          icon={foldedThis ? ChevronRight : ChevronDown}
-                          size={DENSITY.iconXs}
-                        />
-                      </button>
-                    ) : (
-                      <span className="np-fav-gchevron" aria-hidden />
-                    )}
+                    <button
+                      className="np-side-add"
+                      aria-label={t(foldedThis ? "展开分组" : "收起分组")}
+                      data-tip={t(foldedThis ? "展开分组" : "收起分组")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleGroupFold(sec.group);
+                      }}
+                    >
+                      <AppIcon
+                        icon={foldedThis ? ChevronRight : ChevronDown}
+                        size={DENSITY.iconXs}
+                      />
+                    </button>
                     <span className="np-ellipsis">{isNamed ? sec.group : t("未分组")}</span>
                     <span className="np-fav-gcount">{sec.entries.length}</span>
                   </div>
