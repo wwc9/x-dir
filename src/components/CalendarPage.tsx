@@ -54,7 +54,7 @@ function useToday(): { TODAY: Date; TODAY_KEY: string } {
   }, []);
 }
 
-const STATUS_ORDER = ["todo", "doing", "done"] as const;
+const STATUS_ORDER = ["todo", "done"] as const;
 
 /** 日期单元格转真实键：monthMatrix 灰格已存真实相邻月日期，这里只做
  *  y-m-d → "yyyy-MM-dd" 归一（历史约定的兼容层，消费端统一以真实键存取） */
@@ -140,7 +140,6 @@ export function CalendarPage() {
   const statusLabel = useMemo(
     () => ({
       todo: t("待办"),
-      doing: t("执行中"),
       done: t("已完成"),
     }),
     [t],
@@ -455,8 +454,10 @@ export function CalendarPage() {
       const p = key.split("-").map(Number);
       setY(p[0]);
       setM(p[1]);
+      // 新增默认「未完成」（2026-12-08 用户定案「新建的工作任务默认是未完成的
+      // 状态；任务状态就分两种，完成和未完成」；旧版默认 done 为误设）
       const cur = worklogRef.current[key] ?? [];
-      mutate(key, [...cur, { text: "", status: "done" }]);
+      mutate(key, [...cur, { text: "", status: "todo" }]);
       window.setTimeout(() => lastEntryRef.current?.focus(), 0);
     },
     [mutate],
@@ -715,6 +716,17 @@ export function CalendarPage() {
           <AppIcon icon={ArrowLeft} size={DENSITY.iconSm} />
           <span>{t("返回主界面")}</span>
         </button>
+        {/* 「今天」置左上角 + 主题蓝实心（2026-12-08 用户需求；T 键同效）：
+            intent=primary 走全局 accent 实心规则（index.css Blueprint 对齐段） */}
+        <Button
+          size="small"
+          intent="primary"
+          data-tip={t("回到今天所在月份")}
+          data-kbd="T"
+          onClick={gotoToday}
+        >
+          {t("今天")}
+        </Button>
         <span className="np-menupage-title">{t("工作日历")}</span>
         <span className="np-cal-hint">
           {t("方向键移格 · Enter 新增 · T 今天 · Ctrl-C/V 跨日复制 · 拖拽条目改期")}
@@ -855,16 +867,6 @@ export function CalendarPage() {
             data-kbd="PageDown"
             onClick={() => stepMonth(1)}
           />
-          <Button
-            minimal
-            size="small"
-            className="np-cal-todaybtn"
-            data-tip={t("回到今天所在月份")}
-            data-kbd="T"
-            onClick={gotoToday}
-          >
-            {t("今天")}
-          </Button>
           {/* 任务分类 / 定期任务模板管理（2026-11-18 自设置「日历」分页迁入）：
               图标钮（悬停出提示）——头部窄幅下文字钮会逐字换行 */}
           <Button
@@ -1027,7 +1029,10 @@ export function CalendarPage() {
                             </span>
                           )}
                         </div>
-                        {list.slice(0, 2).map((e, j) => (
+                        {/* 全量渲染（2026-12-08 用户需求「行高根据这一行任务数量的
+                            最大值决定」）：格子不再截断 2 条，周行高 = 行内最忙
+                            格子的内容高（np-cal-grid auto 行高，见 index.css） */}
+                        {list.map((e, j) => (
                           <div
                             key={j}
                             className={e.status === "done" ? "np-cal-log is-done" : "np-cal-log"}
@@ -1066,13 +1071,6 @@ export function CalendarPage() {
                             </button>
                           </div>
                         ))}
-                        {list.length > 2 && (
-                          <div className="np-cal-log is-more">
-                            <span className="np-cal-logtext">
-                              {t("还有 {n} 条", { n: list.length - 2 })}
-                            </span>
-                          </div>
-                        )}
                         {cell.inMonth && (
                           <button
                             className="np-cal-qa"

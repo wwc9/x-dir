@@ -9981,7 +9981,9 @@ body.np-col-resizing * {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(5, 1.25fr) repeat(2, 0.75fr);
-  grid-auto-rows: 1fr;
+  /* 行高随内容（2026-12-08 用户需求「每行的行高根据这一行任务数量的最大值
+     来决定」）：auto 行高 = 周内最忙格子的内容高；旧 1fr 会把整月各行拉平 */
+  grid-auto-rows: auto;
   gap: 1px;
   background: var(--np-hairline);
   padding: 0 1px 1px;
@@ -10097,18 +10099,11 @@ body.np-col-resizing * {
 .np-cal-bar.is-done {
   background: var(--np-success);
 }
-.np-cal-bar.is-doing {
-  background: var(--np-accent);
-}
 .np-cal-bar.is-todo {
   background: color-mix(in srgb, var(--np-muted) 55%, var(--np-surface));
 }
 .np-cal-log.is-done .np-cal-logtext {
   opacity: 0.6;
-}
-.np-cal-log.is-more {
-  color: var(--np-muted);
-  opacity: 0.7;
 }
 .np-cal-logtext {
   min-width: 0;
@@ -10322,9 +10317,6 @@ body.np-col-resizing * {
 }
 .np-cal-stat-done {
   color: var(--np-success);
-}
-.np-cal-stat-doing {
-  color: var(--np-accent);
 }
 
 /* 窄窗：详情卡折到月历下方（视口宽 ≤900px，桌面窗口即视口） */

@@ -11,7 +11,7 @@ use std::sync::Mutex;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkEntry {
     pub text: String,
-    /// "todo" | "doing" | "done"（白名单外回落 done，防脏档渲染失控）
+    /// "todo" | "done"（2026-12-08 二态化；读写下单点归一，遗留 "doing" 迁 todo）
     pub status: String,
     /// 分类 id（设置内定义；None = 未分类。旧档缺字段自动回落，不迁移）
     #[serde(default)]
@@ -42,19 +42,23 @@ pub fn worklog_path() -> PathBuf {
 /// 全部读写串行（文件小，RMW 窗口极短）
 static WORKLOG_LOCK: Mutex<()> = Mutex::new(());
 
-const STATUS_WHITELIST: [&str; 3] = ["todo", "doing", "done"];
+/// 状态归一（2026-12-08 用户定案「任务状态就分两种，完成和未完成」）：
+/// 遗留 "doing" 迁移为 todo，白名单外脏档回落 done
+fn norm_status(status: &str) -> String {
+    match status {
+        "todo" | "done" => status.to_string(),
+        "doing" => "todo".to_string(),
+        _ => "done".to_string(),
+    }
+}
 
-/// 条目净化：空文本剔除（= 用户清空即删条），状态白名单外回落 done
+/// 条目净化：空文本剔除（= 用户清空即删条），状态归一二态
 fn sanitize_entries(entries: Vec<WorkEntry>) -> Vec<WorkEntry> {
     entries
         .into_iter()
         .filter(|e| !e.text.is_empty())
         .map(|e| {
-            let status = if STATUS_WHITELIST.contains(&e.status.as_str()) {
-                e.status
-            } else {
-                "done".to_string()
-            };
+            let status = norm_status(&e.status);
             WorkEntry {
                 text: e.text,
                 status,
@@ -146,7 +150,16 @@ fn filter_month(data: &WorklogData, year: i32, month: u32) -> Vec<WorklogDay> {
         .filter(|(k, v)| !v.is_empty() && k.starts_with(&prefix))
         .map(|(k, v)| WorklogDay {
             date: k.clone(),
-            entries: v.clone(),
+            // 读路径同点归一：旧档 "doing" 在下次读取时即迁移，不等重写
+            entries: v
+                .iter()
+                .map(|e| WorkEntry {
+                    text: e.text.clone(),
+                    status: norm_status(&e.status),
+                    category: e.category.clone(),
+                    gen_id: e.gen_id.clone(),
+                })
+                .collect(),
         })
         .collect()
 }
@@ -225,7 +238,7 @@ fn search_core(path: &Path, query: &str, category: Option<&str>) -> Vec<WorklogH
                     date: date.clone(),
                     index: i,
                     text: e.text.clone(),
-                    status: e.status.clone(),
+                    status: norm_status(&e.status),
                     category: e.category.clone(),
                 });
                 if hits.len() >= 200 {
@@ -284,15 +297,15 @@ mod tests {
     }
 
     #[test]
-    fn sanitize_filters_empty_text_and_bad_status() {
+    fn sanitize_normalizes_status_to_binary() {
         let out = sanitize_entries(vec![
-            entry("ok", "doing"),
+            entry("ok", "doing"), // 遗留三态迁移为 todo
             entry("bad", "urgent"),
             entry("", "done"),
         ]);
-        // 空文本剔除；非法状态回落 done（不剔除条目）
+        // 空文本剔除；doing → todo（二态迁移）；白名单外回落 done（不剔除条目）
         assert_eq!(out.len(), 2);
-        assert_eq!(out[0], entry("ok", "doing"));
+        assert_eq!(out[0], entry("ok", "todo"));
         assert_eq!(out[1], entry("bad", "done"));
     }
 
@@ -400,6 +413,10 @@ mod tests {
         let hits = search_core(&path, "会议", None);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].date, "2026-10-12");
+        // 搜索读路径同点归一：遗留 doing 命中下发为 todo
+        let hits2 = search_core(&path, "评审", None);
+        assert_eq!(hits2.len(), 1);
+        assert_eq!(hits2[0].status, "todo");
         // 拼音首字母
         let hits = search_core(&path, "dhhy", None);
         assert_eq!(hits.len(), 1);

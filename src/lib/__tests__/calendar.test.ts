@@ -94,7 +94,7 @@ describe("lunarSubtitle / lunarLine（solarlunar 实算锚点）", () => {
 
 describe("rangeKeys / rangeStats", () => {
   const wl: Worklog = {
-    "2026-10-09": [{ text: "a", status: "done" }, { text: "b", status: "doing" }],
+    "2026-10-09": [{ text: "a", status: "done" }, { text: "b", status: "todo" }],
     "2026-10-12": [{ text: "c", status: "done" }, { text: "", status: "done" }], // 空文本不计
     "2026-11-13": [{ text: "d", status: "todo" }],
   };
@@ -113,9 +113,9 @@ describe("rangeKeys / rangeStats", () => {
 
   it("统计：天数按有记录日计，空文本条目不计数", () => {
     const st = rangeStats(wl, { mode: "month", y: 2026, m: 10 });
-    expect(st).toEqual({ days: 2, items: 3, done: 2, doing: 1, todo: 0 });
+    expect(st).toEqual({ days: 2, items: 3, done: 2, todo: 1 });
     const nov = rangeStats(wl, { mode: "month", y: 2026, m: 11 });
-    expect(nov).toEqual({ days: 1, items: 1, done: 0, doing: 0, todo: 1 });
+    expect(nov).toEqual({ days: 1, items: 1, done: 0, todo: 1 });
   });
 });
 
@@ -123,7 +123,7 @@ describe("buildExport（任务清单语法三档范围）", () => {
   const wl: Worklog = {
     "2026-10-09": [
       { text: "国庆后收尾", status: "done" },
-      { text: "启动 11 月专项排期", status: "doing" },
+      { text: "启动 11 月专项排期", status: "todo" },
     ],
     "2026-10-14": [{ text: "核对底稿抽样", status: "todo" }],
     "2026-12-31": [{ text: "不在范围内的日子", status: "done" }],
@@ -133,10 +133,10 @@ describe("buildExport（任务清单语法三档范围）", () => {
     const { fileName, content } = buildExport(wl, { mode: "month", y: 2026, m: 10 });
     expect(fileName).toBe("工作日志-2026-10.md");
     expect(content).toContain("# 工作日志 2026年10月");
-    expect(content).toContain("共记录 2 天 · 3 条（已完成 1 · 执行中 1 · 待办 1）");
+    expect(content).toContain("共记录 2 天 · 3 条（已完成 1 · 待办 2）");
     expect(content).toContain("## 10月9日 星期五 · 工作日");
     expect(content).toContain("- [x] 国庆后收尾");
-    expect(content).toContain("- [ ] 启动 11 月专项排期（执行中）");
+    expect(content).toContain("- [ ] 启动 11 月专项排期（待办）");
     expect(content).toContain("- [ ] 核对底稿抽样（待办）");
     expect(content).not.toContain("10月10日"); // 无记录日不占篇幅
     expect(content).not.toContain("不在范围内");

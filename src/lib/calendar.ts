@@ -9,7 +9,7 @@ import solarLunar from "solarlunar";
 
 import { HOLIDAYS } from "./holidays";
 
-export type CalStatus = "todo" | "doing" | "done";
+export type CalStatus = "todo" | "done";
 
 export interface WorkEntry {
   text: string;
@@ -292,12 +292,11 @@ export interface ExportStats {
   days: number;
   items: number;
   done: number;
-  doing: number;
   todo: number;
 }
 
 export function rangeStats(worklog: Worklog, range: ExportRange): ExportStats {
-  const st: ExportStats = { days: 0, items: 0, done: 0, doing: 0, todo: 0 };
+  const st: ExportStats = { days: 0, items: 0, done: 0, todo: 0 };
   for (const key of rangeKeys(range)) {
     const list = worklog[key];
     if (!list?.length) continue;
@@ -338,12 +337,11 @@ export function exportFileName(range: ExportRange): string {
 
 const STATUS_SUFFIX: Record<CalStatus, string> = {
   done: "",
-  doing: "（执行中）",
   todo: "（待办）",
 };
 
 /** 构建 Markdown 导出全文：统计头 → 逐日小节（升序，跳过无记录日）→
- *  逐条任务清单语法（已完成 `- [x]`，待办/执行中 `- [ ]` + 状态词）；
+ *  逐条任务清单语法（已完成 `- [x]`，待办 `- [ ]` + 状态词）；
  *  categories 提供时，挂分类的条目行首加 `[分类名] ` 前缀 */
 export function buildExport(
   worklog: Worklog,
@@ -355,7 +353,7 @@ export function buildExport(
   const lines: string[] = [
     `# 工作日志 ${rangeLabel(range)}`,
     "",
-    `> 共记录 ${stats.days} 天 · ${stats.items} 条（已完成 ${stats.done} · 执行中 ${stats.doing} · 待办 ${stats.todo}）`,
+    `> 共记录 ${stats.days} 天 · ${stats.items} 条（已完成 ${stats.done} · 待办 ${stats.todo}）`,
     `> 导出于 ${dateKey(now.getFullYear(), now.getMonth() + 1, now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())} · 由 X-Dir 工作日历生成`,
   ];
   for (const key of rangeKeys(range)) {

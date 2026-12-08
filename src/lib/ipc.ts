@@ -865,10 +865,10 @@ export interface HotkeySpec {
   hotkey: string;
 }
 
-/** 工作日历条目（text 非空；status 白名单 todo/doing/done，与 Rust worklog.rs 镜像） */
+/** 工作日历条目（text 非空；status 二态 todo/done，遗留 doing 由 Rust 读写下单点归一，与 Rust worklog.rs 镜像） */
 export interface WorkEntry {
   text: string;
-  status: "todo" | "doing" | "done";
+  status: "todo" | "done";
   /** 分类 id（settings.calendarCategories 内定义；缺省 = 未分类） */
   category?: string;
   /** 定期任务模板 id（生成式实例溯源；模板引擎据此防重） */

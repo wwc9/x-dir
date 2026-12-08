@@ -103,7 +103,6 @@ export function WorklogExportDialog({ onDone }: { onDone: () => void }) {
 
   const statusLabel: Record<WorkEntry["status"], string> = {
     todo: t("待办"),
-    doing: t("执行中"),
     done: t("已完成"),
   };
 
@@ -178,7 +177,6 @@ export function WorklogExportDialog({ onDone }: { onDone: () => void }) {
           { label: t("记录天数"), value: String(stats.days) },
           { label: t("条目数"), value: String(stats.items) },
           { label: t("已完成"), value: String(stats.done) },
-          { label: t("执行中"), value: String(stats.doing) },
           { label: t("待办"), value: String(stats.todo) },
         ];
         const r = await api.worklogExportXlsx(path, rows, statsRows);
@@ -301,10 +299,6 @@ export function WorklogExportDialog({ onDone }: { onDone: () => void }) {
           <span>{t("已完成")}</span>
         </div>
         <div>
-          <b className="np-cal-stat-doing">{stats.doing}</b>
-          <span>{t("执行中")}</span>
-        </div>
-        <div>
           <b>{stats.todo}</b>
           <span>{t("待办")}</span>
         </div>
@@ -313,7 +307,7 @@ export function WorklogExportDialog({ onDone }: { onDone: () => void }) {
       <div className="np-dialog-note">
         <span className="np-dialog-note-row">
           {t(
-            "内容结构：统计摘要 → 按日期升序逐日小节（节假日标注）→ 逐条工作；已完成以「- [x]」导出，待办/执行中以「- [ ]」+ 状态词导出。范围外无记录日期不占篇幅。",
+            "内容结构：统计摘要 → 按日期升序逐日小节（节假日标注）→ 逐条工作；已完成以「- [x]」导出，待办以「- [ ]」+ 状态词导出。范围外无记录日期不占篇幅。",
           )}
         </span>
         <span className="np-dialog-note-row np-dialog-note-path">

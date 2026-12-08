@@ -1029,7 +1029,7 @@ export function SettingsPanel() {
           <>
             <SetRow
               label={t("启用工作日历")}
-              desc={t("月视图记录每天的工作条目（待办/执行中/已完成），可按月度/年度/自定义范围导出 Markdown；数据存本地 worklog.json")}
+              desc={t("月视图记录每天的工作条目（待办/已完成），可按月度/年度/自定义范围导出 Markdown；数据存本地 worklog.json")}
             >
               <Switch
                 checked={s.calendarEnabled}
@@ -1058,7 +1058,7 @@ export function SettingsPanel() {
             </SetRow>
             <SetRow
               label={t("格子着色维度")}
-              desc={t("按状态 = 绿/蓝/灰表达 已完成/执行中/待办；按分类 = 竖条改用任务分类的颜色")}
+              desc={t("按状态 = 绿/灰表达 已完成/待办；按分类 = 竖条改用任务分类的颜色")}
             >
               <Seg<"status" | "category">
                 value={s.calendarColorBy}

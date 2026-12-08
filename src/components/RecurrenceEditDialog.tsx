@@ -53,7 +53,10 @@ export function RecurrenceEditDialog({
   const editing = templateId ? templates.find((x) => x.id === templateId) : undefined;
 
   const [text, setText] = useState(editing?.text ?? "");
-  const [status, setStatus] = useState<WorkEntry["status"]>(editing?.status ?? "done");
+  // 新模板默认「未完成」（同 addEntry 二态口径）；遗留 doing 模板归一 todo
+  const [status, setStatus] = useState<WorkEntry["status"]>(
+    editing?.status === "done" ? "done" : "todo",
+  );
   const [category, setCategory] = useState(editing?.category ?? "");
   const [kind, setKind] = useState<Kind>(editing?.rule.kind ?? "weekly");
   const [weeklyDays, setWeeklyDays] = useState<number[]>(
@@ -172,10 +175,9 @@ export function RecurrenceEditDialog({
         <div className="np-bren-field">
           <span className="np-bren-k">{t("状态")}</span>
           <Seg<WorkEntry["status"]>
-            value={status}
+            value={status === "done" ? "done" : "todo"}
             options={[
               { value: "todo", label: t("待办") },
-              { value: "doing", label: t("执行中") },
               { value: "done", label: t("已完成") },
             ]}
             onChange={(v) => setStatus(v)}
