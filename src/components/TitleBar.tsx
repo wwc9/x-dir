@@ -595,11 +595,15 @@ export function TitleBar() {
           placement="bottom-start"
           arrow={false}
           content={
-            <Menu>
+            <Menu className="np-tb-morepop">
+              {/* 三组子菜单拍平为一级项（2026-12-08 用户实测「面板显示无法打开」：
+                  Blueprint MenuItem 子菜单内部走经典 Popover，React 19 下静默
+                  错位 = 子菜单打不开——与 NpSelect 立项同根因。浏览记录/布局
+                  预设/面板显示四开关全部平铺，菜单容器 np-tb-morepop 限高滚动） */}
               {tbHidden("history") && (
-                <MenuItem icon={ic(History)} text={t("浏览记录")}>
+                <>
                   {recentFolders.length === 0 && (
-                    <MenuItem text={t("暂无浏览记录")} disabled />
+                    <MenuItem icon={ic(History)} text={t("暂无浏览记录")} disabled />
                   )}
                   {recentFolders.slice(0, HISTORY_SHOW_MAX).map((p) => (
                     <MenuItem
@@ -632,13 +636,15 @@ export function TitleBar() {
                       }}
                     />
                   )}
-                </MenuItem>
+                </>
               )}
+              {(tbHidden("history") && tbHidden("presets")) && <MenuDivider />}
               {tbHidden("presets") && (
-                <MenuItem icon={ic(LayoutTemplate)} text={t("窗格布局预设")}>
+                <>
                   {PRESET_LIST.map((p) => (
                     <MenuItem
                       key={p.id}
+                      icon={ic(LayoutTemplate)}
                       text={t(p.label)}
                       onClick={() => {
                         setMoreOpen(false);
@@ -647,10 +653,11 @@ export function TitleBar() {
                       }}
                     />
                   ))}
-                </MenuItem>
+                </>
               )}
+              {(tbHidden("presets") && tbHidden("panels")) && <MenuDivider />}
               {tbHidden("panels") && (
-                <MenuItem icon={ic(PanelsLeftBottom)} text={t("面板显示")}>
+                <>
                   <MenuItem
                     icon={ic(FolderTree)}
                     text={t("显示/隐藏导航树（所有窗格共用）")}
@@ -687,7 +694,7 @@ export function TitleBar() {
                       useSettings.getState().update({ schemeStripVisible: !stripVisible });
                     }}
                   />
-                </MenuItem>
+                </>
               )}
               {(hPop && (hCap || hSess)) && <MenuDivider />}
               {tbHidden("gsearch") && (

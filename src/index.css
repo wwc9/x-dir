@@ -1601,6 +1601,12 @@ body:has(
     display: none;
   }
 }
+/* 更多菜单（2026-12-08 子菜单拍平后条目较多：浏览记录≤20 + 布局预设 +
+   面板四开关 + 收纳工具）：限高滚动防超高溢出视口 */
+.np-tb-morepop {
+  max-height: 70vh;
+  overflow-y: auto;
+}
 .np-island.is-clickable {
   cursor: pointer;
 }
