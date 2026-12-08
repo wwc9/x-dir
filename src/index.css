@@ -2215,13 +2215,25 @@ body.np-col-resizing .np-menued-grip::after {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.np-scheme-save {
+/* 条带图标钮（2026-12-08 二轮用户反馈「两个保存按钮对齐、放左侧、纯图标 +
+   栏尾折叠钮」）：同规格 24px 盒逐列对齐；保存钮 muted、悬停 accent，
+   折叠钮悬停 danger 染（关闭类动作色语言，§4.5 危险档） */
+.np-schemestrip-btn {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--np-radius);
   color: var(--np-muted);
-  border: 1px dashed var(--np-border);
 }
-.np-scheme-save:hover {
+.np-schemestrip-btn:hover {
   color: var(--np-accent);
   background: var(--np-hover);
+}
+.np-schemestrip-close:hover {
+  color: var(--np-danger);
 }
 
 /* 收藏夹卡（左侧栏主位，2026-12-08「布局方案的空间换成收藏夹」）：

@@ -27,6 +27,7 @@ import {
   LayoutTemplate,
   Minus,
   Moon,
+  PanelsTopLeft,
   WandSparkles,
   Plus,
   Search,
@@ -104,6 +105,9 @@ export function TitleBar() {
   // 切片订阅：顶栏只关心这几个字段。整店订阅（useSettings() 无 selector）会让
   // 拖列宽、搜索落历史等高频 set 整帧重渲染顶栏
   const treeVisible = useSettings((s) => s.navTreeVisible);
+  // 布局方案条带开合（2026-12-08 二轮用户需求「方案栏类似导航栏：顶栏按钮开合，
+  // 默认开启；栏尾折叠钮同开关」，与导航树钮同一交互范式）
+  const stripVisible = useSettings((s) => s.schemeStripVisible);
   const recentFolders = useSettings((s) => s.recentFolders);
   const theme = useSettings((s) => s.theme);
   const favorites = useSettings((s) => s.favorites);
@@ -486,6 +490,22 @@ export function TitleBar() {
         }}
       />
 
+      {/* 布局方案栏（2026-12-08 二轮用户需求）：顶栏开合按钮，导航树同范式——
+          active = 条带在场；条带栏尾折叠钮与钮的 active 态同源联动 */}
+      <Button
+        minimal
+        size="small"
+        icon={ic(PanelsTopLeft)}
+        data-tb="tree"
+        active={stripVisible}
+        aria-label={t("布局方案栏")}
+        data-tip={t("显示/隐藏布局方案栏（默认开启）")}
+        onClick={() => {
+          useUi.getState().exitPages();
+          useSettings.getState().update({ schemeStripVisible: !stripVisible });
+        }}
+      />
+
       {/* 全盘搜索（深水档左段最后一钮，2026-11-18 用户定案三段结构不灭的落点） */}
       <Button
         minimal
@@ -728,6 +748,17 @@ export function TitleBar() {
                     setMoreOpen(false);
                     useUi.getState().exitPages();
                     useSettings.getState().update({ navTreeVisible: !treeVisible });
+                  }}
+                />
+              )}
+              {moreTree && (
+                <MenuItem
+                  icon={ic(PanelsTopLeft)}
+                  text={t("显示/隐藏布局方案栏（默认开启）")}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    useUi.getState().exitPages();
+                    useSettings.getState().update({ schemeStripVisible: !stripVisible });
                   }}
                 />
               )}

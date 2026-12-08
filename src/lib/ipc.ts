@@ -487,6 +487,9 @@ export interface Settings {
    *  上限 200）；列表按置顶优先排序——纯应用内虚拟排序，不改磁盘；
    *  Rust 端 list_dir 读本字段排序（save_settings/导入/启动三处刷新缓存） */
   pinnedFiles: string[];
+  /** 布局方案条带开合（2026-12-08 用户需求「方案栏类似导航栏：顶栏按钮开合，
+   *  默认开启；栏尾折叠钮同开关」）：false = 顶栏以下不渲染条带 */
+  schemeStripVisible: boolean;
   /** ── UI 偏好（2026-10-12 集中化：原散落 localStorage，随 settings.json 保存/导出）── */
   sidebarWidth: number;
   sidebarCollapsed: boolean;
@@ -742,6 +745,8 @@ export const DEFAULT_SETTINGS: Settings = {
   // 基准值同源，改默认必须两处同改
   fontUi: 13,
   pinnedFiles: [],
+  // 布局方案条带默认开启（2026-12-08「默认是激活布局栏状态」）
+  schemeStripVisible: true,
   // 布局方案边栏默认宽（2026-11-25 用户反馈 136 时标题「布局方案」折两行）：
   // 标题行最小需求 ≈146（卡 padding 12 + 行 padding 10 + 四字 52 + 三钮 70 + gap），
   // 取 168 留余量；旧档 136 由 settings.load 一次性迁移

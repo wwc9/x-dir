@@ -4,7 +4,7 @@
 // （workspaceOrder 沿用原侧栏口径）。方案卡原位（左侧栏）由收藏夹接替（Sidebar.tsx）。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Save, SaveAll } from "lucide-react";
+import { ChevronLeft, ChevronRight, Save, SaveAll, X } from "lucide-react";
 
 import { api, THIS_PC } from "../lib/ipc";
 import { applyPreset, mkPane, type LayoutNode } from "../lib/layoutTree";
@@ -18,9 +18,10 @@ import { confirmDialog, useUi } from "../stores/ui";
 import { AppIcon } from "./AppIcon";
 import { MiniTreeSvg } from "./Sidebar";
 
-/** 条带内图标/缩略图档位：按钮图标 sm（§4.5 口诀「按钮里 = sm」）、方案缩略图 md */
+/** 条带内图标/缩略图档位：按钮图标 sm（§4.5 口诀「按钮里 = sm」）；方案缩略图
+ *  sm 一档（2026-12-08 二轮用户反馈「布局图标再小一点」，自 sideThumbMd 24 收窄） */
 const ICO_SM = DENSITY.iconSm;
-const THUMB_MD = DENSITY.sideThumbMd;
+const THUMB_SM = DENSITY.sideThumbSm;
 
 /** 自动保存的会话不属于用户方案，不出现在条带 */
 const LAST_SESSION = "上次会话";
@@ -265,14 +266,39 @@ export function SchemeStrip() {
     };
   }, [ordered]);
 
+  // 隐藏开合（2026-12-08 二轮用户需求「方案栏类似导航栏」）：栏尾折叠钮与
+  // 顶栏「布局方案栏」按钮共用同一事实源 settings.schemeStripVisible
+  const stripVisible = useSettings((s) => s.schemeStripVisible);
+
   const chipCls = (name: string, on: boolean) =>
     `np-scheme-chip${on ? " on" : ""}${dragName === name ? " dragging" : ""}${
       overName === name && dragName && dragName !== name ? " drag-over" : ""
     }`;
 
+  if (!stripVisible) return null;
+
   return (
     <div className="np-schemestrip" role="toolbar" aria-label={t("布局方案")}>
       <span className="np-schemestrip-cap">{t("布局方案")}</span>
+      {/* 两个保存动作（2026-12-08 二轮用户反馈「对齐、放左侧、纯图标」）：
+          同规格 24px 图标钮逐列对齐，全文案走 data-tip */}
+      <button
+        className="np-schemestrip-btn"
+        aria-label={t("另存为新方案")}
+        data-tip={t("把当前窗口组合另存为新方案")}
+        onClick={() => void saveCurrent()}
+      >
+        <AppIcon icon={SaveAll} size={ICO_SM} />
+      </button>
+      <button
+        className="np-schemestrip-btn"
+        aria-label={t("保存到当前方案")}
+        data-tip={t("保存当前布局到选中方案")}
+        onClick={() => void saveToCurrent()}
+      >
+        <AppIcon icon={Save} size={ICO_SM} />
+      </button>
+      <span className="np-schemestrip-div" aria-hidden />
       <button
         className="np-schemestrip-arrow"
         aria-label={t("向左滑动")}
@@ -282,13 +308,24 @@ export function SchemeStrip() {
       >
         <AppIcon icon={ChevronLeft} size={ICO_SM} />
       </button>
-      <div ref={scrollRef} className="np-schemestrip-scroll" onScroll={updArrows}>
+      <div
+        ref={scrollRef}
+        className="np-schemestrip-scroll"
+        onScroll={updArrows}
+        onWheel={(e) => {
+          // 悬停条带即滚动：竖滚轮转横滑（同标签条口径，非 passive 监听可拦截
+          // 默认竖滚；溢出判定先行，未溢出不吞滚轮）
+          const el = scrollRef.current;
+          if (!el || el.scrollWidth <= el.clientWidth) return;
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+        }}
+      >
         {/* 内置默认方案（恒在前，不可删除） */}
         <button
           className={chipCls(DEFAULT_SCHEME, current === DEFAULT_SCHEME)}
           data-tip={
             current === DEFAULT_SCHEME
-              ? t("当前方案（改动后点右侧保存覆盖）")
+              ? t("当前方案（改动后用保存钮覆盖）")
               : t("应用默认方案（可保存覆盖；不可删除）")
           }
           onClick={() => {
@@ -297,7 +334,7 @@ export function SchemeStrip() {
           }}
         >
           <span className="np-side-thumb">
-            <MiniTreeSvg node={defaultTree ?? DEFAULT_TREE} size={THUMB_MD} />
+            <MiniTreeSvg node={defaultTree ?? DEFAULT_TREE} size={THUMB_SM} />
           </span>
           <span className="np-scheme-name">{t(DEFAULT_SCHEME)}</span>
         </button>
@@ -313,7 +350,7 @@ export function SchemeStrip() {
               className={chipCls(it.name, current === it.name)}
               data-tip={
                 current === it.name
-                  ? t("当前方案（改动后点右侧保存覆盖）")
+                  ? t("当前方案（改动后用保存钮覆盖）")
                   : t("点击切换 · 右键重命名/删除 · 拖动调整顺序")
               }
               onPointerDown={(e) => {
@@ -345,7 +382,7 @@ export function SchemeStrip() {
             >
               {it.tree && (
                 <span className="np-side-thumb">
-                  <MiniTreeSvg node={it.tree} size={THUMB_MD} />
+                  <MiniTreeSvg node={it.tree} size={THUMB_SM} />
                 </span>
               )}
               <span className="np-scheme-name">{it.name}</span>
@@ -354,22 +391,6 @@ export function SchemeStrip() {
         })}
 
         <span className="np-schemestrip-div" aria-hidden />
-        <button
-          className="np-scheme-chip np-scheme-save"
-          data-tip={t("把当前窗口组合另存为新方案")}
-          onClick={() => void saveCurrent()}
-        >
-          <AppIcon icon={SaveAll} size={ICO_SM} />
-          <span className="np-scheme-name">{t("另存为新方案")}</span>
-        </button>
-        <button
-          className="np-scheme-chip np-scheme-save"
-          data-tip={t("保存当前布局到选中方案")}
-          onClick={() => void saveToCurrent()}
-        >
-          <AppIcon icon={Save} size={ICO_SM} />
-          <span className="np-scheme-name">{t("保存到当前方案")}</span>
-        </button>
         {items.length === 0 && (
           <span className="np-schemestrip-hint">
             {t("还没有自定义方案，摆好窗格组合后点「另存为新方案」。")}
@@ -384,6 +405,16 @@ export function SchemeStrip() {
         onClick={() => slide(1)}
       >
         <AppIcon icon={ChevronRight} size={ICO_SM} />
+      </button>
+      {/* 栏尾折叠钮（2026-12-08 二轮用户需求）：隐藏条带，顶栏「布局方案栏」
+          按钮可随时开回（同一 settings.schemeStripVisible 事实源） */}
+      <button
+        className="np-schemestrip-btn np-schemestrip-close"
+        aria-label={t("隐藏布局方案栏")}
+        data-tip={t("隐藏布局方案栏（顶栏「布局方案栏」按钮可随时开回）")}
+        onClick={() => useSettings.getState().update({ schemeStripVisible: false })}
+      >
+        <AppIcon icon={X} size={ICO_SM} />
       </button>
     </div>
   );

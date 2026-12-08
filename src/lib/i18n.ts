@@ -2206,8 +2206,8 @@ export const EN: Record<string, string> = {
     "Open a folder, then click “Add current folder” above, or favorite it from the context menu.",
   "向左滑动": "Scroll left",
   "向右滑动": "Scroll right",
-  "当前方案（改动后点右侧保存覆盖）":
-    "Current scheme (use a Save button on the right to overwrite after changes)",
+  "当前方案（改动后用保存钮覆盖）":
+    "Current scheme (use the save buttons to overwrite after changes)",
   "点击切换 · 右键重命名/删除 · 拖动调整顺序":
     "Click to apply · right-click to rename/delete · drag to reorder",
   "另存为新方案": "Save as new scheme",
@@ -2222,6 +2222,12 @@ export const EN: Record<string, string> = {
     "Float the pane above everything filling the window (Esc to restore)",
   "还原临时放大的窗格（铺满顶层的窗格；双击标签条或工具钮可再次进入）":
     "Restore the zoomed pane (filling the window; double-click the tab strip or use the toolbar button to zoom again)",
+  // 方案条带二轮（2026-12-08 用户反馈：顶栏开合钮 + 栏尾折叠钮）
+  "布局方案栏": "Layout scheme bar",
+  "显示/隐藏布局方案栏（默认开启）": "Show/hide the layout scheme bar (on by default)",
+  "隐藏布局方案栏": "Hide layout scheme bar",
+  "隐藏布局方案栏（顶栏「布局方案栏」按钮可随时开回）":
+    "Hide the layout scheme bar (reopen anytime from the toolbar button)",
 };
 
 /** 翻译：zh 原样返回；en 查词典、未收录回落中文；params 替换 {x} 占位符 */

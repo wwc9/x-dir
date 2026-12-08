@@ -122,6 +122,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     uiZoom: s.uiZoom,
     fontUi: s.fontUi,
     pinnedFiles: s.pinnedFiles,
+    schemeStripVisible: s.schemeStripVisible,
     sidebarWidth: s.sidebarWidth,
     sidebarCollapsed: s.sidebarCollapsed,
     sideSplitRatio: s.sideSplitRatio,
@@ -535,6 +536,9 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
           ).values(),
         ]
       : [];
+    // 布局方案条带开合（2026-12-08）：非布尔脏档回落默认开
+    if (typeof merged.schemeStripVisible !== "boolean")
+      merged.schemeStripVisible = DEFAULT_SETTINGS.schemeStripVisible;
     // 窗口毛玻璃档位脏值回落关（旧档未知串/OS 方案旧枚举 mica/acrylic 同回落）
     if (merged.windowGlass !== "off" && merged.windowGlass !== "on")
       merged.windowGlass = "off";
