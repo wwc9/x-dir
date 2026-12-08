@@ -10650,49 +10650,92 @@ body.np-col-resizing * {
 .np-cal-catsel {
   width: 130px;
 }
-/* 年视图热力图 */
+/* 年视图年度一览（2026-12-08 用户参考图重构为 12 迷你月历）：每行 4 个月、
+   卡宽 ≥1500px 时 6 个月；每日按条目数着色（l0-l4 accent 色阶），今天 =
+   accent 实心圆角块，点击某日跳转月视图 */
 .np-cal-heatcard {
   padding: 16px;
-  gap: 10px;
+  gap: 12px;
   justify-content: center;
+  container-type: inline-size;
 }
-.np-cal-heatwrap {
-  overflow-x: auto;
-}
-.np-cal-heat {
+.np-cal-miniwrap {
   display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(7, 18px);
-  gap: 3px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 12px;
 }
-.np-cal-heatcol {
-  display: contents;
+@container (min-width: 1500px) {
+  .np-cal-miniwrap {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
-.np-cal-hday {
-  width: 18px;
-  height: 18px;
+.np-cal-mini {
+  min-width: 0;
+}
+.np-cal-mini-t {
+  font-size: var(--np-font-ui);
+  font-weight: 600;
+  padding: 2px 0 4px;
+}
+.np-cal-mini-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  padding-bottom: 2px;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  text-align: center;
+}
+.np-cal-mini-week span {
+  min-width: 0;
+}
+.np-cal-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.np-cal-mini-d {
+  height: 22px;
+  display: grid;
+  place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--np-radius);
   background: var(--np-surface-2);
+  color: var(--np-fg);
+  font-size: var(--np-font-sm);
+  font-variant-numeric: tabular-nums;
 }
-button.np-cal-hday:hover {
+.np-cal-mini-d.is-blank {
+  background: transparent;
+  pointer-events: none;
+}
+button.np-cal-mini-d:hover {
   box-shadow: 0 0 0 1px var(--np-accent);
 }
-.np-cal-hday.is-blank {
-  background: transparent;
-}
-.np-cal-hday.is-l1 {
+.np-cal-mini-d.is-l1 {
   background: color-mix(in srgb, var(--np-accent) 30%, var(--np-surface-2));
 }
-.np-cal-hday.is-l2 {
+.np-cal-mini-d.is-l2 {
   background: color-mix(in srgb, var(--np-accent) 55%, var(--np-surface-2));
 }
-.np-cal-hday.is-l3 {
+.np-cal-mini-d.is-l3 {
   background: color-mix(in srgb, var(--np-accent) 78%, var(--np-surface));
+  color: var(--np-accent-fg);
 }
-.np-cal-hday.is-l4 {
+.np-cal-mini-d.is-l4 {
   background: var(--np-accent);
+  color: var(--np-accent-fg);
+}
+.np-cal-mini-d.is-today {
+  background: var(--np-accent);
+  color: var(--np-accent-fg);
+  font-weight: 600;
+}
+.np-cal-mini-d.is-legend {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
 }
 .np-cal-heatlegend {
   display: flex;

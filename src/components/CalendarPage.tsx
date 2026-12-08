@@ -902,32 +902,12 @@ export function CalendarPage() {
     return out;
   }, [selEntries, categories, t]);
 
-  // ── 年视图热力图数据 ──
-  const heat = useMemo(() => {
-    const countOf = (key: string) =>
-      (worklog[key] ?? []).filter((e) => e.text).length;
-    const jan1 = new Date(y, 0, 1);
-    const lead = (jan1.getDay() + 6) % 7;
-    const start = new Date(y, 0, 1 - lead);
-    const weeks: Array<Array<{ key: string; d: number; n: number } | null>> = [];
-    for (let t = start.getTime(); ; t += 7 * 86_400_000) {
-      const week: Array<{ key: string; d: number; n: number } | null> = [];
-      for (let di = 0; di < 7; di++) {
-        const dt = new Date(t + di * 86_400_000);
-        if (dt.getFullYear() !== y) {
-          week.push(null);
-          continue;
-        }
-        const key = dateKey(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
-        week.push({ key, d: dt.getDate(), n: countOf(key) });
-      }
-      weeks.push(week);
-      const last = new Date(t + 6 * 86_400_000);
-      if (last.getFullYear() > y) break;
-      if (last.getFullYear() === y && last.getMonth() === 11 && last >= new Date(y, 11, 31)) break;
-    }
-    return weeks;
-  }, [worklog, y]);
+  // ── 年视图年度一览（2026-12-08 用户参考图重构为 12 迷你月历，每行 4 或
+  //    6 个月）：每日条目数驱动色阶，点击某日跳转月视图 ──
+  const dayCount = useCallback(
+    (key: string) => (worklog[key] ?? []).filter((e) => e.text).length,
+    [worklog],
+  );
 
   const hitList = hits;
 
@@ -1133,30 +1113,46 @@ export function CalendarPage() {
         <div className="np-cal-body">
           {view === "year" ? (
             <div className="np-cal-card np-cal-heatcard">
-              <div className="np-cal-heatwrap">
-                <div className="np-cal-heat">
-                  {heat.map((week, wi) => (
-                    <div className="np-cal-heatcol" key={wi}>
-                      {week.map((cell, di) =>
-                        cell ? (
-                          <button
-                            key={cell.key}
-                            className={`np-cal-hday is-l${Math.min(4, cell.n === 0 ? 0 : cell.n <= 1 ? 1 : cell.n <= 2 ? 2 : cell.n <= 4 ? 3 : 4)}`}
-                            data-tip={`${cell.key.slice(5).replace("-", "月")}日 · ${cell.n} 条`}
-                            onClick={() => jumpToDate(cell.key)}
-                          />
-                        ) : (
-                          <span key={`b-${wi}-${di}`} className="np-cal-hday is-blank" />
-                        ),
-                      )}
+              <div className="np-cal-miniwrap">
+                {Array.from({ length: 12 }, (_, mi) => mi + 1).map((mm) => (
+                  <div className="np-cal-mini" key={mm}>
+                    <div className="np-cal-mini-t">
+                      {mm}
+                      {t("月")}
                     </div>
-                  ))}
-                </div>
+                    <div className="np-cal-mini-week">
+                      {["一", "二", "三", "四", "五", "六", "日"].map((w) => (
+                        <span key={w}>{w}</span>
+                      ))}
+                    </div>
+                    <div className="np-cal-mini-grid">
+                      {monthMatrix(y, mm).map((cell, i) => {
+                        const { rm, rd, key } = realDate(cell);
+                        if (!cell.inMonth)
+                          return <span key={`${i}-${key}`} className="np-cal-mini-d is-blank" />;
+                        const n = dayCount(key);
+                        const lv = n === 0 ? 0 : n <= 1 ? 1 : n <= 2 ? 2 : n <= 4 ? 3 : 4;
+                        return (
+                          <button
+                            key={`${i}-${key}`}
+                            className={
+                              `np-cal-mini-d is-l${lv}` + (key === TODAY_KEY ? " is-today" : "")
+                            }
+                            data-tip={`${rm}月${rd}日 · ${n} 条`}
+                            onClick={() => jumpToDate(key)}
+                          >
+                            {cell.d}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
               <div className="np-cal-heatlegend">
                 <span>{t("少")}</span>
                 {[0, 1, 2, 3, 4].map((l) => (
-                  <i key={l} className={`np-cal-hday is-l${l}`} />
+                  <i key={l} className={`np-cal-mini-d is-legend is-l${l}`} />
                 ))}
                 <span>{t("多")}</span>
               </div>
