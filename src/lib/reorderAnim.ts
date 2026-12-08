@@ -1,9 +1,21 @@
 // 幽灵胶囊排序动效共享引擎（2026-12-08 用户定案 = 方案 A，
 // design 预览五案比选后拍板）——全应用「列表内排序」的统一标准：
 //   拖起 = 源行塌缩淡出（scale .04 + opacity 0，180ms）+ 等宽半透明虚线胶囊跟随指针；
-//   让位 = 其余行 transform 平滑滑开让出插槽（180ms，指针最近插槽中心换位，无插入线）；
+//   让位 = 其余行 transform 平滑滑开让出插槽（180ms，指针所在目标行当前视觉盒命中，
+//         过视觉中线换位，无插入线）；
 //   落定 = 胶囊飞入插槽 140ms，落位瞬间清让位、换出源行淡入。
 // 仅 transform/opacity 合成层动画（性能铁律 2/3）；跨容器（跨分组/跨窗格）同语言。
+// 2026-12-09 三修（用户实测六站点漂移、仅日历合格的根因收口）：
+//   ① 浮影出生位横轴颠倒：left/top 曾按会话轴取 main/cross，横轴会话（标签/chips）
+//     实际写成 left=srcTop、top=srcLeft——胶囊全程跟在错位、落位飞抵同错；
+//     改恒取 srcRect.left/top（left/top 本就是屏幕坐标，与轴无关）。
+//   ② 容器自滚动不可见：滚动补偿曾只看容器 rect 位移（祖先滚动正确，容器自身
+//     scrollTop/scrollLeft 变化时 rect 不动 → 漂移 = 滚动量，FileQueue 限高清单/
+//     规则卡清单/定制页左栏/标签条/chips 条带全中）；快照登记 scroll0，命中与
+//     落点统一按「容器现 rect + 行布局位 − 滚动增量 + 让位位移」计视觉位。
+//   ③ 混轴会话：容器可声明 axis 覆盖会话轴（定制页左纵栏 + 横工具栏条带同一
+//     会话，工具栏按纵轴建模时命中恒错、插槽永不开启）；源行塌缩方向取其所属
+//     容器的轴。
 // 站点接入：拖拽激活时 startReorder() → 每次 move(ev)（分组头/append 区等特判
 // 用 setIndex 覆写本次命中）→ 松手 land(commit, resolveSrc)（commit 在浮影飞抵后
 // flushSync 渲染，resolveSrc 从新 DOM 找回源行——idx 键行序会变）或无落点 restore()。
@@ -20,6 +32,9 @@ export interface ReorderContainerDef {
   el: HTMLElement | (() => HTMLElement | null);
   /** 行元素（视觉序，现取；含源行，引擎内部排除） */
   rows: () => HTMLElement[];
+  /** 该容器轴向覆盖（缺省 = 会话轴）：混轴会话用——定制页左纵栏（y）与横
+   *  工具栏条带（x）同一会话，各自声明 */
+  axis?: "y" | "x";
 }
 
 export interface ReorderHit {
@@ -60,16 +75,28 @@ interface RowSnap {
 interface Ctx {
   el: HTMLElement;
   def: ReorderContainerDef;
+  /** 该容器生效轴（def.axis 覆盖会话轴） */
+  axis: "y" | "x";
   /** 全部行快照（含源行） */
   rows: RowSnap[];
   /** 源行下标（-1 = 源不在本容器） */
   srcIdx: number;
   /** 插槽尺寸 = 源行尺寸 + 容器行距 */
   slot: number;
-  /** 起始容器 rect 沿轴/横轴坐标（滚动位移 = now − start） */
-  rectMain0: number;
-  rectCross0: number;
+  /** 起拖时容器沿轴滚动量：容器自滚动增量 = now − scroll0（容器 rect 不随
+   *  自滚动变化，祖先滚动已由「容器现 rect」项吸收） */
+  scroll0: number;
 }
+
+/** 轴向几何工具集：按容器生效轴取沿轴主/横坐标与让位方向 */
+const axisKit = (a: "y" | "x") => ({
+  mainOf: (r: DOMRect) => (a === "y" ? r.top : r.left),
+  crossOf: (r: DOMRect) => (a === "y" ? r.left : r.top),
+  sizeOf: (r: DOMRect) => (a === "y" ? r.height : r.width),
+  rowShift: (el: HTMLElement, v: number) => {
+    el.style.transform = a === "y" ? `translateY(${v}px)` : `translateX(${v}px)`;
+  },
+});
 
 export function startReorder(opts: {
   srcEl: HTMLElement;
@@ -86,19 +113,12 @@ export function startReorder(opts: {
   reflow?: boolean;
 }): ReorderSession {
   const axis = opts.axis ?? "y";
-  const mainOf = (r: DOMRect) => (axis === "y" ? r.top : r.left);
-  const crossOf = (r: DOMRect) => (axis === "y" ? r.left : r.top);
-  const sizeOf = (r: DOMRect) => (axis === "y" ? r.height : r.width);
-  const crossSizeOf = (r: DOMRect) => (axis === "y" ? r.width : r.height);
-  const rowShift = (el: HTMLElement, v: number) => {
-    el.style.transform = axis === "y" ? `translateY(${v}px)` : `translateX(${v}px)`;
-  };
+  const hideEls = opts.hideEls ?? [];
+  const reflowOn = opts.reflow !== false;
   const isHidden = (el: HTMLElement) => hideEls.includes(el);
 
   const srcEl = opts.srcEl;
   const srcRect = srcEl.getBoundingClientRect();
-  const hideEls = opts.hideEls ?? [];
-  const reflowOn = opts.reflow !== false;
 
   // ── 布局快照（起拖时即原始布局；transform 不影响基准）──
   const defs = typeof opts.containers === "function" ? opts.containers() : opts.containers;
@@ -106,6 +126,7 @@ export function startReorder(opts: {
   for (const def of defs) {
     const el = typeof def.el === "function" ? def.el() : def.el;
     if (!el) continue;
+    const K = axisKit(def.axis ?? axis);
     const rect = el.getBoundingClientRect();
     const rows: RowSnap[] = [];
     let srcIdx = -1;
@@ -114,9 +135,9 @@ export function startReorder(opts: {
       if (r === srcEl) srcIdx = rows.length;
       rows.push({
         el: r,
-        main: mainOf(rr) - mainOf(rect),
-        size: sizeOf(rr),
-        cross: crossOf(rr) - crossOf(rect),
+        main: K.mainOf(rr) - K.mainOf(rect),
+        size: K.sizeOf(rr),
+        cross: K.crossOf(rr) - K.crossOf(rect),
       });
     });
     // 插槽 = 源行尺寸 + 容器行距（源行与相邻行之间的 gap）
@@ -128,18 +149,18 @@ export function startReorder(opts: {
         : rows[srcIdx - 1]
           ? s.main - rows[srcIdx - 1].main - rows[srcIdx - 1].size
           : 0;
-      slot = Math.max(0, sizeOf(srcRect) + gap);
+      slot = Math.max(0, K.sizeOf(srcRect) + gap);
     } else if (srcIdx < 0 && rows.length > 1) {
-      slot = Math.max(0, sizeOf(srcRect) + (rows[1].main - rows[0].main - rows[0].size));
+      slot = Math.max(0, K.sizeOf(srcRect) + (rows[1].main - rows[0].main - rows[0].size));
     }
     ctxs.push({
       el,
       def,
+      axis: def.axis ?? axis,
       rows,
       srcIdx,
       slot,
-      rectMain0: mainOf(rect),
-      rectCross0: crossOf(rect),
+      scroll0: (def.axis ?? axis) === "x" ? el.scrollLeft : el.scrollTop,
     });
   }
 
@@ -148,8 +169,10 @@ export function startReorder(opts: {
   float.classList.add("np-rfloat");
   float.style.width = `${srcRect.width}px`;
   float.style.height = `${srcRect.height}px`;
-  float.style.left = `${crossOf(srcRect)}px`;
-  float.style.top = `${mainOf(srcRect)}px`;
+  // 出生位 = 源行屏幕矩形（left/top 恒取屏幕坐标——曾按会话轴取 main/cross，
+  // 横轴会话写成 left=srcTop、top=srcLeft，标签/chips 胶囊全程错位）
+  float.style.left = `${srcRect.left}px`;
+  float.style.top = `${srcRect.top}px`;
   if (opts.badge) {
     const b = document.createElement("span");
     b.className = "np-rfloat-badge";
@@ -165,9 +188,11 @@ export function startReorder(opts: {
   follow(opts.pointer);
 
   // ── 源行塌缩淡出（行内样式，React 不管理这些属性可跨重渲染存续）──
+  // 塌缩方向取源行所属容器的轴（混轴会话：工具栏行 scaleX、清单行 scaleY）
+  const srcAxis = ctxs.find((c) => c.srcIdx >= 0)?.axis ?? axis;
   const collapse = (el: HTMLElement) => {
     el.style.transition = `transform ${DUR}ms ${EASE}, opacity ${DUR}ms ${EASE}`;
-    el.style.transform = axis === "y" ? `scaleY(${COLLAPSE_SCALE})` : `scaleX(${COLLAPSE_SCALE})`;
+    el.style.transform = srcAxis === "y" ? `scaleY(${COLLAPSE_SCALE})` : `scaleX(${COLLAPSE_SCALE})`;
     el.style.opacity = "0";
   };
   const uncollapse = (el: HTMLElement) => {
@@ -198,6 +223,7 @@ export function startReorder(opts: {
   const applyReflow = () => {
     if (!reflowOn) return;
     for (const c of ctxs) {
+      const K = axisKit(c.axis);
       const t = hit && hit.el === c.el ? hit.index : null;
       const others = c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el));
       others.forEach((r, i) => {
@@ -206,36 +232,38 @@ export function startReorder(opts: {
         if (c.srcIdx >= 0 && origIdx > c.srcIdx) shift -= c.slot;
         if (t != null && i >= t) shift += c.slot;
         shifts.set(r.el, shift);
-        rowShift(r.el, shift);
+        K.rowShift(r.el, shift);
       });
     }
   };
 
   const hitAt = (p: { clientX: number; clientY: number }): ReorderHit | null => {
-    const pointerMain = axis === "y" ? p.clientY : p.clientX;
-    const pointerCross = axis === "y" ? p.clientX : p.clientY;
-    // 横向条带薄（标签/方案 chips ~32px）：纵轴容差放宽，指针微抖不出槽
-    const crossSlack = axis === "x" ? 40 : 0;
     for (const c of ctxs) {
+      const K = axisKit(c.axis);
+      const pointerMain = c.axis === "y" ? p.clientY : p.clientX;
+      const pointerCross = c.axis === "y" ? p.clientX : p.clientY;
+      // 横向条带薄（标签/方案 chips ~32px）：纵轴容差放宽，指针微抖不出槽
+      const crossSlack = c.axis === "x" ? 40 : 0;
       const rectNow = c.el.getBoundingClientRect();
-      const mainNow = mainOf(rectNow);
-      const crossNow = crossOf(rectNow);
+      const mainNow = K.mainOf(rectNow);
+      const crossNow = K.crossOf(rectNow);
+      const crossSize = c.axis === "y" ? rectNow.width : rectNow.height;
       if (
         pointerMain < mainNow ||
-        pointerMain > mainNow + sizeOf(rectNow) ||
+        pointerMain > mainNow + K.sizeOf(rectNow) ||
         pointerCross < crossNow - crossSlack ||
-        pointerCross > crossNow + crossSizeOf(rectNow) + crossSlack
+        pointerCross > crossNow + crossSize + crossSlack
       ) {
         continue;
       }
       const others = c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el));
       if (!others.length) return { el: c.el, index: 0 };
-      // 视觉位 = 起拖布局位 + 容器滚动位移 + 当前让位位移：命中判定与
-      // 指针所见逐像素对齐——变高卡/变宽标签的槽位不再漂移（旧「布局
-      // 最近中心」在塌缩/让位后与视觉位错位一整行，即用户实测的漂移）
-      const scrollShift = mainNow - c.rectMain0;
+      // 视觉位 = 容器现 rect + 行起拖布局位 − 自滚动增量 + 当前让位位移：命中
+      // 判定与指针所见逐像素对齐（祖先滚动已含在「容器现 rect」内；容器自身
+      // scrollTop/scrollLeft 变化 rect 不动，须单独补偿——旧模型此处漂移）
+      const scrollDelta = (c.axis === "y" ? c.el.scrollTop : c.el.scrollLeft) - c.scroll0;
       const vis = others.map((r) => ({
-        main: c.rectMain0 + r.main + scrollShift + (shifts.get(r.el) ?? 0),
+        main: mainNow + r.main - scrollDelta + (shifts.get(r.el) ?? 0),
         size: r.size,
       }));
       if (pointerMain <= vis[0].main) return { el: c.el, index: 0 };
@@ -300,30 +328,37 @@ export function startReorder(opts: {
         return;
       }
       done = true;
-      // 目标插槽矩形（滚动/布局位移修正后的 client 坐标）
+      // 目标插槽矩形（现 rect + 行布局位 − 滚动增量 + 让位位移 → client 坐标，
+      // 与命中判定同源同式）
       let flyDx = 0;
       let flyDy = 0;
       if (hit) {
         const c = ctxs.find((x) => x.el === hit!.el);
         if (c && hit.index != null) {
+          const K = axisKit(c.axis);
           const rectNow = c.el.getBoundingClientRect();
-          const scrollShift = mainOf(rectNow) - c.rectMain0;
+          const scrollDelta = (c.axis === "y" ? c.el.scrollTop : c.el.scrollLeft) - c.scroll0;
           const others = c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el));
           const t = hit.index;
           const prev = t > 0 ? others[t - 1] : null;
           const next = t < others.length ? others[t] : null;
-          // 插槽矩形取视觉位（布局位 + 让位）：与屏幕上可见的槽逐像素一致
+          // 插槽矩形取视觉位（布局位 + 让位 − 滚动增量）：与屏幕上可见的槽逐像素一致
           const visMain = (r: RowSnap) =>
-            c.rectMain0 + r.main + scrollShift + (shifts.get(r.el) ?? 0);
+            K.mainOf(rectNow) + r.main - scrollDelta + (shifts.get(r.el) ?? 0);
           const slotMain = prev
             ? visMain(prev) + prev.size
             : next
               ? visMain(next) - c.slot
-              : c.rectMain0 + scrollShift;
+              : K.mainOf(rectNow);
           const ref = (prev ?? next) as RowSnap | null;
-          const slotCross = crossOf(rectNow) + (ref ? ref.cross : 0);
-          flyDx = axis === "y" ? slotCross - crossOf(srcRect) : slotMain - mainOf(srcRect);
-          flyDy = axis === "y" ? slotMain - mainOf(srcRect) : slotCross - crossOf(srcRect);
+          const slotCross = K.crossOf(rectNow) + (ref ? ref.cross : 0);
+          if (c.axis === "y") {
+            flyDx = slotCross - srcRect.left;
+            flyDy = slotMain - srcRect.top;
+          } else {
+            flyDx = slotMain - srcRect.left;
+            flyDy = slotCross - srcRect.top;
+          }
         }
       }
       float.style.transition = `transform ${FLY}ms ${EASE}`;

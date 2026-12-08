@@ -1,0 +1,511 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="/src/index.css">
+<style>
+  body { background: #f3f4f8; padding: 16px; font-family: system-ui; }
+  .panel { width: 760px; background: var(--np-surface); border: 1px solid var(--np-hairline); border-radius: 10px; padding: 10px; margin-bottom: 18px; }
+  .np-tabbar { width: 640px; }
+  .np-tab-ico { width: 16px; height: 16px; background: #d8dce4; border-radius: 3px; flex: none; }
+  .np-tab-close { flex: none; width: 16px; height: 16px; border: 0; background: transparent; color: var(--np-muted); cursor: pointer; }
+  .np-fav-item-l1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .np-fav-name { font-size: var(--np-font-ui); color: var(--np-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np-ico-slot { width: 18px; height: 18px; background: #d8dce4; border-radius: 3px; flex: none; }
+  pre { font: 11px/1.5 Consolas, monospace; white-space: pre-wrap; }
+  h3 { margin: 4px 0 8px; }
+</style></head><body>
+<h2>排序动效测量 harness</h2>
+
+<div class="panel"><h3>窗格标签（横轴）</h3>
+<div class="np-tabbar" data-tabbar-pane="p1" id="tabbar">
+  <div class="np-tab np-tab-on" data-tab-pane="p1" data-tab-idx="0"><span class="np-tab-ico"></span><span class="np-ellipsis">图片素材</span><button class="np-tab-close">×</button></div>
+  <div class="np-tab" data-tab-pane="p1" data-tab-idx="1"><span class="np-tab-ico"></span><span class="np-ellipsis">PDF 报告（第三批）</span><button class="np-tab-close">×</button></div>
+  <div class="np-tab" data-tab-pane="p1" data-tab-idx="2"><span class="np-tab-ico"></span><span class="np-ellipsis">x-dir-de</span><button class="np-tab-close">×</button></div>
+  <div class="np-tab" data-tab-pane="p1" data-tab-idx="3"><span class="np-tab-ico"></span><span class="np-ellipsis">审计底稿</span><button class="np-tab-close">×</button></div>
+  <div class="np-tab" data-tab-pane="p1" data-tab-idx="4"><span class="np-tab-ico"></span><span class="np-ellipsis">报表</span><button class="np-tab-close">×</button></div>
+</div></div>
+
+<div class="panel"><h3>方案条带（横轴 chips）</h3>
+<div class="np-schemestrip" id="strip">
+  <span class="np-schemestrip-cap">布局方案</span>
+  <div class="np-schemestrip-scroll" id="stripScroll">
+    <button class="np-scheme-chip on" data-ws-name="默认方案"><span class="np-side-thumb"><span class="np-ico-slot"></span></span><span class="np-scheme-name">默认方案</span></button>
+    <button class="np-scheme-chip" data-ws-name="演示方案"><span class="np-side-thumb"><span class="np-ico-slot"></span></span><span class="np-scheme-name">演示方案</span></button>
+    <button class="np-scheme-chip" data-ws-name="单窗格"><span class="np-side-thumb"><span class="np-ico-slot"></span></span><span class="np-scheme-name">单窗格</span></button>
+    <button class="np-scheme-chip" data-ws-name="审计工作台-宽屏双列布局"><span class="np-side-thumb"><span class="np-ico-slot"></span></span><span class="np-scheme-name">审计工作台-宽屏双列布局</span></button>
+    <button class="np-scheme-chip" data-ws-name="财务复核"><span class="np-side-thumb"><span class="np-ico-slot"></span></span><span class="np-scheme-name">财务复核</span></button>
+  </div>
+</div></div>
+
+<div class="panel"><h3>收藏夹（分节纵轴）</h3>
+<div class="np-favcard" style="height:420px"><div class="np-fav-list" id="favList">
+  <div data-fav-sec="组1">
+    <div class="np-fav-grouprow" data-fav-group="组1"><span>组1</span></div>
+    <div class="np-fav-item" data-fav-path="C:/a/total_for_get_risk_stat_output.py"><span class="np-fav-item-l1"><span class="np-ico-slot"></span><span class="np-fav-name">total_for_get_risk_stat_output.py</span></span></div>
+    <div class="np-fav-item" data-fav-path="C:/a/图片素材"><span class="np-fav-item-l1"><span class="np-ico-slot"></span><span class="np-fav-name">图片素材</span></span></div>
+    <div class="np-fav-item" data-fav-path="C:/a/合同扫描件.pdf"><span class="np-fav-item-l1"><span class="np-ico-slot"></span><span class="np-fav-name">合同扫描件.pdf</span></span></div>
+  </div>
+  <div data-fav-sec="__ungrouped__">
+    <div class="np-fav-grouprow" data-fav-group=""><span>未分组</span></div>
+    <div class="np-fav-item" data-fav-path="C:/a/图标设计.png"><span class="np-fav-item-l1"><span class="np-ico-slot"></span><span class="np-fav-name">图标设计.png</span></span></div>
+    <div class="np-fav-item" data-fav-path="C:/a/产品图-01.png"><span class="np-fav-item-l1"><span class="np-ico-slot"></span><span class="np-fav-name">产品图-01.png</span></span></div>
+    <div class="np-fav-item" data-fav-path="C:/a/内控评价报告.pdf"><span class="np-fav-item-l1"><span class="np-ico-slot"></span><span class="np-fav-name">内控评价报告.pdf</span></span></div>
+    <div class="np-fav-item" data-fav-path="C:/a/2026年度审计报告.pdf"><span class="np-fav-item-l1"><span class="np-ico-slot"></span><span class="np-fav-name">2026年度审计报告.pdf</span></span></div>
+    <div class="np-fav-item" data-fav-path="C:/a/2月销售明细.xlsx"><span class="np-fav-item-l1"><span class="np-ico-slot"></span><span class="np-fav-name">2月销售明细.xlsx</span></span></div>
+    <div class="np-fav-item" data-fav-path="C:/a/产品图-02.png"><span class="np-fav-item-l1"><span class="np-ico-slot"></span><span class="np-fav-name">产品图-02.png</span></span></div>
+  </div>
+</div></div></div>
+
+<pre id="out">running...</pre>
+
+<script>window.flushSync = (fn) => fn();
+"use strict";
+(() => {
+  const EASE = "cubic-bezier(.2,0,0,1)";
+  const DUR = 180;
+  const FLY = 140;
+  const COLLAPSE_SCALE = 0.04;
+  const axisKit = (a) => ({
+    mainOf: (r) => a === "y" ? r.top : r.left,
+    crossOf: (r) => a === "y" ? r.left : r.top,
+    sizeOf: (r) => a === "y" ? r.height : r.width,
+    rowShift: (el, v) => {
+      el.style.transform = a === "y" ? `translateY(${v}px)` : `translateX(${v}px)`;
+    }
+  });
+  function startReorder(opts) {
+    const axis = opts.axis ?? "y";
+    const hideEls = opts.hideEls ?? [];
+    const reflowOn = opts.reflow !== false;
+    const isHidden = (el) => hideEls.includes(el);
+    const srcEl = opts.srcEl;
+    const srcRect = srcEl.getBoundingClientRect();
+    const defs = typeof opts.containers === "function" ? opts.containers() : opts.containers;
+    const ctxs = [];
+    for (const def of defs) {
+      const el = typeof def.el === "function" ? def.el() : def.el;
+      if (!el) continue;
+      const K = axisKit(def.axis ?? axis);
+      const rect = el.getBoundingClientRect();
+      const rows = [];
+      let srcIdx = -1;
+      def.rows().forEach((r) => {
+        const rr = r.getBoundingClientRect();
+        if (r === srcEl) srcIdx = rows.length;
+        rows.push({
+          el: r,
+          main: K.mainOf(rr) - K.mainOf(rect),
+          size: K.sizeOf(rr),
+          cross: K.crossOf(rr) - K.crossOf(rect)
+        });
+      });
+      let slot = 0;
+      if (srcIdx >= 0 && rows.length > 1) {
+        const s = rows[srcIdx];
+        const gap = rows[srcIdx + 1] ? rows[srcIdx + 1].main - s.main - s.size : rows[srcIdx - 1] ? s.main - rows[srcIdx - 1].main - rows[srcIdx - 1].size : 0;
+        slot = Math.max(0, K.sizeOf(srcRect) + gap);
+      } else if (srcIdx < 0 && rows.length > 1) {
+        slot = Math.max(0, K.sizeOf(srcRect) + (rows[1].main - rows[0].main - rows[0].size));
+      }
+      ctxs.push({
+        el,
+        def,
+        axis: def.axis ?? axis,
+        rows,
+        srcIdx,
+        slot,
+        scroll0: (def.axis ?? axis) === "x" ? el.scrollLeft : el.scrollTop
+      });
+    }
+    const float = srcEl.cloneNode(true);
+    float.classList.add("np-rfloat");
+    float.style.width = `${srcRect.width}px`;
+    float.style.height = `${srcRect.height}px`;
+    float.style.left = `${srcRect.left}px`;
+    float.style.top = `${srcRect.top}px`;
+    if (opts.badge) {
+      const b = document.createElement("span");
+      b.className = "np-rfloat-badge";
+      b.textContent = opts.badge;
+      float.appendChild(b);
+    }
+    document.body.appendChild(float);
+    const follow = (p) => {
+      const dx = p.clientX - opts.pointer.clientX;
+      const dy = p.clientY - opts.pointer.clientY;
+      float.style.transform = `translate(${dx}px, ${dy}px) scale(0.96)`;
+    };
+    follow(opts.pointer);
+    const srcAxis = ctxs.find((c) => c.srcIdx >= 0)?.axis ?? axis;
+    const collapse = (el) => {
+      el.style.transition = `transform ${DUR}ms ${EASE}, opacity ${DUR}ms ${EASE}`;
+      el.style.transform = srcAxis === "y" ? `scaleY(${COLLAPSE_SCALE})` : `scaleX(${COLLAPSE_SCALE})`;
+      el.style.opacity = "0";
+    };
+    const uncollapse = (el) => {
+      el.style.transition = "";
+      el.style.transform = "";
+      el.style.opacity = "";
+    };
+    if (reflowOn) {
+      ctxs.forEach(
+        (c) => c.rows.forEach((r) => {
+          r.el.style.transition = `transform ${DUR}ms ${EASE}, opacity ${DUR}ms ${EASE}`;
+        })
+      );
+    }
+    collapse(srcEl);
+    hideEls.forEach((el) => {
+      el.style.transition = `opacity ${DUR}ms ${EASE}`;
+      el.style.opacity = "0.3";
+    });
+    let hit = null;
+    let done = false;
+    const shifts = /* @__PURE__ */ new Map();
+    const applyReflow = () => {
+      if (!reflowOn) return;
+      for (const c of ctxs) {
+        const K = axisKit(c.axis);
+        const t = hit && hit.el === c.el ? hit.index : null;
+        const others = c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el));
+        others.forEach((r, i) => {
+          const origIdx = c.rows.indexOf(r);
+          let shift = 0;
+          if (c.srcIdx >= 0 && origIdx > c.srcIdx) shift -= c.slot;
+          if (t != null && i >= t) shift += c.slot;
+          shifts.set(r.el, shift);
+          K.rowShift(r.el, shift);
+        });
+      }
+    };
+    const hitAt = (p) => {
+      for (const c of ctxs) {
+        const K = axisKit(c.axis);
+        const pointerMain = c.axis === "y" ? p.clientY : p.clientX;
+        const pointerCross = c.axis === "y" ? p.clientX : p.clientY;
+        const crossSlack = c.axis === "x" ? 40 : 0;
+        const rectNow = c.el.getBoundingClientRect();
+        const mainNow = K.mainOf(rectNow);
+        const crossNow = K.crossOf(rectNow);
+        const crossSize = c.axis === "y" ? rectNow.width : rectNow.height;
+        if (pointerMain < mainNow || pointerMain > mainNow + K.sizeOf(rectNow) || pointerCross < crossNow - crossSlack || pointerCross > crossNow + crossSize + crossSlack) {
+          continue;
+        }
+        const others = c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el));
+        if (!others.length) return { el: c.el, index: 0 };
+        const scrollDelta = (c.axis === "y" ? c.el.scrollTop : c.el.scrollLeft) - c.scroll0;
+        const vis = others.map((r) => ({
+          main: mainNow + r.main - scrollDelta + (shifts.get(r.el) ?? 0),
+          size: r.size
+        }));
+        if (pointerMain <= vis[0].main) return { el: c.el, index: 0 };
+        const last = vis[vis.length - 1];
+        if (pointerMain >= last.main + last.size) return { el: c.el, index: vis.length };
+        for (let i = 0; i < vis.length; i++) {
+          const row = vis[i];
+          if (pointerMain < row.main) return { el: c.el, index: i };
+          if (pointerMain < row.main + row.size) {
+            return {
+              el: c.el,
+              index: pointerMain < row.main + row.size / 2 ? i : i + 1
+            };
+          }
+        }
+        return { el: c.el, index: vis.length };
+      }
+      return null;
+    };
+    return {
+      move(p) {
+        if (done) return null;
+        follow(p);
+        hit = hitAt(p);
+        applyReflow();
+        return hit;
+      },
+      setIndex(el, index) {
+        if (done) return;
+        hit = { el, index };
+        applyReflow();
+      },
+      setAppend(el) {
+        if (done) return;
+        const c = ctxs.find((x) => x.el === el);
+        if (!c) return;
+        hit = {
+          el,
+          index: c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el)).length
+        };
+        applyReflow();
+      },
+      clearHit() {
+        if (done) return;
+        hit = null;
+        applyReflow();
+      },
+      setFloatMode(mode) {
+        if (done) return;
+        float.classList.toggle("np-rfloat-remove", mode === "remove");
+      },
+      lastHit() {
+        return hit;
+      },
+      land(commit, resolveSrc) {
+        if (done) return;
+        if (hit && !ctxs.some((x) => x.el === hit.el)) {
+          this.restore();
+          return;
+        }
+        done = true;
+        let flyDx = 0;
+        let flyDy = 0;
+        if (hit) {
+          const c = ctxs.find((x) => x.el === hit.el);
+          if (c && hit.index != null) {
+            const K = axisKit(c.axis);
+            const rectNow = c.el.getBoundingClientRect();
+            const scrollDelta = (c.axis === "y" ? c.el.scrollTop : c.el.scrollLeft) - c.scroll0;
+            const others = c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el));
+            const t = hit.index;
+            const prev = t > 0 ? others[t - 1] : null;
+            const next = t < others.length ? others[t] : null;
+            const visMain = (r) => K.mainOf(rectNow) + r.main - scrollDelta + (shifts.get(r.el) ?? 0);
+            const slotMain = prev ? visMain(prev) + prev.size : next ? visMain(next) - c.slot : K.mainOf(rectNow);
+            const ref = prev ?? next;
+            const slotCross = K.crossOf(rectNow) + (ref ? ref.cross : 0);
+            if (c.axis === "y") {
+              flyDx = slotCross - srcRect.left;
+              flyDy = slotMain - srcRect.top;
+            } else {
+              flyDx = slotMain - srcRect.left;
+              flyDy = slotCross - srcRect.top;
+            }
+          }
+        }
+        float.style.transition = `transform ${FLY}ms ${EASE}`;
+        float.style.transform = `translate(${flyDx}px, ${flyDy}px) scale(0.96)`;
+        window.setTimeout(() => {
+          flushSync(commit);
+          const newSrc = resolveSrc() ?? srcEl;
+          ctxs.forEach(
+            (c) => c.rows.forEach((r) => {
+              r.el.style.transition = "none";
+              r.el.style.transform = "";
+              if (r.el !== newSrc) r.el.style.opacity = "";
+            })
+          );
+          hideEls.forEach((el) => {
+            el.style.transition = "none";
+            el.style.opacity = "";
+          });
+          newSrc.style.transition = "none";
+          newSrc.style.transform = "";
+          newSrc.style.opacity = "0";
+          void newSrc.offsetWidth;
+          float.remove();
+          newSrc.style.transition = `opacity ${DUR}ms ${EASE}`;
+          newSrc.style.opacity = "";
+          window.setTimeout(() => {
+            newSrc.style.transition = "";
+            ctxs.forEach(
+              (c) => c.rows.forEach((r) => {
+                r.el.style.transition = "";
+              })
+            );
+            hideEls.forEach((el) => {
+              el.style.transition = "";
+            });
+          }, DUR + 20);
+        }, FLY + 10);
+      },
+      restore() {
+        if (done) return;
+        done = true;
+        float.style.transition = `transform ${FLY}ms ${EASE}`;
+        float.style.transform = "translate(0, 0) scale(0.96)";
+        window.setTimeout(() => {
+          float.remove();
+          uncollapse(srcEl);
+          hideEls.forEach((el) => {
+            el.style.transition = "";
+            el.style.opacity = "";
+          });
+          ctxs.forEach(
+            (c) => c.rows.forEach((r) => {
+              r.el.style.transition = "";
+              r.el.style.transform = "";
+            })
+          );
+        }, FLY + 10);
+      }
+    };
+  }
+  globalThis.startReorder = startReorder;
+})();
+</script>
+<script>
+(async () => {
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+const fire = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, {
+  bubbles: true, cancelable: true, composed: true, pointerId: 7,
+  button: type === "pointermove" ? -1 : 0, clientX: x, clientY: y,
+}));
+const lines = [];
+const M = (v) => Math.round(v);
+
+function visibleGap(listEl, rowSel, srcEl, axis) {
+  const m = axis === "x" ? "left" : "top";
+  const e = axis === "x" ? "right" : "bottom";
+  const others = $$(rowSel, listEl).filter((x) => x !== srcEl).map((x) => x.getBoundingClientRect());
+  let gap = null;
+  for (let i = 0; i < others.length - 1; i++) {
+    const sp = others[i + 1][m] - others[i][e];
+    if (!gap || sp > gap.sp) gap = { sp, c: (others[i][e] + others[i + 1][m]) / 2 };
+  }
+  return gap;
+}
+
+async function scenario(label, fn) {
+  try { await fn(); } catch (e) { lines.push("== " + label + " ERROR ==\n" + ((e && e.stack) || e)); }
+  await sleep(320);
+}
+
+// ① 标签（横轴）：胶囊出生位 + 稳态插槽跟手
+await scenario("tabs-fixed", async () => {
+  const bar = document.getElementById("tabbar");
+  const src = $$("[data-tab-pane]", bar)[2];
+  const r = src.getBoundingClientRect();
+  const gx = r.left + 50, gy = r.top + 14;
+  fire(src, "pointerdown", gx, gy);
+  await sleep(30);
+  fire(src, "pointermove", gx + 4, gy);
+  const session = startReorder({
+    srcEl: src, containers: [{ el: bar, rows: () => $$("[data-tab-pane]", bar) }],
+    axis: "x", pointer: { clientX: gx + 4, clientY: gy },
+  });
+  await sleep(200);
+  const f = document.querySelector(".np-rfloat").getBoundingClientRect();
+  lines.push("== tabs-fixed ==");
+  lines.push("胶囊出生位: src=[" + M(r.left) + "," + M(r.top) + "] float=[" + M(f.left) + "," + M(f.top) + "] " +
+    (Math.abs(f.left - r.left) < 3 && Math.abs(f.top - r.top) < 3 ? "OK" : "错位!"));
+  const rec = [];
+  for (let i = 1; i <= 5; i++) {
+    const px = r.left + 30 + i * 60, py = gy;
+    fire(src, "pointermove", px, py);
+    const hit = session.move({ clientX: px, clientY: py });
+    await sleep(220);
+    const fc = document.querySelector(".np-rfloat").getBoundingClientRect();
+    const gap = visibleGap(bar, "[data-tab-pane]", src, "x");
+    rec.push("pX=" + M(px) + " hit=" + (hit ? hit.index : "null") +
+      (gap ? " slotC=" + M(gap.c) + " slotOff=" + M(gap.c - px) + " slotW=" + M(gap.sp) : " noGap") +
+      " capDx=" + M(fc.left + fc.width / 2 - px) + " capDy=" + M(fc.top + fc.height / 2 - py));
+  }
+  lines.push(rec.join("\n"));
+  session.restore();
+  await sleep(320);
+});
+
+// ② 自滚动清单（FileQueue 口径）：拖拽中滚动，指针不动命中不得漂移
+await scenario("selfscroll-fixed", async () => {
+  const panel = document.createElement("div");
+  panel.className = "panel";
+  panel.innerHTML = '<h3>ss</h3><div class="np-pdfmlist" id="sslist4"></div>';
+  document.body.appendChild(panel);
+  const list = document.getElementById("sslist4");
+  list.innerHTML = Array.from({ length: 12 }, (_, i) =>
+    '<div data-row="' + i + '" class="np-pdfmlist-item"><span class="np-pdfmlist-grip">⋮</span><span>文件' + i + '.pdf</span><span class="np-pdfmlist-pos">' + (i + 1) + '</span></div>').join("");
+  const rows = () => $$("[data-row]", list);
+  const src = rows()[1];
+  const r = src.getBoundingClientRect();
+  const gx = r.left + 50, gy = r.top + 14;
+  fire(src, "pointerdown", gx, gy);
+  await sleep(30);
+  fire(src, "pointermove", gx, gy + 4);
+  const session = startReorder({ srcEl: src, containers: [{ el: list, rows }], pointer: { clientX: gx, clientY: gy + 4 } });
+  const pMid = { clientX: gx, clientY: list.getBoundingClientRect().top + 90 };
+  fire(src, "pointermove", pMid.clientX, pMid.clientY);
+  const hit1 = session.move(pMid);
+  await sleep(220);
+  const g1 = visibleGap(list, "[data-row]", src, "y");
+  lines.push("== selfscroll-fixed ==");
+  lines.push("scroll0: hit=" + (hit1 ? hit1.index : "null") + " slotOff=" + (g1 ? M(g1.c - pMid.clientY) : "?") + " slotW=" + (g1 ? M(g1.sp) : "?"));
+  list.scrollTop += 60;
+  await sleep(50);
+  const hit2 = session.move(pMid);
+  await sleep(220);
+  const g2 = visibleGap(list, "[data-row]", src, "y");
+  lines.push("scrollTop+60（指针未动）: hit=" + (hit2 ? hit2.index : "null") + " slotOff=" + (g2 ? M(g2.c - pMid.clientY) : "?") + " " +
+    (hit1 === hit2 && g1 && g2 && Math.abs((g1.c - pMid.clientY) - (g2.c - pMid.clientY)) < 3 ? "OK 不漂移" : "漂移!"));
+  session.restore();
+  await sleep(320);
+  panel.remove();
+});
+
+// ③ 定制页工具栏（混轴修复后）：命中随指针 X 变化、插槽横向开启
+await scenario("tbar-fixed", async () => {
+  const panel = document.createElement("div");
+  panel.className = "panel";
+  panel.innerHTML = '<h3>tbar</h3><div class="np-menued-tbar" id="tb4"><div class="np-menued-tbtn" data-toolbar-row="a">后退</div><div class="np-menued-tbtn" data-toolbar-row="b">前进</div><div class="np-menued-taddr" data-toolbar-row="c">地址框</div><div class="np-menued-tbtn" data-toolbar-row="d">上级</div></div>';
+  document.body.appendChild(panel);
+  const tb = document.getElementById("tb4");
+  const rows = () => $$("[data-toolbar-row]", tb);
+  const src = rows()[0];
+  const r = src.getBoundingClientRect();
+  const gx = r.left + r.width / 2, gy = r.top + r.height / 2;
+  fire(src, "pointerdown", gx, gy);
+  await sleep(30);
+  fire(src, "pointermove", gx + 4, gy);
+  const session = startReorder({
+    srcEl: src, containers: [{ el: tb, rows, axis: "x" }],
+    pointer: { clientX: gx + 4, clientY: gy },
+  });
+  const rec = [];
+  for (const tx of [r.right + 30, r.right + 100, r.right + 170, r.right + 240]) {
+    fire(src, "pointermove", tx, gy);
+    const hit = session.move({ clientX: tx, clientY: gy });
+    await sleep(220);
+    const tfs = rows().filter((x) => x !== src).map((x) => x.style.transform || "-");
+    const gap = visibleGap(tb, "[data-toolbar-row]", src, "x");
+    rec.push("pX=" + M(tx) + " hit=" + (hit ? hit.index : "null") + " tf=[" + tfs.join(",") + "]" +
+      (gap ? " slotC=" + M(gap.c) + " slotOff=" + M(gap.c - tx) + " slotW=" + M(gap.sp) : " noGap"));
+  }
+  lines.push("== tbar-fixed ==\n" + rec.join("\n"));
+  session.restore();
+  await sleep(320);
+  panel.remove();
+});
+
+// ④ 收藏夹回归（纵轴稳态应保持正确）
+await scenario("fav-regress", async () => {
+  const secs = $$("[data-fav-sec]");
+  const src = $$('[data-fav-path="C:/a/内控评价报告.pdf"]')[0];
+  const r = src.getBoundingClientRect();
+  const gx = r.left + r.width / 2;
+  fire(src, "pointerdown", gx, r.top + 14);
+  await sleep(30);
+  fire(src, "pointermove", gx + 4, r.top + 14);
+  const session = startReorder({
+    srcEl: src,
+    containers: secs.map((sec) => ({ el: sec, rows: () => $$(".np-fav-item", sec) })),
+    pointer: { clientX: gx + 4, clientY: r.top + 14 },
+  });
+  const rec = [];
+  for (let i = 1; i <= 4; i++) {
+    const py = r.top + 10 + i * 28;
+    fire(src, "pointermove", gx, py);
+    const hit = session.move({ clientX: gx, clientY: py });
+    await sleep(220);
+    const gap = visibleGap(secs[1], ".np-fav-item", src, "y");
+    rec.push("pY=" + M(py) + " hit=" + (hit ? hit.index : "null") +
+      (gap ? " slotOff=" + M(gap.c - py) + " slotW=" + M(gap.sp) : " noGap"));
+  }
+  lines.push("== fav-regress ==\n" + rec.join("\n"));
+  session.restore();
+  await sleep(320);
+});
+
+document.getElementById("out").textContent = lines.join("\n\n");
+window.__MEASURE_DONE = true;
+
+})().catch(e => { document.getElementById("out").textContent = "DRIVER ERROR: " + (e && e.stack); });
+</script>
+</body>

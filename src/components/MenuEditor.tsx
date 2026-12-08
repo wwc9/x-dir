@@ -736,6 +736,9 @@ export function MenuEditor() {
               el: () => tbar,
               rows: () =>
                 Array.from(tbar?.querySelectorAll<HTMLElement>("[data-toolbar-row]") ?? []),
+              // 工具栏 = 横向条带（模拟窗格 np-nav）：混轴会话按容器声明覆盖，
+              // 否则按会话纵轴建模时命中恒错、插槽永不开启（2026-12-09 实测）
+              axis: "x",
             },
           ],
           pointer: { clientX: e.clientX, clientY: e.clientY },
