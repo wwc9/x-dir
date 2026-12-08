@@ -63,9 +63,24 @@ const HISTORY_SHOW_MAX = 20;
  *  入口（2026-11-18 用户定案「左段图标隐藏后纳入更多按钮」）；各项并入
  *  菜单的档位与对应按钮的 CSS 收纳档同值。档位在 TSX 侧算是因为弹层经
  *  portal 挂 body，容器查询够不着 portal 内容 */
-const TB_MORE_AT = 900; // 更多钮出现 = 快捷组收纳档
-const TB_MORE_POP = 780; // 弹层三件套（浏览记录/布局预设/面板显示）并入菜单档
-const TB_MORE_SEARCH = 280; // 全盘搜索并入菜单档
+/** 顶栏图标逐个收纳档（2026-12-08 用户需求「随宽度减少逐个收纳/隐藏图标」，
+ *  取代旧「按组同收」梯度）：键 = 收纳序（低频先收），值 = 顶栏 content-box
+ *  CSS 宽 ≤值 时该钮隐藏并入「更多」菜单；index.css「顶栏渐进收纳」段同名
+ *  data-tb 档同值，改一处必须改另一处。「更多」钮出现档 = 表内最小值。
+ *  右段不进表：关于钮 ≤640（.np-about-btn，档不变）、显示与外观 ≤780
+ *  （tb-sys，原 np-pop-trigger 组收档平移）、设置/窗口控制永不收纳。 */
+const TB_HIDE_AT: Record<string, number> = {
+  stats: 1120, // 使用统计
+  customize: 1040, // 定制（会话组空 → 组界分隔线 tb-sep-sess 同档收）
+  calendar: 960, // 工作日历
+  clipboard: 880, // 剪贴板历史
+  camera: 800, // 截图（搜索捕获组空 → 组界分隔线 tb-sep-cap 同档收）
+  panels: 720, // 面板显示
+  presets: 640, // 布局预设
+  history: 560, // 浏览记录
+  gsearch: 280, // 全盘搜索（深水档左段最后一钮）
+};
+const TB_MORE_AT = Math.min(...Object.values(TB_HIDE_AT)); // 更多钮出现 = 首个收纳档
 const TB_FLOOR = 250; // 物理下限：更多钮自身隐藏
 
 
@@ -164,11 +179,16 @@ export function TitleBar() {
     return () => ro.disconnect();
   }, []);
 
-  // 更多钮档位（与 index.css 收纳梯度同名档，常量见 TB_MORE_*）：出现区间
-  // = 快捷组收纳档 → 物理下限之前；各功能项并入档与对应按钮的 CSS 收纳档同值
+  // 更多钮档位（与 index.css 收纳梯度同名档，阈值见 TB_HIDE_AT 表）：出现区间
+  // = 首个收纳档 → 物理下限之前；菜单逐项并入档与对应按钮的 CSS 收纳档同值
   const moreShown = tbW > TB_FLOOR && tbW <= TB_MORE_AT;
-  const morePop = moreShown && tbW <= TB_MORE_POP;
-  const moreSearch = moreShown && tbW <= TB_MORE_SEARCH;
+  const tbHidden = (k: string) => moreShown && tbW <= (TB_HIDE_AT[k] ?? 0);
+  const hPop =
+    tbHidden("history") || tbHidden("presets") || tbHidden("panels");
+  const hCap =
+    tbHidden("gsearch") || tbHidden("camera") || tbHidden("clipboard");
+  const hSess =
+    tbHidden("calendar") || tbHidden("customize") || tbHidden("stats");
 
   // ── 弹层按钮悬浮打开（2026-10-17）：浏览记录/收藏夹/布局预设悬浮即开 ──
   // 关闭 = 指针离开按钮与弹层（共享宽限 DENSITY.hoverCloseMs，横穿缝隙不闪跳），
@@ -259,8 +279,9 @@ export function TitleBar() {
         <BrandLogo />
       </span>
       <span className="np-title">X-Dir</span>
-      {/* 分隔线随弹层组同收（data-tb=pop，≤780）：组界消失线不留孤儿 */}
-      <span className="np-tb-sep" aria-hidden data-tb="pop" />
+      {/* 段首分隔线（logo/标题 | 弹层组）：随弹层组清空同收（data-tb=
+          tb-sep-lead，≤560 浏览记录收罄档），组界消失线不留孤儿 */}
+      <span className="np-tb-sep" aria-hidden data-tb="tb-sep-lead" />
 
       <PopoverNext
         isOpen={histOpen}
@@ -314,6 +335,7 @@ export function TitleBar() {
           minimal
           size="small"
           className="np-pop-trigger"
+          data-tb="tb-history"
           icon={ic(History)}
           active={histOpen}
           data-tip={t("浏览记录")}
@@ -354,6 +376,7 @@ export function TitleBar() {
           minimal
           size="small"
           className="np-pop-trigger"
+          data-tb="tb-presets"
           icon={ic(LayoutTemplate)}
           active={presetOpen}
           data-tip={t("窗格布局预设")}
@@ -371,8 +394,8 @@ export function TitleBar() {
 
       {/* 面板显示合并开关（2026-12-08 用户需求）：导航树/收藏夹/暂存区/布局
           方案栏四枚独立按钮合并为单钮，悬浮弹四行 Switch 面板（np-qs 同款）；
-          同日「3个3个一组」回正归入弹层组第三钮——本体随 np-pop-trigger
-          ≤780 收纳，更多菜单四开关项同档（morePop）出现 */}
+          同日「3个3个一组」回正归入弹层组第三钮——本体随 tb-panels 档收纳，
+          更多菜单四开关项同档出现 */}
       <PopoverNext
         isOpen={panelOpen}
         onClose={() => setPanelOpen(false)}
@@ -434,6 +457,7 @@ export function TitleBar() {
           minimal
           size="small"
           className="np-pop-trigger"
+          data-tb="tb-panels"
           icon={ic(PanelsLeftBottom)}
           active={panelOpen}
           aria-label={t("面板显示")}
@@ -453,15 +477,15 @@ export function TitleBar() {
 
       {/* 语义分组分隔：弹层组 | 搜索与捕获组（2026-12-08 用户需求「3个3个一组」：
           浏览记录/布局预设/面板显示 | 全盘搜索/截图/剪贴板历史 | 工作日历/定制/
-          使用统计；data-tb=pop 随弹层组同收 ≤780） */}
-      <span className="np-tb-sep" aria-hidden data-tb="pop" />
+          使用统计；data-tb=tb-sep-cap 随搜索捕获组清空同收 ≤800） */}
+      <span className="np-tb-sep" aria-hidden data-tb="tb-sep-cap" />
 
       {/* 全盘搜索（深水档左段最后一钮，2026-11-18 用户定案三段结构不灭的落点） */}
       <Button
         minimal
         size="small"
         icon={ic(Search)}
-        data-tb="search"
+        data-tb="tb-gsearch"
         active={gsearchOpen}
         aria-label={t("全盘搜索")}
         data-tip={t("全盘搜索")} data-kbd={gsearchHotkey}
@@ -479,7 +503,7 @@ export function TitleBar() {
         minimal
         size="small"
         icon={ic(Camera)}
-        data-tb="quick"
+        data-tb="tb-camera"
         aria-label={t("截图")}
         data-tip={t("截图")} data-kbd={shotEnabled ? shotHotkey : undefined}
         onClick={() => {
@@ -494,7 +518,7 @@ export function TitleBar() {
         minimal
         size="small"
         icon={ic(ClipboardList)}
-        data-tb="quick"
+        data-tb="tb-clipboard"
         aria-label={t("剪贴板历史")}
         data-tip={t("剪贴板历史")} data-kbd={cliphistHotkey}
         onClick={() => {
@@ -503,8 +527,9 @@ export function TitleBar() {
       />
 
       {/* 语义分组分隔：搜索与捕获组 | 会话工具组（2026-11-14 用户定案 3/3/3，
-          2026-12-08「3个3个一组」回正；data-tb=quick 随组同收，≤900 先撤） */}
-      <span className="np-tb-sep" aria-hidden data-tb="quick" />
+          2026-12-08「3个3个一组」回正；data-tb=tb-sep-sess 随会话组清空同收
+          ≤960 工作日历收罄档） */}
+      <span className="np-tb-sep" aria-hidden data-tb="tb-sep-sess" />
 
       {/* 工作日历（2026-11-13）：与系统热键同入口的开/关整页；按钮不受
           calendarEnabled 门控（热键可关，手动入口常开），键帽只在热键启用时展示 */}
@@ -512,7 +537,7 @@ export function TitleBar() {
         minimal
         size="small"
         icon={ic(CalendarDays)}
-        data-tb="quick"
+        data-tb="tb-calendar"
         active={calendarOpen}
         aria-label={t("工作日历")}
         data-tip={t("工作日历")} data-kbd={calendarEnabled ? calendarHotkey : undefined}
@@ -527,7 +552,7 @@ export function TitleBar() {
         minimal
         size="small"
         icon={ic(WandSparkles)}
-        data-tb="quick"
+        data-tb="tb-customize"
         active={menuPage}
         aria-label={t("定制")}
         data-tip={t("定制右键菜单与工具栏")}
@@ -545,7 +570,7 @@ export function TitleBar() {
         minimal
         size="small"
         icon={ic(ChartColumn)}
-        data-tb="quick"
+        data-tb="tb-stats"
         active={statsOpen}
         aria-label={t("使用统计")}
         data-tip={t("使用统计")}
@@ -557,10 +582,9 @@ export function TitleBar() {
       />
 
       {/* 更多（2026-11-18 用户定案：左段图标被收纳后并入此钮保住入口）。
-          点按开合（非悬浮），项随收纳档位并入：≤780 弹层组三件（浏览记录/
-          布局预设子菜单 + 面板显示四开关）、≤280 全盘搜索；截图/剪贴板/
-          日历/定制/统计恒在（更多钮只出现在快捷组收纳档之后）。宽度驱动见
-          TB_MORE_* 常量 */}
+          点按开合（非悬浮），项随各自收纳档逐个并入（tbHidden = 顶栏宽 ≤
+          TB_HIDE_AT 档）；菜单项序 = 顶栏钮序，组间分隔线按两侧并入情况
+          出现。宽度驱动见 TB_HIDE_AT 表 */}
       {moreShown && (
         <PopoverNext
           isOpen={moreOpen}
@@ -569,7 +593,7 @@ export function TitleBar() {
           arrow={false}
           content={
             <Menu>
-              {morePop && (
+              {tbHidden("history") && (
                 <MenuItem icon={ic(History)} text={t("浏览记录")}>
                   {recentFolders.length === 0 && (
                     <MenuItem text={t("暂无浏览记录")} disabled />
@@ -607,7 +631,7 @@ export function TitleBar() {
                   )}
                 </MenuItem>
               )}
-              {morePop && (
+              {tbHidden("presets") && (
                 <MenuItem icon={ic(LayoutTemplate)} text={t("窗格布局预设")}>
                   {PRESET_LIST.map((p) => (
                     <MenuItem
@@ -622,7 +646,7 @@ export function TitleBar() {
                   ))}
                 </MenuItem>
               )}
-              {morePop && (
+              {tbHidden("panels") && (
                 <MenuItem icon={ic(PanelsLeftBottom)} text={t("面板显示")}>
                   <MenuItem
                     icon={ic(FolderTree)}
@@ -662,8 +686,8 @@ export function TitleBar() {
                   />
                 </MenuItem>
               )}
-              {morePop && <MenuDivider />}
-              {moreSearch && (
+              {(hPop && (hCap || hSess)) && <MenuDivider />}
+              {tbHidden("gsearch") && (
                 <MenuItem
                   icon={ic(Search)}
                   text={t("全盘搜索")}
@@ -674,49 +698,60 @@ export function TitleBar() {
                   }}
                 />
               )}
-              {moreSearch && <MenuDivider />}
-              <MenuItem
-                icon={ic(Camera)}
-                text={t("截图")}
-                onClick={() => {
-                  setMoreOpen(false);
-                  void api.shotBegin().catch((e) => useUi.getState().toast(String(e), "error"));
-                }}
-              />
-              <MenuItem
-                icon={ic(ClipboardList)}
-                text={t("剪贴板历史")}
-                onClick={() => {
-                  setMoreOpen(false);
-                  void api.cliphistToggle().catch((e) => useUi.getState().toast(String(e), "error"));
-                }}
-              />
-              <MenuItem
-                icon={ic(CalendarDays)}
-                text={t("工作日历")}
-                onClick={() => {
-                  setMoreOpen(false);
-                  if (calendarOpen) useUi.getState().closeCalendar();
-                  else useUi.getState().openCalendar();
-                }}
-              />
-              <MenuItem
-                icon={ic(WandSparkles)}
-                text={t("定制")}
-                onClick={() => {
-                  setMoreOpen(false);
-                  if (menuPage) useUi.getState().closeMenuPage();
-                  else useUi.getState().openMenuPage();
-                }}
-              />
-              <MenuItem
-                icon={ic(ChartColumn)}
-                text={t("使用统计")}
-                onClick={() => {
-                  setMoreOpen(false);
-                  useUi.getState().openStatsPage();
-                }}
-              />
+              {tbHidden("gsearch") && <MenuDivider />}
+              {tbHidden("camera") && (
+                <MenuItem
+                  icon={ic(Camera)}
+                  text={t("截图")}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void api.shotBegin().catch((e) => useUi.getState().toast(String(e), "error"));
+                  }}
+                />
+              )}
+              {tbHidden("clipboard") && (
+                <MenuItem
+                  icon={ic(ClipboardList)}
+                  text={t("剪贴板历史")}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void api.cliphistToggle().catch((e) => useUi.getState().toast(String(e), "error"));
+                  }}
+                />
+              )}
+              {((tbHidden("camera") || tbHidden("clipboard") || tbHidden("gsearch")) && hSess) && <MenuDivider />}
+              {tbHidden("calendar") && (
+                <MenuItem
+                  icon={ic(CalendarDays)}
+                  text={t("工作日历")}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    if (calendarOpen) useUi.getState().closeCalendar();
+                    else useUi.getState().openCalendar();
+                  }}
+                />
+              )}
+              {tbHidden("customize") && (
+                <MenuItem
+                  icon={ic(WandSparkles)}
+                  text={t("定制")}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    if (menuPage) useUi.getState().closeMenuPage();
+                    else useUi.getState().openMenuPage();
+                  }}
+                />
+              )}
+              {tbHidden("stats") && (
+                <MenuItem
+                  icon={ic(ChartColumn)}
+                  text={t("使用统计")}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    useUi.getState().openStatsPage();
+                  }}
+                />
+              )}
             </Menu>
           }
         >
@@ -899,6 +934,7 @@ export function TitleBar() {
           minimal
           size="small"
           className="np-pop-trigger"
+          data-tb="tb-sys"
           icon={ic(VenetianMask)}
           active={qsOpen}
           aria-label={t("显示与外观")}

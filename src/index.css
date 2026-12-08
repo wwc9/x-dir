@@ -1520,23 +1520,69 @@ body:has(
   white-space: nowrap;
 }
 /* 顶栏渐进收纳（容器查询，宽度 = 顶栏实际 CSS 宽）。2026-11-18 用户定案：
-   左段图标收纳后并入「更多」聚合钮（TSX 条件渲染，档位常量 TB_MORE_* 与
-   本段同名档同值，改一处必须改另一处），深水档仍保三段 = logo | 更多钮 |
-   右侧图标区（设置/窗口控制）；分组分隔线挂同名 data-tb 随组同收（孤儿
-   分隔线防护）。左段三组各三钮（2026-12-08 用户需求「3个3个一组」回正
-   三三制：弹层组 | 搜索与捕获组 | 会话工具组），收纳梯度：
+   左段图标收纳后并入「更多」聚合钮（TSX 条件渲染，档位常量 TB_HIDE_AT 与
+   本段同名 data-tb 档同值，改一处必须改另一处），深水档仍保三段 = logo | 更多钮 |
+   右侧图标区（设置/窗口控制）。2026-12-08 用户需求「随宽度减少逐个收纳/
+   隐藏图标」：由旧「按组同收」改为逐钮阈值——低频先收（统计→定制→日历→
+   剪贴板→截图→面板显示→布局预设→浏览记录→全盘搜索），组界分隔线随其
+   右侧相邻组清空档同收（孤儿线防护）：
+   ≤1120 收使用统计（「更多」钮出现 = 首个收纳档）；
+   ≤1040 收定制；≤960 收工作日历 + 捕获|会话组界线（tb-sep-sess）；
+   ≤880 收剪贴板历史；≤800 收截图 + 弹层|捕获组界线（tb-sep-cap）；
+   ≤720 收面板显示；≤640 收布局预设；≤560 收浏览记录 + 段首线（tb-sep-lead）；
+   ≤640 收关于钮；≤780 收显示与外观（tb-sys，原 np-pop-trigger 组收档平移）；
    ≤1000 撤中段灵动岛（路径/选中信息在状态条与面包屑均有冗余）+ 右轨转 auto；
-   ≤900 收捕获钮（截图/剪贴板历史）+ 会话工具组（日历/定制/统计，均有热键
-     与替代入口）+ 组内分隔线 +「更多」钮出现（并入被收项）；
-   ≤780 收弹层组三钮（浏览记录/布局预设/面板显示）+ 段首两道分隔线，并入
-     更多菜单子项（面板四开关同档入「面板显示」子菜单）；
-   ≤640 再收关于钮（旧缩放/语言/关于三钮 2026-11-23 三钮合一进显示与外观
-     面板；缩放有 Ctrl+滚轮，语言在配置 tab 均有落点）；
-   ≤380 收标题（三段定案清单之外，并档给更多钮腾位）；
-   ≤280 收全盘搜索钮（并入更多菜单）；
-   ≤250 物理下限：「更多」钮自身隐藏（三段共存物理下限 ≈240，dpr6 叠加超
-   放大 CSS 215 时仅 logo 右缘让位 ~2px），仅剩 logo | 设置 | 窗口控制。
-   窗口控制钮与设置钮永不收纳 */
+   ≤380 收标题；≤280 收全盘搜索；≤250 物理下限：「更多」钮自身隐藏，
+   仅剩 logo | 设置 | 窗口控制。设置钮与窗口控制钮永不收纳 */
+@container np-tb (max-width: 1120px) {
+  .np-titlebar [data-tb="tb-stats"] {
+    display: none;
+  }
+}
+@container np-tb (max-width: 1040px) {
+  .np-titlebar [data-tb="tb-customize"] {
+    display: none;
+  }
+}
+@container np-tb (max-width: 960px) {
+  .np-titlebar [data-tb="tb-calendar"],
+  .np-titlebar [data-tb="tb-sep-sess"] {
+    display: none;
+  }
+}
+@container np-tb (max-width: 880px) {
+  .np-titlebar [data-tb="tb-clipboard"] {
+    display: none;
+  }
+}
+@container np-tb (max-width: 800px) {
+  .np-titlebar [data-tb="tb-camera"],
+  .np-titlebar [data-tb="tb-sep-cap"] {
+    display: none;
+  }
+}
+@container np-tb (max-width: 780px) {
+  .np-titlebar [data-tb="tb-sys"] {
+    display: none;
+  }
+}
+@container np-tb (max-width: 720px) {
+  .np-titlebar [data-tb="tb-panels"] {
+    display: none;
+  }
+}
+@container np-tb (max-width: 640px) {
+  .np-titlebar [data-tb="tb-presets"],
+  .np-titlebar .np-about-btn {
+    display: none;
+  }
+}
+@container np-tb (max-width: 560px) {
+  .np-titlebar [data-tb="tb-history"],
+  .np-titlebar [data-tb="tb-sep-lead"] {
+    display: none;
+  }
+}
 @container np-tb (max-width: 1000px) {
   .np-tb-mid {
     display: none;
@@ -1545,29 +1591,13 @@ body:has(
     grid-template-columns: 1fr auto;
   }
 }
-@container np-tb (max-width: 900px) {
-  .np-titlebar [data-tb="quick"] {
-    display: none;
-  }
-}
-@container np-tb (max-width: 780px) {
-  .np-titlebar .np-pop-trigger,
-  .np-titlebar [data-tb="pop"] {
-    display: none;
-  }
-}
-@container np-tb (max-width: 640px) {
-  .np-titlebar .np-about-btn {
-    display: none;
-  }
-}
 @container np-tb (max-width: 380px) {
   .np-titlebar .np-title {
     display: none;
   }
 }
 @container np-tb (max-width: 280px) {
-  .np-titlebar [data-tb="search"] {
+  .np-titlebar [data-tb="tb-gsearch"] {
     display: none;
   }
 }
@@ -3906,22 +3936,55 @@ html.bp6-dark .np-accent-dot {
 .np-nav-more {
   display: none;
 }
-/* 窄窗格渐进收纳（纯 CSS 断点，零 JS；档位互斥、宽度越窄越精简）。
-   预算：图标钮槽位 ≈26px，地址栏 = 窗格宽 − 常驻钮，各档保底 ≥140px：
-   ① <300px 极简档：只留 地址栏 + 关闭
-   ② 300–429px：+ 上一级/新建/刷新/视图 + "更多"（中频/低频组全在菜单里）
-   ③ 430–499px：+ 搜索/横向分裂/纵向分裂/交换（np-nav-mid-wide，中频组）
-   ④ ≥500px 全量：+ 复制路径/收藏/在终端打开（np-nav-only-wide，低频组） */
-@container (max-width: 499px) {
-  .np-nav-only-wide {
+/* 窄窗格渐进收纳（纯 CSS 断点，零 JS）。2026-12-08 用户需求「随宽度减少
+   逐个收纳/隐藏图标」：由旧三档分组同收改为逐工具阈值（Pane.tsx NAV_HIDE_AT
+   与本段同名 data-navtool 档同值，改一处必须改另一处），低频先收——
+   ① ≤660 在终端打开（「更多」钮出现 = 首个收纳档）
+   ② ≤610 收藏；≤560 复制路径；≤520 放大；≤480 交换；
+      ≤440 纵向分裂；≤410 横向分裂；≤380 搜索
+   ③ <299 极简档：常驻组（上一级/新建/刷新/视图 .np-nav-mid）整组让位 +
+      「更多」隐——只留 地址栏 + 关闭
+   预算：图标钮槽位 ≈26px，地址栏 = 窗格宽 − 常驻钮，各档保底 ≥140px */
+@container (max-width: 660px) {
+  .np-nav [data-navtool="openTerminal"] {
     display: none;
   }
   .np-nav-more {
     display: block;
   }
 }
-@container (max-width: 429px) {
-  .np-nav-mid-wide {
+@container (max-width: 610px) {
+  .np-nav [data-navtool="addFavorite"] {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .np-nav [data-navtool="copyPath"] {
+    display: none;
+  }
+}
+@container (max-width: 520px) {
+  .np-nav [data-navtool="zoomPane"] {
+    display: none;
+  }
+}
+@container (max-width: 480px) {
+  .np-nav [data-navtool="swap"] {
+    display: none;
+  }
+}
+@container (max-width: 440px) {
+  .np-nav [data-navtool="splitV"] {
+    display: none;
+  }
+}
+@container (max-width: 410px) {
+  .np-nav [data-navtool="splitH"] {
+    display: none;
+  }
+}
+@container (max-width: 380px) {
+  .np-nav [data-navtool="search"] {
     display: none;
   }
 }

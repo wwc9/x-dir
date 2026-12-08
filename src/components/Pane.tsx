@@ -107,22 +107,22 @@ const VIEW_META: Record<ViewMode, { icon: typeof List; label: string }> = {
   grid: { icon: LayoutGrid, label: "缩略图视图" },
 };
 
-/** 收纳档（仅出厂 12 键分档）：always = 地址栏左侧恒显；mid-wide <430px 收纳；
- *  only-wide <500px 收纳。未分档的键（用户新拖入的菜单功能）归入 only-wide */
-const TOOL_TIER: Record<string, "always" | "mid-wide" | "only-wide"> = {
-  up: "always",
-  newFolder: "always",
-  refresh: "always",
-  view: "always",
-  addr: "always",
-  search: "mid-wide",
-  splitH: "mid-wide",
-  splitV: "mid-wide",
-  swap: "mid-wide",
-  zoomPane: "mid-wide",
-  copyPath: "only-wide",
-  addFavorite: "only-wide",
-  openTerminal: "only-wide",
+/** 窗格导航工具逐个收纳档（2026-12-08 用户需求「随宽度减少逐个收纳/隐藏
+ *  图标」，取代旧三档分组同收）：键 → 窗格 CSS 宽 ≤值 时该钮隐藏（仍在
+ *  「更多」菜单）；index.css「窄窗格渐进收纳」段同名 data-navtool 档同值，
+ *  改一处必须改另一处。收纳序 = 低频先收（终端→收藏→复制路径→放大→交换→
+ *  纵分→横分→搜索）；不在表内 = always 常驻档（up/newFolder/refresh/view/
+ *  addr），<299 极简档整组让位（只留 地址栏 + 关闭 + 更多）。「更多」钮
+ *  显隐纯 CSS 驱动（.np-nav-more 档，见 index.css 同段）。 */
+const NAV_HIDE_AT: Record<string, number> = {
+  openTerminal: 660,
+  addFavorite: 610,
+  copyPath: 560,
+  zoomPane: 520,
+  swap: 480,
+  splitV: 440,
+  splitH: 410,
+  search: 380,
 };
 
 /** 工具栏按钮 → 快捷键键帽（2026-11-05）：np-tip 的 data-kbd 渲染为 chip，
@@ -420,7 +420,9 @@ export function Pane({ pane }: { pane: PaneNode }) {
   const toolDefs = toolbarEntries
     .map((en) => ({ en, fn: builtinByKey(en.id.slice("builtin:".length)) }))
     .filter((d): d is { en: MenuEntry; fn: BuiltinFn } => !!d.fn);
-  const cmdTools = toolDefs.filter((d) => TOOL_TIER[d.fn.key] !== "always");  // 收纳档命令工具（窄窗格隐藏，进「更多」菜单）
+  const cmdTools = toolDefs.filter(
+    (d) => NAV_HIDE_AT[d.fn.key] !== undefined,
+  ); // 收纳档命令工具（窄窗格逐个隐藏，进「更多」菜单）
   const collapsibleTools = cmdTools;
   /** 窗格原生执行的功能键（其余内置功能走 FileList 菜单执行器，按选中项执行） */
   const NATIVE_TOOL_KEYS = new Set([
@@ -776,12 +778,9 @@ export function Pane({ pane }: { pane: PaneNode }) {
         return t(builtinByKey(key)?.label ?? key);
     }
   };
-  const tierCls = (key: string) =>
-    TOOL_TIER[key] === "always"
-      ? "np-nav-mid"
-      : TOOL_TIER[key] === "mid-wide"
-        ? "np-nav-mid-wide"
-        : "np-nav-only-wide";
+  /** 常驻档（NAV_HIDE_AT 之外的 always 组：up/newFolder/refresh/view/addr），
+   *  <299 极简档整组让位（.np-nav-mid 档） */
+  const tierCls = (key: string) => (NAV_HIDE_AT[key] !== undefined ? "" : "np-nav-mid");
   const renderTool = ({ en, fn }: { en: MenuEntry; fn: BuiltinFn }) => {
     const key = fn.key;
     const ready = toolReady(en, key);
@@ -1118,6 +1117,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
         minimal
         size="small"
         className={`${tierCls(key)}${off ? " np-tool-off" : ""}`}
+        data-navtool={key}
         icon={ic(FN_ICONS[key] ?? List)}
         active={
           key === "search"
