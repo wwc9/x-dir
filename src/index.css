@@ -2139,7 +2139,11 @@ body.np-col-resizing .np-menued-grip::after {
   flex: none;
   font-size: var(--np-font-ui);
   color: var(--np-muted);
-  padding: 0 6px 0 4px;
+  /* 左内距 = 姊妹卡标题落点（.np-side-card 6px + .np-side-h 6px = 12px，
+     2026-12-08 用户需求「布局方案/收藏夹两个标题对齐、字号一致」）：字号本同
+     --np-font-ui 13px，旧 4px 让条带标题左偏 2px——同排标题逐像素对齐同
+     ui-standards §4.1 口径 */
+  padding: 0 6px 0 6px;
 }
 .np-schemestrip-arrow {
   width: 22px;
