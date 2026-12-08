@@ -2215,6 +2215,16 @@ body.np-col-resizing .np-menued-grip::after {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 方案 chip 缩略图槽位（2026-12-08 三轮用户反馈「图标和方案名称没有对齐」）：
+   .np-side-thumb 槽位是侧栏旧档 24px 固定盒，条带的 18px SVG 在其中顶左对齐
+   = 图标重心高于文字轴线 3px——条带作用域把槽位收到 18px（与 lib/tokens.ts
+   DENSITY.sideThumbSm 同值条款）并居中，图标与文字同一中轴线 */
+.np-scheme-chip .np-side-thumb {
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+}
 /* 条带图标钮（2026-12-08 二轮用户反馈「两个保存按钮对齐、放左侧、纯图标 +
    栏尾折叠钮」）：同规格 24px 盒逐列对齐；保存钮 muted、悬停 accent，
    折叠钮悬停 danger 染（关闭类动作色语言，§4.5 危险档） */
