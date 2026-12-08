@@ -308,12 +308,15 @@ const RATIO_MAX = 0.85;
 /// 与 children[sepIndex] 之间），delta = 沿分割轴向的指针位移（正 = 朝
 /// children[sepIndex] 一侧）。返回被挤压侧邻居的下标；越界（首/末分割线只有
 /// 一侧邻居）或无位移返回 null。移除阈值判定在组件层用邻居的实时 DOM 占比
-/// 进行（树内 sizes 拖拽中不更新），两个常量为其参数：
+/// 进行（树内 sizes 拖拽中不更新），三个常量为其参数：
 /// 占比降到 SQUEEZE_NEAR_MIN_PCT（2026-12-08 用户定案 15%，高于库 minSize
-/// 8%——贴墙前必然先完成臂展窗口）进入待移除臂展态，继续同向拖满
-/// SQUEEZE_ARM_PX 才真正 close（防快速划过误删）。
+/// 8%——贴墙前必然先进入臂展窗口）进入待移除臂展态；开放区继续同向拖满
+/// SQUEEZE_ARM_PX 提交 close（防快速划过误删）；触 SQUEEZE_AT_WALL_PCT
+/// 贴墙线则立即提交——地板把分割线钳住后用户自然停手，行进臂展永远差
+/// 口气（同日三度实测「这么窄了还是没有消失」），「极限」即是墙本身。
 export const SQUEEZE_NEAR_MIN_PCT = 15;
 export const SQUEEZE_ARM_PX = 24;
+export const SQUEEZE_AT_WALL_PCT = 9;
 
 export function squeezeVictimIndex(
   k: number,

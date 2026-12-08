@@ -3,6 +3,7 @@ import { Group, Panel, Separator } from "react-resizable-panels";
 
 import {
   SQUEEZE_ARM_PX,
+  SQUEEZE_AT_WALL_PCT,
   SQUEEZE_NEAR_MIN_PCT,
   paneIds,
   squeezeVictimIndex,
@@ -64,7 +65,8 @@ function NodeView({ node }: { node: LayoutNode }) {
   //    缩小，拖到极限边缘，滑动方向上的其他工作区挤压消失」）：
   //    挤压方向邻居（叶窗格限定——嵌套 split 组不做整组移除防误删多窗格）
   //    实时占比降到 SQUEEZE_NEAR_MIN_PCT 后继续同向拖满 SQUEEZE_ARM_PX 才
-  //    close（库自身把 Panel 钳在 minSize 8%，越过即用户在明确要求消失）；
+  //    close（防快速划过误删）；触 SQUEEZE_AT_WALL_PCT 贴墙线（地板上沿）
+  //    立即 close——贴墙后分割线被钳住，用户自然停手，行进臂展永远差口气；
   //    反向回拖解除臂展态。实时占比读 DOM（树内 sizes 拖拽中不更新）。
   //    ⚠ react-resizable-panels v4 尺寸口径：数字 = 像素、无单位字符串 =
   //    百分比——下方 minSize/defaultSize 必须传字符串百分比，传数字 8 曾被
@@ -138,30 +140,40 @@ function NodeView({ node }: { node: LayoutNode }) {
           ss.victimEl = victimEl;
           setArmFx(ss, true);
         }
+      }
+      if (!ss.armed) return;
+      // 贴墙即收：地板（8%）把分割线钳住后用户自然停手松开，24px 行进臂展
+      // 永远差口气（同日三度实测「这么窄了还是没有消失」）——「拖到极限」
+      // 的极限即是墙本身，臂展态触贴墙线 = 移除意图成立，无需继续位移
+      if (pct <= SQUEEZE_AT_WALL_PCT) {
+        commitClose(ss);
         return;
       }
       if (Math.abs(delta - ss.armPos) >= SQUEEZE_ARM_PX) {
-        const victim = ss.victimId;
-        setArmFx(ss, false);
-        squeezeRef.current = null; // 先清会话：close 重排树后旧 DOM 全部失效
-        if (!victim) return;
-        // 消失动效（2026-12-08 用户需求「挤压消失时增加消失动效」）：先播
-        // np-pane-exit 退场（淡出+微缩放 0.24s），播毕延时提交 close 从树中
-        // 移除；等待期间窗格若已被其他路径关闭则守卫跳过。动效关（nofx-anim）
-        // /系统减动效时立即移除不等待
-        const skipFx =
-          document.documentElement.classList.contains("nofx-anim") ||
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (skipFx) {
-          useLayout.getState().close(victim);
-          return;
-        }
-        useUi.getState().firePaneFx("close", [victim]);
-        window.setTimeout(() => {
-          const st = useLayout.getState();
-          if (st.tree && paneIds(st.tree).includes(victim)) st.close(victim);
-        }, 280);
+        commitClose(ss);
       }
+    };
+    // 提交移除（消失动效，2026-12-08 用户需求「挤压消失时增加消失动效」）：
+    // 先播 np-pane-exit 退场（淡出+微缩放 0.24s），播毕延时提交 close 从树中
+    // 移除；等待期间窗格若已被其他路径关闭则守卫跳过。动效关（nofx-anim）
+    // /系统减动效时立即移除不等待。提交即清会话（close 重排树后旧 DOM 失效）
+    const commitClose = (ss: SqueezeSession) => {
+      const victim = ss.victimId;
+      setArmFx(ss, false);
+      squeezeRef.current = null;
+      if (!victim) return;
+      const skipFx =
+        document.documentElement.classList.contains("nofx-anim") ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (skipFx) {
+        useLayout.getState().close(victim);
+        return;
+      }
+      useUi.getState().firePaneFx("close", [victim]);
+      window.setTimeout(() => {
+        const st = useLayout.getState();
+        if (st.tree && paneIds(st.tree).includes(victim)) st.close(victim);
+      }, 280);
     };
     const finish = () => {
       const ss = squeezeRef.current;
