@@ -35,6 +35,10 @@ describe("favMoveBlock", () => {
   it("目标行在选中块内 = 原样返回", () => {
     expect(favMoveBlock(favs, ["c", "d"], { kind: "row", key: "c" })).toBe(favs);
   });
+  it("行落位目标行已不存在 = 块推到末尾", () => {
+    const next = favMoveBlock(favs, ["c"], { kind: "row", key: "zz" });
+    expect(next.map((f) => f.path)).toEqual(["a", "b", "d", "e", "c"]);
+  });
   it("节头落位：整块移入分组，推到末尾相对序不变", () => {
     const next = favMoveBlock(favs, ["a", "e"], { kind: "group", key: "G" });
     expect(next.map((f) => f.path)).toEqual(["b", "c", "d", "a", "e"]);

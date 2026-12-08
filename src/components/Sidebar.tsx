@@ -754,7 +754,13 @@ function FavoritesCard({
   );
   const visualOrderRef = useRef(visualOrder);
   visualOrderRef.current = visualOrder;
-  const swallowClickRef = useRef(false);
+  const swallowClickRef = useRef(0);
+  // 划选/拖拽松手后的 click 吞除窗：pointerup 与 click 的派发顺序不保证，
+  // setTimeout(0) 解锁存在竞态（划选松手即误打开落点行并清空选择的根因），
+  // 改 300ms 时间窗——真实续点至少在数百 ms 之后
+  const markSwallowClick = () => {
+    swallowClickRef.current = Date.now() + 300;
+  };
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const ss = dragSessionRef.current;
@@ -778,9 +784,11 @@ function FavoritesCard({
         if (ss.mode === "brush") {
           ss.sel = ss.ctrl ? new Set(selFavsRef.current) : new Set([ss.path]);
           setSelFavs(ss.sel);
-        } else {
+        } else if (ss.mode === "block") {
+          // 整块拖拽才挂拖拽态；single（未跨行的单行移组）不挂——慢起手划选
+          // 会在起手行闪半透明「拖拽中」
           setDragName(ss.path);
-          setDragBlock(ss.mode === "block");
+          setDragBlock(true);
         }
       }
       if (ss.mode === "single" && hoverPath && hoverPath !== ss.path) {
@@ -821,10 +829,7 @@ function FavoritesCard({
       const ss = dragSessionRef.current;
       dragSessionRef.current = null;
       if (!ss?.moved) return;
-      swallowClickRef.current = true;
-      window.setTimeout(() => {
-        swallowClickRef.current = false;
-      }, 0);
+      markSwallowClick();
       const target = dragOverRef.current;
       const cur = useSettings.getState().favorites;
       if (target && (ss.mode === "block" || ss.mode === "brush")) {
@@ -1053,6 +1058,45 @@ function FavoritesCard({
           </button>
         </div>
       </div>
+      {/* 多选批量操作条（2026-12-08 用户需求「多选后批量移出收藏夹」）：
+          选中 ≥2 时出现，移除 = 整批移出收藏夹，× = 清除选择；计数 tip 附
+          Ctrl 划选累加提示（划选扩展选择的入口说明） */}
+      {selFavs.size >= 2 && (
+        <div className="np-fav-selbar">
+          <span
+            className="np-fav-selbar-t"
+            data-tip={t("按住 Ctrl 划选可在已选基础上累加")}
+          >
+            {t("已选 {n} 项", { n: selFavs.size })}
+          </span>
+          <span className="np-fav-selbar-actions">
+            <button
+              className="np-fav-del"
+              aria-label={t("移除所选收藏")}
+              data-tip={t("移除所选收藏")}
+              onClick={() => {
+                const keys = new Set(selFavs);
+                useSettings.getState().update({
+                  favorites: useSettings
+                    .getState()
+                    .favorites.filter((x) => !keys.has(x.path)),
+                });
+                setSelFavs(new Set());
+              }}
+            >
+              <AppIcon icon={Trash2} size={DENSITY.iconXs} />
+            </button>
+            <button
+              className="np-fav-del"
+              aria-label={t("清除选择")}
+              data-tip={t("清除选择")}
+              onClick={() => setSelFavs(new Set())}
+            >
+              <AppIcon icon={X} size={DENSITY.iconXs} />
+            </button>
+          </span>
+        </div>
+      )}
       {filterOn && (
         <div className="np-fav-filter">
           <AppIcon icon={Search} size={DENSITY.iconXs} />
@@ -1148,7 +1192,7 @@ function FavoritesCard({
                     data-tip={isNamed ? t("点击折叠/展开 · 右键重命名/删除分组") : t("点击折叠/展开")}
                     onClick={() => {
                       // 拖拽/划选落点在节头后吞掉这次 click（否则松手即折叠）
-                      if (swallowClickRef.current) return;
+                      if (Date.now() < swallowClickRef.current) return;
                       toggleGroupFold(sec.group);
                     }}
                     onContextMenu={(e) => {
@@ -1182,8 +1226,8 @@ function FavoritesCard({
                 className={`np-fav-item${dragOver?.kind === "row" && dragOver.key === f.path.toLowerCase() && !selFavs.has(f.path) ? " drag-over" : ""}${(dragBlock && selFavs.has(f.path)) || dragName === f.path ? " dragging" : ""}${isMissing ? " is-missing" : ""}${selFavs.has(f.path) ? " is-sel" : ""}`}
                 data-tip={isMissing ? `${f.path}（${t("路径已不存在")}）` : f.path}
                 onClick={(e) => {
-                  if (swallowClickRef.current || renaming) return;
-                  // Ctrl/⌘ + 点击 = 多选开关（不导航）；普通点击清选后照常打开
+                  if (Date.now() < swallowClickRef.current || renaming) return;
+                  // Ctrl/⌘ + 点击 = 多选开关（不导航）
                   if (e.ctrlKey || e.metaKey) {
                     setSelFavs((prev) => {
                       const next = new Set(prev);
@@ -1191,6 +1235,13 @@ function FavoritesCard({
                       else next.add(f.path);
                       return next;
                     });
+                    return;
+                  }
+                  // 多选会话内普通点击 = 仅改选不打开（防整理时误点清空选择 +
+                  // 误打开）；点在唯一选中行 = 收敛为打开并清选（2026-12-08
+                  // 用户反馈「划选还有问题」：划完一落点即打开清选的另一半根因）
+                  if (selFavs.size > 0 && !(selFavs.size === 1 && selFavs.has(f.path))) {
+                    setSelFavs(new Set([f.path]));
                     return;
                   }
                   if (selFavs.size) setSelFavs(new Set());
