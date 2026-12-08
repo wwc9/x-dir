@@ -1180,6 +1180,11 @@ html.glasswin .np-winedge-top {
   color: var(--np-fg);
   font-size: var(--np-font-ui);
 }
+/* 胶囊 = 摘要幽灵：行内交互控件（关闭钮/开关/输入/下拉/勾选）在浮影中隐藏，
+   只留图标与文本的干净轮廓（2026-12-08 用户实测：标签胶囊带 × 即此病） */
+.np-rfloat :is(button, input, .bp6-control, .np-select, .np-tab-close) {
+  display: none !important;
+}
 .np-rfloat-badge {
   position: absolute;
   right: 2px;

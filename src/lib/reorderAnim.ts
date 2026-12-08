@@ -192,6 +192,8 @@ export function startReorder(opts: {
   let hit: ReorderHit | null = null;
   /** 终态标记：land/restore 后会话关闭，迟到的 move/特写调用一律 no-op */
   let done = false;
+  /** 各行当前让位位移（视觉几何命中的基准：布局位 + 位移 = 指针所见行位） */
+  const shifts = new Map<HTMLElement, number>();
 
   const applyReflow = () => {
     if (!reflowOn) return;
@@ -203,6 +205,7 @@ export function startReorder(opts: {
         let shift = 0;
         if (c.srcIdx >= 0 && origIdx > c.srcIdx) shift -= c.slot;
         if (t != null && i >= t) shift += c.slot;
+        shifts.set(r.el, shift);
         rowShift(r.el, shift);
       });
     }
@@ -211,33 +214,45 @@ export function startReorder(opts: {
   const hitAt = (p: { clientX: number; clientY: number }): ReorderHit | null => {
     const pointerMain = axis === "y" ? p.clientY : p.clientX;
     const pointerCross = axis === "y" ? p.clientX : p.clientY;
+    // 横向条带薄（标签/方案 chips ~32px）：纵轴容差放宽，指针微抖不出槽
+    const crossSlack = axis === "x" ? 40 : 0;
     for (const c of ctxs) {
       const rectNow = c.el.getBoundingClientRect();
       const mainNow = mainOf(rectNow);
+      const crossNow = crossOf(rectNow);
       if (
         pointerMain < mainNow ||
         pointerMain > mainNow + sizeOf(rectNow) ||
-        pointerCross < crossOf(rectNow) ||
-        pointerCross > crossOf(rectNow) + crossSizeOf(rectNow)
+        pointerCross < crossNow - crossSlack ||
+        pointerCross > crossNow + crossSizeOf(rectNow) + crossSlack
       ) {
         continue;
       }
       const others = c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el));
       if (!others.length) return { el: c.el, index: 0 };
+      // 视觉位 = 起拖布局位 + 容器滚动位移 + 当前让位位移：命中判定与
+      // 指针所见逐像素对齐——变高卡/变宽标签的槽位不再漂移（旧「布局
+      // 最近中心」在塌缩/让位后与视觉位错位一整行，即用户实测的漂移）
       const scrollShift = mainNow - c.rectMain0;
-      const mids = others.map(
-        (r) => c.rectMain0 + r.main + r.size / 2 + scrollShift,
-      );
-      // 最近插槽中心 = 原布局相邻行中心的中点（含首前/末后两虚拟槽），
-      // 等价于等高清单的 round((relY − H/2) / slot) 五案提案公式
-      const centers: number[] = [mids[0] - c.slot / 2];
-      for (let i = 1; i < mids.length; i++) centers.push((mids[i - 1] + mids[i]) / 2);
-      centers.push(mids[mids.length - 1] + c.slot / 2);
-      let best = 0;
-      for (let i = 1; i < centers.length; i++) {
-        if (Math.abs(pointerMain - centers[i]) < Math.abs(pointerMain - centers[best])) best = i;
+      const vis = others.map((r) => ({
+        main: c.rectMain0 + r.main + scrollShift + (shifts.get(r.el) ?? 0),
+        size: r.size,
+      }));
+      if (pointerMain <= vis[0].main) return { el: c.el, index: 0 };
+      const last = vis[vis.length - 1];
+      if (pointerMain >= last.main + last.size) return { el: c.el, index: vis.length };
+      for (let i = 0; i < vis.length; i++) {
+        const row = vis[i];
+        if (pointerMain < row.main) return { el: c.el, index: i };
+        if (pointerMain < row.main + row.size) {
+          // 行内：过视觉中线 = 插到其后
+          return {
+            el: c.el,
+            index: pointerMain < row.main + row.size / 2 ? i : i + 1,
+          };
+        }
       }
-      return { el: c.el, index: best };
+      return { el: c.el, index: vis.length };
     }
     return null;
   };
@@ -297,14 +312,14 @@ export function startReorder(opts: {
           const t = hit.index;
           const prev = t > 0 ? others[t - 1] : null;
           const next = t < others.length ? others[t] : null;
-          const gapPx =
-            prev && next ? next.main - prev.main - prev.size : 0;
-          const slotMain =
-            prev != null
-              ? c.rectMain0 + prev.main + prev.size + gapPx + scrollShift
-              : next != null
-                ? c.rectMain0 + next.main - c.slot + scrollShift
-                : c.rectMain0 + scrollShift;
+          // 插槽矩形取视觉位（布局位 + 让位）：与屏幕上可见的槽逐像素一致
+          const visMain = (r: RowSnap) =>
+            c.rectMain0 + r.main + scrollShift + (shifts.get(r.el) ?? 0);
+          const slotMain = prev
+            ? visMain(prev) + prev.size
+            : next
+              ? visMain(next) - c.slot
+              : c.rectMain0 + scrollShift;
           const ref = (prev ?? next) as RowSnap | null;
           const slotCross = crossOf(rectNow) + (ref ? ref.cross : 0);
           flyDx = axis === "y" ? slotCross - crossOf(srcRect) : slotMain - mainOf(srcRect);
