@@ -34,6 +34,7 @@ import { useT } from "../lib/i18n";
 import { SEARCH_TYPE_OPTIONS } from "../lib/searchStream";
 import { closePaneConfirmed, type MenuItem as UiMenuItem, useUi } from "../stores/ui";
 import {
+  ArrowLeftRight,
   ChevronRight,
   Computer,
   Filter,
@@ -1497,6 +1498,16 @@ export function Pane({ pane }: { pane: PaneNode }) {
           </>
         )}
       </div>
+
+      {/* 窗格交换落点徽标（2026-12-08 用户需求）：与文件拖放落点徽标同款
+          accent pill（np-drop-badge，pointer-events none），仅窗格拖拽悬停
+          在本窗格时显示——与 accent 内描边共同构成落点反馈 */}
+      {paneDragOver === pane.id && (
+        <span className="np-drop-badge" aria-hidden>
+          <AppIcon icon={ArrowLeftRight} size={DENSITY.iconSm} />
+          {t("释放交换到此窗格")}
+        </span>
+      )}
     </div>
   );
 }

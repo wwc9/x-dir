@@ -3678,6 +3678,7 @@ html.bp6-dark .np-accent-dot {
 /* 窗格（便签卡片：浅灰画布上平铺白色大圆角卡片，纯靠沟槽分隔；
    分隔条 = 隐形沟槽，悬停/拖拽时中心浮现一根 2px 强调色细线） */
 .np-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
