@@ -2274,18 +2274,22 @@ body.np-col-resizing .np-menued-grip::after {
 .np-fav-item.is-missing {
   opacity: 0.45;
 }
-/* 分组节头（2026-12-08 方案 D3）：muted 小节标题 + 计数；右键重命名/删除
-   分组；拖拽条目/节头落位 = 上缘 accent 指示线 */
+/* 分组节头（2026-12-08 方案 D3）：节标题（2026-12-08 用户定案「分组字号和
+   收藏条目的字号保持一致」= 正文 13px，同「各级标题一律正文 13px」口径）
+   + 计数（辅助 11px 小附属档）；整行点击折叠/展开（2026-12-08 用户需求
+   「整行都要支持点击折叠」，未分组同，cursor 同条目行）；右键重命名/删除
+   分组（仅命名分组）；拖拽条目/节头落位 = 上缘 accent 指示线 */
 .np-fav-grouprow {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   height: 24px;
   margin-top: 2px;
   padding: 0 8px;
-  font-size: var(--np-font-sm);
+  font-size: var(--np-font-ui);
   color: var(--np-muted);
   border-radius: var(--np-radius);
+  cursor: pointer;
 }
 .np-fav-grouprow:first-child {
   margin-top: 0;
@@ -2295,6 +2299,15 @@ body.np-col-resizing .np-menued-grip::after {
 }
 .np-fav-grouprow.drag-over {
   box-shadow: inset 0 2px 0 var(--np-accent);
+}
+/* 折叠钮与条目文件图标列对齐（2026-12-08 用户需求「折叠分组按钮和文件图标
+   对齐」）：22px 卡头钮档在节头内收窄到图标槽位宽 var(--np-realicon)，
+   chevron 居中其中——图标列（8px padding + 18px 槽）与名称列（+7px gap）
+   与条目行逐像素同轴线；节头 gap 同步 6 → 7px（同一语义同值） */
+.np-fav-grouprow .np-side-add {
+  width: var(--np-realicon);
+  height: var(--np-realicon);
+  flex: none;
 }
 .np-fav-gcount {
   font-size: var(--np-font-sm);

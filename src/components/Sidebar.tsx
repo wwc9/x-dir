@@ -967,8 +967,8 @@ function FavoritesCard({
           {sections.map((sec) => {
             // D3 分组分节渲染：单节且无分组时不渲染节头（平铺观感不变）；
             // 命名分组按 favGroups 注册表序在前、未分组节固定最后（2026-12-08
-            // 用户需求「未分组放到最下面」）；全部节头可折叠（会话级，
-            // 键 = 分组名 / null = 未分组）
+            // 用户需求「未分组放到最下面」）；节头整行点击折叠（2026-12-08
+            // 用户需求「整行都要支持点击折叠」，会话级，键 = 分组名/null）
             const isNamed = sec.group !== null;
             const showHead = groupMode;
             const gName = sec.group as string;
@@ -979,7 +979,8 @@ function FavoritesCard({
                   <div
                     className={`np-fav-grouprow${dragOver?.kind === "group" && dragOver.key === (sec.group ?? "") ? " drag-over" : ""}`}
                     data-fav-group={sec.group ?? ""}
-                    data-tip={isNamed ? t("点击折叠/展开 · 右键重命名/删除分组") : t("未分组")}
+                    data-tip={isNamed ? t("点击折叠/展开 · 右键重命名/删除分组") : t("点击折叠/展开")}
+                    onClick={() => toggleGroupFold(sec.group)}
                     onContextMenu={(e) => {
                       if (isNamed) groupMenu(e, gName);
                     }}
@@ -987,11 +988,6 @@ function FavoritesCard({
                     <button
                       className="np-side-add"
                       aria-label={t(foldedThis ? "展开分组" : "收起分组")}
-                      data-tip={t(foldedThis ? "展开分组" : "收起分组")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleGroupFold(sec.group);
-                      }}
                     >
                       <AppIcon
                         icon={foldedThis ? ChevronRight : ChevronDown}

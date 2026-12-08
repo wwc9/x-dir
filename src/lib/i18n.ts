@@ -2248,6 +2248,7 @@ export const EN: Record<string, string> = {
   "开关即时生效": "Toggles take effect immediately",
   "移动到分组 ▸": "Move to group",
   "点击折叠/展开 · 右键重命名/删除分组": "Click to fold/unfold · right-click to rename/remove the group",
+  "点击折叠/展开": "Click to fold/unfold",
   "展开分组": "Expand group",
   "收起分组": "Collapse group",
   "未分组": "Ungrouped",
