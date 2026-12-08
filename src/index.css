@@ -2349,11 +2349,14 @@ body.np-col-resizing .np-menued-grip::after {
   box-shadow: inset 0 0 0 2px var(--np-accent);
 }
 
-/* 全局置顶行标记（2026-12-08）：名称前 accent 小图钉 */
+/* 全局置顶行标记（2026-12-08 用户反馈「放到文件名左侧 + 修错位」）：
+   行级 flex 子元素（不是名称内联文本流——svg 基线对齐会把字形顶到行盒上方），
+   对齐由 .np-name / .np-row 的 align-items:center 保证；间距走容器 gap */
 .np-pin-mark {
-  color: var(--np-accent);
+  display: inline-flex;
+  align-items: center;
   flex: none;
-  margin-right: 2px;
+  color: var(--np-accent);
 }
 
 /* 边栏三卡共用标题行（布局方案 / 暂存区 / 导航树）。字号 = 正文 13px 与文件

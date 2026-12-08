@@ -2596,14 +2596,6 @@ export function FileList({
                       style={tag ? { color: `var(--np-tag-${tag})` } : undefined}
                     >
                       {tag && <span className="np-tagdot" style={{ background: `var(--np-tag-${tag})` }} />}
-                      {pinnedSet.has(entry.path.toLowerCase()) && (
-                        <AppIcon
-                          icon={Pin}
-                          size={DENSITY.iconXs}
-                          className="np-pin-mark"
-                          aria-label={t("已置顶")}
-                        />
-                      )}
                       <TaName
                         name={entry.name}
                         py={entry.py}
@@ -2612,6 +2604,15 @@ export function FileList({
                       />
                     </span>
                   );
+                  // 置顶图钉（2026-12-08 用户反馈「移到文件名左侧 + 修错位」）：
+                  // 行级 flex 子元素（视图三态各自的名称容器前插入），对齐由
+                  // flex align-items:center 保证——内联文本流里的 svg 基线对齐
+                  // 会把字形顶到行盒上方（实测实锤的错位根因）
+                  const pinEl = pinnedSet.has(entry.path.toLowerCase()) ? (
+                    <span className="np-pin-mark" data-tip={t("已置顶")}>
+                      <AppIcon icon={Pin} size={DENSITY.iconXs} />
+                    </span>
+                  ) : null;
 
                   if (viewMode === "details") {
                     return (
@@ -2638,7 +2639,7 @@ export function FileList({
                           iconMap={iconMap}
                           exts={extMap}
                         />
-                        <span className="np-name">{nameEl}</span>
+                        <span className="np-name">{pinEl}{nameEl}</span>
                         {searchCols ? (
                           <>
                             <span className="np-cell-muted np-col-loc">
@@ -2740,6 +2741,7 @@ export function FileList({
                             />
                           )}
                         </span>
+                        {pinEl}
                         {nameEl}
                       </div>
                     );
@@ -2768,6 +2770,7 @@ export function FileList({
                         iconMap={iconMap}
                         exts={extMap}
                       />
+                      {pinEl}
                       {nameEl}
                     </div>
                   );
