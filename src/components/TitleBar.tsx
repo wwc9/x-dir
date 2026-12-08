@@ -25,6 +25,7 @@ import {
   Inbox,
   Languages,
   LayoutTemplate,
+  LayoutPanelLeft,
   Minus,
   Moon,
   PanelsTopLeft,
@@ -97,6 +98,8 @@ export function TitleBar() {
   // 布局方案条带开合（2026-12-08 二轮用户需求「方案栏类似导航栏：顶栏按钮开合，
   // 默认开启；栏尾折叠钮同开关」，与导航树钮同一交互范式）
   const stripVisible = useSettings((s) => s.schemeStripVisible);
+  // 面板显示合并开关（2026-12-08 用户需求「四开关合并成单钮悬浮面板」）
+  const [panelOpen, setPanelOpen] = useState(false);
   // 收藏夹/暂存卡独立开关（2026-12-08 用户需求「开关是独立的」）
   const favVisible = useSettings((s) => s.favVisible);
   const shelfVisible = useSettings((s) => s.shelfVisible);
@@ -190,6 +193,7 @@ export function TitleBar() {
     setPresetOpen(false);
     setMoreOpen(false);
     setQsOpen(false);
+    setPanelOpen(false);
     on();
   };
   /** 离开触发钮/弹层：宽限后关闭（期间进入任一悬浮面即取消） */
@@ -244,6 +248,7 @@ export function TitleBar() {
             setPresetOpen(false);
             setMoreOpen(false);
             setQsOpen(false);
+            setPanelOpen(false);
           }
         }}
     >
@@ -323,6 +328,7 @@ export function TitleBar() {
             setHistOpen((o) => !o);
             setPresetOpen(false);
             setMoreOpen(false);
+            setPanelOpen(false);
           }}
         />
       </PopoverNext>
@@ -330,35 +336,10 @@ export function TitleBar() {
       {/* 收藏夹顶栏弹层已取消（2026-12-08 用户需求「顶栏的收藏夹功能取消」）：
           收藏夹主位在左侧栏（拖入即收藏、文件定位/文件夹导航），顶栏不再重复 */}
 
-      {/* 收藏夹/暂存卡独立开关（2026-12-08 用户需求「三个按钮图标统一找关闭钮；
-          收藏夹和暂存区的开关是独立的」）：卡头关闭钮隐藏整卡，这里分别开回；
-          与导航树/方案栏按钮同组同收纳档 */}
-      <Button
-        minimal
-        size="small"
-        icon={ic(FolderBookmark)}
-        data-tb="tree"
-        active={favVisible}
-        aria-label={t("收藏夹")}
-        data-tip={t("显示/隐藏收藏夹")}
-        onClick={() => {
-          useUi.getState().exitPages();
-          useSettings.getState().update({ favVisible: !favVisible });
-        }}
-      />
-      <Button
-        minimal
-        size="small"
-        icon={ic(Inbox)}
-        data-tb="tree"
-        active={shelfVisible}
-        aria-label={t("暂存区")}
-        data-tip={t("显示/隐藏暂存区")}
-        onClick={() => {
-          useUi.getState().exitPages();
-          useSettings.getState().update({ shelfVisible: !shelfVisible });
-        }}
-      />
+      {/* 面板显示合并开关（2026-12-08 用户需求「四个开关图标合并成一个，悬浮
+          展示面板，面板设 4 个开关状态」）：导航树/收藏夹/暂存区/布局方案栏
+          四枚独立按钮合并为单钮（LayoutPanelLeft），悬浮弹 np-qs 同款面板，
+          四行 Switch 各管各面板；与导航树钮同组同收纳档 ≤380 入更多菜单 */}
 
       {/* 布局预设（2026-10-12 自边栏移入）：16 宫格选择器，应用后弹层保持打开可连续试排 */}
       <PopoverNext
@@ -395,35 +376,86 @@ export function TitleBar() {
           data-tb=pop 随弹层组同收） */}
       <span className="np-tb-sep" aria-hidden data-tb="pop" />
 
-      <Button
-        minimal
-        size="small"
-        icon={ic(FolderTree)}
-        data-tb="tree"
-        active={treeVisible}
-        data-tip={t("显示/隐藏导航树（所有窗格共用）")}
-        onClick={() => {
-          // 整页（全盘搜索/定制）打开时点主界面类按钮：先回主界面再执行
-          useUi.getState().exitPages();
-          useSettings.getState().update({ navTreeVisible: !treeVisible });
-        }}
-      />
-
-      {/* 布局方案栏（2026-12-08 二轮用户需求）：顶栏开合按钮，导航树同范式——
-          active = 条带在场；条带栏尾折叠钮与钮的 active 态同源联动 */}
-      <Button
-        minimal
-        size="small"
-        icon={ic(PanelsTopLeft)}
-        data-tb="tree"
-        active={stripVisible}
-        aria-label={t("布局方案栏")}
-        data-tip={t("显示/隐藏布局方案栏（默认开启）")}
-        onClick={() => {
-          useUi.getState().exitPages();
-          useSettings.getState().update({ schemeStripVisible: !stripVisible });
-        }}
-      />
+      {/* 面板显示合并开关（2026-12-08 用户需求）：导航树/收藏夹/暂存区/布局
+          方案栏四枚独立按钮合并为单钮，悬浮弹四行 Switch 面板（np-qs 同款）；
+          与全盘搜索同组，data-tb=tree 收纳 ≤380 入更多菜单 */}
+      <PopoverNext
+        isOpen={panelOpen}
+        onClose={() => setPanelOpen(false)}
+        placement="bottom-start"
+        arrow={false}
+        content={
+          <div {...hoverProps(() => setPanelOpen(false))}>
+            <div className="np-qs-panel">
+              <div className="np-qs-row">
+                <AppIcon icon={FolderTree} size={DENSITY.iconSm} className="np-qs-ic" />
+                <span className="np-qs-label">{t("导航树")}</span>
+                <Switch
+                  checked={treeVisible}
+                  onChange={(e) => {
+                    useUi.getState().exitPages();
+                    useSettings.getState().update({ navTreeVisible: e.currentTarget.checked });
+                  }}
+                />
+              </div>
+              <div className="np-qs-row">
+                <AppIcon icon={FolderBookmark} size={DENSITY.iconSm} className="np-qs-ic" />
+                <span className="np-qs-label">{t("收藏夹")}</span>
+                <Switch
+                  checked={favVisible}
+                  onChange={(e) => {
+                    useUi.getState().exitPages();
+                    useSettings.getState().update({ favVisible: e.currentTarget.checked });
+                  }}
+                />
+              </div>
+              <div className="np-qs-row">
+                <AppIcon icon={Inbox} size={DENSITY.iconSm} className="np-qs-ic" />
+                <span className="np-qs-label">{t("暂存区")}</span>
+                <Switch
+                  checked={shelfVisible}
+                  onChange={(e) => {
+                    useUi.getState().exitPages();
+                    useSettings.getState().update({ shelfVisible: e.currentTarget.checked });
+                  }}
+                />
+              </div>
+              <div className="np-qs-row">
+                <AppIcon icon={PanelsTopLeft} size={DENSITY.iconSm} className="np-qs-ic" />
+                <span className="np-qs-label">{t("布局方案栏")}</span>
+                <Switch
+                  checked={stripVisible}
+                  onChange={(e) => {
+                    useUi.getState().exitPages();
+                    useSettings.getState().update({ schemeStripVisible: e.currentTarget.checked });
+                  }}
+                />
+              </div>
+              <div className="np-qs-hint">{t("开关即时生效")}</div>
+            </div>
+          </div>
+        }
+      >
+        <Button
+          minimal
+          size="small"
+          className="np-pop-trigger"
+          icon={ic(LayoutPanelLeft)}
+          active={panelOpen}
+          aria-label={t("面板显示")}
+          data-tip={t("面板显示")}
+          onMouseEnter={hoverEnter(() => setPanelOpen(true))}
+          onMouseLeave={hoverLeave(() => setPanelOpen(false))}
+          onClick={() => {
+            useUi.getState().exitPages();
+            setPanelOpen((o) => !o);
+            setHistOpen(false);
+            setPresetOpen(false);
+            setMoreOpen(false);
+            setQsOpen(false);
+          }}
+        />
+      </PopoverNext>
 
       {/* 全盘搜索（深水档左段最后一钮，2026-11-18 用户定案三段结构不灭的落点） */}
       <Button

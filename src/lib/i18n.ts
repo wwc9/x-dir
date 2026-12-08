@@ -2245,6 +2245,8 @@ export const EN: Record<string, string> = {
     "Temporarily zoom / restore the active pane (fills the window; press again to restore)",
   // 方案条带二轮（2026-12-08 用户反馈：顶栏开合钮 + 栏尾折叠钮）
   "布局方案栏": "Layout scheme bar",
+  "面板显示": "Panels",
+  "开关即时生效": "Toggles take effect immediately",
   "显示/隐藏布局方案栏（默认开启）": "Show/hide the layout scheme bar (on by default)",
   "隐藏布局方案栏": "Hide layout scheme bar",
   "隐藏布局方案栏（顶栏「布局方案栏」按钮可随时开回）":
