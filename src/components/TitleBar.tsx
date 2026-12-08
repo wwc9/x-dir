@@ -25,9 +25,9 @@ import {
   Inbox,
   Languages,
   LayoutTemplate,
-  LayoutPanelLeft,
   Minus,
   Moon,
+  PanelsLeftBottom,
   PanelsTopLeft,
   WandSparkles,
   Search,
@@ -335,7 +335,7 @@ export function TitleBar() {
 
       {/* 面板显示合并开关（2026-12-08 用户需求「四个开关图标合并成一个，悬浮
           展示面板，面板设 4 个开关状态」）：导航树/收藏夹/暂存区/布局方案栏
-          四枚独立按钮合并为单钮（LayoutPanelLeft），悬浮弹 np-qs 同款面板，
+          四枚独立按钮合并为单钮（PanelsLeftBottom），悬浮弹 np-qs 同款面板，
           四行 Switch 各管各面板；与导航树钮同组同收纳档 ≤380 入更多菜单 */}
 
       {/* 布局预设（2026-10-12 自边栏移入）：16 宫格选择器，应用后弹层保持打开可连续试排 */}
@@ -434,7 +434,7 @@ export function TitleBar() {
           minimal
           size="small"
           className="np-pop-trigger"
-          icon={ic(LayoutPanelLeft)}
+          icon={ic(PanelsLeftBottom)}
           active={panelOpen}
           aria-label={t("面板显示")}
           data-tip={t("面板显示")}
@@ -623,7 +623,7 @@ export function TitleBar() {
                 </MenuItem>
               )}
               {morePop && (
-                <MenuItem icon={ic(LayoutPanelLeft)} text={t("面板显示")}>
+                <MenuItem icon={ic(PanelsLeftBottom)} text={t("面板显示")}>
                   <MenuItem
                     icon={ic(FolderTree)}
                     text={t("显示/隐藏导航树（所有窗格共用）")}

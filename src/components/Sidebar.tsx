@@ -6,8 +6,8 @@ import {
   Copy,
   Eraser,
   FolderInput,
-  Folders,
   Inbox,
+  Layers,
   Search,
   Trash2,
   X,
@@ -885,7 +885,7 @@ function FavoritesCard({
             data-tip={t("新建分组")}
             onClick={createGroupDialog}
           >
-            <AppIcon icon={Folders} size={DENSITY.iconSm} />
+            <AppIcon icon={Layers} size={DENSITY.iconSm} />
           </button>
           <button
             className="np-side-add"
