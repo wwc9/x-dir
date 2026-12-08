@@ -132,7 +132,17 @@ export function SheetPreview({
     () => colWidths.map((w, c) => colOverride[c] ?? w),
     [colWidths, colOverride],
   );
-  const colPrefix = useMemo(() => sheetColPrefix(effWidths), [effWidths]);
+  // 内容缩放（2026-12-08 用户需求「预览按住 Ctrl 放大」覆盖表格族）：Ctrl+滚轮
+  // 步进 0.5–3。实现 = 度量缩放而非 CSS zoom——列宽/行高数组在消费端统一乘
+  // zoom（虚拟化滚动/列窗口/冻结层的坐标数学保持真实像素， TanStack 测量不
+  // 受 zoom 干扰）；文字与行距走 --np-pv-sheet-zoom CSS 变量在 index.css 联动；
+  // 折行估算仍按 100% 列宽（放大 = 原版式等比放大，不重排）。切 sheet 归零
+  const [zoom, setZoom] = useState(1);
+  const scaledWidths = useMemo(
+    () => effWidths.map((w) => Math.max(24, Math.round(w * zoom))),
+    [effWidths, zoom],
+  );
+  const colPrefix = useMemo(() => sheetColPrefix(scaledWidths), [scaledWidths]);
   const totalWidth = colPrefix[colPrefix.length - 1] ?? 0;
   const numericCols = useMemo(
     () => sheetNumericCols(rows, colCount, headRow >= 0 ? headRow + 1 : 0),
@@ -152,6 +162,11 @@ export function SheetPreview({
     [rowMode, rows, effWidths, trimmed.merges],
   );
 
+  const scaledRowHeights = useMemo(
+    () => rowHeights?.map((h) => Math.max(20, Math.round(h * zoom))) ?? null,
+    [rowHeights, zoom],
+  );
+
   // 冻结首列（2026-11-26）：总宽超出视口才启用（不超时首列本来可见）；
   // frozenMode off = 用户在 footer 关闭冻结；viewW > 0 = 已完成视口测量
   // （SSR/首帧前不渲染，输出确定性）
@@ -163,7 +178,7 @@ export function SheetPreview({
     colCount > 1 &&
     totalWidth > viewW + 1 &&
     rows.length > 0
-      ? effWidths[0]
+      ? scaledWidths[0]
       : 0;
   const frozenRef = useRef<HTMLDivElement>(null);
   const frozenWRef = useRef(0);
@@ -179,10 +194,10 @@ export function SheetPreview({
   const headStripRef = useRef<HTMLDivElement>(null);
   const headBottom = useMemo(() => {
     if (headRow < 0) return 0;
-    return rowHeights
-      ? rowHeights.slice(0, headRow + 1).reduce((a, b) => a + b, 0)
-      : (headRow + 1) * DENSITY.rowH;
-  }, [headRow, rowHeights]);
+    return scaledRowHeights
+      ? scaledRowHeights.slice(0, headRow + 1).reduce((a, b) => a + b, 0)
+      : (headRow + 1) * DENSITY.rowH * zoom;
+  }, [headRow, scaledRowHeights, zoom]);
 
   // 预览内查找：命中格集合 + 活动格；活动命中变化滚动定位
   const matches = useMemo(() => sheetMatches(rows, search?.term ?? ""), [rows, search?.term]);
@@ -204,15 +219,15 @@ export function SheetPreview({
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (i) => rowHeights?.[i] ?? DENSITY.rowH,
+    estimateSize: (i) => (rowHeights?.[i] ?? DENSITY.rowH) * zoom,
     overscan: DENSITY.overscan,
   });
   // 行高模式切换 → 逐行高度数组变了，显式触发重测（estimateSize 换了身份但
-  // virtualizer 缓存不自动失效）；列宽手拖同理（折行估算随列宽变）
+  // virtualizer 缓存不自动失效）；列宽手拖/缩放档变化同理（折行估算随列宽变）
   useEffect(() => {
     virtualizer.measure();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowHeights]);
+  }, [rowHeights, zoom]);
 
   // ── 列窗口（2026-11-26 列虚拟化）：rAF 节流的滚动同步（表头条平移 + 冻结列
   //    纵向跟随 + 列窗口重算 + 详情浮层随滚关闭），挂载/重渲染后 layout 同步 ──
@@ -259,6 +274,22 @@ export function SheetPreview({
     return () => ro.disconnect();
   }, []);
 
+  // Ctrl+滚轮缩放内容（非 passive 才能 preventDefault）；stopPropagation 阻断
+  // App 级全局界面缩放——悬停表格预览时 Ctrl+滚轮语义让位给预览内容
+  //（同 PDF/文档/图片预览口径）
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setZoom((z) => Math.min(3, Math.max(0.5, z * (e.deltaY < 0 ? 1.1 : 1 / 1.1))));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [active]);
+
   // 活动命中 → 滚动到所在行（居中）+ 横向跟随（让出冻结首列宽度后把命中列
   // 滚进视口——命中在第 80 列时不再「知道有、看不见」）
   useEffect(() => {
@@ -278,11 +309,12 @@ export function SheetPreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search?.active, matches]);
 
-  // 切 sheet：选中/浮层/列宽覆写随 sheet 上下文失效，滚动归零
+  // 切 sheet：选中/浮层/列宽覆写/缩放档随 sheet 上下文失效，滚动归零
   useEffect(() => {
     setSel(null);
     setPopover(null);
     setColOverride({});
+    setZoom(1);
     const el = scrollRef.current;
     if (el) {
       el.scrollTop = 0;
@@ -599,7 +631,13 @@ export function SheetPreview({
   );
 
   return (
-    <div ref={rootRef} className="np-pv-sheet">
+    <div
+      ref={rootRef}
+      className="np-pv-sheet"
+      // 缩放变量：index.css 的格子字号/行距经 calc 联动（UI 控件自带显式字号
+      // 不随），度量侧由 scaledWidths/scaledRowHeights 直接乘 zoom
+      style={{ "--np-pv-sheet-zoom": zoom } as React.CSSProperties}
+    >
       {jumpSlot
         ? createPortal(footCtl, jumpSlot, "np-pv-sheet-footctl")
         : <div className="np-pv-sheet-moderow">{footCtl}</div>}
@@ -615,11 +653,11 @@ export function SheetPreview({
             className="np-pv-sheet-inner"
             style={{
               width: Math.max(totalWidth, 0),
-              gridTemplateColumns: effWidths.map((w) => `${w}px`).join(" "),
-              gridTemplateRows: rowHeights
-                ? rowHeights.slice(0, headRow + 1).map((h) => `${h}px`).join(" ")
+              gridTemplateColumns: scaledWidths.map((w) => `${w}px`).join(" "),
+              gridTemplateRows: scaledRowHeights
+                ? scaledRowHeights.slice(0, headRow + 1).map((h) => `${h}px`).join(" ")
                 : Array.from({ length: headRow + 1 })
-                    .map(() => `${DENSITY.rowH}px`)
+                    .map(() => `${DENSITY.rowH * zoom}px`)
                     .join(" "),
             }}
           >
@@ -644,10 +682,10 @@ export function SheetPreview({
               style={{
                 height: virtualizer.getTotalSize(),
                 width: Math.max(totalWidth, 0),
-                gridTemplateColumns: effWidths.map((w) => `${w}px`).join(" "),
+                gridTemplateColumns: scaledWidths.map((w) => `${w}px`).join(" "),
                 // 多行档：显式行轨道（虚拟行不渲染但轨道占位，合并区跨行高度正确）
-                gridTemplateRows: rowHeights
-                  ? rowHeights.map((h) => `${h}px`).join(" ")
+                gridTemplateRows: scaledRowHeights
+                  ? scaledRowHeights.map((h) => `${h}px`).join(" ")
                   : undefined,
               }}
             >
@@ -665,8 +703,8 @@ export function SheetPreview({
               style={{
                 width: frozenW,
                 gridTemplateColumns: `${frozenW}px`,
-                gridTemplateRows: rowHeights
-                  ? rowHeights.map((h) => `${h}px`).join(" ")
+                gridTemplateRows: scaledRowHeights
+                  ? scaledRowHeights.map((h) => `${h}px`).join(" ")
                   : undefined,
               }}
             >

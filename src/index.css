@@ -5587,6 +5587,10 @@ body.np-col-resizing * {
   display: flex;
   flex-direction: column;
   background: var(--np-surface);
+  /* 格子文字随 --np-pv-sheet-zoom 缩放（2026-12-08 表格族 Ctrl+滚轮内容缩放）：
+     继承给全部格子（cell 无显式字号）；UI 控件（chip/coord/footctl）与详情
+     浮层自带显式字号不随；度量侧（列宽/行高）由组件乘 zoom */
+  font-size: calc(var(--np-font-ui) * var(--np-pv-sheet-zoom, 1));
 }
 .np-pv-sheet-tabs {
   flex: none;
@@ -5655,7 +5659,10 @@ body.np-col-resizing * {
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0 8px;
-  line-height: var(--np-row-h);
+  /* 行高/字号随 --np-pv-sheet-zoom 缩放（2026-12-08 表格族内容缩放）：
+     度量侧（列宽/行高数组）由 SheetPreview 乘 zoom，CSS 侧只管文字与行距；
+     UI 控件（sheet 切换 chip/坐标条/footctl）自带显式字号不随 */
+  line-height: calc(var(--np-row-h) * var(--np-pv-sheet-zoom, 1));
   /* 网格线用 --np-border（比发丝线深一档）：横竖都要，单元格边界清晰可辨 */
   border-right: 1px solid var(--np-border);
   border-bottom: 1px solid var(--np-border);
@@ -5712,7 +5719,7 @@ body.np-col-resizing * {
 .np-pv-sheet-inner.is-wrap .np-pv-sheet-cell {
   white-space: normal;
   overflow-wrap: break-word;
-  line-height: var(--np-sheet-line-h);
+  line-height: calc(var(--np-sheet-line-h) * var(--np-pv-sheet-zoom, 1));
   display: flex;
   flex-direction: column;
   justify-content: center;
