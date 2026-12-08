@@ -10316,6 +10316,14 @@ body.np-col-resizing * {
   line-height: 1.5;
   padding: 0;
   margin-top: 2px;
+  border-radius: 0;
+  /* 压掉全局输入框聚焦规则（surface 白底 + accent ring 套在行内 double 描边
+     ——编辑态的反馈由行自身 is-sel 描边承担，2026-12-08 用户截图反馈） */
+  box-shadow: none;
+}
+.np-cal-tedit:focus {
+  background: transparent;
+  box-shadow: none;
 }
 .np-cal-tdot {
   flex: 0 0 auto;
