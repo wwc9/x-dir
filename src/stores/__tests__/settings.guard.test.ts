@@ -15,6 +15,7 @@ vi.mock("../../lib/ipc", async (importOriginal) => {
 });
 
 import { useSettings, settlePendingSave } from "../../stores/settings";
+import { api } from "../../lib/ipc";
 
 // migrateLegacyPrefs 触碰 localStorage：node 环境补桩
 vi.stubGlobal("localStorage", {
@@ -129,4 +130,86 @@ describe("settlePendingSave：防抖批量冲刷/丢弃（配置导出/导入前
       void settlePendingSave();
       expect(saveSettings).not.toHaveBeenCalled();
     }));
+});
+
+describe("脏档归一化守卫（2026-12-08 审计批，fixture 回归锁）", () => {
+  const apiAny = api as unknown as { getSettings: () => Promise<unknown> };
+
+  beforeEach(() => {
+    saveSettings.mockClear();
+    apiAny.getSettings = () => Promise.resolve(null);
+  });
+
+  async function loadWith(fixture: unknown) {
+    apiAny.getSettings = () => Promise.resolve(fixture);
+    await useSettings.getState().load();
+    return useSettings.getState();
+  }
+
+  it("favorites 脏档（null/缺 name/非串 path）整表清洗，不白屏主窗", async () => {
+    const s = await loadWith({
+      favorites: [{ path: 1 }, "x", null, { name: "审计", path: "C:/a" }],
+    });
+    expect(s.favorites).toEqual([{ name: "审计", path: "C:/a" }]);
+  });
+
+  it("favorites 非数组整表回落空档", async () => {
+    const s = await loadWith({ favorites: null });
+    expect(s.favorites).toEqual([]);
+  });
+
+  it("nameIndex 脏档回落对象形状", async () => {
+    const s = await loadWith({ nameIndex: null });
+    expect(s.nameIndex).toEqual({ enabled: false });
+    const s2 = await loadWith({ nameIndex: { enabled: "yes" } });
+    expect(s2.nameIndex).toEqual({ enabled: false });
+    const s3 = await loadWith({ nameIndex: { enabled: true } });
+    expect(s3.nameIndex).toEqual({ enabled: true });
+  });
+
+  it("stagingMode 枚举回落 move", async () => {
+    const s = await loadWith({ stagingMode: "del" });
+    expect(s.stagingMode).toBe("move");
+    const s2 = await loadWith({ stagingMode: "copy" });
+    expect(s2.stagingMode).toBe("copy");
+  });
+
+  it("theme/lang/terminal 枚举回落默认", async () => {
+    const s = await loadWith({ theme: "blue", lang: "jp", terminal: "bash" });
+    expect(s.theme).toBe("system");
+    expect(s.lang).toBe("zh");
+    expect(s.terminal).toBe("powershell");
+  });
+
+  it("navTreeWidth 钳制 + navTreeExpanded 数组守卫 + navTreeVisible 布尔守卫", async () => {
+    const s = await loadWith({
+      navTreeWidth: "wide",
+      navTreeExpanded: null,
+      navTreeVisible: "0",
+    });
+    expect(s.navTreeWidth).toBe(200);
+    expect(s.navTreeExpanded).toEqual([]);
+    expect(s.navTreeVisible).toBe(true);
+    const s2 = await loadWith({ navTreeWidth: 9999 });
+    expect(s2.navTreeWidth).toBe(720);
+  });
+
+  it("uiZoom load 期钳制", async () => {
+    const s = await loadWith({ uiZoom: 99 });
+    expect(s.uiZoom).toBeGreaterThanOrEqual(0.5);
+    expect(s.uiZoom).toBeLessThanOrEqual(3);
+  });
+
+  it("cliphistCapacity/KeepDays 整数钳制", async () => {
+    const s = await loadWith({ cliphistCapacity: 10, cliphistKeepDays: 200.6 });
+    expect(s.cliphistCapacity).toBe(50);
+    expect(s.cliphistKeepDays).toBe(201);
+  });
+
+  it("perfMode/perfTier/perfApplied 枚举回落", async () => {
+    const s = await loadWith({ perfMode: "turbo", perfTier: "mid", perfApplied: "mid" });
+    expect(s.perfMode).toBe("auto");
+    expect(s.perfTier).toBe("high");
+    expect(s.perfApplied).toBeNull();
+  });
 });

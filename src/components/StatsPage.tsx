@@ -33,7 +33,7 @@ import {
 } from "recharts";
 
 import { api, type ToolStats } from "../lib/ipc";
-import { useSettings } from "../stores/settings";
+import { settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
 import { t, useT } from "../lib/i18n";
 import {
@@ -211,7 +211,11 @@ export function StatsPage() {
           <Switch
             checked={statsEnabled}
             label={t2("记录工具使用")}
-            onChange={(e) => useSettings.getState().update({ toolStatsEnabled: e.currentTarget.checked })}
+            onChange={(e) => {
+              useSettings.getState().update({ toolStatsEnabled: e.currentTarget.checked });
+              // 即时冲刷：防抖窗口内完成的工具会读磁盘旧档记账（审计口径）
+              void settlePendingSave();
+            }}
           />
           <NpSelect<number>
             value={range}
@@ -220,7 +224,10 @@ export function StatsPage() {
               value: d,
               label: d === 0 ? t2("窗口内全部") : t2("近 {n} 天", { n: d }),
             }))}
-            onChange={(v) => useSettings.getState().update({ toolStatsRange: v })}
+            onChange={(v) => {
+              useSettings.getState().update({ toolStatsRange: v });
+              void settlePendingSave();
+            }}
           />
           <NpSelect<number>
             value={keepDays}
@@ -229,7 +236,10 @@ export function StatsPage() {
               value: d,
               label: d === 0 ? t2("永久保留") : t2("保留 {n} 天", { n: d }),
             }))}
-            onChange={(v) => useSettings.getState().update({ toolStatsKeepDays: v })}
+            onChange={(v) => {
+              useSettings.getState().update({ toolStatsKeepDays: v });
+              void settlePendingSave();
+            }}
           />
           <Button
             minimal

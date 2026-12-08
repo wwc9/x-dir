@@ -579,7 +579,9 @@ export function Pane({ pane }: { pane: PaneNode }) {
     session: ReorderSession | null;
   } | null>(null);
   const crossPaneRef = useRef<string | null>(null);
-  const dragSwallowRef = useRef(false);
+  // 吞补发 click 用 300ms 时间窗（pointerup 与 click 派发顺序不保证，
+  // setTimeout(0) 解锁存在竞态——同 Sidebar.tsx 实测口径）
+  const dragSwallowRef = useRef(0);
 
   function beginTabDrag(e: React.PointerEvent, paneId: string, idx: number) {
     if (e.button !== 0) return;
@@ -669,10 +671,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
       const ss = tabDragRef.current;
       tabDragRef.current = null;
       if (!ss?.moved) return;
-      dragSwallowRef.current = true;
-      window.setTimeout(() => {
-        dragSwallowRef.current = false;
-      }, 0);
+      dragSwallowRef.current = Date.now() + 300;
       cleanup();
       const s = ss.session;
       if (!s) return;
@@ -1424,8 +1423,8 @@ export function Pane({ pane }: { pane: PaneNode }) {
             data-tab-idx={i}
             className={`np-tab ${isActive ? "np-tab-on" : ""}`}
             onClick={() => {
-              // 指针拖拽已发生时吞掉补发 click（dragSwallowRef，同侧栏方案）
-              if (dragSwallowRef.current) return;
+              // 指针拖拽已发生时吞掉补发 click（dragSwallowRef 300ms 窗）
+              if (Date.now() < dragSwallowRef.current) return;
               useLayout.getState().activateTab(pane.id, i);
             }}
             onAuxClick={(e) => {

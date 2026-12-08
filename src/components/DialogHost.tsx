@@ -1154,8 +1154,18 @@ function BatchRenameDialog({
   const dragRef = useRef<{
     id: string;
     moved: boolean;
+    sx: number;
+    sy: number;
     session: ReorderSession | null;
   } | null>(null);
+  // 拖拽中卸载（对话框关闭）：浮影复原，行内样式随引擎收尾清零
+  useEffect(
+    () => () => {
+      dragRef.current?.session?.restore();
+      dragRef.current = null;
+    },
+    [],
+  );
 
   /** 词槽作用域（语句卡句尾「作用于」；替换扩展名卡不带此槽）。
    *  选项 label/title 渲染时过 t()（模块级常量不冻结语言） */
@@ -1617,7 +1627,13 @@ function BatchRenameDialog({
                       // NpSelect/Button/输入/Blueprint 控件（Switch 开关等 .bp6-control
                       // 指示器是 span，漏排会把开关点击吞成拖拽）不启动拖拽
                       if ((e.target as HTMLElement).closest(".np-select, button, input, .bp6-input-group, .np-seg, .bp6-control, .np-rs-clspanel")) return;
-                      dragRef.current = { id: op.id, moved: false, session: null };
+                      dragRef.current = {
+                        id: op.id,
+                        moved: false,
+                        sx: e.clientX,
+                        sy: e.clientY,
+                        session: null,
+                      };
                       // setPointerCapture：后续 move/up 强制派发给卡片（工作区排序同款，
                       // window 监听在 WebView2 下 pointerup 不可靠）
                       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -1626,6 +1642,9 @@ function BatchRenameDialog({
                       const d = dragRef.current;
                       if (!d || d.id !== op.id) return;
                       if (!d.moved && e.buttons === 0) return;
+                      // 4px 起拖阈值（与其余六站点一致）：点击伴随的 1px 抖动
+                      // 不再触发整套塌缩 + 浮影 + 飞入动画
+                      if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return;
                       const list = (e.currentTarget as HTMLElement).closest(".np-rchain-list");
                       if (!d.moved) {
                         d.moved = true;
@@ -1644,6 +1663,12 @@ function BatchRenameDialog({
                         });
                       }
                       d.session?.move(e);
+                    }}
+                    onPointerCancel={(e) => {
+                      const d = dragRef.current;
+                      dragRef.current = null;
+                      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+                      d?.session?.restore();
                     }}
                     onPointerUp={(e) => {
                       const d = dragRef.current;

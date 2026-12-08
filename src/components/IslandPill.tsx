@@ -290,6 +290,8 @@ export function IslandPill({ path }: { path: string }) {
             <span style={{ flex: 1 }} />
             <button
               className="np-island-sheet-x"
+              data-tip={t("收起")}
+              aria-label={t("收起")}
               onClick={() => useIsland.getState().dismissReceipt(view.receipt.id)}
             >
               <AppIcon icon={X} size={DENSITY.iconXs} />

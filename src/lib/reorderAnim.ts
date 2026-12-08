@@ -20,8 +20,6 @@ export interface ReorderContainerDef {
   el: HTMLElement | (() => HTMLElement | null);
   /** 行元素（视觉序，现取；含源行，引擎内部排除） */
   rows: () => HTMLElement[];
-  /** 命中过滤：返回 false = 该容器本次不产生插槽 */
-  hitOk?: () => boolean;
 }
 
 export interface ReorderHit {
@@ -192,6 +190,8 @@ export function startReorder(opts: {
   });
 
   let hit: ReorderHit | null = null;
+  /** 终态标记：land/restore 后会话关闭，迟到的 move/特写调用一律 no-op */
+  let done = false;
 
   const applyReflow = () => {
     if (!reflowOn) return;
@@ -222,7 +222,6 @@ export function startReorder(opts: {
       ) {
         continue;
       }
-      if (c.def.hitOk && !c.def.hitOk()) continue;
       const others = c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el));
       if (!others.length) return { el: c.el, index: 0 };
       const scrollShift = mainNow - c.rectMain0;
@@ -245,16 +244,19 @@ export function startReorder(opts: {
 
   return {
     move(p) {
+      if (done) return null;
       follow(p);
       hit = hitAt(p);
       applyReflow();
       return hit;
     },
     setIndex(el, index) {
+      if (done) return;
       hit = { el, index };
       applyReflow();
     },
     setAppend(el) {
+      if (done) return;
       const c = ctxs.find((x) => x.el === el);
       if (!c) return;
       hit = {
@@ -264,16 +266,25 @@ export function startReorder(opts: {
       applyReflow();
     },
     clearHit() {
+      if (done) return;
       hit = null;
       applyReflow();
     },
     setFloatMode(mode) {
+      if (done) return;
       float.classList.toggle("np-rfloat-remove", mode === "remove");
     },
     lastHit() {
       return hit;
     },
     land(commit, resolveSrc) {
+      if (done) return;
+      // 命中容器已不在快照（拖拽中 DOM 被外部改动）→ 落位语义失效，改走复原
+      if (hit && !ctxs.some((x) => x.el === hit!.el)) {
+        this.restore();
+        return;
+      }
+      done = true;
       // 目标插槽矩形（滚动/布局位移修正后的 client 坐标）
       let flyDx = 0;
       let flyDy = 0;
@@ -304,30 +315,44 @@ export function startReorder(opts: {
       float.style.transform = `translate(${flyDx}px, ${flyDy}px) scale(0.96)`;
       window.setTimeout(() => {
         flushSync(commit);
+        const newSrc = resolveSrc() ?? srcEl;
+        // 清让位 + 清全部行内残留（idx 键行复用 DOM：旧源行节点可能已换显
+        // 别的行，opacity:0 不清即整行永久隐形——audit P0）
         ctxs.forEach((c) =>
           c.rows.forEach((r) => {
             r.el.style.transition = "none";
             r.el.style.transform = "";
+            if (r.el !== newSrc) r.el.style.opacity = "";
           }),
         );
         hideEls.forEach((el) => {
           el.style.transition = "none";
           el.style.opacity = "";
         });
-        const src = resolveSrc() ?? srcEl;
-        src.style.transition = "none";
-        src.style.transform = "";
-        src.style.opacity = "0";
-        void src.offsetWidth;
+        newSrc.style.transition = "none";
+        newSrc.style.transform = "";
+        newSrc.style.opacity = "0";
+        void newSrc.offsetWidth;
         float.remove();
-        src.style.transition = `opacity ${DUR}ms ${EASE}`;
-        src.style.opacity = "";
+        newSrc.style.transition = `opacity ${DUR}ms ${EASE}`;
+        newSrc.style.opacity = "";
         window.setTimeout(() => {
-          src.style.transition = "";
+          // 收尾清行内 transition：残留 "none"/飞行过渡会杀死行级 CSS 过渡
+          newSrc.style.transition = "";
+          ctxs.forEach((c) =>
+            c.rows.forEach((r) => {
+              r.el.style.transition = "";
+            }),
+          );
+          hideEls.forEach((el) => {
+            el.style.transition = "";
+          });
         }, DUR + 20);
       }, FLY + 10);
     },
     restore() {
+      if (done) return;
+      done = true;
       float.style.transition = `transform ${FLY}ms ${EASE}`;
       float.style.transform = "translate(0, 0) scale(0.96)";
       window.setTimeout(() => {

@@ -594,6 +594,10 @@ export function CalendarPage() {
         const srcEl = document.querySelector<HTMLElement>(`[data-trow-idx="${ss.index}"]`);
         const secs = Array.from(document.querySelectorAll<HTMLElement>("[data-cal-sec]"));
         if (!srcEl || !secs.length) return;
+        // 指针捕获：拖出窗口外松手（pointerup 不派发）导致会话残留的根治
+        // （同 Pane.tsx 标签拖拽定案）；pointercancel 同清。行内勾选/修改/
+        // 删除钮在阈值未到时不捕获，click 落点不受影响
+        srcEl.setPointerCapture(ev.pointerId);
         ss.session = startReorder({
           srcEl,
           containers: secs.map((sec) => ({
@@ -621,11 +625,20 @@ export function CalendarPage() {
       setCatOver(null);
       void hit;
     };
+    const onCancel = () => {
+      const ss = rowDragRef.current;
+      rowDragRef.current = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      ss?.session?.restore();
+    };
     const onUp = () => {
       const ss = rowDragRef.current;
       rowDragRef.current = null;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
       if (!ss?.moved) return;
       rowSwallowRef.current = Date.now() + 300;
       const s = ss.session;
@@ -690,6 +703,7 @@ export function CalendarPage() {
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
   };
 
   /** 条目迁移（拖放 / 右键菜单同源）：源日删除 + 目标日追加 */

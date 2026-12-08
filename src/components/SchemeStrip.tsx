@@ -223,7 +223,17 @@ export function SchemeStrip() {
     moved: boolean;
     session: ReorderSession | null;
   } | null>(null);
-  const swallowClickRef = useRef(false);
+  // 吞补发 click 用 300ms 时间窗（pointerup 与 click 派发顺序不保证，
+  // setTimeout(0) 解锁存在竞态——同 Sidebar.tsx 实测口径）
+  const swallowClickRef = useRef(0);
+  // 拖拽中卸载（条带关闭）：浮影复原
+  useEffect(
+    () => () => {
+      dragSessionRef.current?.session?.restore();
+      dragSessionRef.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -239,6 +249,9 @@ export function SchemeStrip() {
             )
           : undefined;
         if (!strip || !srcEl) return;
+        // 指针捕获：拖出窗口外松手（pointerup 不派发）导致会话残留的根治
+        // （同 Pane.tsx 标签拖拽定案）；pointercancel 同清
+        srcEl.setPointerCapture(e.pointerId);
         ss.session = startReorder({
           srcEl,
           containers: [
@@ -254,14 +267,16 @@ export function SchemeStrip() {
       }
       ss.session?.move(e);
     };
+    const onCancel = () => {
+      const ss = dragSessionRef.current;
+      dragSessionRef.current = null;
+      ss?.session?.restore();
+    };
     const onUp = () => {
       const ss = dragSessionRef.current;
       dragSessionRef.current = null;
       if (!ss?.moved) return;
-      swallowClickRef.current = true;
-      window.setTimeout(() => {
-        swallowClickRef.current = false;
-      }, 0);
+      swallowClickRef.current = Date.now() + 300;
       const s = ss.session;
       if (!s) return;
       const hit = s.lastHit();
@@ -291,9 +306,11 @@ export function SchemeStrip() {
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
     };
   }, [ordered]);
 
@@ -368,7 +385,7 @@ export function SchemeStrip() {
               : t("应用默认方案（可保存覆盖；不可删除）")
           }
           onClick={() => {
-            if (swallowClickRef.current) return;
+            if (Date.now() < swallowClickRef.current) return;
             applyDefault();
           }}
         >
@@ -403,7 +420,7 @@ export function SchemeStrip() {
                 };
               }}
               onClick={() => {
-                if (swallowClickRef.current) return;
+                if (Date.now() < swallowClickRef.current) return;
                 void apply(it.name);
               }}
               onContextMenu={(e) => {

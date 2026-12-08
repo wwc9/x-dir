@@ -181,6 +181,23 @@ function toPlain(s: SettingsStore): Settings {  return {
   };
 }
 
+/** 收藏夹整表清洗（2026-12-08 审计 P1）：非数组/缺 path/非串 path 的脏档过滤 */
+function sanitizeFavorites(v: unknown): Array<{ name: string; path: string; group?: string }> {
+  if (!Array.isArray(v)) return [];
+  return v.filter(
+    (x): x is { name: string; path: string; group?: string } =>
+      !!x &&
+      typeof x === "object" &&
+      typeof (x as { path?: unknown }).path === "string" &&
+      typeof (x as { name?: unknown }).name === "string",
+  );
+}
+/** 数值钳制（2026-12-08 审计守卫批）：非有限数回落默认；int = 取整 */
+function clampNum(v: unknown, lo: number, hi: number, dflt: number, int = false): number {
+  const n = typeof v === "number" && Number.isFinite(v) ? v : dflt;
+  const c = Math.min(hi, Math.max(lo, n));
+  return int ? Math.round(c) : c;
+}
 /** 旧版 UI 偏好散落 localStorage（2026-10-12 集中化进 settings.json）：
  *  仅当存档缺字段时一次性播种，随后清除旧键 */
 function migrateLegacyPrefs(target: Settings, saved: Partial<Settings>) {
@@ -704,6 +721,44 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
     merged.recentFiles = sanitizePathList(merged.recentFiles);
     merged.recentFolders = sanitizePathList(merged.recentFolders);
+    merged.recentSearches = sanitizePathList(merged.recentSearches);
+    // 收藏夹（2026-12-08 审计 P1）：脏档（null/非数组）会让 Sidebar 的
+    // .map/.filter 抛错白屏主窗——整表清洗
+    merged.favorites = sanitizeFavorites(merged.favorites);
+    // 全盘搜索名称索引开关（2026-12-08 审计 P1）：脏档让 IndexMode 的
+    // s.nameIndex.enabled 渲染期抛错——对象形状守卫
+    merged.nameIndex =
+      merged.nameIndex && typeof merged.nameIndex === "object" && !Array.isArray(merged.nameIndex)
+        ? { enabled: merged.nameIndex.enabled === true }
+        : { enabled: false };
+    // 导航树（2026-12-08 审计 P2）：宽/可见/展开表脏档守卫
+    merged.navTreeWidth =
+      typeof merged.navTreeWidth === "number" && Number.isFinite(merged.navTreeWidth)
+        ? Math.min(720, Math.max(160, merged.navTreeWidth))
+        : DEFAULT_SETTINGS.navTreeWidth;
+    if (typeof merged.navTreeVisible !== "boolean") merged.navTreeVisible = DEFAULT_SETTINGS.navTreeVisible;
+    if (!Array.isArray(merged.navTreeExpanded)) merged.navTreeExpanded = [];
+    // 暂存区模式枚举（2026-12-08 审计 P2）：错值让两态切换钮全灭
+    if (merged.stagingMode !== "copy") merged.stagingMode = "move";
+    // 枚举字段白名单（2026-12-08 审计 P2）：错值回落默认，防静默持久化
+    if (!["system", "light", "dark"].includes(merged.theme)) merged.theme = DEFAULT_SETTINGS.theme;
+    if (!["zh", "en"].includes(merged.lang)) merged.lang = DEFAULT_SETTINGS.lang;
+    if (!["powershell", "cmd"].includes(merged.terminal)) merged.terminal = DEFAULT_SETTINGS.terminal;
+    if (!["auto", "high", "low"].includes(merged.perfMode)) merged.perfMode = DEFAULT_SETTINGS.perfMode;
+    if (!["high", "low"].includes(merged.perfTier)) merged.perfTier = DEFAULT_SETTINGS.perfTier;
+    if (merged.perfApplied !== "high" && merged.perfApplied !== "low") merged.perfApplied = null;
+    // 缩放（2026-12-08 审计 P2）：load 期钳制，脏档不再经 toPlain 回写盘
+    merged.uiZoom = zoomClamp(merged.uiZoom);
+    // 截图描边参数（2026-12-08 审计 P2）：NaN/脏串直入画布绘制防护
+    merged.shotShadowW = clampNum(merged.shotShadowW, 0, 24, DEFAULT_SETTINGS.shotShadowW);
+    merged.shotBorderW = clampNum(merged.shotBorderW, 0, 24, DEFAULT_SETTINGS.shotBorderW);
+    if (typeof merged.shotBorderColor !== "string" || !merged.shotBorderColor) {
+      merged.shotBorderColor = DEFAULT_SETTINGS.shotBorderColor;
+    }
+    // 剪贴板容量/保留天数（2026-12-08 审计 P2）：整数钳制（Rust 端 configure
+    // 另有 50–10000 钳制，前端存值不再携带脏档）
+    merged.cliphistCapacity = clampNum(merged.cliphistCapacity, 50, 10000, DEFAULT_SETTINGS.cliphistCapacity, true);
+    merged.cliphistKeepDays = clampNum(merged.cliphistKeepDays, 0, 3650, DEFAULT_SETTINGS.cliphistKeepDays, true);
     // 旧档迁移：folderSizePlaceholder（横线占位开关）→ showFolderSize 同布尔折算
     const legacySaved = saved as { folderSizePlaceholder?: unknown } | null;
     if (saved?.showFolderSize === undefined && legacySaved?.folderSizePlaceholder !== undefined) {

@@ -323,7 +323,7 @@ export function SettingsPanel() {
     <Dialog
       isOpen={settingsTab !== null}
       onClose={() => useUi.getState().closeSettings()}
-      data-tip={t("设置")}
+      title={t("设置")}
       icon={ic(Settings)}
       canOutsideClickClose
       className="np-dialog np-settingsdlg"
@@ -1352,7 +1352,7 @@ export function SettingsPanel() {
               size="small"
               icon={ic(Terminal)}
               text={t("打开终端")}
-              title={t("打开 cmd 窗口（已定位到程序目录，简写示例可直接运行）")}
+              data-tip={t("打开 cmd 窗口（已定位到程序目录，简写示例可直接运行）")}
               onClick={() => {
                 void api
                   .cliOpenTerminal()
@@ -1388,7 +1388,7 @@ export function SettingsPanel() {
                         size="small"
                         icon={ic(Copy)}
                         text={t("复制")}
-                        title={t("复制完整命令")}
+                        data-tip={t("复制完整命令")}
                         onClick={() => {
                           navigator.clipboard.writeText(resolved).then(
                             () => useUi.getState().toast(t("已复制")),

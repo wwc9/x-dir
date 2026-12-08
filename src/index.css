@@ -703,7 +703,12 @@ html.glasswin .np-palette,
 html.glasswin .np-clip-srcmenu,
 html.glasswin .np-pv-sheet-detail,
 html.glasswin .np-search-pop,
-html.glasswin .np-rfloat {
+html.glasswin .np-rfloat,
+html.glasswin .np-rs-clspanel,
+html.glasswin .np-island-sheet,
+html.glasswin .np-typeahead,
+html.glasswin .np-pv-pdf-jump,
+html.glasswin .np-bench-fps {
   background: var(--np-surface-glass-strong);
   border-color: var(--np-glass-ring);
   box-shadow: var(--np-glass-shadow);
@@ -1334,7 +1339,6 @@ input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
 /* ═══ 统一基方（2026-10-14 收敛）：三类高频小样式的单一声明源 ═══
    各成员类只补自己的布局/间距/状态差异，禁止再复写基方声明 */
 /* 空态文案：小字 + muted */
-.np-side-empty,
 .np-set-rules-empty,
 .np-list-empty,
 .np-pv-none,
@@ -2709,30 +2713,6 @@ html.nofx-anim .np-pane.np-pane-exit {
   background: var(--np-hover);
   color: var(--np-accent);
 }
-.np-side-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--np-radius);
-  color: var(--np-fg);
-  cursor: default;
-  user-select: none;
-}
-/* 拖动排序态（2026-11-06）：拖影半透明 + 目标位上缘指示线 */
-.np-side-item.dragging {
-  opacity: 0.45;
-}
-.np-side-item.drag-over {
-  box-shadow: 0 -2px 0 0 var(--np-accent);
-}
-.np-side-item:hover {
-  background: var(--np-hover);
-}
-.np-side-item.on {
-  background: var(--np-sel);
-  color: var(--np-accent);
-}
 /* 左侧方案缩略图：SVG 像素对齐渲染（components/Sidebar.tsx MiniTreeSvg），
    单元格取 currentColor（accent），缝隙透出卡片底色，整数矩形保证锐利 */
 .np-side-thumb {
@@ -2744,43 +2724,6 @@ html.nofx-anim .np-pane.np-pane-exit {
 }
 .np-side-svg {
   display: block;
-}
-.np-side-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.np-side-del,
-.np-side-ren {
-  /* 悬浮才进布局（2026-11-12 用户反馈：常驻 opacity:0 仍占两钮宽度，方案名
-     被提前截断——display:none 归还空间，hover 才 display:flex 显现） */
-  display: none;
-  flex: 0 0 auto;
-  padding: 1px;
-  border: 0;
-  background: transparent;
-  color: var(--np-muted);
-  cursor: pointer;
-}
-.np-side-item:hover .np-side-del,
-.np-side-item:hover .np-side-ren {
-  display: flex;
-  opacity: 0.7;
-}
-.np-side-del:hover {
-  opacity: 1;
-  color: var(--np-danger);
-}
-/* 重命名钮（2026-11-11）：hover 中性 fg——danger 仅删除类动作（§4.5） */
-.np-side-ren:hover {
-  opacity: 1;
-  color: var(--np-fg);
-}
-.np-side-empty {
-  padding: 8px 8px 4px;
-  line-height: 1.6;
 }
 /* ── 暂存区（侧边栏下方卡片，2026-10-17；同日卡片化与布局方案卡分离）──
    拖入 = OLE 落点命中 [data-shelf]（oleDispatch 前置分流，Explorer 拖入同管线）；
@@ -2964,39 +2907,6 @@ html.nofx-anim .np-pane.np-pane-exit {
   background: var(--np-hover);
   outline: 1px dashed var(--np-accent-border);
   outline-offset: -1px;
-}
-.np-shelf-flyout {
-  position: fixed;
-  z-index: 45;
-  display: flex;
-  flex-direction: column;
-  width: 264px;
-  padding: var(--np-gap);
-  background: var(--np-surface);
-  border-radius: var(--np-radius-lg);
-  box-shadow: var(--np-shadow);
-}
-.np-shelf-flyout-h {
-  display: flex;
-  align-items: center;
-  gap: var(--np-gap);
-  padding: 2px 6px 4px;
-  border-bottom: 1px solid var(--np-hairline);
-  font-size: var(--np-font-sm);
-  color: var(--np-muted);
-}
-.np-shelf-flyout-h .np-side-add {
-  margin-left: auto;
-}
-.np-shelf-flyout-list {
-  overflow-y: auto;
-  min-height: 0;
-  /* 行数钳 12（ShelfMini 定位估算同口径），余下滚动 */
-  max-height: calc(var(--np-row-h) * 12 + var(--np-gap));
-  padding: 2px 0;
-}
-.np-shelf-flyout-list .np-shelf-row {
-  margin: 0 2px;
 }
 .np-shelf .np-side-add:disabled {
   opacity: 0.4;
@@ -7561,7 +7471,8 @@ body.np-col-resizing * {
   background: var(--np-surface-2);
   border-radius: var(--np-radius-pane);
   padding: var(--np-gutter) calc(var(--np-gutter) + 2px);
-  /* 拖拽排序态：源卡半透明，落位目标卡上缘 accent 指示线 */
+  /* opacity 过渡服务 is-off 停用淡显（拖拽排序 = 幽灵胶囊引擎
+     lib/reorderAnim.ts，2026-12-08 全局标准，行内样式驱动） */
   transition: opacity 120ms;
 }
 /* ── 语句卡 + 两栏二级分类面板（2026-11-08 面板一定案）──
@@ -8066,14 +7977,6 @@ body.np-col-resizing * {
   color: var(--np-muted);
 }
 
-/* PDF 合并清单（2026-10-22）：files 变体行可拖动排序（grab 手感 + 落点
-   顶部 accent 指示线）；folders 变体静态行 */
-.np-pdfmlist-item[draggable="true"] {
-  cursor: grab;
-}
-.np-pdfmlist-item[draggable="true"]:active {
-  cursor: grabbing;
-}
 .np-pdfmlist-grip {
   flex: none;
   display: flex;

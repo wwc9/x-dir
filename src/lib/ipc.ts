@@ -465,7 +465,7 @@ export interface Settings {
   menuSeedV: number;
   /** 批量重命名方案（规则链预设：方案面板保存/套用/删除，随 settings.json 持久化） */
   renameSchemes: RenameScheme[];
-  /** 右键菜单编辑器左栏（启用菜单）宽（px，两栏间可拖，钳制 240–480） */
+  /** 右键菜单编辑器左栏（启用菜单）宽（px，两栏间可拖，钳制 240–720，默认 520） */
   menuedLeftWidth: number;
   /** V2：真实文件图标（SHGetFileInfo） */
   realIcons: boolean;

@@ -3,7 +3,7 @@
 // 文件清单——默认按名称自然序，行可拖动调整处理顺序（Pointer 事件实现：
 // 应用窗口注册了 OLE 拖放，HTML5 DnD 事件被拦截不可用）。
 // 原实现驻 ToolsDialogs（2026-10-22），图片对话框对齐 §4.9 时抽出避免循环依赖。
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { GripVertical } from "lucide-react";
 
 import type { FileEntry } from "../lib/ipc";
@@ -41,6 +41,14 @@ export function DragFileList({
   const t2 = useT();
   const listRef = useRef<HTMLDivElement | null>(null);
   const sessionRef = useRef<ReorderSession | null>(null);
+  // 拖拽中卸载（对话框关闭）：浮影飞回源位复原，行内样式随引擎收尾清零
+  useEffect(
+    () => () => {
+      sessionRef.current?.restore();
+      sessionRef.current = null;
+    },
+    [],
+  );
 
   /** 指针拖拽：按下把手捕获指针，移动即起拖（把手意图明确无阈值），
    *  松手经 land(flushSync 提交) 落位 */
@@ -61,9 +69,17 @@ export function DragFileList({
     const onMove = (ev: PointerEvent) => {
       session.move(ev);
     };
+    const onCancel = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      sessionRef.current = null;
+      session.restore();
+    };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
       sessionRef.current = null;
       const hit = session.lastHit();
       if (!hit) {
@@ -83,12 +99,13 @@ export function DragFileList({
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
   }
 
   return (
     <div className="np-pdfmlist" ref={listRef}>
       {items.map((p, i) => (
-        <div key={p} data-row={i} className="np-pdfmlist-item" title={p}>
+        <div key={p} data-row={i} className="np-pdfmlist-item" data-tip={p}>
           <span
             className="np-pdfmlist-grip"
             data-tip={t2("拖动调整顺序")}

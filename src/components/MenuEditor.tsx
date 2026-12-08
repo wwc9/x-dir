@@ -1,8 +1,9 @@
 // 右键菜单编辑器（定制页）：上方横条 = "窗格工具栏"编辑区（模拟窗格实际
 // 导航栏 np-nav 的样子，共享功能库的第二个投放区）；下方双栏 = 左"启用菜单"
 // （拖拽排序、条目展开条件设置）+ 右"功能库"（内置功能 + 分割线）。
-// 拖拽用 Pointer 事件手动实现（阈值启动 + elementFromPoint 命中 + 自绘 ghost）——
-// Tauri Windows 下 dragDropEnabled 会禁用页面内 HTML5 DnD，不能用原生 dragstart。
+// 拖拽用 Pointer 事件 + 幽灵胶囊共享引擎 lib/reorderAnim.ts（阈值启动 +
+// elementFromPoint 判投放区，插槽位与浮影由引擎驱动）——Tauri Windows 下
+// dragDropEnabled 会禁用页面内 HTML5 DnD，不能用原生 dragstart。
 // 落点语义：左栏空处 = 追加，条目上 = 插到它前面；拖出左栏 = 取消。
 import { useEffect, useRef, useState } from "react";
 import {
@@ -400,6 +401,14 @@ export function MenuEditor() {
     active: boolean;
     session: ReorderSession | null;
   } | null>(null);
+  // 拖拽中卸载（Esc 关定制页）：浮影复原
+  useEffect(
+    () => () => {
+      dragRef.current?.session?.restore();
+      dragRef.current = null;
+    },
+    [],
+  );
   // 窗口级监听只挂一次，经 ref 取最新编排函数/视图（避免闭包过期）
   const opsRef = useRef({
     dropInsert: (_p: DragPayload, _to?: string) => {},
@@ -501,6 +510,7 @@ export function MenuEditor() {
   };
   // ── 窗格工具栏（共享功能库的第二个投放区）：settings.toolbarEntries 有序表 ──
   const placeToolbarEntry = (id: string, toId?: string) => {
+    if (toId === id) return; // 拖回自身原位插槽 = 零位移（否则 findIndex 落空被甩到末尾）
     const en = toolbarEntries.find((e) => e.id === id);
     if (!en) return;
     const next = toolbarEntries.filter((e) => e.id !== id);
@@ -711,6 +721,9 @@ export function MenuEditor() {
       if (!st.active) {
         if (Math.hypot(e.clientX - st.startX, e.clientY - st.startY) < 4) return;
         st.active = true;
+        // 指针捕获：拖出窗口外松手（pointerup 不派发）导致会话残留的根治
+        // （同 Pane.tsx 标签拖拽定案）；pointercancel 同清
+        st.srcEl.setPointerCapture(e.pointerId);
         st.session = startReorder({
           srcEl: st.srcEl,
           containers: [
@@ -867,11 +880,18 @@ export function MenuEditor() {
         session?.restore();
       }
     };
+    const onCancel = () => {
+      const st = dragRef.current;
+      dragRef.current = null;
+      st?.session?.restore();
+    };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
     };
   }, []);
 

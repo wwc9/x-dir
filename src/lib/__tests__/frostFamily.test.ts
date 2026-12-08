@@ -42,6 +42,11 @@ const REQUIRED_MEMBERS: [string, string][] = [
   [".np-pv-sheet-detail", "表格预览单元格详情浮层（2026-11-26 八项增强：Enter/双击看全文，浮于网格之上）"],
   [".np-search-pop", "窗格搜索浮层（2026-11-27 用户核查发现同病：--np-surface 半透明无 blur 即穿透病，收编随弹层参数）"],
   [".np-rfloat", "幽灵胶囊排序浮影（2026-12-08 全局排序动效标准 lib/reorderAnim.ts，浮离画布随指针）"],
+  [".np-rs-clspanel", "批量重命名字符类型勾选面板（2026-12-08 审计：portal 至 body 的 fixed 面板穿透病）"],
+  [".np-island-sheet", "灵动岛回执展笺（2026-12-08 审计：展笺浮于文件行之上穿透病）"],
+  [".np-typeahead", "首字母跳转回显 pill（2026-12-08 审计：悬于列表行之上穿透病）"],
+  [".np-pv-pdf-jump", "快速预览 PDF 页码跳转浮条（2026-12-08 审计：悬于 PDF 内容之上穿透病）"],
+  [".np-bench-fps", "--bench 性能读数角标（2026-12-08 审计：fixed 浮层穿透病）"],
 ];
 
 describe("强霜浮层家族成员审计", () => {

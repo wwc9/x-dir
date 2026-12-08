@@ -52,7 +52,7 @@ fn ensure_object(doc: &mut Value, today: &str) {
     }
     let t = ts.as_object_mut().expect("just ensured object");
     if t.get("v").is_none() {
-        t.insert("v".into(), json!(1));
+        t.insert("v".into(), json!(2));
     }
     if t.get("firstDay").and_then(Value::as_str).is_none() {
         t.insert("firstDay".into(), json!(today));

@@ -102,7 +102,6 @@ import { AppIcon } from "./AppIcon";
 import { useDragCtrl } from "./DropBadge";
 import { Copy, CornerLeftUp, HardDrive, Monitor, Move, Pin, Trash2 } from "lucide-react";
 import { ColGrip, colDragClickGuard, type ColResizeCtl } from "./ColGrip";
-const DND_MIME = "application/x-xdir";
 const freeCache = new Map<string, number>();
 /** 磁盘可用空间缓存上限：长会话不无界增长（LRU 淘汰，Map 保持插入序） */
 const FREE_CACHE_MAX = 200;
@@ -2382,26 +2381,6 @@ export function FileList({
         ref={scrollRef}
         className={`np-rows ${viewMode === "details" && contentW > width ? "np-scroll-x" : ""} ${dropHover ? "np-drop-hover" : ""}`}
         onScroll={syncHeadX}
-        onDragOver={(e) => {
-          if (e.dataTransfer.types.includes(DND_MIME)) e.preventDefault();
-        }}
-        onDrop={(e) => {
-          const raw = e.dataTransfer.getData(DND_MIME);
-          if (!raw) return;
-          try {
-            const d = JSON.parse(raw) as {
-              tabMove?: { fromPaneId: string; tabIndex: number };
-            };
-            if (d.tabMove) {
-              // 标签跨窗格拖动：落到列表区 = 移入该窗格（文件拖放已走 OLE 管线）
-              useLayout
-                .getState()
-                .moveTab(d.tabMove.fromPaneId, d.tabMove.tabIndex, paneId);
-            }
-          } catch {
-            /* 忽略 */
-          }
-        }}
         onMouseDown={startMarquee}
         onContextMenu={(e) => {
           if ((e.target as HTMLElement).closest(".np-row")) return;

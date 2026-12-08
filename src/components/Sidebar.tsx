@@ -749,6 +749,14 @@ function FavoritesCard({
   } | null>(null);
   const dragOverRef = useRef<{ kind: "row" | "group"; key: string } | null>(null);
   dragOverRef.current = dragOver;
+  // 拖拽中卸载（侧栏卡关闭/整卡隐藏）：浮影复原
+  useEffect(
+    () => () => {
+      dragSessionRef.current?.session?.restore();
+      dragSessionRef.current = null;
+    },
+    [],
+  );
   // 可视序（分节渲染后的平铺路径序）供 brush 区间计算；ref 供窗口监听读最新
   const visualOrder = useMemo(
     () => sections.flatMap((sec) => sec.entries.map((f) => f.path)),
@@ -795,6 +803,13 @@ function FavoritesCard({
           // block = ×N 徽标 + 块行淡显（非连续选不定插槽，落点行高亮保留）
           const srcEl = rowEl(ss.path);
           if (srcEl) {
+            // 指针捕获：拖出窗口外松手（pointerup 不派发）导致会话残留的根治
+            // （同 Pane.tsx 标签拖拽定案）；pointercancel 同清
+            try {
+              srcEl.setPointerCapture(e.pointerId);
+            } catch {
+              /* 合成指针忽略 */
+            }
             const containers = secEls().map((sec) => ({
               el: sec,
               rows: () => Array.from(sec.querySelectorAll<HTMLElement>("[data-fav-path]")),
@@ -876,6 +891,12 @@ function FavoritesCard({
         setDragOver(null);
       }
     };
+    const onCancel = () => {
+      const ss = dragSessionRef.current;
+      dragSessionRef.current = null;
+      ss?.session?.restore();
+      setDragOver(null);
+    };
     const onUp = () => {
       const ss = dragSessionRef.current;
       dragSessionRef.current = null;
@@ -932,9 +953,11 @@ function FavoritesCard({
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
     };
   }, []);
 

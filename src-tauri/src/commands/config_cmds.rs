@@ -664,9 +664,19 @@ fn apply_bundle(root: &std::path::Path, v: &Value) -> Result<ImportSummary, Stri
     if let Some(wl) = v.get("worklog").filter(|wl| wl.is_object()) {
         atomic_write_json(&root.join("worklog.json"), wl)?;
     }
-    // settings 最后写 = 提交点（带 .bak 快照的原子写）
+    // settings 最后写 = 提交点（带 .bak 快照的原子写）。机器本地键剥离
+    // （2026-12-08 审计）：windowState 跨机恢复可能越屏；telemetryId 跨机
+    // 导入会让遥测安装 ID 归属混叠——导入机按缺键自愈（窗口默认尺寸 /
+    // 遥测重建 ID），export 侧保留原值以便同机重装恢复
     if let Some(settings) = v.get("settings") {
-        write_settings_doc_at(root, settings)?;
+        if let Some(obj) = settings.as_object() {
+            let mut cleaned = obj.clone();
+            cleaned.remove("windowState");
+            cleaned.remove("telemetryId");
+            write_settings_doc_at(root, &Value::Object(cleaned))?;
+        } else {
+            write_settings_doc_at(root, settings)?;
+        }
     }
     Ok(ImportSummary {
         workspaces: ws_count,

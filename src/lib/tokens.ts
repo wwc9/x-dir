@@ -22,7 +22,7 @@ export const DENSITY = {
   // 尺寸用渲染后实测值——2026-12-04 起行高/宽度估算常量已退役删除）
   menuEdge: 24,
   // 布局方案缩略图（描线 SVG）三档，与 index.css 的 .np-side-thumb* 选择器同值：
-  // 折叠态 np-side-mini=18 / 方案列表 np-side-item=24 / 预设瓷砖 np-layouttile=28
+  // 折叠态 np-side-mini=18 / 方案缩略图 np-side-thumb=24 / 预设瓷砖 np-layouttile=28
   sideThumbSm: 18,
   sideThumbMd: 24,
   sideThumbLg: 28,
@@ -39,8 +39,6 @@ export const DENSITY = {
   // 顶栏灵动岛（纯 JS 启发式，无同名 CSS token）：事件回执驻留时长
   islandReceiptMs: 4_000,
   // 定制页拖拽幽灵（纯 JS 启发式，无同名 CSS token）：拖拽浮标相对光标的右/下偏移
-  dragGhostDx: 10,
-  dragGhostDy: 8,
   // 顶栏弹层按钮悬浮打开（纯 JS 启发式，无同名 CSS token）：指针离开按钮/弹层后
   // 延迟关闭的宽限——横穿按钮与弹层间的缝隙、或短暂滑出时弹层不闪跳
   hoverCloseMs: 180,
