@@ -2244,11 +2244,18 @@ body.np-col-resizing .np-menued-grip::after {
 }
 
 /* 收藏夹卡（左侧栏主位，2026-12-08「布局方案的空间换成收藏夹」）：
-   行 = 名称 + 完整路径两行；行悬停/点击淡染，路径走辅助档 muted。
+   行 = 类型图标 + 名称 + 完整路径两行；行悬停/点击淡染，路径走辅助档 muted。
    上下占比 flex 由组件内联下发（同旧方案卡口径），此处仅结构 */
 .np-favcard {
   display: flex;
   flex-direction: column;
+}
+/* OLE 拖入悬停（2026-12-08 用户需求「拖入收藏夹 = 收藏」，同暂存卡配方）：
+   淡染底 + accent 虚线框 */
+.np-favcard.on {
+  background: var(--np-hover);
+  outline: 1px dashed var(--np-accent-border);
+  outline-offset: -1px;
 }
 .np-fav-list {
   flex: 1;
@@ -2280,10 +2287,6 @@ body.np-col-resizing .np-menued-grip::after {
   align-items: center;
   gap: 7px;
   min-width: 0;
-}
-.np-fav-star {
-  color: var(--np-accent);
-  flex: none;
 }
 .np-fav-name {
   font-size: var(--np-font-ui);

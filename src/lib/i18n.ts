@@ -2202,8 +2202,10 @@ export const EN: Record<string, string> = {
   "本应用列表置顶显示（全局虚拟，不改磁盘；再点取消）":
     "Show at the top of lists in this app only (global virtual order, disk untouched; click again to unpin)",
   "收藏夹还是空的": "No favorites yet",
-  "进入文件夹后点上方“添加当前文件夹”，或用右键菜单收藏。":
-    "Open a folder, then click “Add current folder” above, or favorite it from the context menu.",
+  "把文件或文件夹拖到这里，或进入文件夹后点上方“添加当前文件夹”。":
+    "Drag files or folders here, or open a folder and click “Add current folder” above.",
+  "释放加入收藏夹": "Release to add to favorites",
+  "已收藏 {n} 项": "Added {n} items to favorites",
   "向左滑动": "Scroll left",
   "向右滑动": "Scroll right",
   "当前方案（改动后用保存钮覆盖）":

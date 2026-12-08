@@ -17,10 +17,8 @@ import {
   ClipboardList,
   Copy,
   Ellipsis,
-  FolderBookmark,
   FolderOpen,
   FolderTree,
-  HardDrive,
   History,
   Info,
   Languages,
@@ -29,7 +27,6 @@ import {
   Moon,
   PanelsTopLeft,
   WandSparkles,
-  Plus,
   Search,
   Settings,
   Sparkles,
@@ -47,7 +44,6 @@ import { PresetPicker, PRESET_LIST } from "./Sidebar";
 import { Seg } from "./ImgDialogs";
 import { DENSITY } from "../lib/tokens";
 import { isUpdateAvailable } from "../lib/update";
-import { useDrives } from "../stores/drives";
 import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 import { setThemeWithFx, useSettings } from "../stores/settings";
@@ -55,12 +51,6 @@ import { useT } from "../lib/i18n";
 import { zoomStep } from "../lib/zoom";
 import { useHistory } from "../stores/history";
 import { useUi } from "../stores/ui";
-
-const KNOWN = [
-  { id: "desktop", label: "桌面" },
-  { id: "documents", label: "文档" },
-  { id: "downloads", label: "下载" },
-];
 
 /** 顶栏浏览记录弹层的展示上限（settings.recentFolders 存储上限 50 条，超出只存不显） */
 const HISTORY_SHOW_MAX = 20;
@@ -71,7 +61,7 @@ const HISTORY_SHOW_MAX = 20;
  *  菜单的档位与对应按钮的 CSS 收纳档同值。档位在 TSX 侧算是因为弹层经
  *  portal 挂 body，容器查询够不着 portal 内容 */
 const TB_MORE_AT = 900; // 更多钮出现 = 快捷组收纳档
-const TB_MORE_POP = 780; // 弹层三件套（浏览记录/收藏/布局预设）并入菜单档
+const TB_MORE_POP = 780; // 弹层两件套（浏览记录/布局预设）并入菜单档
 const TB_MORE_TREE = 380; // 导航树并入菜单档（同档还收标题与主题钮）
 const TB_MORE_SEARCH = 280; // 全盘搜索并入菜单档
 const TB_FLOOR = 250; // 物理下限：更多钮自身隐藏
@@ -82,7 +72,8 @@ const TB_FLOOR = 250; // 物理下限：更多钮自身隐藏
  *  auto、左轨独享全部余量——旧 1fr auto 1fr 的空轨白吃一半余量，深水档左段
  *  提前挤爆）——左 = 品牌 + 三组（每组三个图标，2026-11-14 用户定案；会话
  *  工具组 2026-12-03 用户需求「使用统计顶栏入口」起为四钮）：弹层
- *  组（浏览记录/收藏/布局预设）| 视图与捕获组（导航树/全盘搜索/截图）| 会话
+ *  组（浏览记录/布局预设；收藏夹弹层 2026-12-08 用户需求取消——收藏主位在
+ *  左侧栏）| 视图与捕获组（导航树/布局方案栏/全盘搜索/截图）| 会话
  *  工具组（剪贴板/工作日历/定制/使用统计）；中 = 灵动岛居中于左右按钮群之间的空白区
  *  （2026-11-24 用户定案，auto 1fr auto 三段网格，非窗口正中）；右 = 设置/关于 +
  *  系统态（缩放/主题/语言）+ 窗口控制。高缩放渐进收纳口径单源 index.css
@@ -92,10 +83,6 @@ const TB_FLOOR = 250; // 物理下限：更多钮自身隐藏
  *  段容器与段尾 np-tb-fill 弹性补白均带拖拽区：顶栏空白处可拖动窗口、
  *  双击最大化/还原 */
 export function TitleBar() {
-  // 盘符清单改共享 store（2026-11-27 盘符拔插感知）：drive_watch 事件驱动
-  // 重拉，U 盘插拔后收藏下拉/快速访问不再冻结
-  const drives = useDrives((s) => s.drives);
-  const [known, setKnown] = useState<Record<string, string>>({});
   const [maximized, setMaximized] = useState(false);
   // 右键菜单独立页/全盘搜索页开合（整页互斥）+ 设置浮窗直达分类（状态在 useUi）
   const menuPage = useUi((s) => s.menuPage);
@@ -110,7 +97,6 @@ export function TitleBar() {
   const stripVisible = useSettings((s) => s.schemeStripVisible);
   const recentFolders = useSettings((s) => s.recentFolders);
   const theme = useSettings((s) => s.theme);
-  const favorites = useSettings((s) => s.favorites);
   const uiZoom = useSettings((s) => s.uiZoom);
   const lang = useSettings((s) => s.lang);
   // 截图/剪贴板热键键位（tooltip 键帽随设置实时跟随）
@@ -134,7 +120,6 @@ export function TitleBar() {
   const aboutOpen = useUi((s) => s.aboutOpen);
   const dotVisible = !aboutOpen && hasNewVersion;
   const [histOpen, setHistOpen] = useState(false);
-  const [favOpen, setFavOpen] = useState(false);
   // 显示与外观快捷面板（2026-11-23 三钮合一）：缩放/主题/语言/毛玻璃悬浮直设
   const [qsOpen, setQsOpen] = useState(false);
   const glassOn = useSettings((s) => s.windowGlass === "on");
@@ -148,12 +133,6 @@ export function TitleBar() {
   );
 
   useEffect(() => {
-    for (const k of KNOWN) {
-      api
-        .getKnownFolder(k.id)
-        .then((p) => setKnown((prev) => ({ ...prev, [k.id]: p })))
-        .catch(() => undefined);
-    }
     const w = getCurrentWindow();
     let un: (() => void) | undefined;
     let disposed = false;
@@ -203,7 +182,6 @@ export function TitleBar() {
     cancelHoverClose();
     if (useUi.getState().globalSearch || useUi.getState().menuPage) return;
     setHistOpen(false);
-    setFavOpen(false);
     setPresetOpen(false);
     setMoreOpen(false);
     setQsOpen(false);
@@ -258,7 +236,6 @@ export function TitleBar() {
             !t.closest(".bp6-portal")
           ) {
             setHistOpen(false);
-            setFavOpen(false);
             setPresetOpen(false);
             setMoreOpen(false);
             setQsOpen(false);
@@ -339,106 +316,14 @@ export function TitleBar() {
             // 整页打开时先回主界面：浏览记录的导航目标作用于主界面窗格
             useUi.getState().exitPages();
             setHistOpen((o) => !o);
-            setFavOpen(false);
             setPresetOpen(false);
             setMoreOpen(false);
           }}
         />
       </PopoverNext>
 
-      <PopoverNext
-        isOpen={favOpen}
-        onClose={() => setFavOpen(false)}
-        placement="bottom-start"
-        arrow={false}
-        content={
-          <div {...hoverProps(() => setFavOpen(false))}>
-          <Menu>
-            {KNOWN.map((k) => (
-              <MenuItem
-                key={k.id}
-                text={t(k.label)}
-                onClick={() => {
-                  const p = known[k.id];
-                  if (p) {
-                    setFavOpen(false);
-                    navigateActive(p);
-                  }
-                }}
-              />
-            ))}
-            <MenuDivider />
-            {drives.map((d) => (
-              <MenuItem
-                key={d.letter}
-                icon={ic(HardDrive)}
-                text={d.label ? `${d.label} (${d.letter})` : d.letter}
-                onClick={() => {
-                  setFavOpen(false);
-                  navigateActive(d.letter + "\\");
-                }}
-              />
-            ))}
-            {favorites.length > 0 && <MenuDivider />}
-            {favorites.map((f) => (
-              <MenuItem
-                key={f.path}
-                text={f.name}
-                labelElement={
-                  <span
-                    className="np-fav-remove"
-                    data-tip={t("移除收藏")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      useSettings.getState().removeFavorite(f.path);
-                    }}
-                  >
-                    <AppIcon icon={X} size={DENSITY.iconXs} />
-                  </span>
-                }
-                onClick={() => {
-                  setFavOpen(false);
-                  navigateActive(f.path);
-                }}
-              />
-            ))}
-            <MenuDivider />
-            <MenuItem
-              icon={ic(Plus)}
-              text={t("添加当前文件夹")}
-              onClick={() => {
-                const p = useLayout.getState().activePath();
-                if (p === THIS_PC) {
-                  useUi.getState().toast(t("“此电脑”不能加入收藏"), "error");
-                } else {
-                  useSettings.getState().addFavorite(p);
-                }
-                setFavOpen(false);
-              }}
-            />
-          </Menu>
-          </div>
-        }
-      >
-        <Button
-          minimal
-          size="small"
-          className="np-pop-trigger"
-          icon={ic(FolderBookmark)}
-          active={favOpen}
-          data-tip={t("收藏夹")}
-          onMouseEnter={hoverEnter(() => setFavOpen(true))}
-          onMouseLeave={hoverLeave(() => setFavOpen(false))}
-          onClick={() => {
-            // 整页打开时先回主界面：收藏夹导航目标作用于主界面窗格
-            useUi.getState().exitPages();
-            setFavOpen((o) => !o);
-            setHistOpen(false);
-            setPresetOpen(false);
-            setMoreOpen(false);
-          }}
-        />
-      </PopoverNext>
+      {/* 收藏夹顶栏弹层已取消（2026-12-08 用户需求「顶栏的收藏夹功能取消」）：
+          收藏夹主位在左侧栏（拖入即收藏、文件定位/文件夹导航），顶栏不再重复 */}
 
       {/* 布局预设（2026-10-12 自边栏移入）：16 宫格选择器，应用后弹层保持打开可连续试排 */}
       <PopoverNext
@@ -466,7 +351,6 @@ export function TitleBar() {
             useUi.getState().exitPages();
             setPresetOpen((o) => !o);
             setHistOpen(false);
-            setFavOpen(false);
             setMoreOpen(false);
           }}
         />
@@ -656,75 +540,6 @@ export function TitleBar() {
                 </MenuItem>
               )}
               {morePop && (
-                <MenuItem icon={ic(FolderBookmark)} text={t("收藏夹")}>
-                  {KNOWN.map((k) => (
-                    <MenuItem
-                      key={k.id}
-                      text={t(k.label)}
-                      onClick={() => {
-                        const p = known[k.id];
-                        if (p) {
-                          setMoreOpen(false);
-                          useUi.getState().exitPages();
-                          navigateActive(p);
-                        }
-                      }}
-                    />
-                  ))}
-                  <MenuDivider />
-                  {drives.map((d) => (
-                    <MenuItem
-                      key={d.letter}
-                      icon={ic(HardDrive)}
-                      text={d.label ? `${d.label} (${d.letter})` : d.letter}
-                      onClick={() => {
-                        setMoreOpen(false);
-                        useUi.getState().exitPages();
-                        navigateActive(d.letter + "\\");
-                      }}
-                    />
-                  ))}
-                  {favorites.length > 0 && <MenuDivider />}
-                  {favorites.map((f) => (
-                    <MenuItem
-                      key={f.path}
-                      text={f.name}
-                      labelElement={
-                        <span
-                          className="np-fav-remove"
-                          data-tip={t("移除收藏")}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            useSettings.getState().removeFavorite(f.path);
-                          }}
-                        >
-                          <AppIcon icon={X} size={DENSITY.iconXs} />
-                        </span>
-                      }
-                      onClick={() => {
-                        setMoreOpen(false);
-                        useUi.getState().exitPages();
-                        navigateActive(f.path);
-                      }}
-                    />
-                  ))}
-                  <MenuDivider />
-                  <MenuItem
-                    icon={ic(Plus)}
-                    text={t("添加当前文件夹")}
-                    onClick={() => {
-                      const p = useLayout.getState().activePath();
-                      if (p === THIS_PC) {
-                        useUi.getState().toast(t("“此电脑”不能加入收藏"), "error");
-                      } else {
-                        useSettings.getState().addFavorite(p);
-                      }
-                      setMoreOpen(false);
-                    }}
-                  />
-                </MenuItem>
-              )}
-              {morePop && (
                 <MenuItem icon={ic(LayoutTemplate)} text={t("窗格布局预设")}>
                   {PRESET_LIST.map((p) => (
                     <MenuItem
@@ -830,7 +645,6 @@ export function TitleBar() {
             onClick={() => {
               setMoreOpen((o) => !o);
               setHistOpen(false);
-              setFavOpen(false);
               setPresetOpen(false);
             }}
           />
@@ -1008,7 +822,6 @@ export function TitleBar() {
           onClick={() => {
             setQsOpen((o) => !o);
             setHistOpen(false);
-            setFavOpen(false);
             setPresetOpen(false);
             setMoreOpen(false);
           }}

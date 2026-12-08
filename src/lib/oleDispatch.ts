@@ -86,6 +86,23 @@ async function handleDrop(paths: string[], cssX: number, cssY: number) {
       );
     return;
   }
+  // 落在收藏夹卡（左侧栏主位，2026-12-08 用户需求「拖入收藏夹 = 收藏」）：
+  // 路径逐条加入收藏即完成，文件/文件夹皆可（不进入窗格传输，Explorer 拖入
+  // 同管线）；已在收藏中的条目静默跳过（同暂存区重复拖入口径），整批重复
+  // 则完全无操作不提示。必须先于窗格命中判定——收藏卡不在任何窗格内。
+  const overFavs = document
+    .elementFromPoint(cssX, cssY)
+    ?.closest<HTMLElement>("[data-favcard]");
+  if (overFavs) {
+    const st = useSettings.getState();
+    const favs = new Set(st.favorites.map((f) => f.path.toLowerCase()));
+    const fresh = paths.filter((p) => !favs.has(p.toLowerCase()));
+    for (const p of fresh) st.addFavorite(p);
+    if (fresh.length) {
+      useUi.getState().toast(t("已收藏 {n} 项", { n: fresh.length }));
+    }
+    return;
+  }
   const hit = hitAt(cssX, cssY);
   // 落在边栏/顶栏/沟槽等非窗格区域：忽略
   if (!hit) return;

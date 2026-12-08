@@ -34,6 +34,7 @@ import { useSettings } from "../stores/settings";
 import { useT } from "../lib/i18n";
 import { useUi } from "../stores/ui";
 import { beginShelfDrag, endShelfDrag } from "../lib/oleDispatch";
+import { revealInActivePane } from "../lib/reveal";
 import { AppIcon } from "./AppIcon";
 import { FadeInIcon } from "./FileList";
 
@@ -609,18 +610,51 @@ function ShelfMini() {
 function FavoritesCard({ ratio }: { ratio: number }) {
   const t = useT();
   const favorites = useSettings((s) => s.favorites);
+  // OLE 拖入悬停高亮（2026-12-08 用户需求「拖入收藏夹 = 收藏」，同暂存卡口径：
+  // dnd store 推 CSS 坐标与自身矩形判定，命中即淡染 + 落点徽标）
+  const ref = useRef<HTMLDivElement>(null);
+  const point = useDnd((s) => s.point);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    if (!point || !ref.current) {
+      setOver(false);
+      return;
+    }
+    const r = ref.current.getBoundingClientRect();
+    setOver(point.x >= r.left && point.x <= r.right && point.y >= r.top && point.y <= r.bottom);
+  }, [point]);
 
-  /** 活动窗格导航（与顶栏收藏夹弹层同口径） */
+  /** 活动窗格导航（文件夹收藏） */
   const navigate = (p: string) => {
     const pane = useLayout.getState().activePane();
     const tabId = pane?.tabs[pane.activeTab]?.id;
     if (tabId) usePanes.getState().navigate(tabId, p);
   };
+  /** 收藏点击：文件夹 = 导航进入；文件 = 活动窗格定位到所在文件夹并选中
+   *  （lib/reveal 真定位，同全盘搜索「打开所在文件夹」口径） */
+  const openFav = (name: string, path: string) => {
+    if (shelfEntryIsDir(path)) {
+      navigate(path);
+      return;
+    }
+    revealInActivePane({
+      path,
+      name,
+      isDir: false,
+      size: 0,
+      mtimeMs: 0,
+      ctimeMs: 0,
+      attrs: { hidden: false, system: false, readonly: false },
+      py: null,
+    });
+  };
 
   return (
     <div
-      className="np-side-card np-favcard"
+      ref={ref}
+      className={`np-side-card np-favcard${over ? " on" : ""}`}
       style={{ flex: `0 1 ${ratio * 100}%`, minHeight: 96 }}
+      data-favcard
     >
       <div className="np-side-h">
         <span>{t("收藏夹")}</span>
@@ -655,36 +689,53 @@ function FavoritesCard({ ratio }: { ratio: number }) {
           </div>
           <div className="np-shelf-empty-main">{t("收藏夹还是空的")}</div>
           <div className="np-shelf-empty-sub">
-            {t("进入文件夹后点上方“添加当前文件夹”，或用右键菜单收藏。")}
+            {t("把文件或文件夹拖到这里，或进入文件夹后点上方“添加当前文件夹”。")}
           </div>
         </div>
       ) : (
         <div className="np-fav-list">
-          {favorites.map((f) => (
-            <div
-              key={f.path}
-              className="np-fav-item"
-              data-tip={f.path}
-              onClick={() => navigate(f.path)}
-            >
-              <span className="np-fav-item-l1">
-                <AppIcon icon={BookmarkPlus} size={DENSITY.iconXs} className="np-fav-star" />
-                <span className="np-fav-name">{f.name}</span>
-              </span>
-              <span className="np-fav-path">{f.path}</span>
-              <button
-                className="np-fav-del"
-                data-tip={t("移除收藏")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  useSettings.getState().removeFavorite(f.path);
-                }}
+          {favorites.map((f) => {
+            // 类型启发同暂存区（无扩展名 ≈ 文件夹）：行图标随类型、点击分流
+            const isDir = shelfEntryIsDir(f.path);
+            const spec = fileIcon(f.name, isDir);
+            return (
+              <div
+                key={f.path}
+                className="np-fav-item"
+                data-tip={f.path}
+                onClick={() => openFav(f.name, f.path)}
               >
-                <AppIcon icon={X} size={DENSITY.iconXs} />
-              </button>
-            </div>
-          ))}
+                <span className="np-fav-item-l1">
+                  <AppIcon
+                    icon={spec.icon}
+                    size={DENSITY.iconMd}
+                    colorVar={spec.colorVar}
+                  />
+                  <span className="np-fav-name">{f.name}</span>
+                </span>
+                <span className="np-fav-path">{f.path}</span>
+                <button
+                  className="np-fav-del"
+                  data-tip={t("移除收藏")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useSettings.getState().removeFavorite(f.path);
+                  }}
+                >
+                  <AppIcon icon={X} size={DENSITY.iconXs} />
+                </button>
+              </div>
+            );
+          })}
         </div>
+      )}
+      {/* 拖放落点徽标（2026-12-08 用户需求「增加拖动的组件和动效」）：与暂存区
+          落点徽标同款 accent pill，居中收藏卡 */}
+      {over && (
+        <span className="np-drop-badge" aria-hidden>
+          <AppIcon icon={BookmarkPlus} size={DENSITY.iconSm} />
+          {t("释放加入收藏夹")}
+        </span>
       )}
     </div>
   );
