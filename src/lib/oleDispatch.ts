@@ -98,9 +98,15 @@ async function handleDrop(paths: string[], cssX: number, cssY: number) {
     const favs = new Set(st.favorites.map((f) => f.path.toLowerCase()));
     const fresh = paths.filter((p) => !favs.has(p.toLowerCase()));
     for (const p of fresh) st.addFavorite(p);
-    if (fresh.length) {
-      useUi.getState().toast(t("已收藏 {n} 项", { n: fresh.length }));
-    }
+    // 重复拖入不再静默（2026-12-08 用户反馈「拖放没有效果」——此前整批重复
+    // 时零反馈如同失效）：新增与全部重复各有回执
+    useUi
+      .getState()
+      .toast(
+        fresh.length
+          ? t("已收藏 {n} 项", { n: fresh.length })
+          : t("已在收藏中（未重复添加）"),
+      );
     return;
   }
   const hit = hitAt(cssX, cssY);
