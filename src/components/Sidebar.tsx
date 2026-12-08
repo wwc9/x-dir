@@ -3,6 +3,8 @@ import {
   BookmarkPlus,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Copy,
   Eraser,
   FolderInput,
@@ -15,6 +17,7 @@ import {
 
 import { api, THIS_PC } from "../lib/ipc";
 import { applyPreset, mkPane, treeDividers, type LayoutNode, type Preset } from "../lib/layoutTree";
+import { favMoveBlock, favRangeSelect } from "../lib/favorites";
 import { extOf, fileIcon } from "../lib/fileIcons";
 import { fileNameOf } from "../lib/path";
 import {
@@ -463,6 +466,10 @@ function Shelf() {
  *  B3 失效降灰 + 一键清理（stat_paths 差集探测，30s 轮询）；
  *  C1 卡内过滤（>10 条出现过滤钮，名称/路径即时收窄）；
  *  D1 颜色标记联动（colorTags 同源）；
+ *  多选批管（2026-12-08 用户需求「划过/Ctrl 多选 + 批量拖拽到其他分组」）：
+ *  划选/Ctrl 点选/选中块整块拖拽移组，右键批操作（同日）；
+ *  内联新建分组（同日「用搜索框类似组件，避免中间弹窗打扰」）；
+ *  折叠/展开所有分组卡头钮（同日）；
  *  拖入收藏/类型图标/真图标/点击分流/悬停移除（前批既有能力保留）；
  *  fullHeight = 暂存卡关闭时收藏卡占满侧栏剩余全部高度（2026-12-08 用户
  *  需求「只有其中一个开启时占全部高度」，不再受 0.2–0.8 比例上限）；
@@ -615,14 +622,6 @@ function FavoritesCard({
   }, [shown, favGroups]);
   /** 任一条目带分组或注册表有分组 = 启用分组观感（节头渲染） */
   const groupMode = sections.some((sec) => sec.group !== null);
-  /** 分组操作：移动条目到分组（null = 未分组） */
-  const setFavGroup = (path: string, group: string | null) => {
-    useSettings.getState().update({
-      favorites: useSettings
-        .getState()
-        .favorites.map((f) => (f.path === path ? { ...f, group: group ?? undefined } : f)),
-    });
-  };
   const createGroup = (name: string) => {
     const trimmed = name.trim();
     if (
@@ -634,18 +633,43 @@ function FavoritesCard({
       favGroups: [...useSettings.getState().favGroups, trimmed],
     });
   };
-  const createGroupDialog = () => {
-    void useUi
+  // ── 内联新建分组（2026-12-08 用户需求「新建分组用搜索框类似组件，避免
+  //     中间的弹窗打扰」）：卡头钮 / 行右键「新建分组…」共用同一内联输入行
+  //     （np-fav-filter 壳，取代旧 openDialog 中央输入弹窗），Enter 或点外
+  //     提交、Esc/取消钮退出；带 targets = 建组成功即把对应收藏移入（顺带修
+  //     旧右键项 createGroup(f.path) 把路径当组名的错用）──
+  const [creating, setCreating] = useState(false);
+  const [createText, setCreateText] = useState("");
+  const createTargetsRef = useRef<string[] | null>(null);
+  const beginCreateGroup = (targets?: string[]) => {
+    createTargetsRef.current = targets?.length ? targets : null;
+    setCreateText("");
+    setCreating(true);
+  };
+  const cancelCreateGroup = () => {
+    createTargetsRef.current = null;
+    setCreateText("");
+    setCreating(false);
+  };
+  const commitCreateGroup = () => {
+    if (!creating) return;
+    const name = createText.trim();
+    const targets = createTargetsRef.current;
+    cancelCreateGroup();
+    if (!name) return;
+    createGroup(name);
+    if (!targets) return;
+    const actual = useSettings
       .getState()
-      .openDialog<string | null>({
-        type: "input",
-        title: t("新建分组"),
-        label: t("分组名称"),
-        okText: t("保存"),
-      })
-      .then((name) => {
-        if (name && name.trim()) createGroup(name);
-      });
+      .favGroups.find((g) => g.toLowerCase() === name.toLowerCase());
+    if (!actual) return; // 重名被拒未建成——目标保持原分组
+    useSettings.getState().update({
+      favorites: useSettings
+        .getState()
+        .favorites.map((f) =>
+          targets.includes(f.path) ? { ...f, group: actual } : f,
+        ),
+    });
   };
   const renameGroup = (group: string) => {
     void useUi
@@ -688,24 +712,54 @@ function FavoritesCard({
     );
   };
 
-  // ── A1 拖拽排序/移组（仅手动档且未过滤未重命名；命中 [data-fav-path] 行 /
-  //     [data-fav-group] 节头：行落位 = 排序到目标位并随目标分组，节头落位 =
-  //     移入该分组）──
+  // ── 指针会话：划选 / Ctrl 多选 / 批量拖拽（2026-12-08 用户需求「收藏夹
+  //     文本不需要选中，按住鼠标划过多选、Ctrl 多选、批量拖到其他分组」，
+  //     统一取代 A1 单行拖拽排序会话）：press 行起会话，≥4px 起步定模式——
+  //     行在选中块内 = block（整块拖）；Ctrl 起手 = brush（并入既有选择）；
+  //     其余 = single，但越到其他行即转 brush（划选语义优先，重排改由选中
+  //     块拖拽承担）。brush 实时更新可视序闭区间选择，落点节头 = 整块移入
+  //     该分组；block/single 落点行 = 按相对序插到目标位并随目标分组
+  //     （favMoveBlock / 单行 splice 同语义）。过滤态禁用（展示序非数组序，
+  //     落位索引错位）──
+  const [selFavs, setSelFavs] = useState<Set<string>>(new Set());
+  const selFavsRef = useRef(selFavs);
+  selFavsRef.current = selFavs;
+  // 选中集随收藏变化修剪（移除/失效清理后不留死路径）
+  useEffect(() => {
+    setSelFavs((prev) => {
+      if (!prev.size) return prev;
+      const alive = new Set(favorites.map((f) => f.path));
+      const next = new Set([...prev].filter((p) => alive.has(p)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [favorites]);
   const [dragName, setDragName] = useState<string | null>(null);
+  const [dragBlock, setDragBlock] = useState(false);
   const [dragOver, setDragOver] = useState<{ kind: "row" | "group"; key: string } | null>(null);
-  const dragSessionRef = useRef<{ path: string; x: number; y: number; moved: boolean } | null>(null);
+  const dragSessionRef = useRef<{
+    path: string;
+    x: number;
+    y: number;
+    moved: boolean;
+    mode: "pending" | "single" | "block" | "brush";
+    ctrl: boolean;
+    sel: Set<string> | null;
+  } | null>(null);
   const dragOverRef = useRef<{ kind: "row" | "group"; key: string } | null>(null);
   dragOverRef.current = dragOver;
+  // 可视序（分节渲染后的平铺路径序）供 brush 区间计算；ref 供窗口监听读最新
+  const visualOrder = useMemo(
+    () => sections.flatMap((sec) => sec.entries.map((f) => f.path)),
+    [sections],
+  );
+  const visualOrderRef = useRef(visualOrder);
+  visualOrderRef.current = visualOrder;
   const swallowClickRef = useRef(false);
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const ss = dragSessionRef.current;
       if (!ss) return;
       if (!ss.moved && Math.hypot(e.clientX - ss.x, e.clientY - ss.y) < 4) return;
-      if (!ss.moved) {
-        ss.moved = true;
-        setDragName(ss.path);
-      }
       const els = document.elementsFromPoint(e.clientX, e.clientY);
       const rowHit = els.find(
         (el) => el instanceof HTMLElement && el.dataset.favPath,
@@ -713,8 +767,50 @@ function FavoritesCard({
       const groupHit = els.find(
         (el) => el instanceof HTMLElement && el.dataset.favGroup !== undefined,
       ) as HTMLElement | undefined;
+      const hoverPath = rowHit?.dataset.favPath;
+      if (!ss.moved) {
+        ss.moved = true;
+        ss.mode = ss.ctrl
+          ? "brush"
+          : selFavsRef.current.has(ss.path)
+            ? "block"
+            : "single";
+        if (ss.mode === "brush") {
+          ss.sel = ss.ctrl ? new Set(selFavsRef.current) : new Set([ss.path]);
+          setSelFavs(ss.sel);
+        } else {
+          setDragName(ss.path);
+          setDragBlock(ss.mode === "block");
+        }
+      }
+      if (ss.mode === "single" && hoverPath && hoverPath !== ss.path) {
+        // 越到其他行 = 划选意图：单行拖拽升级 brush（重排由选中块承担）
+        ss.mode = "brush";
+        ss.sel = new Set([ss.path]);
+        setSelFavs(ss.sel);
+        setDragName(null);
+        setDragBlock(false);
+      }
+      if (ss.mode === "brush") {
+        if (hoverPath) {
+          const r = favRangeSelect(visualOrderRef.current, ss.path, hoverPath);
+          const sel = new Set(ss.sel ?? new Set([ss.path]));
+          r.forEach((p) => sel.add(p));
+          ss.sel = sel;
+          setSelFavs(sel);
+        }
+        setDragOver(
+          groupHit ? { kind: "group", key: groupHit.dataset.favGroup ?? "" } : null,
+        );
+        return;
+      }
       if (rowHit && rowHit.dataset.favPath && rowHit.dataset.favPath !== ss.path) {
-        setDragOver({ kind: "row", key: rowHit.dataset.favPath.toLowerCase() });
+        const hitPath = rowHit.dataset.favPath;
+        if (ss.mode === "block" && selFavsRef.current.has(hitPath)) {
+          setDragOver(null); // 落点在自己块内 = 无操作
+        } else {
+          setDragOver({ kind: "row", key: hitPath.toLowerCase() });
+        }
       } else if (groupHit && groupHit.dataset.favGroup !== undefined) {
         setDragOver({ kind: "group", key: groupHit.dataset.favGroup });
       } else {
@@ -731,30 +827,37 @@ function FavoritesCard({
       }, 0);
       const target = dragOverRef.current;
       const cur = useSettings.getState().favorites;
-      const from = cur.findIndex((f) => f.path.toLowerCase() === ss.path.toLowerCase());
-      if (from >= 0 && target) {
-        const next = [...cur];
-        const [moved] = next.splice(from, 1);
-        if (target.kind === "row") {
-          // 行落位：插到目标条目位并随目标分组（拖到哪个分组就归哪个分组）
-          const to = next.findIndex(
-            (f) => f.path.toLowerCase() === target.key.toLowerCase(),
-          );
-          if (to >= 0) {
-            next.splice(to, 0, { ...moved, group: next[to].group });
+      if (target && (ss.mode === "block" || ss.mode === "brush")) {
+        const sel = [...(ss.mode === "brush" && ss.sel ? ss.sel : selFavsRef.current)];
+        const next = favMoveBlock(cur, sel, target);
+        if (next !== cur) useSettings.getState().update({ favorites: next });
+      } else if (ss.mode === "single" && target) {
+        const from = cur.findIndex((f) => f.path.toLowerCase() === ss.path.toLowerCase());
+        if (from >= 0) {
+          const next = [...cur];
+          const [moved] = next.splice(from, 1);
+          if (target.kind === "row") {
+            // 行落位：插到目标条目位并随目标分组（拖到哪个分组就归哪个分组）
+            const to = next.findIndex(
+              (f) => f.path.toLowerCase() === target.key.toLowerCase(),
+            );
+            if (to >= 0) {
+              next.splice(to, 0, { ...moved, group: next[to].group });
+            } else {
+              next.push(moved);
+            }
           } else {
-            next.push(moved);
+            // 节头落位：移入该分组（数组位不动，分节渲染自动归组）
+            next.push({
+              ...moved,
+              group: target.key === "" ? undefined : target.key,
+            });
           }
-        } else {
-          // 节头落位：移入该分组（数组位不动，分节渲染自动归组）
-          next.push({
-            ...moved,
-            group: target.key === "" ? undefined : target.key,
-          });
+          useSettings.getState().update({ favorites: next });
         }
-        useSettings.getState().update({ favorites: next });
       }
       setDragName(null);
+      setDragBlock(false);
       setDragOver(null);
     };
     window.addEventListener("pointermove", onMove);
@@ -781,9 +884,21 @@ function FavoritesCard({
       .update({ favorites: cur.map((f) => (f.path === path ? { ...f, name } : f)) });
   };
 
-  // ── B1 行右键菜单 ──
+  // ── B1 行右键菜单（右键行在多选块内 = 菜单作用于整块：移动到分组/移除
+  //     批量；打开/复制路径/重命名保持单行语义）──
   const rowMenu = (e: React.MouseEvent, f: { name: string; path: string; group?: string }) => {
     e.preventDefault();
+    const batch = selFavs.has(f.path) && selFavs.size > 1 ? [...selFavs] : [f.path];
+    const batchKeys = new Set(batch);
+    const setGroups = (group: string | null) => {
+      useSettings.getState().update({
+        favorites: useSettings
+          .getState()
+          .favorites.map((x) =>
+            batchKeys.has(x.path) ? { ...x, group: group ?? undefined } : x,
+          ),
+      });
+    };
     const isDir = shelfEntryIsDir(f.path);
     const items: UiMenuItem[] = [
       isDir
@@ -828,19 +943,25 @@ function FavoritesCard({
       {
         label: t("移动到分组 ▸"),
         sub: [
-          { label: t("未分组"), action: () => setFavGroup(f.path, null) },
-          ...favGroups
-            .filter((g) => g !== f.group)
-            .map((g) => ({ label: g, action: () => setFavGroup(f.path, g) })),
+          { label: t("未分组"), action: () => setGroups(null) },
+          ...(batch.length > 1
+            ? favGroups
+            : favGroups.filter((g) => g !== f.group)
+          ).map((g) => ({ label: g, action: () => setGroups(g) })),
           { sep: true },
-          { label: t("新建分组…"), action: () => createGroup(f.path) },
+          { label: t("新建分组…"), action: () => beginCreateGroup(batch) },
         ],
       },
       { sep: true },
       {
         label: t("移除收藏"),
         danger: true,
-        action: () => useSettings.getState().removeFavorite(f.path),
+        action: () =>
+          useSettings.getState().update({
+            favorites: useSettings
+              .getState()
+              .favorites.filter((x) => !batchKeys.has(x.path)),
+          }),
       },
     ];
     useUi.getState().openMenu(items, e.clientX, e.clientY);
@@ -856,6 +977,8 @@ function FavoritesCard({
       return next;
     });
   };
+  /** 全部节（含未分组）都已折叠 = 折叠态（卡头钮据此切换双向） */
+  const allFolded = groupMode && sections.every((sec) => foldedGroups.has(sec.group));
 
   return (
     <div
@@ -883,10 +1006,27 @@ function FavoritesCard({
             className="np-side-add"
             aria-label={t("新建分组")}
             data-tip={t("新建分组")}
-            onClick={createGroupDialog}
+            onClick={() => beginCreateGroup()}
           >
             <AppIcon icon={Layers} size={DENSITY.iconSm} />
           </button>
+          {/* 折叠/展开所有分组（2026-12-08 用户需求；有分组观感时才出现，
+              全折叠 ↔ 全展开双向切换，会话级同单节折叠） */}
+          {groupMode && (
+            <button
+              className="np-side-add"
+              aria-label={t(allFolded ? "展开所有分组" : "折叠所有分组")}
+              data-tip={t(allFolded ? "展开所有分组" : "折叠所有分组")}
+              onClick={() =>
+                setFoldedGroups(allFolded ? new Set() : new Set(sections.map((sec) => sec.group)))
+              }
+            >
+              <AppIcon
+                icon={allFolded ? ChevronsUpDown : ChevronsDownUp}
+                size={DENSITY.iconSm}
+              />
+            </button>
+          )}
           <button
             className="np-side-add"
             data-tip={t("添加当前文件夹")}
@@ -942,6 +1082,32 @@ function FavoritesCard({
           </button>
         </div>
       )}
+      {creating && (
+        <div className="np-fav-filter">
+          <AppIcon icon={Layers} size={DENSITY.iconXs} />
+          <input
+            autoFocus
+            value={createText}
+            placeholder={t("新分组名称")}
+            onChange={(e) => setCreateText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitCreateGroup();
+              if (e.key === "Escape") cancelCreateGroup();
+            }}
+            onBlur={commitCreateGroup}
+            spellCheck={false}
+          />
+          <button
+            className="np-fav-del"
+            aria-label={t("取消新建分组")}
+            data-tip={t("取消新建分组")}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={cancelCreateGroup}
+          >
+            <AppIcon icon={X} size={DENSITY.iconXs} />
+          </button>
+        </div>
+      )}
       {missingCount > 0 && (
         <button
           className="np-fav-clean"
@@ -980,7 +1146,11 @@ function FavoritesCard({
                     className={`np-fav-grouprow${dragOver?.kind === "group" && dragOver.key === (sec.group ?? "") ? " drag-over" : ""}`}
                     data-fav-group={sec.group ?? ""}
                     data-tip={isNamed ? t("点击折叠/展开 · 右键重命名/删除分组") : t("点击折叠/展开")}
-                    onClick={() => toggleGroupFold(sec.group)}
+                    onClick={() => {
+                      // 拖拽/划选落点在节头后吞掉这次 click（否则松手即折叠）
+                      if (swallowClickRef.current) return;
+                      toggleGroupFold(sec.group);
+                    }}
                     onContextMenu={(e) => {
                       if (isNamed) groupMenu(e, gName);
                     }}
@@ -1009,22 +1179,36 @@ function FavoritesCard({
               <div
                 key={f.path}
                 data-fav-path={f.path}
-                className={`np-fav-item${dragOver?.kind === "row" && dragOver.key === f.path.toLowerCase() && dragName !== f.path ? " drag-over" : ""}${dragName === f.path ? " dragging" : ""}${isMissing ? " is-missing" : ""}`}
+                className={`np-fav-item${dragOver?.kind === "row" && dragOver.key === f.path.toLowerCase() && !selFavs.has(f.path) ? " drag-over" : ""}${(dragBlock && selFavs.has(f.path)) || dragName === f.path ? " dragging" : ""}${isMissing ? " is-missing" : ""}${selFavs.has(f.path) ? " is-sel" : ""}`}
                 data-tip={isMissing ? `${f.path}（${t("路径已不存在")}）` : f.path}
-                onClick={() => {
+                onClick={(e) => {
                   if (swallowClickRef.current || renaming) return;
+                  // Ctrl/⌘ + 点击 = 多选开关（不导航）；普通点击清选后照常打开
+                  if (e.ctrlKey || e.metaKey) {
+                    setSelFavs((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(f.path)) next.delete(f.path);
+                      else next.add(f.path);
+                      return next;
+                    });
+                    return;
+                  }
+                  if (selFavs.size) setSelFavs(new Set());
                   openFav(f.name, f.path);
                 }}
                 onContextMenu={(e) => rowMenu(e, f)}
                 onPointerDown={(e) => {
                   if (e.button !== 0 || renaming) return;
-                  // 过滤态下拖拽禁用——展示序非数组序时落位索引会错位
+                  // 过滤态下拖拽/划选禁用——展示序非数组序时落位索引会错位
                   if (filterText.trim()) return;
                   dragSessionRef.current = {
                     path: f.path,
                     x: e.clientX,
                     y: e.clientY,
                     moved: false,
+                    mode: "pending",
+                    ctrl: e.ctrlKey || e.metaKey,
+                    sel: null,
                   };
                 }}
               >

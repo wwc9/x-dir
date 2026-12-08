@@ -2023,6 +2023,19 @@ body.np-col-resizing .np-menued-grip::after {
   background: var(--np-accent-border);
 }
 
+/* 分割线挤压待移除态（2026-12-08 用户需求「挤压消失」可发现性补强）：臂展
+   确认窗口 = 分割线转 accent 实色常亮（hover 淡染之上的强一档）+ 被挤压
+   窗格淡化预告退场——「贴墙后还需同向再拖 24px」的意图确认在此可见，
+   反向回拖/松手/提交移除三路均由 LayoutView 回收类，不残留 */
+.np-sep-v.np-sep-arm::after,
+.np-sep-h.np-sep-arm::after {
+  background: var(--np-accent);
+}
+.np-victim-arm {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
 /* 导航树（全局共用目录树；位于侧边栏右侧，可拖宽，AGENTS §4.3）。
    padding 与边栏两卡（.np-side-card / .np-shelf）逐边同值：标题行 .np-side-h
    同构 + 容器同边距，两面板标题才逐像素对齐（2026-11-12 用户反馈） */
@@ -2273,7 +2286,10 @@ body.np-col-resizing .np-menued-grip::after {
 }
 /* ── 收藏夹增强管理（2026-12-08 方案 A1/A2/B1/B2/B3/C1/C2/D1）── */
 /* 行拖拽排序：拖拽源半透明、目标行上缘 accent 指示线（插入位语义，同标签
-   拖拽落位）；失效条目整行降灰（B3） */
+   拖拽落位）；失效条目整行降灰（B3）；多选块整块 dragging（2026-12-08 用户
+   需求「划过/Ctrl 多选 + 批量拖拽到分组」，选中染同文件行 --np-sel）；
+   条目/节头 user-select:none——收藏区文本不需要选中能力，裸拖划过浏览器
+   反白选中文本干扰观感（np-rename 输入框按既有豁免恢复 text） */
 .np-fav-item.dragging {
   opacity: 0.45;
 }
@@ -2282,6 +2298,13 @@ body.np-col-resizing .np-menued-grip::after {
 }
 .np-fav-item.is-missing {
   opacity: 0.45;
+}
+.np-fav-item.is-sel {
+  background: var(--np-sel);
+}
+.np-fav-item,
+.np-fav-grouprow {
+  user-select: none;
 }
 /* 分组节头（2026-12-08 方案 D3）：节标题（2026-12-08 用户定案「分组字号和
    收藏条目的字号保持一致」= 正文 13px，同「各级标题一律正文 13px」口径）
@@ -2323,7 +2346,12 @@ body.np-col-resizing .np-menued-grip::after {
   color: var(--np-muted);
   font-variant-numeric: tabular-nums;
 }
-/* 卡内过滤行（C1）：>10 条时经标题钮展开，输入行紧贴标题行下方 */
+/* 卡内过滤行 / 内联新建分组行（C1 + 2026-12-08 用户需求「新建分组用搜索框
+   类似组件，避免中间弹窗打扰」，两行同壳）：surface-2 填充行；聚焦 ring 由
+   容器 focus-within 承载（2026-12-08 用户需求「搜索框的高亮聚焦区域样式保持
+   一致」——同窗格搜索框/剪贴板搜索行/功能库搜索行口径：内部裸 input 的全局
+   聚焦规则（ring + 底色切换）显式压掉，否则 input 自带 ring 与容器缝内再套
+   一圈、两重描边观感突兀） */
 .np-fav-filter {
   display: flex;
   align-items: center;
@@ -2334,6 +2362,9 @@ body.np-col-resizing .np-menued-grip::after {
   background: var(--np-surface-2);
   border-radius: var(--np-radius);
 }
+.np-fav-filter:focus-within {
+  box-shadow: var(--np-ring);
+}
 .np-fav-filter svg {
   color: var(--np-muted);
   flex: none;
@@ -2341,11 +2372,18 @@ body.np-col-resizing .np-menued-grip::after {
 .np-fav-filter input {
   flex: 1;
   min-width: 0;
+  height: 100%;
   border: none;
   background: none;
   outline: none;
+  border-radius: 0;
+  box-shadow: none;
   color: var(--np-fg);
   font-size: var(--np-font-ui);
+}
+.np-fav-filter input:focus {
+  background: none;
+  box-shadow: none;
 }
 .np-fav-filter .np-fav-del {
   position: static;
