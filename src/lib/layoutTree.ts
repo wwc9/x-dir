@@ -309,9 +309,10 @@ const RATIO_MAX = 0.85;
 /// children[sepIndex] 一侧）。返回被挤压侧邻居的下标；越界（首/末分割线只有
 /// 一侧邻居）或无位移返回 null。移除阈值判定在组件层用邻居的实时 DOM 占比
 /// 进行（树内 sizes 拖拽中不更新），两个常量为其参数：
-/// 占比降到 SQUEEZE_NEAR_MIN_PCT（略高于库 minSize 8%）进入待移除臂展态，
-/// 继续同向拖满 SQUEEZE_ARM_PX 才真正 close（防快速划过误删）。
-export const SQUEEZE_NEAR_MIN_PCT = 10;
+/// 占比降到 SQUEEZE_NEAR_MIN_PCT（2026-12-08 用户定案 15%，高于库 minSize
+/// 8%——贴墙前必然先完成臂展窗口）进入待移除臂展态，继续同向拖满
+/// SQUEEZE_ARM_PX 才真正 close（防快速划过误删）。
+export const SQUEEZE_NEAR_MIN_PCT = 15;
 export const SQUEEZE_ARM_PX = 24;
 
 export function squeezeVictimIndex(
