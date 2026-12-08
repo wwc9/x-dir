@@ -1249,20 +1249,22 @@ export function CalendarPage() {
                   {selParts[2]}
                   {t("日")}
                   <small> {WEEK_ZH[(selDt.getDay() + 6) % 7]}</small>
+                  {/* 班休/工作日徽标并入首行右端（2026-12-08 用户需求「别太
+                      浪费空间」，原独占一行） */}
+                  <span className="np-cal-chips">
+                    {kind.kind === "off" && (
+                      <span className="np-cal-chip is-off">{t("{n} · 休", { n: kind.holiday?.name ?? "" })}</span>
+                    )}
+                    {kind.kind === "on" && (
+                      <span className="np-cal-chip is-on">
+                        {t("调休 · 班（{n}）", { n: kind.holiday?.name ?? "" })}
+                      </span>
+                    )}
+                    {kind.kind === "weekend" && <span className="np-cal-chip">{t("周末")}</span>}
+                    {kind.kind === "work" && <span className="np-cal-chip">{t("工作日")}</span>}
+                  </span>
                 </div>
                 <div className="np-cal-d2">{lunarLine(selParts[0], selParts[1], selParts[2])}</div>
-                <div className="np-cal-chips">
-                  {kind.kind === "off" && (
-                    <span className="np-cal-chip is-off">{t("{n} · 休", { n: kind.holiday?.name ?? "" })}</span>
-                  )}
-                  {kind.kind === "on" && (
-                    <span className="np-cal-chip is-on">
-                      {t("调休 · 班（{n}）", { n: kind.holiday?.name ?? "" })}
-                    </span>
-                  )}
-                  {kind.kind === "weekend" && <span className="np-cal-chip">{t("周末")}</span>}
-                  {kind.kind === "work" && <span className="np-cal-chip">{t("工作日")}</span>}
-                </div>
                 {/* 快速添加（滴答清单式，2026-12-08）：常驻输入回车即建，支持
                     日期前缀解析；分类随右侧选择带入（默认未分类，添加后保留
                     选择便于同分类连续录入） */}

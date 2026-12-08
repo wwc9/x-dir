@@ -10197,8 +10197,14 @@ body.np-col-resizing * {
   border-radius: var(--np-radius-pane);
 }
 .np-cal-d1 {
+  /* 日期 + 星期 + 班休徽标单行（2026-12-08 用户需求「优化布局别浪费空间」，
+     徽标自独占一行并入首行右端） */
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--np-font-ui);
   font-weight: 600;
+  white-space: nowrap;
 }
 .np-cal-d1 small {
   font-weight: 400;
@@ -10209,10 +10215,11 @@ body.np-col-resizing * {
   color: var(--np-muted);
 }
 .np-cal-chips {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--np-gap);
-  min-height: 20px;
+  margin-left: auto;
+  min-width: 0;
 }
 .np-cal-chip {
   font-size: var(--np-font-sm);
