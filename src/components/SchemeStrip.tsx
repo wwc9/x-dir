@@ -4,7 +4,7 @@
 // （workspaceOrder 沿用原侧栏口径）。方案卡原位（左侧栏）由收藏夹接替（Sidebar.tsx）。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ChevronUp, Save, SaveAll } from "lucide-react";
+import { ChevronLeft, ChevronRight, PanelTopClose, Save, SaveAll } from "lucide-react";
 
 import { api, THIS_PC } from "../lib/ipc";
 import { applyPreset, mkPane, type LayoutNode } from "../lib/layoutTree";
@@ -280,16 +280,34 @@ export function SchemeStrip() {
   return (
     <div className="np-schemestrip" role="toolbar" aria-label={t("布局方案")}>
       <span className="np-schemestrip-cap">{t("布局方案")}</span>
-      {/* 折叠钮（2026-12-08 三轮用户反馈「位置调到左侧 + 换向上折叠图标」）：
-          ChevronUp = 条带向上收起，顶栏「布局方案栏」按钮可随时开回（同一
-          settings.schemeStripVisible 事实源） */}
+      {/* 折叠钮 + 两个保存动作同在左侧标题区（2026-12-08 四轮用户反馈
+          「保存钮也移到左侧；折叠图标再换」）：折叠 = PanelTopClose（关闭
+          顶部面板语义，替代 ChevronUp），顶栏「布局方案栏」按钮随时开回
+          （同一 settings.schemeStripVisible 事实源）；保存钮 24px 同规格
+          对齐、全文案走 data-tip */}
       <button
         className="np-schemestrip-btn"
         aria-label={t("隐藏布局方案栏")}
         data-tip={t("隐藏布局方案栏（顶栏「布局方案栏」按钮可随时开回）")}
         onClick={() => useSettings.getState().update({ schemeStripVisible: false })}
       >
-        <AppIcon icon={ChevronUp} size={ICO_SM} />
+        <AppIcon icon={PanelTopClose} size={ICO_SM} />
+      </button>
+      <button
+        className="np-schemestrip-btn"
+        aria-label={t("另存为新方案")}
+        data-tip={t("把当前窗口组合另存为新方案")}
+        onClick={() => void saveCurrent()}
+      >
+        <AppIcon icon={SaveAll} size={ICO_SM} />
+      </button>
+      <button
+        className="np-schemestrip-btn"
+        aria-label={t("保存到当前方案")}
+        data-tip={t("保存当前布局到选中方案")}
+        onClick={() => void saveToCurrent()}
+      >
+        <AppIcon icon={Save} size={ICO_SM} />
       </button>
       <span className="np-schemestrip-div" aria-hidden />
       <button
@@ -398,25 +416,6 @@ export function SchemeStrip() {
         onClick={() => slide(1)}
       >
         <AppIcon icon={ChevronRight} size={ICO_SM} />
-      </button>
-      {/* 两个保存动作（2026-12-08 三轮用户反馈「移到条带右端」；二轮定的
-          纯图标 24px 同规格对齐不变），位于右箭头之后条带最末端 */}
-      <span className="np-schemestrip-div" aria-hidden />
-      <button
-        className="np-schemestrip-btn"
-        aria-label={t("另存为新方案")}
-        data-tip={t("把当前窗口组合另存为新方案")}
-        onClick={() => void saveCurrent()}
-      >
-        <AppIcon icon={SaveAll} size={ICO_SM} />
-      </button>
-      <button
-        className="np-schemestrip-btn"
-        aria-label={t("保存到当前方案")}
-        data-tip={t("保存当前布局到选中方案")}
-        onClick={() => void saveToCurrent()}
-      >
-        <AppIcon icon={Save} size={ICO_SM} />
       </button>
     </div>
   );
