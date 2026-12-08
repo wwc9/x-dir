@@ -641,7 +641,10 @@ body.glasswin.bp6-dark {
    模糊（合成层缓存，开销一次性）。
    2026-11-18 全量审计扩员：整页壳（定制/日历 np-menupage、全盘搜索
    np-gsearchpage）与剪贴板浮窗卡片 .np-clip 同为常驻主面，旧版 solid 面
-   在 glasswin 下呈「磨砂家族中的实底孤岛」，统一入族 */
+   在 glasswin 下呈「磨砂家族中的实底孤岛」，统一入族；
+   2026-12-08 用户核查「中间这一栏的磨玻璃效果是否正常」补员：方案条带
+   .np-schemestrip 同为常驻主面——半透明 --np-surface 无 blur 即穿透病
+   （画布渐变带锐利透出）+ 实线 --np-border 未换玻璃描边，入族 */
 html.glasswin .np-titlebar,
 html.glasswin .np-pane,
 html.glasswin .np-menupage,
@@ -649,7 +652,8 @@ html.glasswin .np-gsearchpage,
 html.glasswin .np-clip,
 html.glasswin .np-side-card,
 html.glasswin .np-navtree,
-html.glasswin .np-shelf {
+html.glasswin .np-shelf,
+html.glasswin .np-schemestrip {
   background: var(--np-surface);
   border-color: var(--np-glass-ring);
   /* 模糊强度可调（2026-11-19 外观 tab）：--np-glass-blur 由 applyGlassParams
@@ -664,7 +668,8 @@ html.glasswin.bp6-dark .np-gsearchpage,
 html.glasswin.bp6-dark .np-clip,
 html.glasswin.bp6-dark .np-side-card,
 html.glasswin.bp6-dark .np-navtree,
-html.glasswin.bp6-dark .np-shelf {
+html.glasswin.bp6-dark .np-shelf,
+html.glasswin.bp6-dark .np-schemestrip {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 /* 浮层强霜（弹层浓度参数，浮层可读性优先）+ glass-shadow 光晕（浮离于画布之上才有
