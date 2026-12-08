@@ -2494,15 +2494,33 @@ body.np-col-resizing .np-menued-grip::after {
 .np-pane.np-pane-enter {
   animation: np-pane-enter 0.26s ease;
 }
+/* 被挤压消失的窗格退场（2026-12-08 用户需求「挤压消失时增加消失动效」）：
+   淡出 + 微缩放，与 np-pane-enter 镜像；forwards 定格全透明防回闪，
+   动画播毕由 LayoutView 延时（280ms）提交 close 从树中移除 */
+@keyframes np-pane-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+}
+.np-pane.np-pane-exit {
+  animation: np-pane-exit 0.24s ease forwards;
+}
 html.nofx-anim .np-pane.np-swap-fx,
 html.nofx-anim .np-pane.np-swap-fx-target,
-html.nofx-anim .np-pane.np-pane-enter {
+html.nofx-anim .np-pane.np-pane-enter,
+html.nofx-anim .np-pane.np-pane-exit {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .np-pane.np-swap-fx,
   .np-pane.np-swap-fx-target,
-  .np-pane.np-pane-enter {
+  .np-pane.np-pane-enter,
+  .np-pane.np-pane-exit {
     animation: none;
   }
 }

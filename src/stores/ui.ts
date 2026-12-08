@@ -216,10 +216,16 @@ interface UiStore {
   /** 窗格级动效信号（2026-12-08 用户需求「窗格之间的动效统一」）：一套动效
    *  语言覆盖全部跨窗格事件——kind = swap（交换：ids[0] 源/ids[1] 落点，双方
    *  内容淡入、落点另加 accent 描边脉冲）/ receive（接收：文件产出或标签
-   *  落入目标目录，浏览该目录的窗格播淡入+脉冲）/ create（分裂新窗格入场）。
-   *  nonce 递增防重复触发，动画时长后组件自行摘除 */
-  paneFx: { ids: string[]; kind: "swap" | "receive" | "create"; nonce: number } | null;
-  firePaneFx(kind: "swap" | "receive" | "create", ids: string[]): void;
+   *  落入目标目录，浏览该目录的窗格播淡入+脉冲）/ create（分裂新窗格入场）/
+   *  close（2026-12-08 用户需求「挤压消失时增加消失动效」：被挤没的窗格退场，
+   *  动画播毕由 LayoutView 延时提交 close）。nonce 递增防重复触发，动画时长
+   *  后组件自行摘除 */
+  paneFx: {
+    ids: string[];
+    kind: "swap" | "receive" | "create" | "close";
+    nonce: number;
+  } | null;
+  firePaneFx(kind: "swap" | "receive" | "create" | "close", ids: string[]): void;
   /** 窗格指针拖拽交换会话（标签条空白处拖动发起，2026-12-08）：
    *  paneDragFrom = 拖拽源窗格（其标签条/本体贴半透明），paneDragOver =
    *  当前悬停的目标窗格（accent 描边指示）；up 落在目标 = 互换两窗格位置 */

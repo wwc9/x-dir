@@ -167,9 +167,12 @@ export function Pane({ pane }: { pane: PaneNode }) {
   const paneDragFrom = useUi((s) => s.paneDragFrom);
   const paneDragOver = useUi((s) => s.paneDragOver);
   // 窗格动效（统一动效语言，2026-12-08）：涉及本窗格且 nonce 未消费过 →
-  // 按事件类型播放（swap 的 ids[1] = 落点另有 accent 描边脉冲），时长后自摘
+  // 按事件类型播放（swap 的 ids[1] = 落点另有 accent 描边脉冲；close = 挤压
+  // 消失退场，动画播毕由 LayoutView 从树中移除），时长后自摘
   const paneFx = useUi((s) => s.paneFx);
-  const [paneFxOn, setPaneFxOn] = useState<null | "fade" | "fade+ring" | "enter">(null);
+  const [paneFxOn, setPaneFxOn] = useState<null | "fade" | "fade+ring" | "enter" | "exit">(
+    null,
+  );
   const paneFxNonceRef = useRef(0);
   useEffect(() => {
     if (!paneFx) return;
@@ -183,7 +186,9 @@ export function Pane({ pane }: { pane: PaneNode }) {
           : "fade"
         : paneFx.kind === "receive"
           ? "fade+ring"
-          : "enter",
+          : paneFx.kind === "close"
+            ? "exit"
+            : "enter",
     );
     const t = window.setTimeout(() => setPaneFxOn(null), 620);
     return () => window.clearTimeout(t);
@@ -1167,7 +1172,9 @@ export function Pane({ pane }: { pane: PaneNode }) {
             ? "np-swap-fx np-swap-fx-target"
             : paneFxOn === "enter"
               ? "np-pane-enter"
-              : ""
+              : paneFxOn === "exit"
+                ? "np-pane-exit"
+                : ""
       }`}
     >
       {/* 导航栏（§7.1：仅作用于本窗格）；历史经地址栏右侧下拉。

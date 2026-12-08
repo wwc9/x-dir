@@ -4,11 +4,13 @@ import { Group, Panel, Separator } from "react-resizable-panels";
 import {
   SQUEEZE_ARM_PX,
   SQUEEZE_NEAR_MIN_PCT,
+  paneIds,
   squeezeVictimIndex,
   type LayoutNode,
   type SplitNode,
 } from "../lib/layoutTree";
 import { useLayout } from "../stores/layout";
+import { useUi } from "../stores/ui";
 import { Pane } from "./Pane";
 
 /** 挤压会话态：x/y = 按下起点，sign = 臂展方向（沿轴位移符号），armPos =
@@ -120,7 +122,23 @@ function NodeView({ node }: { node: LayoutNode }) {
       if (Math.abs(delta - ss.armPos) >= SQUEEZE_ARM_PX) {
         const victim = ss.victimId;
         squeezeRef.current = null; // 先清会话：close 重排树后旧 DOM 全部失效
-        if (victim) useLayout.getState().close(victim);
+        if (!victim) return;
+        // 消失动效（2026-12-08 用户需求「挤压消失时增加消失动效」）：先播
+        // np-pane-exit 退场（淡出+微缩放 0.24s），播毕延时提交 close 从树中
+        // 移除；等待期间窗格若已被其他路径关闭则守卫跳过。动效关（nofx-anim）
+        // /系统减动效时立即移除不等待
+        const skipFx =
+          document.documentElement.classList.contains("nofx-anim") ||
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (skipFx) {
+          useLayout.getState().close(victim);
+          return;
+        }
+        useUi.getState().firePaneFx("close", [victim]);
+        window.setTimeout(() => {
+          const st = useLayout.getState();
+          if (st.tree && paneIds(st.tree).includes(victim)) st.close(victim);
+        }, 280);
       }
     };
     const finish = () => {
