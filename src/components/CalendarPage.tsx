@@ -672,6 +672,29 @@ export function CalendarPage() {
     [colorBy, catById],
   );
 
+  // ── 周末列动态宽度（2026-12-08 用户需求「周六/周日没有工作任务收至最窄，
+  //    有任务适当拉宽」）：逐月独立计算两列有无条目（含邻月灰格——它们同样
+  //    在本月网格内渲染占据列宽），无任务列收窄至仅容 日期数 + 班休角标，
+  //    有任务列保持 0.75fr；模板逐月缓存，随滚动窗口/数据变化重算 ──
+  const colTpl = useMemo(() => {
+    const m = new Map<string, string>();
+    const col = (has: boolean) => (has ? "0.75fr" : "52px");
+    for (const [my, mm] of months) {
+      let sat = false;
+      let sun = false;
+      for (const cell of monthMatrix(my, mm)) {
+        const { ry, rm, rd, key } = realDate(cell);
+        const dow = new Date(ry, rm - 1, rd).getDay();
+        if (dow !== 6 && dow !== 0) continue;
+        if (!(worklog[key] ?? []).some((e) => e.text)) continue;
+        if (dow === 6) sat = true;
+        else sun = true;
+      }
+      m.set(`${my}-${mm}`, `repeat(5, 1.25fr) ${col(sat)} ${col(sun)}`);
+    }
+    return m;
+  }, [months, worklog]);
+
   // ── 年视图热力图数据 ──
   const heat = useMemo(() => {
     const countOf = (key: string) =>
@@ -941,12 +964,18 @@ export function CalendarPage() {
                       {mm}
                       {t("月")}
                     </div>
-                    <div className="np-cal-week">
+                    <div
+                      className="np-cal-week"
+                      style={{ gridTemplateColumns: colTpl.get(`${my}-${mm}`) }}
+                    >
                   {["一", "二", "三", "四", "五", "六", "日"].map((w) => (
                     <span key={w}>{w}</span>
                   ))}
                 </div>
-                <div className="np-cal-grid">
+                <div
+                  className="np-cal-grid"
+                  style={{ gridTemplateColumns: colTpl.get(`${my}-${mm}`) }}
+                >
                   {monthMatrix(my, mm).map((cell, i) => {
                     const { ry, rm, rd, key } = realDate(cell);
                     const hol = holidayOf(ry, rm, rd);

@@ -9963,10 +9963,14 @@ body.np-col-resizing * {
   border-radius: var(--np-radius-pane);
   overflow: hidden;
 }
-/* 列宽：工作日 1.25fr / 周末 0.75fr（约 62% 宽）——休息日任务少，宽度让给工作日 */
+/* 列宽：工作日 1.25fr / 周末 0.75fr（约 62% 宽）——休息日任务少，宽度让给
+   工作日。周末列为默认兜底：实际宽度逐月动态（2026-12-08 用户需求「周六/
+   周日没有工作任务收至最窄、有任务适当拉宽」，CalendarPage colTpl 逐月下发
+   grid-template-columns 内联覆盖；52px = 仅容 日期数 + 班休角标） */
 .np-cal-week {
   display: grid;
   grid-template-columns: repeat(5, 1.25fr) repeat(2, 0.75fr);
+  transition: grid-template-columns 0.25s;
   flex: 0 0 auto;
   border-bottom: 1px solid var(--np-hairline);
 }
@@ -9981,6 +9985,7 @@ body.np-col-resizing * {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(5, 1.25fr) repeat(2, 0.75fr);
+  transition: grid-template-columns 0.25s;
   /* 行高随内容（2026-12-08 用户需求「每行的行高根据这一行任务数量的最大值
      来决定」）：auto 行高 = 周内最忙格子的内容高；旧 1fr 会把整月各行拉平 */
   grid-auto-rows: auto;
