@@ -26,6 +26,7 @@ import { TAG_COLORS, useSettings } from "../stores/settings";
 import { useUi, type MenuItem } from "../stores/ui";
 import { t, useT } from "../lib/i18n";
 import { api, type TagColor, type WorkEntry, type WorklogHit } from "../lib/ipc";
+import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import {
   calMoveEntry,
   dateKey,
@@ -564,45 +565,61 @@ export function CalendarPage() {
     window.setTimeout(() => quickRef.current?.focus(), 0);
   }, [quickText, quickCat, sel, TODAY, mutate, ensureMonth]);
 
-  // ── 右栏任务行拖拽（2026-12-08 用户需求「拖拽任务到其他分组」+ 组内排序）：
-  //    行上按下 ≥4px 起拖，目标 = 任务行（上缘 accent 插入线，随目标行分类，
-  //    calMoveEntry row 语义）或分组头（整条移入该分类，cat 语义）；松手提交 +
-  //    300ms 吞点击（防松手落点误触勾选/修改）──
-  const [rowDragIdx, setRowDragIdx] = useState<number | null>(null);
-  const [rowOver, setRowOver] = useState<
-    { kind: "row"; index: number } | { kind: "cat"; cat: string | null } | null
-  >(null);
-  const rowDragRef = useRef<{ index: number; x: number; y: number; moved: boolean } | null>(null);
+  // ── 右栏任务行拖拽（幽灵胶囊标准动效 lib/reorderAnim.ts，2026-12-08 全局
+  //    排序规范统一）：行上按下 ≥4px 起拖（源行塌缩淡出 + 虚线胶囊跟随，
+  //    各分组其余行让位开槽，无插入线）；目标 = 任务行插槽（calMoveEntry row
+  //    语义，随落位行分类）或分组头（整条移入该分类，cat 语义，分组头保留
+  //    悬停高亮）；松手浮影飞入插槽落位 + 300ms 吞点击 ──
+  const [catOver, setCatOver] = useState<string | null>(null);
+  const catOverRef = useRef<string | null>(null);
+  catOverRef.current = catOver;
+  const rowDragRef = useRef<{
+    index: number;
+    x: number;
+    y: number;
+    moved: boolean;
+    session: ReorderSession | null;
+  } | null>(null);
   const rowSwallowRef = useRef(0);
-  const rowOverRef = useRef<{ kind: "row"; index: number } | { kind: "cat"; cat: string | null } | null>(null);
-  rowOverRef.current = rowOver;
   const onRowMouseDown = (e: React.MouseEvent, index: number) => {
     if (e.button !== 0) return;
     setSelEntry(index);
-    rowDragRef.current = { index, x: e.clientX, y: e.clientY, moved: false };
+    rowDragRef.current = { index, x: e.clientX, y: e.clientY, moved: false, session: null };
     const onMove = (ev: PointerEvent) => {
       const ss = rowDragRef.current;
       if (!ss) return;
       if (!ss.moved && Math.hypot(ev.clientX - ss.x, ev.clientY - ss.y) < 4) return;
       if (!ss.moved) {
         ss.moved = true;
-        setRowDragIdx(ss.index);
+        const srcEl = document.querySelector<HTMLElement>(`[data-trow-idx="${ss.index}"]`);
+        const secs = Array.from(document.querySelectorAll<HTMLElement>("[data-cal-sec]"));
+        if (!srcEl || !secs.length) return;
+        ss.session = startReorder({
+          srcEl,
+          containers: secs.map((sec) => ({
+            el: sec,
+            rows: () => Array.from(sec.querySelectorAll<HTMLElement>("[data-trow-idx]")),
+          })),
+          pointer: { clientX: ev.clientX, clientY: ev.clientY },
+        });
       }
+      const hit = ss.session?.move(ev) ?? null;
       const els = document.elementsFromPoint(ev.clientX, ev.clientY);
-      const rowHit = els.find(
-        (el) => el instanceof HTMLElement && el.dataset.trowIdx !== undefined,
-      ) as HTMLElement | undefined;
       const headHit = els.find(
         (el) => el instanceof HTMLElement && el.dataset.catHead !== undefined,
       ) as HTMLElement | undefined;
-      if (rowHit) {
-        setRowOver({ kind: "row", index: Number(rowHit.dataset.trowIdx) });
-      } else if (headHit) {
-        const c = headHit.dataset.catHead!;
-        setRowOver({ kind: "cat", cat: c === "" ? null : c });
-      } else {
-        setRowOver(null);
+      if (headHit) {
+        // 分组头悬停 = 整节末尾开槽（cat 语义），头保留悬停高亮
+        const c = headHit.dataset.catHead ?? "";
+        setCatOver(c === "" ? "__uncat__" : c);
+        const sec = document.querySelector<HTMLElement>(
+          `[data-cal-sec="${c === "" ? "__uncat__" : c}"]`,
+        );
+        if (sec && ss.session) ss.session.setAppend(sec);
+        return;
       }
+      setCatOver(null);
+      void hit;
     };
     const onUp = () => {
       const ss = rowDragRef.current;
@@ -611,16 +628,65 @@ export function CalendarPage() {
       window.removeEventListener("pointerup", onUp);
       if (!ss?.moved) return;
       rowSwallowRef.current = Date.now() + 300;
-      const target = rowOverRef.current;
-      setRowDragIdx(null);
-      setRowOver(null);
-      if (!target) return;
+      const s = ss.session;
+      const overCat = catOverRef.current;
+      setCatOver(null);
+      if (!s) return;
+      let target:
+        | { kind: "row"; index: number }
+        | { kind: "cat"; category: string | null }
+        | null = null;
+      if (overCat != null) {
+        target = { kind: "cat", category: overCat === "__uncat__" ? null : overCat };
+      } else {
+        const hit = s.lastHit();
+        if (hit) {
+          const rows = Array.from(hit.el.querySelectorAll<HTMLElement>("[data-trow-idx]"));
+          const othersIds = rows
+            .map((el) => Number(el.dataset.trowIdx))
+            .filter((i) => i !== ss.index);
+          if (hit.index >= othersIds.length) {
+            // 节内末尾插槽 = cat 语义（随节分类）
+            const cat = hit.el.dataset.calSec ?? "__uncat__";
+            target = { kind: "cat", category: cat === "__uncat__" ? null : cat };
+          } else {
+            target = { kind: "row", index: othersIds[hit.index] };
+          }
+        }
+      }
+      if (!target) {
+        s.restore();
+        return;
+      }
       const cur = worklogRef.current[sel] ?? [];
-      const next =
-        target.kind === "row"
-          ? calMoveEntry(cur, ss.index, { kind: "row", index: target.index })
-          : calMoveEntry(cur, ss.index, { kind: "cat", category: target.cat });
-      if (next !== cur) mutate(sel, next);
+      const next = calMoveEntry(cur, ss.index, target);
+      // 落位下标（浮影飞抵后换出源行）：复刻 calMoveEntry 的插入位计算
+      let newIdx: number;
+      if (target.kind === "row") {
+        newIdx = target.index > ss.index ? target.index - 1 : target.index;
+      } else {
+        const rest = cur.filter((_, i) => i !== ss.index);
+        const cat = target.category ?? null;
+        let to = rest.length;
+        for (let i = rest.length - 1; i >= 0; i--) {
+          if ((rest[i].category ?? null) === cat) {
+            to = i + 1;
+            break;
+          }
+        }
+        newIdx = to;
+      }
+      const secKey =
+        target.kind === "cat"
+          ? (target.category ?? "__uncat__")
+          : (cur[target.index]?.category ?? "__uncat__");
+      const secEl = document.querySelector<HTMLElement>(`[data-cal-sec="${secKey}"]`);
+      s.land(
+        () => {
+          if (next !== cur) mutate(sel, next);
+        },
+        () => secEl?.querySelector<HTMLElement>(`[data-trow-idx="${newIdx}"]`) ?? null,
+      );
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -1401,15 +1467,14 @@ export function CalendarPage() {
                     return (
                       <div
                         key={sec.cat ?? "__uncat__"}
+                        data-cal-sec={sec.cat ?? "__uncat__"}
                         className={"np-cal-sec" + (grouped ? " has-head" : "")}
                       >
                         {grouped && (
                           <div
                             className={
                               "np-cal-tghead" +
-                              (rowOver?.kind === "cat" && (rowOver.cat ?? "") === (sec.cat ?? "")
-                                ? " is-dragover"
-                                : "")
+                              (catOver === (sec.cat ?? "__uncat__") ? " is-dragover" : "")
                             }
                             data-cat-head={sec.cat ?? ""}
                             data-tip={collapsed ? t("展开分组") : t("收起分组")}
@@ -1436,13 +1501,6 @@ export function CalendarPage() {
                           entry={e}
                           overdue={selOverdue && e.status !== "done"}
                           selected={selEntry === idx}
-                          dragging={rowDragIdx === idx}
-                          dragOver={
-                            rowOver?.kind === "row" &&
-                            rowOver.index === idx &&
-                            rowDragIdx !== null &&
-                            rowDragIdx !== idx
-                          }
                           swallowRef={rowSwallowRef}
                           onSelect={() => setSelEntry(idx)}
                           onRowMouseDown={(ev) => onRowMouseDown(ev, idx)}
@@ -1672,8 +1730,6 @@ function EntryRow({
   entry,
   overdue,
   selected,
-  dragging,
-  dragOver,
   swallowRef,
   onSelect,
   onRowMouseDown,
@@ -1686,8 +1742,6 @@ function EntryRow({
   entry: WorkEntry;
   overdue: boolean;
   selected: boolean;
-  dragging: boolean;
-  dragOver: boolean;
   swallowRef: RefObject<number>;
   onSelect(): void;
   onRowMouseDown(e: React.MouseEvent): void;
@@ -1716,8 +1770,6 @@ function EntryRow({
     done ? "is-done" : "",
     overdue ? "is-overdue" : "",
     selected ? "is-sel" : "",
-    dragging ? "dragging" : "",
-    dragOver ? "drag-over" : "",
   ]
     .filter(Boolean)
     .join(" ");

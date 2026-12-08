@@ -9,7 +9,8 @@ import { ChevronLeft, ChevronRight, Save, SaveAll, X } from "lucide-react";
 import { api, THIS_PC } from "../lib/ipc";
 import { applyPreset, mkPane, type LayoutNode } from "../lib/layoutTree";
 import { randomSchemeName } from "../lib/schemeName";
-import { moveWorkspace, orderWorkspaces } from "../lib/workspaceOrder";
+import { startReorder, type ReorderSession } from "../lib/reorderAnim";
+import { orderWorkspaces } from "../lib/workspaceOrder";
 import { DENSITY } from "../lib/tokens";
 import { useLayout } from "../stores/layout";
 import { useSettings } from "../stores/settings";
@@ -211,14 +212,17 @@ export function SchemeStrip() {
     }
   }
 
-  // ── 指针拖拽排序（同原侧栏方案卡口径）：down 起点 → 位移超 4px 入拖拽态
-  //    （源 chip 半透明 + 目标 chip 左缘 accent 指示线，elementsFromPoint 命中
-  //    [data-ws-name]）→ up 落位 workspaceOrder；拖拽发生时吞补发 click ──
-  const [dragName, setDragName] = useState<string | null>(null);
-  const [overName, setOverName] = useState<string | null>(null);
-  const dragSessionRef = useRef<{ name: string; x: number; y: number; moved: boolean } | null>(null);
-  const overNameRef = useRef<string | null>(null);
-  overNameRef.current = overName;
+  // ── 指针拖拽排序（幽灵胶囊标准动效 lib/reorderAnim.ts）：down 起点 →
+  //    位移超 4px 起拖（源 chip 塌缩淡出 + 虚线胶囊跟随，其余 chip 横向
+  //    让位开槽，无插入线）→ up 浮影飞入落位 workspaceOrder；拖拽发生时
+  //    吞补发 click ──
+  const dragSessionRef = useRef<{
+    name: string;
+    x: number;
+    y: number;
+    moved: boolean;
+    session: ReorderSession | null;
+  } | null>(null);
   const swallowClickRef = useRef(false);
 
   useEffect(() => {
@@ -228,35 +232,62 @@ export function SchemeStrip() {
       if (!ss.moved && Math.hypot(e.clientX - ss.x, e.clientY - ss.y) < 4) return;
       if (!ss.moved) {
         ss.moved = true;
-        setDragName(ss.name);
+        const strip = scrollRef.current;
+        const srcEl = strip
+          ? Array.from(strip.querySelectorAll<HTMLElement>("[data-ws-name]")).find(
+              (el) => el.dataset.wsName === ss.name,
+            )
+          : undefined;
+        if (!strip || !srcEl) return;
+        ss.session = startReorder({
+          srcEl,
+          containers: [
+            {
+              el: strip,
+              rows: () =>
+                Array.from(strip.querySelectorAll<HTMLElement>("[data-ws-name]")),
+            },
+          ],
+          axis: "x",
+          pointer: { clientX: e.clientX, clientY: e.clientY },
+        });
       }
-      const hit = document
-        .elementsFromPoint(e.clientX, e.clientY)
-        .find((el) => el instanceof HTMLElement && el.dataset.wsName) as HTMLElement | undefined;
-      const target = hit?.dataset.wsName ?? null;
-      setOverName(target && target !== ss.name ? target : null);
+      ss.session?.move(e);
     };
     const onUp = () => {
       const ss = dragSessionRef.current;
       dragSessionRef.current = null;
-      if (ss?.moved) {
-        swallowClickRef.current = true;
-        window.setTimeout(() => {
-          swallowClickRef.current = false;
-        }, 0);
-        const target = overNameRef.current;
-        const from = ordered.indexOf(ss.name);
-        if (target !== null && from >= 0) {
-          const to = ordered.indexOf(target);
-          if (to >= 0 && to !== from) {
-            useSettings
-              .getState()
-              .update({ workspaceOrder: moveWorkspace(ordered, from, to) });
-          }
-        }
+      if (!ss?.moved) return;
+      swallowClickRef.current = true;
+      window.setTimeout(() => {
+        swallowClickRef.current = false;
+      }, 0);
+      const s = ss.session;
+      if (!s) return;
+      const hit = s.lastHit();
+      if (!hit) {
+        s.restore();
+        return;
       }
-      setDragName(null);
-      setOverName(null);
+      s.land(
+        () => {
+          const others = ordered.filter((n) => n !== ss.name);
+          useSettings.getState().update({
+            workspaceOrder: [
+              ...others.slice(0, hit.index),
+              ss.name,
+              ...others.slice(hit.index),
+            ],
+          });
+        },
+        () => {
+          const strip = scrollRef.current;
+          const chips = strip
+            ? Array.from(strip.querySelectorAll<HTMLElement>("[data-ws-name]"))
+            : [];
+          return chips[hit.index] ?? null;
+        },
+      );
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -270,10 +301,7 @@ export function SchemeStrip() {
   // 顶栏「布局方案栏」按钮共用同一事实源 settings.schemeStripVisible
   const stripVisible = useSettings((s) => s.schemeStripVisible);
 
-  const chipCls = (name: string, on: boolean) =>
-    `np-scheme-chip${on ? " on" : ""}${dragName === name ? " dragging" : ""}${
-      overName === name && dragName && dragName !== name ? " drag-over" : ""
-    }`;
+  const chipCls = (_name: string, on: boolean) => `np-scheme-chip${on ? " on" : ""}`;
 
   if (!stripVisible) return null;
 
@@ -366,7 +394,13 @@ export function SchemeStrip() {
               }
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
-                dragSessionRef.current = { name: it.name, x: e.clientX, y: e.clientY, moved: false };
+                dragSessionRef.current = {
+                  name: it.name,
+                  x: e.clientX,
+                  y: e.clientY,
+                  moved: false,
+                  session: null,
+                };
               }}
               onClick={() => {
                 if (swallowClickRef.current) return;

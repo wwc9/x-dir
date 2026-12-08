@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import { t } from "../lib/i18n";
 import {
   Button,
@@ -1147,13 +1148,14 @@ function BatchRenameDialog({
   const patchOp = (id: string, p: Partial<RenameOp>) =>
     setOpsList((l) => l.map((o) => (o.id === id ? ({ ...o, ...p } as RenameOp) : o)));
   const removeOp = (id: string) => setOpsList((l) => l.filter((o) => o.id !== id));
-  /** 指针拖拽排序会话：规则卡 onPointerDown 记起点 → window pointermove
-   *  位移超 4px 进拖拽态（源卡半透明 + elementsFromPoint 命中卡片显示
-   *  accent 上缘指示线）→ pointerup 落位。拖拽中 onClickCapture 吞落点
-   *  补发 click（防 NpSelect/输入交互误触） */
-  const dragRef = useRef<{ id: string; moved: boolean } | null>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overIdx, setOverIdx] = useState<number | null>(null);
+  /** 指针拖拽排序会话（幽灵胶囊标准动效 lib/reorderAnim.ts：源卡塌缩淡出 +
+   *  虚线胶囊跟随 + 其余卡让位开槽，松手浮影飞入插槽落位）。拖拽中补发
+   *  click 经 pointerup 时序自然落在卡上——落点即本卡，无开关误触 */
+  const dragRef = useRef<{
+    id: string;
+    moved: boolean;
+    session: ReorderSession | null;
+  } | null>(null);
 
   /** 词槽作用域（语句卡句尾「作用于」；替换扩展名卡不带此槽）。
    *  选项 label/title 渲染时过 t()（模块级常量不冻结语言） */
@@ -1605,9 +1607,7 @@ function BatchRenameDialog({
                 {opsList.map((op, idx) => (
                   <div
                     key={op.id}
-                    className={`np-rchain-item ${dragId === op.id ? "is-drag" : ""} ${
-                      overIdx === idx && dragId !== null && dragId !== op.id ? "is-over" : ""
-                    } ${op.enabled ? "" : "is-off"}`}
+                    className={`np-rchain-item ${op.enabled ? "" : "is-off"}`}
                     onPointerDown={(e) => {
                       // React portal 冒泡防护（2026-11-08 用户报「下拉点击不生效」根因）：
                       // 卡内 NpSelect 弹层 DOM 上挂在 body 下，合成事件却沿 React 树
@@ -1617,8 +1617,7 @@ function BatchRenameDialog({
                       // NpSelect/Button/输入/Blueprint 控件（Switch 开关等 .bp6-control
                       // 指示器是 span，漏排会把开关点击吞成拖拽）不启动拖拽
                       if ((e.target as HTMLElement).closest(".np-select, button, input, .bp6-input-group, .np-seg, .bp6-control, .np-rs-clspanel")) return;
-                      dragRef.current = { id: op.id, moved: false };
-                      setDragId(op.id);
+                      dragRef.current = { id: op.id, moved: false, session: null };
                       // setPointerCapture：后续 move/up 强制派发给卡片（工作区排序同款，
                       // window 监听在 WebView2 下 pointerup 不可靠）
                       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -1627,27 +1626,49 @@ function BatchRenameDialog({
                       const d = dragRef.current;
                       if (!d || d.id !== op.id) return;
                       if (!d.moved && e.buttons === 0) return;
-                      d.moved = true;
-                      const cards = [...document.querySelectorAll(".np-rchain-item")];
-                      const hit = cards.findIndex((c) => {
-                        const b = c.getBoundingClientRect();
-                        return e.clientY >= b.top && e.clientY <= b.bottom;
-                      });
-                      setOverIdx(hit >= 0 ? hit : null);
+                      const list = (e.currentTarget as HTMLElement).closest(".np-rchain-list");
+                      if (!d.moved) {
+                        d.moved = true;
+                        d.session = startReorder({
+                          srcEl: e.currentTarget as HTMLElement,
+                          containers: [
+                            {
+                              el: () => list as HTMLElement | null,
+                              rows: () =>
+                                Array.from(
+                                  list?.querySelectorAll<HTMLElement>(".np-rchain-item") ?? [],
+                                ),
+                            },
+                          ],
+                          pointer: { clientX: e.clientX, clientY: e.clientY },
+                        });
+                      }
+                      d.session?.move(e);
                     }}
                     onPointerUp={(e) => {
-                      const target = overIdx;
-                      setDragId(null);
-                      setOverIdx(null);
+                      const d = dragRef.current;
                       dragRef.current = null;
                       (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-                      if (target === null || target === idx) return;
-                      setOpsList((l) => {
-                        const c = [...l];
-                        const [m] = c.splice(idx, 1);
-                        c.splice(target, 0, m);
-                        return c;
-                      });
+                      const s = d?.session;
+                      if (!s) return;
+                      const hit = s.lastHit();
+                      if (!hit) {
+                        s.restore();
+                        return;
+                      }
+                      s.land(
+                        () =>
+                          setOpsList((l) => {
+                            const c = [...l];
+                            const [m] = c.splice(idx, 1);
+                            c.splice(hit.index, 0, m);
+                            return c;
+                          }),
+                        () =>
+                          (e.currentTarget as HTMLElement)
+                            .closest(".np-rchain-list")
+                            ?.querySelectorAll<HTMLElement>(".np-rchain-item")[hit.index] ?? null,
+                      );
                     }}
                   >
                     {/* 语句卡单行（2026-11-08 用户定案，宽弹窗放得下）：

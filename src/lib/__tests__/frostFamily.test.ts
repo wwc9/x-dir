@@ -41,6 +41,7 @@ const REQUIRED_MEMBERS: [string, string][] = [
   [".np-clip-srcmenu", "剪贴板浮窗来源筛选自绘下拉（2026-11-25 来源筛选）"],
   [".np-pv-sheet-detail", "表格预览单元格详情浮层（2026-11-26 八项增强：Enter/双击看全文，浮于网格之上）"],
   [".np-search-pop", "窗格搜索浮层（2026-11-27 用户核查发现同病：--np-surface 半透明无 blur 即穿透病，收编随弹层参数）"],
+  [".np-rfloat", "幽灵胶囊排序浮影（2026-12-08 全局排序动效标准 lib/reorderAnim.ts，浮离画布随指针）"],
 ];
 
 describe("强霜浮层家族成员审计", () => {

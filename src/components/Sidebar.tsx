@@ -18,6 +18,7 @@ import {
 import { api, THIS_PC } from "../lib/ipc";
 import { applyPreset, mkPane, treeDividers, type LayoutNode, type Preset } from "../lib/layoutTree";
 import { favMoveBlock, favRangeSelect } from "../lib/favorites";
+import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import { rectsIntersect } from "../lib/hitTest";
 import { extOf, fileIcon } from "../lib/fileIcons";
 import { fileNameOf } from "../lib/path";
@@ -735,8 +736,6 @@ function FavoritesCard({
       return next.size === prev.size ? prev : next;
     });
   }, [favorites]);
-  const [dragName, setDragName] = useState<string | null>(null);
-  const [dragBlock, setDragBlock] = useState(false);
   const [dragOver, setDragOver] = useState<{ kind: "row" | "group"; key: string } | null>(null);
   const dragSessionRef = useRef<{
     path: string;
@@ -746,6 +745,7 @@ function FavoritesCard({
     mode: "pending" | "single" | "block" | "brush";
     ctrl: boolean;
     sel: Set<string> | null;
+    session: ReorderSession | null;
   } | null>(null);
   const dragOverRef = useRef<{ kind: "row" | "group"; key: string } | null>(null);
   dragOverRef.current = dragOver;
@@ -764,6 +764,10 @@ function FavoritesCard({
     swallowClickRef.current = Date.now() + 300;
   };
   useEffect(() => {
+    /** 分节容器（含源行身份与插槽几何），起拖时快照 */
+    const secEls = () => Array.from(document.querySelectorAll<HTMLElement>("[data-fav-sec]"));
+    const rowEl = (p: string) =>
+      document.querySelector<HTMLElement>(`[data-fav-path="${CSS.escape(p)}"]`);
     const onMove = (e: PointerEvent) => {
       const ss = dragSessionRef.current;
       if (!ss) return;
@@ -786,20 +790,36 @@ function FavoritesCard({
         if (ss.mode === "brush") {
           ss.sel = ss.ctrl ? new Set(selFavsRef.current) : new Set([ss.path]);
           setSelFavs(ss.sel);
-        } else if (ss.mode === "block") {
-          // 整块拖拽才挂拖拽态；single（未跨行的单行移组）不挂——慢起手划选
-          // 会在起手行闪半透明「拖拽中」
-          setDragName(ss.path);
-          setDragBlock(true);
+        } else {
+          // 幽灵胶囊标准动效（lib/reorderAnim.ts）：single = 全量（塌缩+让位开槽），
+          // block = ×N 徽标 + 块行淡显（非连续选不定插槽，落点行高亮保留）
+          const srcEl = rowEl(ss.path);
+          if (srcEl) {
+            const containers = secEls().map((sec) => ({
+              el: sec,
+              rows: () => Array.from(sec.querySelectorAll<HTMLElement>("[data-fav-path]")),
+            }));
+            if (ss.mode === "block") {
+              ss.session = startReorder({
+                srcEl,
+                containers,
+                pointer: { clientX: e.clientX, clientY: e.clientY },
+                badge: `×${selFavsRef.current.size}`,
+                hideEls: [...selFavsRef.current]
+                  .filter((p) => p !== ss.path)
+                  .map((p) => rowEl(p))
+                  .filter((el): el is HTMLElement => !!el),
+                reflow: false,
+              });
+            } else {
+              ss.session = startReorder({
+                srcEl,
+                containers,
+                pointer: { clientX: e.clientX, clientY: e.clientY },
+              });
+            }
+          }
         }
-      }
-      if (ss.mode === "single" && hoverPath && hoverPath !== ss.path) {
-        // 越到其他行 = 划选意图：单行拖拽升级 brush（重排由选中块承担）
-        ss.mode = "brush";
-        ss.sel = new Set([ss.path]);
-        setSelFavs(ss.sel);
-        setDragName(null);
-        setDragBlock(false);
       }
       if (ss.mode === "brush") {
         if (hoverPath) {
@@ -814,15 +834,44 @@ function FavoritesCard({
         );
         return;
       }
-      if (rowHit && rowHit.dataset.favPath && rowHit.dataset.favPath !== ss.path) {
-        const hitPath = rowHit.dataset.favPath;
-        if (ss.mode === "block" && selFavsRef.current.has(hitPath)) {
-          setDragOver(null); // 落点在自己块内 = 无操作
+      if (ss.mode === "block") {
+        ss.session?.move(e);
+        if (rowHit && rowHit.dataset.favPath && rowHit.dataset.favPath !== ss.path) {
+          const hitPath = rowHit.dataset.favPath;
+          if (selFavsRef.current.has(hitPath)) {
+            setDragOver(null); // 落点在自己块内 = 无操作
+          } else {
+            setDragOver({ kind: "row", key: hitPath.toLowerCase() });
+          }
+        } else if (groupHit && groupHit.dataset.favGroup !== undefined) {
+          setDragOver({ kind: "group", key: groupHit.dataset.favGroup });
         } else {
-          setDragOver({ kind: "row", key: hitPath.toLowerCase() });
+          setDragOver(null);
         }
-      } else if (groupHit && groupHit.dataset.favGroup !== undefined) {
-        setDragOver({ kind: "group", key: groupHit.dataset.favGroup });
+        return;
+      }
+      // single：行落点 = 引擎插槽位（落位行 = 插槽后一行，随其分组）；
+      // 节头 = 整节末尾插槽（移入该分组）
+      const hit = ss.session?.move(e) ?? null;
+      if (groupHit) {
+        const key = groupHit.dataset.favGroup ?? "";
+        setDragOver({ kind: "group", key });
+        const sec = document.querySelector<HTMLElement>(
+          `[data-fav-sec="${CSS.escape(key === "" ? "__ungrouped__" : key)}"]`,
+        );
+        if (sec && ss.session) ss.session.setAppend(sec);
+        return;
+      }
+      if (hit) {
+        const secKey = hit.el.getAttribute("data-fav-sec") ?? "__ungrouped__";
+        const others = Array.from(hit.el.querySelectorAll<HTMLElement>("[data-fav-path]"))
+          .map((r) => r.dataset.favPath!)
+          .filter((p) => p !== ss.path);
+        if (hit.index >= others.length) {
+          setDragOver({ kind: "group", key: secKey === "__ungrouped__" ? "" : secKey });
+        } else {
+          setDragOver({ kind: "row", key: others[hit.index] });
+        }
       } else {
         setDragOver(null);
       }
@@ -834,37 +883,51 @@ function FavoritesCard({
       markSwallowClick();
       const target = dragOverRef.current;
       const cur = useSettings.getState().favorites;
-      if (target && (ss.mode === "block" || ss.mode === "brush")) {
-        const sel = [...(ss.mode === "brush" && ss.sel ? ss.sel : selFavsRef.current)];
-        const next = favMoveBlock(cur, sel, target);
-        if (next !== cur) useSettings.getState().update({ favorites: next });
-      } else if (ss.mode === "single" && target) {
-        const from = cur.findIndex((f) => f.path.toLowerCase() === ss.path.toLowerCase());
-        if (from >= 0) {
-          const next = [...cur];
-          const [moved] = next.splice(from, 1);
-          if (target.kind === "row") {
-            // 行落位：插到目标条目位并随目标分组（拖到哪个分组就归哪个分组）
-            const to = next.findIndex(
-              (f) => f.path.toLowerCase() === target.key.toLowerCase(),
-            );
-            if (to >= 0) {
-              next.splice(to, 0, { ...moved, group: next[to].group });
-            } else {
-              next.push(moved);
+      const s = ss.session;
+      const commit =
+        target && (ss.mode === "block" || ss.mode === "brush")
+          ? () => {
+              const sel = [...(ss.mode === "brush" && ss.sel ? ss.sel : selFavsRef.current)];
+              const next = favMoveBlock(cur, sel, target);
+              if (next !== cur) useSettings.getState().update({ favorites: next });
             }
-          } else {
-            // 节头落位：移入该分组（数组位不动，分节渲染自动归组）
-            next.push({
-              ...moved,
-              group: target.key === "" ? undefined : target.key,
-            });
-          }
-          useSettings.getState().update({ favorites: next });
+          : ss.mode === "single" && target
+            ? () => {
+                const from = cur.findIndex(
+                  (f) => f.path.toLowerCase() === ss.path.toLowerCase(),
+                );
+                if (from < 0) return;
+                const next = [...cur];
+                const [moved] = next.splice(from, 1);
+                if (target.kind === "row") {
+                  // 行落位：插到目标条目位并随目标分组（拖到哪个分组就归哪个分组）
+                  const to = next.findIndex(
+                    (f) => f.path.toLowerCase() === target.key.toLowerCase(),
+                  );
+                  if (to >= 0) {
+                    next.splice(to, 0, { ...moved, group: next[to].group });
+                  } else {
+                    next.push(moved);
+                  }
+                } else {
+                  // 节头落位：移入该分组（数组位不动，分节渲染自动归组）
+                  next.push({
+                    ...moved,
+                    group: target.key === "" ? undefined : target.key,
+                  });
+                }
+                useSettings.getState().update({ favorites: next });
+              }
+            : null;
+      if (s) {
+        if (commit && target) {
+          s.land(commit, () => rowEl(ss.path));
+        } else {
+          s.restore();
         }
+      } else if (commit) {
+        commit();
       }
-      setDragName(null);
-      setDragBlock(false);
       setDragOver(null);
     };
     window.addEventListener("pointermove", onMove);
@@ -1226,7 +1289,7 @@ function FavoritesCard({
             const gName = sec.group as string;
             const foldedThis = foldedGroups.has(sec.group);
             return (
-              <div key={sec.group ?? "__ungrouped__"}>
+              <div key={sec.group ?? "__ungrouped__"} data-fav-sec={sec.group ?? "__ungrouped__"}>
                 {showHead && (
                   <div
                     className={`np-fav-grouprow${dragOver?.kind === "group" && dragOver.key === (sec.group ?? "") ? " drag-over" : ""}`}
@@ -1265,7 +1328,7 @@ function FavoritesCard({
               <div
                 key={f.path}
                 data-fav-path={f.path}
-                className={`np-fav-item${dragOver?.kind === "row" && dragOver.key === f.path.toLowerCase() && !selFavs.has(f.path) ? " drag-over" : ""}${(dragBlock && selFavs.has(f.path)) || dragName === f.path ? " dragging" : ""}${isMissing ? " is-missing" : ""}${selFavs.has(f.path) ? " is-sel" : ""}`}
+                className={`np-fav-item${dragOver?.kind === "row" && dragOver.key === f.path.toLowerCase() && !selFavs.has(f.path) ? " drag-over" : ""}${isMissing ? " is-missing" : ""}${selFavs.has(f.path) ? " is-sel" : ""}`}
                 data-tip={isMissing ? `${f.path}（${t("路径已不存在")}）` : f.path}
                 onClick={(e) => {
                   if (Date.now() < swallowClickRef.current || renaming) return;
@@ -1302,6 +1365,7 @@ function FavoritesCard({
                     mode: "pending",
                     ctrl: e.ctrlKey || e.metaKey,
                     sel: null,
+                    session: null,
                   };
                 }}
               >

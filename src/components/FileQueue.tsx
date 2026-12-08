@@ -7,6 +7,7 @@ import { useRef } from "react";
 import { GripVertical } from "lucide-react";
 
 import type { FileEntry } from "../lib/ipc";
+import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import { useT } from "../lib/i18n";
 import { AppIcon } from "./AppIcon";
 import { DENSITY } from "../lib/tokens";
@@ -26,7 +27,9 @@ export function pathsByNames(entries: FileEntry[]): string[] {
     .sort((a, b) => NAME_COLLATOR.compare(nameOf(a), nameOf(b)));
 }
 
-/** 可拖动排序的待处理文件清单：把手指针拖拽实时换行，
+/** 可拖动排序的待处理文件清单：把手起拖走幽灵胶囊标准动效
+ *  （lib/reorderAnim.ts：源行塌缩淡出 + 虚线胶囊跟随 + 其余行让位开槽，
+ *  松手浮影飞入插槽落位），
  *  行 = 把手 + 文件名省略 + 右侧序号；容器 np-pdfmlist surface-2 限高滚动 */
 export function DragFileList({
   items,
@@ -37,43 +40,46 @@ export function DragFileList({
 }) {
   const t2 = useT();
   const listRef = useRef<HTMLDivElement | null>(null);
-  const dragFrom = useRef<number | null>(null);
+  const sessionRef = useRef<ReorderSession | null>(null);
 
-  /** 指针拖拽：按下把手捕获指针，移动时按行中点实时换位（矩形每次现查，
-   *  换位后行序即新序），松手收尾 */
+  /** 指针拖拽：按下把手捕获指针，移动即起拖（把手意图明确无阈值），
+   *  松手经 land(flushSync 提交) 落位 */
   function beginRowDrag(e: React.PointerEvent, idx: number) {
     if (e.button !== 0 || !listRef.current) return;
     e.preventDefault();
-    dragFrom.current = idx;
+    const rows = () =>
+      Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []);
+    const srcEl = rows()[idx];
+    if (!srcEl) return;
+    const session = startReorder({
+      srcEl,
+      containers: [{ el: listRef.current, rows }],
+      pointer: { clientX: e.clientX, clientY: e.clientY },
+    });
+    sessionRef.current = session;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const onMove = (ev: PointerEvent) => {
-      if (dragFrom.current === null || !listRef.current) return;
-      const rows = Array.from(
-        listRef.current.querySelectorAll<HTMLElement>("[data-row]"),
-      );
-      let target = rows.length - 1;
-      for (let i = 0; i < rows.length; i++) {
-        const rect = rows[i].getBoundingClientRect();
-        if (ev.clientY < rect.top + rect.height / 2) {
-          target = i;
-          break;
-        }
-      }
-      if (target !== dragFrom.current) {
-        const from = dragFrom.current;
-        onChange((arr) => {
-          const next = [...arr];
-          const [it] = next.splice(from, 1);
-          next.splice(target, 0, it);
-          return next;
-        });
-        dragFrom.current = target;
-      }
+      session.move(ev);
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      dragFrom.current = null;
+      sessionRef.current = null;
+      const hit = session.lastHit();
+      if (!hit) {
+        session.restore();
+        return;
+      }
+      session.land(
+        () =>
+          onChange((arr) => {
+            const next = [...arr];
+            const [it] = next.splice(idx, 1);
+            next.splice(hit.index, 0, it);
+            return next;
+          }),
+        () => rows()[hit.index] ?? null,
+      );
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);

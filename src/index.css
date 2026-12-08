@@ -702,7 +702,8 @@ html.glasswin .np-cal-hits,
 html.glasswin .np-palette,
 html.glasswin .np-clip-srcmenu,
 html.glasswin .np-pv-sheet-detail,
-html.glasswin .np-search-pop {
+html.glasswin .np-search-pop,
+html.glasswin .np-rfloat {
   background: var(--np-surface-glass-strong);
   border-color: var(--np-glass-ring);
   box-shadow: var(--np-glass-shadow);
@@ -1152,6 +1153,42 @@ html.glasswin .np-winedge-top {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* ══ 幽灵胶囊排序动效（2026-12-08 用户定案 = 方案 A，全应用排序统一标准，
+   引擎 = lib/reorderAnim.ts）══ 拖起 = 源行塌缩淡出（scale .04 + opacity 0，
+   由引擎行内样式驱动）+ 本胶囊跟随指针；让位 = 其余行 transform 滑开让出插槽
+   （无插入线）；落定 = 胶囊飞入插槽换出源行淡入。虚线 accent 描边 + 半透明
+   是胶囊的身份特征；fixed 定位 + pointer-events:none 不遮站点的
+   elementsFromPoint 命中。np-rfloat-badge = 批量块拖的 ×N 计数角标 */
+.np-rfloat {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  box-sizing: border-box;
+  margin: 0;
+  background: var(--np-surface);
+  border: 1.5px dashed var(--np-accent-border);
+  border-radius: var(--np-radius);
+  box-shadow: var(--np-shadow);
+  opacity: 0.5;
+  overflow: hidden;
+  color: var(--np-fg);
+  font-size: var(--np-font-ui);
+}
+.np-rfloat-badge {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  padding: 0 5px;
+  border-radius: var(--np-radius-pill);
+  background: var(--np-accent);
+  color: var(--np-accent-fg);
+  font-size: var(--np-font-sm);
+  line-height: 14px;
+}
+/* 红染态 = 松手将移除/无效弹回（MenuEditor 拖出区外/分割线入工具栏） */
+.np-rfloat-remove {
+  border-color: color-mix(in srgb, var(--np-danger) 45%, transparent);
 }
 /* InputGroup 左侧自定义元素槽（leftElement → .bp6-input-left-container）：
    Blueprint 的 margin/居中规则只认 .bp6-icon 包裹，ic() 渲染的裸 SVG 需自行对齐；
@@ -2280,12 +2317,6 @@ body.np-col-resizing .np-menued-grip::after {
   color: var(--np-accent);
   font-weight: 500;
 }
-.np-scheme-chip.dragging {
-  opacity: 0.5;
-}
-.np-scheme-chip.drag-over {
-  box-shadow: inset 2px 0 0 var(--np-accent);
-}
 .np-scheme-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2338,9 +2369,6 @@ body.np-col-resizing .np-menued-grip::after {
    需求「划过/Ctrl 多选 + 批量拖拽到分组」，选中染同文件行 --np-sel）；
    条目/节头 user-select:none——收藏区文本不需要选中能力，裸拖划过浏览器
    反白选中文本干扰观感（np-rename 输入框按既有豁免恢复 text） */
-.np-fav-item.dragging {
-  opacity: 0.45;
-}
 .np-fav-item.drag-over {
   box-shadow: inset 0 2px 0 var(--np-accent);
 }
@@ -4133,12 +4161,6 @@ html.bp6-dark .np-accent-dot {
 }
 /* 标签指针拖拽（2026-11-27 重写替代 HTML5 dnd）：源标签半透明、落位上缘
    accent 指示线、跨窗格目标标签条整体描边 */
-.np-tab-dragging {
-  opacity: 0.45;
-}
-.np-tab-drop {
-  box-shadow: inset 2px 0 0 var(--np-accent);
-}
 .np-tabbar-cross {
   box-shadow: inset 0 -2px 0 var(--np-accent);
 }
@@ -6758,25 +6780,6 @@ body.np-col-resizing * {
 /* ═══ 右键菜单编辑器（设置 → 右键菜单）：双栏 = 启用列表 / 功能库 ═══
    拖拽为 Pointer 手动实现（Tauri Windows 禁页面内 HTML5 DnD）：
    条目上 = 插到它前（顶边 accent 指示线），ghost 跟手 */
-.np-menued-row.is-drop-target {
-  box-shadow: inset 0 2px 0 var(--np-accent);
-}
-.np-menued-ghost {
-  position: fixed;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  gap: var(--np-gap);
-  max-width: 220px;
-  padding: 2px var(--np-gutter);
-  border-radius: var(--np-radius);
-  background: var(--np-surface);
-  border: 1px solid var(--np-hairline);
-  box-shadow: var(--np-shadow);
-  font-size: var(--np-font-ui);
-  color: var(--np-fg);
-  pointer-events: none;
-}
 .np-menued {
   display: flex;
   flex-direction: column;
@@ -6975,17 +6978,9 @@ body.np-col-resizing * {
   color: var(--np-muted);
   cursor: grab;
 }
-.np-menued-tbtn.is-drag,
-.np-menued-taddr.is-drag {
-  opacity: 0.4;
-}
 .np-menued-tbtn.is-on,
 .np-menued-taddr.is-on {
   box-shadow: var(--np-ring);
-}
-.np-menued-tbtn.is-drop-target,
-.np-menued-taddr.is-drop-target {
-  box-shadow: inset 2px 0 0 var(--np-accent);
 }
 .np-menued-cond-name {
   margin-bottom: var(--np-gap);
@@ -7011,9 +7006,6 @@ body.np-col-resizing * {
 }
 .np-menued-row:hover {
   background: var(--np-hover);
-}
-.np-menued-row.is-drag {
-  opacity: 0.4;
 }
 .np-menued-exp {
   display: inline-flex;
@@ -7159,10 +7151,6 @@ body.np-col-resizing * {
   border-radius: var(--np-radius);
   background: var(--np-sel);
   color: var(--np-accent);
-}
-.np-menued-ghost.is-remove {
-  color: var(--np-danger);
-  border-color: color-mix(in srgb, var(--np-danger) 45%, transparent);
 }
 /* 条件编辑浮层（锚定条目的 PopoverNext 内容，2026-10-14 定案取代内联折叠展开：
    不推移列表/条带布局，窄栏与横排条带通用）——surface 卡片 + 阴影（弹层统一规范） */
@@ -7575,12 +7563,6 @@ body.np-col-resizing * {
   padding: var(--np-gutter) calc(var(--np-gutter) + 2px);
   /* 拖拽排序态：源卡半透明，落位目标卡上缘 accent 指示线 */
   transition: opacity 120ms;
-}
-.np-rchain-item.is-drag {
-  opacity: 0.45;
-}
-.np-rchain-item.is-over {
-  box-shadow: inset 0 2px 0 var(--np-accent);
 }
 /* ── 语句卡 + 两栏二级分类面板（2026-11-08 面板一定案）──
    卡 = 行1 把手+序号+类型词+启用开关+删除（np-rs-head），行2 词槽句式
@@ -10501,12 +10483,6 @@ body.np-col-resizing * {
   margin-top: 2px;
 }
 /* 拖拽排序（2026-12-08）：源行半透明、目标行上缘 accent 插入线（同收藏夹语言） */
-.np-cal-trow.dragging {
-  opacity: 0.45;
-}
-.np-cal-trow.drag-over {
-  box-shadow: inset 0 2px 0 var(--np-accent);
-}
 .np-cal-edel {
   display: grid;
   place-items: center;

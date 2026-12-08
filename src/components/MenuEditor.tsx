@@ -106,6 +106,7 @@ import {
 import { DENSITY } from "../lib/tokens";
 import { useSettings } from "../stores/settings";
 import { t } from "../lib/i18n";
+import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 
 /** 左栏（启用菜单）宽钳制（2026-11-09 用户反馈加大：上限 480→720、默认
  *  300→520——条件摘要 4 chip + 名称在 480 下挤压截断，默认即给到舒展宽度） */
@@ -381,17 +382,6 @@ export function MenuEditor() {
   const set = (next: MenuEntry[]) => s.update({ menuEntries: next });
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
-  /** 拖拽进行中（超过位移阈值后非 null），驱动 ghost 与指示线渲染 */
-  const [active, setActive] = useState<DragPayload | null>(null);
-  const [ghost, setGhost] = useState<{
-    x: number;
-    y: number;
-    overLeft: boolean;
-    overToolbar: boolean;
-  } | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
-  /** 拖拽悬停的窗格工具栏行（插入指示） */
-  const [overToolId, setOverToolId] = useState<string | null>(null);
   /** 展开条件编辑的工具栏条目 */
   const [expTool, setExpTool] = useState<string | null>(null);
   /** 功能库「只展示未启用的功能」过滤开关 */
@@ -404,9 +394,11 @@ export function MenuEditor() {
   const jumpTimerRef = useRef<number | null>(null);
   const dragRef = useRef<{
     payload: DragPayload;
+    srcEl: HTMLElement;
     startX: number;
     startY: number;
     active: boolean;
+    session: ReorderSession | null;
   } | null>(null);
   // 窗口级监听只挂一次，经 ref 取最新编排函数/视图（避免闭包过期）
   const opsRef = useRef({
@@ -706,57 +698,79 @@ export function MenuEditor() {
     removeToolbarEntry,
   };
 
-  const payloadLabel = (p: DragPayload): string => {
-    if (p.src === "sep") return t("分割线");
-    if (p.src === "toolbar") return t(builtinByKey(p.id.slice("builtin:".length))?.label ?? p.id);
-    if (p.src === "builtin") return t(builtinByKey(p.key)?.label ?? p.key);
-    const en = entries.find((e) => e.id === p.id);
-    return en ? entryLabel(en) : p.id;
-  };
-  const payloadIcon = (p: DragPayload): LucideIcon => {
-    if (p.src === "sep") return Minus;
-    if (p.src === "toolbar") return FN_ICONS[p.id.slice("builtin:".length)] ?? List;
-    if (p.src === "entry") {
-      const en = entries.find((e) => e.id === p.id);
-      return en ? entryIcon(en) : List;
-    }
-    return FN_ICONS[p.key] ?? List;
-  };
-
-  // ── Pointer 拖拽管线：位移 ≥4px 启动；elementFromPoint 命中行；松开结算 ──
+  // ── Pointer 拖拽管线（幽灵胶囊标准动效 lib/reorderAnim.ts）：位移 ≥4px 起拖
+  //  （源行塌缩淡出 + 虚线胶囊跟随，左栏/工具栏行让位开槽，无插入线；库载荷
+  //  无源行仅胶囊）→ elementFromPoint 判投放区，插槽位取自引擎最近中心判定 →
+  //  拖出区外浮影红染（移除/无效语义）→ 松开结算/飞入落位 ──
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const st = dragRef.current;
       if (!st) return;
+      const leftList = document.querySelector<HTMLElement>(".np-menued-list");
+      const tbar = document.querySelector<HTMLElement>(".np-menued-tbar");
       if (!st.active) {
         if (Math.hypot(e.clientX - st.startX, e.clientY - st.startY) < 4) return;
         st.active = true;
-        setActive(st.payload);
+        st.session = startReorder({
+          srcEl: st.srcEl,
+          containers: [
+            {
+              el: () => leftList,
+              rows: () =>
+                Array.from(leftList?.querySelectorAll<HTMLElement>("[data-menued-row]") ?? []),
+            },
+            {
+              el: () => tbar,
+              rows: () =>
+                Array.from(tbar?.querySelectorAll<HTMLElement>("[data-toolbar-row]") ?? []),
+            },
+          ],
+          pointer: { clientX: e.clientX, clientY: e.clientY },
+        });
       }
       const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       // 工具栏区嵌在左栏面板内：先判工具栏，命中时不再视作菜单投放区
       const overToolbar = !!el?.closest("[data-toolbar-zone]");
       const overLeft = !overToolbar && !!el?.closest("[data-menued-left]");
-      setGhost({ x: e.clientX, y: e.clientY, overLeft, overToolbar });
-      const row = overLeft ? el?.closest("[data-menued-row]") : null;
-      setOverId(row?.getAttribute("data-menued-row") ?? null);
-      const toolRow = overToolbar ? el?.closest("[data-toolbar-row]") : null;
-      setOverToolId(toolRow?.getAttribute("data-toolbar-row") ?? null);
+      const hit = st.session?.move(e) ?? null;
+      // 插槽指示：命中行 = 该行前插槽；区内非行处（标题/空白）= 末尾插槽
+      if (overLeft && leftList) {
+        if (hit && hit.el === leftList) {
+          const rows = Array.from(leftList.querySelectorAll<HTMLElement>("[data-menued-row]"));
+          st.session?.setIndex(leftList, Math.min(hit.index, rows.length));
+        } else {
+          st.session?.setAppend(leftList);
+        }
+      } else if (overToolbar && tbar) {
+        if (hit && hit.el === tbar) {
+          const rows = Array.from(tbar.querySelectorAll<HTMLElement>("[data-toolbar-row]"));
+          st.session?.setIndex(tbar, Math.min(hit.index, rows.length));
+        } else {
+          st.session?.setAppend(tbar);
+        }
+      } else {
+        st.session?.clearHit();
+      }
+      const p = st.payload;
+      // 红染 = 松手将移除/无效（与 onUp 落点语义一致）：工具栏条目拖出卡片、
+      // 菜单条目拖出左右两栏；库分割线落在工具栏卡上 = 无效弹回
+      const removable =
+        (p.src === "toolbar" && !overToolbar && p.id !== "builtin:addr") ||
+        (p.src === "entry" && !overLeft && !overToolbar && !isFixedEntryId(p.id)) ||
+        (overToolbar && p.src === "sep");
+      st.session?.setFloatMode(removable ? "remove" : "normal");
     };
     const onUp = (e: PointerEvent) => {
       const st = dragRef.current;
       dragRef.current = null;
       const wasActive = !!st?.active;
-      setActive(null);
-      setGhost(null);
-      setOverId(null);
-      setOverToolId(null);
+      const session = st?.session ?? null;
       if (!st) return;
+      const p = st.payload;
       if (!wasActive) {
         // 原地松开 = 点击：条目行展开/收起条件设置区（分割线无条件可设；
         // 工具栏行展开其条件编辑器；库行无点击行为——功能库仅拖拽添加）。
         // 行内小箭头钮经 stopPropagation 不进入拖拽管线，仍由自身 onClick 切换
-        const p = st.payload;
         if (p.src === "entry" && !p.id.startsWith("sep:")) {
           const id = p.id;
           setExpanded((cur) => (cur === id ? null : id));
@@ -769,32 +783,88 @@ export function MenuEditor() {
       const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       const overToolbar = !!el?.closest("[data-toolbar-zone]");
       const overLeft = !overToolbar && !!el?.closest("[data-menued-left]");
+      // 行落点 = 引擎插槽位对应的行（插槽后一行；末尾插槽 = 追加）
+      const leftRows = Array.from(
+        document.querySelectorAll<HTMLElement>(".np-menued-list [data-menued-row]"),
+      );
+      const toolRows = Array.from(
+        document.querySelectorAll<HTMLElement>(".np-menued-tbar [data-toolbar-row]"),
+      );
+      const hit = session?.lastHit() ?? null;
       const rowId =
-        overLeft && el
-          ? (el.closest("[data-menued-row]")?.getAttribute("data-menued-row") ?? null)
+        overLeft && hit && hit.el.classList.contains("np-menued-list") && hit.index < leftRows.length
+          ? (leftRows[hit.index].getAttribute("data-menued-row") ?? null)
           : null;
       const toolRowId =
-        overToolbar && el
-          ? (el.closest("[data-toolbar-row]")?.getAttribute("data-toolbar-row") ?? null)
+        overToolbar && hit && hit.el.classList.contains("np-menued-tbar") && hit.index < toolRows.length
+          ? (toolRows[hit.index].getAttribute("data-toolbar-row") ?? null)
           : null;
-      if (st.payload.src === "toolbar") {
+      if (p.src === "toolbar") {
         // 工具栏条目：工具栏区内 = 放置（条目上 = 插到它前面，空处 = 追加/移到末尾）；
-        // 拖出区外 = 移除（ghost 变红提示）
-        if (overToolbar) opsRef.current.placeToolbarEntry(st.payload.id, toolRowId ?? undefined);
-        else opsRef.current.removeToolbarEntry(st.payload.id);
-      } else if (st.payload.src === "entry") {
+        // 拖出区外 = 移除（浮影红染提示）
+        if (overToolbar) {
+          const others = toolbarEntries.filter((en) => en.id !== p.id);
+          const at = toolRowId ? others.findIndex((en) => en.id === toolRowId) : others.length;
+          session?.land(
+            () => opsRef.current.placeToolbarEntry(p.id, toolRowId ?? undefined),
+            () =>
+              at >= 0
+                ? (document.querySelectorAll<HTMLElement>(".np-menued-tbar [data-toolbar-row]")[at] ??
+                  null)
+                : null,
+          );
+        } else {
+          session?.land(() => opsRef.current.removeToolbarEntry(p.id), () => null);
+        }
+      } else if (p.src === "entry") {
         // 条目：拖出左栏（含拖回功能库）= 移除；左栏空处 = 移到末尾；
         // 拖到工具栏区 = 无效（原地弹回）
-        if (!overLeft && !overToolbar) opsRef.current.remove(st.payload.id);
-        else if (overLeft) {
-          if (rowId) opsRef.current.moveTo(st.payload.id, rowId);
-          else opsRef.current.moveToEnd(st.payload.id);
+        if (!overLeft && !overToolbar) {
+          session?.land(() => opsRef.current.remove(p.id), () => null);
+        } else if (overLeft) {
+          if (rowId) {
+            const others = entries.filter((en) => en.id !== p.id);
+            const at = others.findIndex((en) => en.id === rowId);
+            session?.land(
+              () => opsRef.current.moveTo(p.id, rowId),
+              () =>
+                at >= 0
+                  ? (document.querySelectorAll<HTMLElement>(".np-menued-list [data-menued-row]")[at] ??
+                    null)
+                  : null,
+            );
+          } else {
+            session?.land(() => opsRef.current.moveToEnd(p.id), () => null);
+          }
+        } else {
+          session?.restore();
         }
       } else if (overToolbar) {
-        // 功能库 → 工具栏：仅带「工具栏」能力的内置功能可入（其余原地弹回）
-        opsRef.current.addToolbarEntry(st.payload, toolRowId ?? undefined);
+        // 功能库 → 工具栏：全部内置功能可入（分割线/已启用由 addToolbarEntry
+        // 自守卫忽略）；条目上 = 插到它前面，空处 = 追加
+        const at = toolRowId
+          ? toolbarEntries.findIndex((en) => en.id === toolRowId)
+          : toolbarEntries.length;
+        session?.land(
+          () => opsRef.current.addToolbarEntry(p, toolRowId ?? undefined),
+          () =>
+            at >= 0
+              ? (document.querySelectorAll<HTMLElement>(".np-menued-tbar [data-toolbar-row]")[at] ??
+                null)
+              : null,
+        );
       } else if (overLeft) {
-        opsRef.current.dropInsert(st.payload, rowId ?? undefined);
+        const at = rowId ? entries.findIndex((en) => en.id === rowId) : entries.length;
+        session?.land(
+          () => opsRef.current.dropInsert(p, rowId ?? undefined),
+          () =>
+            at >= 0
+              ? (document.querySelectorAll<HTMLElement>(".np-menued-list [data-menued-row]")[at] ??
+                null)
+              : null,
+        );
+      } else {
+        session?.restore();
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -807,16 +877,20 @@ export function MenuEditor() {
 
   const beginDrag = (e: React.PointerEvent, payload: DragPayload) => {
     if (e.button !== 0) return;
-    dragRef.current = { payload, startX: e.clientX, startY: e.clientY, active: false };
+    dragRef.current = {
+      payload,
+      srcEl: e.currentTarget as HTMLElement,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      session: null,
+    };
   };
   const q = query.trim().toLowerCase();
   const used = new Set(entries.map((e) => e.id));
   const match = (label: string) => !q || label.toLowerCase().includes(q);
   // 功能库常驻全量胶囊（启用面以圆点标记）；「只展示未启用」开关可过滤
   const toolbarUsed = new Set(toolbarEntries.map((e) => e.id));
-  // 插入指示线：工具栏钮拖动排序，或功能库拖入（全部内置功能可入工具栏）
-  const toolDropHint =
-    !!active && (active.src === "toolbar" || active.src === "builtin");
   const isUnusedFn = (f: BuiltinFn) => {
     const id = `builtin:${f.key}`;
     return !used.has(id) && !toolbarUsed.has(id);
@@ -881,8 +955,6 @@ export function MenuEditor() {
             const key = en.id.slice("builtin:".length);
             const rowCls = [
               key === "addr" ? "np-menued-taddr" : "np-menued-tbtn",
-              active?.src === "toolbar" && active.id === en.id ? "is-drag" : "",
-              toolDropHint && overToolId === en.id ? "is-drop-target" : "",
               expTool === en.id ? "is-on" : "",
             ]
               .filter(Boolean)
@@ -961,9 +1033,7 @@ export function MenuEditor() {
               <div key={en.id} className="np-menued-item">
                 <div
                   data-menued-row={en.id}
-                  className={`np-menued-row ${
-                    active?.src === "entry" && active.id === en.id ? "is-drag" : ""
-                  } ${active && overId === en.id ? "is-drop-target" : ""}`}
+                  className="np-menued-row"
                   onPointerDown={(e) => beginDrag(e, { src: "entry", id: en.id })}
                 >
                   <AppIcon icon={entryIcon(en)} size={DENSITY.iconSm} />
@@ -1149,29 +1219,6 @@ export function MenuEditor() {
           </div>
         </div>
       </div>
-      {active && ghost && (
-        <div
-          className={`np-menued-ghost ${
-            // 红染 = 松手将移除/无效（与 onUp 落点语义一致）：工具栏条目拖出卡片、
-            // 菜单条目拖出左右两栏；库载荷落在工具栏卡上但无「工具栏」能力 = 无效弹回
-            (active.src === "toolbar" && !ghost.overToolbar && active.id !== "builtin:addr") ||
-            (active.src === "entry" &&
-              !ghost.overLeft &&
-              !ghost.overToolbar &&
-              !isFixedEntryId(active.id)) ||
-            (ghost.overToolbar && active.src === "sep")
-              ? "is-remove"
-              : ""
-          }`}
-          style={{
-            left: ghost.x + DENSITY.dragGhostDx,
-            top: ghost.y + DENSITY.dragGhostDy,
-          }}
-        >
-          <AppIcon icon={payloadIcon(active)} size={DENSITY.iconSm} />
-          <span className="np-ellipsis">{payloadLabel(active)}</span>
-        </div>
-      )}
     </div>
   );
 }

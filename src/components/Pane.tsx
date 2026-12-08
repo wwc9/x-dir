@@ -31,6 +31,7 @@ import { usePanes } from "../stores/panes";
 import { usePreview } from "../stores/preview";
 import { useSettings } from "../stores/settings";
 import { useT } from "../lib/i18n";
+import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import { SEARCH_TYPE_OPTIONS } from "../lib/searchStream";
 import { closePaneConfirmed, type MenuItem as UiMenuItem, useUi } from "../stores/ui";
 import {
@@ -563,25 +564,21 @@ export function Pane({ pane }: { pane: PaneNode }) {
   //    workspaceOrder 模式）：down 记起点 → move 超 4px 进入拖拽 →
   //    elementsFromPoint 命中 [data-tab-pane] 计算落位（同窗格重排 / 跨窗格
   //    移动）→ up 落位并吞补发 click ──
-  const [tabDrag, setTabDrag] = useState<{
-    paneId: string;
-    fromIdx: number;
-    /** 同窗格重排落位（插入位指示线）；跨窗格为 null */
-    overIdx: number | null;
-    /** 跨窗格目标窗格（其标签条整体高亮） */
-    crossPaneId: string | null;
-  } | null>(null);
+  // ── 标签指针拖拽（幽灵胶囊标准动效 lib/reorderAnim.ts，2026-12-08 全局
+  //    排序规范统一；HTML5 dnd 在主窗被 tauri 原生拖放接管的历史病灶见
+  //    pointer 会话注释）：down 记起点 → move 超 4px 起拖（源标签塌缩淡出 +
+  //    虚线胶囊跟随，同条带标签横向让位开槽，无插入线）→ 跨条带 = 目标条带
+  //    末尾开槽（moveTab append 语义）+ 条带整体高亮 → up 浮影飞入落位并吞
+  //    补发 click ──
   const tabDragRef = useRef<{
     paneId: string;
     fromIdx: number;
     startX: number;
     startY: number;
     moved: boolean;
+    session: ReorderSession | null;
   } | null>(null);
-  const tabDragOverRef = useRef<{ overIdx: number | null; crossPaneId: string | null }>({
-    overIdx: null,
-    crossPaneId: null,
-  });
+  const crossPaneRef = useRef<string | null>(null);
   const dragSwallowRef = useRef(false);
 
   function beginTabDrag(e: React.PointerEvent, paneId: string, idx: number) {
@@ -597,6 +594,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
       startX: e.clientX,
       startY: e.clientY,
       moved: false,
+      session: null,
     };
     // 捕获指针：拖出窗口外松手（pointerup 不派发）导致会话残留、回到窗口
     // 后旧会话随移动复活并拖动标签（2026-11-28 二轮）；pointercancel 同清
@@ -610,47 +608,62 @@ export function Pane({ pane }: { pane: PaneNode }) {
       if (!ss.moved && Math.hypot(ev.clientX - ss.startX, ev.clientY - ss.startY) < 4) return;
       if (!ss.moved) {
         ss.moved = true;
-        setTabDrag({ paneId: ss.paneId, fromIdx: ss.fromIdx, overIdx: null, crossPaneId: null });
-      }
-      // 命中顺序：标签（同/跨窗格精确定位）优先，回落窗格主体（跨窗格 append）
-      const els = document.elementsFromPoint(ev.clientX, ev.clientY);
-      const hitTab = els.find(
-        (el) => el instanceof HTMLElement && el.dataset.tabPane !== undefined,
-      ) as HTMLElement | undefined;
-      const hitPane = els.find(
-        (el) => el instanceof HTMLElement && el.dataset.paneId !== undefined,
-      ) as HTMLElement | undefined;
-      if (hitTab && hitTab.dataset.tabPane !== undefined) {
-        const targetPane = hitTab.dataset.tabPane;
-        const targetIdx = Number(hitTab.dataset.tabIdx ?? -1);
-        if (targetPane === ss.paneId) {
-          const over = targetIdx >= 0 && targetIdx !== ss.fromIdx ? targetIdx : null;
-          tabDragOverRef.current = { overIdx: over, crossPaneId: null };
-          setTabDrag({ paneId: ss.paneId, fromIdx: ss.fromIdx, overIdx: over, crossPaneId: null });
-        } else {
-          tabDragOverRef.current = { overIdx: null, crossPaneId: targetPane };
-          setTabDrag({ paneId: ss.paneId, fromIdx: ss.fromIdx, overIdx: null, crossPaneId: targetPane });
-          useUi.getState().setTabDragCross(targetPane);
-        }
-      } else if (hitPane && hitPane.dataset.paneId && hitPane.dataset.paneId !== ss.paneId) {
-        // 列表区落点 = 移动到该窗格（append 到标签尾）
-        const cross = hitPane.dataset.paneId;
-        tabDragOverRef.current = { overIdx: null, crossPaneId: cross };
-        setTabDrag({ paneId: ss.paneId, fromIdx: ss.fromIdx, overIdx: null, crossPaneId: cross });
-        useUi.getState().setTabDragCross(cross);
-      } else {
-        tabDragOverRef.current = { overIdx: null, crossPaneId: null };
-        setTabDrag((cur) =>
-          cur ? { ...cur, overIdx: null, crossPaneId: null } : cur,
+        // 容器 = 全部窗格的标签条（跨窗格拖拽同语言）；行 = 条带内的标签
+        const bars = Array.from(
+          document.querySelectorAll<HTMLElement>("[data-tabbar-pane]"),
         );
+        const srcEl = document.querySelector<HTMLElement>(
+          `[data-tab-pane="${ss.paneId}"][data-tab-idx="${ss.fromIdx}"]`,
+        );
+        if (!srcEl || !bars.length) return;
+        ss.session = startReorder({
+          srcEl,
+          containers: bars.map((bar) => ({
+            el: bar,
+            rows: () => Array.from(bar.querySelectorAll<HTMLElement>("[data-tab-pane]")),
+          })),
+          axis: "x",
+          pointer: { clientX: ev.clientX, clientY: ev.clientY },
+        });
+      }
+      const hit = ss.session?.move(ev) ?? null;
+      if (hit && hit.el.dataset.tabbarPane !== ss.paneId) {
+        // 跨窗格 = 目标条带末尾追加（moveTab append 语义），槽开在条带尾
+        ss.session?.setAppend(hit.el);
+        crossPaneRef.current = hit.el.dataset.tabbarPane ?? null;
+        useUi.getState().setTabDragCross(crossPaneRef.current);
+      } else if (!hit) {
+        // 条带外落到窗格主体 = 移动到该窗格（append 到标签尾）
+        const els = document.elementsFromPoint(ev.clientX, ev.clientY);
+        const hitPane = els.find(
+          (el) => el instanceof HTMLElement && (el as HTMLElement).dataset.paneId !== undefined,
+        ) as HTMLElement | undefined;
+        const cross = hitPane?.dataset.paneId;
+        if (cross && cross !== ss.paneId) {
+          const bar = document.querySelector<HTMLElement>(`[data-tabbar-pane="${cross}"]`);
+          if (bar) {
+            ss.session?.setAppend(bar);
+            crossPaneRef.current = cross;
+            useUi.getState().setTabDragCross(cross);
+            return;
+          }
+        }
+        crossPaneRef.current = null;
+        useUi.getState().setTabDragCross(null);
+      } else {
+        crossPaneRef.current = null;
         useUi.getState().setTabDragCross(null);
       }
     };
-    const onCancel = () => {
-      tabDragRef.current = null;
-      tabDragOverRef.current = { overIdx: null, crossPaneId: null };
-      setTabDrag(null);
+    const cleanup = () => {
+      crossPaneRef.current = null;
       useUi.getState().setTabDragCross(null);
+    };
+    const onCancel = () => {
+      const ss = tabDragRef.current;
+      tabDragRef.current = null;
+      ss?.session?.restore();
+      cleanup();
     };
     const onUp = () => {
       const ss = tabDragRef.current;
@@ -660,16 +673,43 @@ export function Pane({ pane }: { pane: PaneNode }) {
       window.setTimeout(() => {
         dragSwallowRef.current = false;
       }, 0);
-      const { overIdx, crossPaneId } = tabDragOverRef.current;
-      tabDragOverRef.current = { overIdx: null, crossPaneId: null };
-      setTabDrag(null);
-      useUi.getState().setTabDragCross(null);
-      if (crossPaneId) {
-        useLayout.getState().moveTab(ss.paneId, ss.fromIdx, crossPaneId);
-        // 标签落入目标窗格（统一动效语言）：接收脉冲
-        useUi.getState().firePaneFx("receive", [crossPaneId]);
-      } else if (overIdx !== null) {
-        useLayout.getState().reorderTab(ss.paneId, ss.fromIdx, overIdx);
+      cleanup();
+      const s = ss.session;
+      if (!s) return;
+      const hit = s.lastHit();
+      if (!hit) {
+        s.restore();
+        return;
+      }
+      const cross = hit.el.dataset.tabbarPane !== ss.paneId
+        ? hit.el.dataset.tabbarPane
+        : null;
+      if (cross) {
+        s.land(
+          () => {
+            useLayout.getState().moveTab(ss.paneId, ss.fromIdx, cross);
+            // 标签落入目标窗格（统一动效语言）：接收脉冲
+            useUi.getState().firePaneFx("receive", [cross]);
+          },
+          () => {
+            const bar = document.querySelector<HTMLElement>(`[data-tabbar-pane="${cross}"]`);
+            const tabs = bar
+              ? Array.from(bar.querySelectorAll<HTMLElement>("[data-tab-pane]"))
+              : [];
+            return tabs[tabs.length - 1] ?? null;
+          },
+        );
+      } else {
+        s.land(
+          () => useLayout.getState().reorderTab(ss.paneId, ss.fromIdx, hit.index),
+          () => {
+            const bar = document.querySelector<HTMLElement>(`[data-tabbar-pane="${ss.paneId}"]`);
+            const tabs = bar
+              ? Array.from(bar.querySelectorAll<HTMLElement>("[data-tab-pane]"))
+              : [];
+            return tabs[hit.index] ?? null;
+          },
+        );
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -1348,6 +1388,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
           溢出判定见 .np-tabbar 注释，2026-11-27 审查修复） */}
       <div
         className={`np-tabbar ${tabDragCross === pane.id ? "np-tabbar-cross" : ""}`}
+        data-tabbar-pane={pane.id}
         ref={(el) => {
           tabbarRef.current = el;
         }}
@@ -1381,9 +1422,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
             key={tab.id}
             data-tab-pane={pane.id}
             data-tab-idx={i}
-            className={`np-tab ${isActive ? "np-tab-on" : ""} ${
-              tabDrag?.paneId === pane.id && tabDrag?.fromIdx === i ? "np-tab-dragging" : ""
-            } ${tabDrag?.overIdx === i ? "np-tab-drop" : ""}`}
+            className={`np-tab ${isActive ? "np-tab-on" : ""}`}
             onClick={() => {
               // 指针拖拽已发生时吞掉补发 click（dragSwallowRef，同侧栏方案）
               if (dragSwallowRef.current) return;

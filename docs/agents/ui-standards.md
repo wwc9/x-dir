@@ -263,3 +263,36 @@
 - **⚠ dark 类挂 html+body 两处陷阱**：`.dark` token 块在 body 直接声明 --np-bg/--np-surface，直接声明恒压过 html 继承——glasswin 覆写必须含 `html.glasswin > body` 直接声明体，漏写则浅色正常、深色整段失效回实底。
 - **窗口四角（系统级圆角，2026-11-18）**：主窗与剪贴板浮窗经 `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND` 交给 Win11 做原生圆角（四角一致 + 抗锯齿 + 阴影跟随；无边框窗默认直角，渐变画布铺满全窗后直角观感被放大）。实现 = `commands/native.rs apply_rounded_corners`（遍历全窗排除 shot-* 全屏覆盖层），setup 主窗立即刷 + clip 窗建完补刷；Win10 无此属性静默忽略保持直角；贴图窗保持现状。
 - **性能**：模糊对象 = 卡片背后静态渐变，列表滚动不触发重模糊（合成层缓存）；常驻卡片挂 blur 为用户定案接受的成本，低性能档整段自动关对冲。
+
+### 4.11 排序动效统一规范（幽灵胶囊，2026-12-08 用户五案比选定案 = 方案 A）
+
+全应用「列表内排序」拖拽的唯一动效语言——**本条覆盖各功能页历史条款中的
+「上缘/左缘 accent 插入线 + 源行半透明」描述**（features.md 中的旧描述为
+定案日志，以此条为准）。引擎单源 `lib/reorderAnim.ts`，胶囊观感单源
+index.css `.np-rfloat` 段；新排序站点一律复用引擎，禁止再手写插入线。
+
+- **拖起**：源行塌缩淡出（scale .04 + opacity 0，180ms
+  `cubic-bezier(.2,0,0,1)`）+ 等宽半透明虚线 accent 描边胶囊
+  （`.np-rfloat`，opacity .5、scale .96）跟随指针；批量块拖附 `.np-rfloat-badge`
+  ×N 角标。
+- **让位**：其余行 transform 平滑滑开让出插槽（180ms），插入判定 = 指针
+  最近插槽中心（等价等高清单 `round((relY − H/2) / slot)`）；**无插入线**
+  ——让位本身即指示。
+- **落定**：胶囊飞入插槽 140ms，落位瞬间清让位、换出源行淡入
+  （`land(commit, resolveSrc)`，commit 在飞抵后 flushSync 渲染）；松手
+  无落点 = 胶囊飞回源位（restore）。
+- **约束**：仅 transform/opacity 合成层动画（§2 性能铁律 2/3）；跨容器
+  （跨分组/跨窗格）同语言；批量块拖（收藏夹）= ×N 徽标 + 块行淡显 0.3、
+  不做让位（非连续选无单插槽语义）；移除/无效弹回 = `.np-rfloat-remove`
+  红染虚线（定制页拖出区外/分割线入工具栏）。
+- **落点清单**：日历右栏任务行（组内排序 + 跨组，分组头/节末 = cat 语义
+  append）、待处理清单（FileQueue，把手起拖）、批量重命名规则卡、方案
+  条带 chips（横轴）、窗格标签（同条带重排 + 跨窗格 = 目标条带尾开槽，
+  moveTab append + 接收脉冲保留）、定制页左栏条目与工具栏行（库拖入同槽
+  语言，拖出移除红染）、收藏夹（single = 行级排序/移组 + 节头/节末 append；
+  block = 徽标胶囊；brush 划选不挂拖拽；过滤态仍禁拖）。
+- **实现纪律**：拖拽视觉全部行内样式驱动（React 不管理 transform/opacity，
+  可跨重渲染存续）；行插槽几何按起拖时布局快照 + 容器 rect 现算（滚动
+  修正）；浮影 `pointer-events:none` 不遮站点的 elementsFromPoint；
+  glasswin 下浮影入强霜家族（frostFamily.test.ts 名单锁定）。窗格交换
+  （拖拽工作区互换）与日历格子改期属「移动/交换」非列表排序，不在本条内。
