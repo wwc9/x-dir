@@ -479,6 +479,14 @@ export interface Settings {
   colorRules: ColorRule[];
   /** 界面缩放（Ctrl +/-/0、Ctrl+滚轮；WebView2 ZoomFactor，1 = 100%） */
   uiZoom: number;
+  /** 正文字号（2026-12-08 用户需求「只放大字体」）：px，11–18，默认 13；
+   *  经 --np-font-scale 根变量只缩放文字 token（--np-font-ui/sm），不放大
+   *  窗口与控件（区别于界面缩放的等比全局放大） */
+  fontUi: number;
+  /** 全局置顶文件/文件夹（2026-12-08 用户需求）：绝对路径清单（尾部追加，
+   *  上限 200）；列表按置顶优先排序——纯应用内虚拟排序，不改磁盘；
+   *  Rust 端 list_dir 读本字段排序（save_settings/导入/启动三处刷新缓存） */
+  pinnedFiles: string[];
   /** ── UI 偏好（2026-10-12 集中化：原散落 localStorage，随 settings.json 保存/导出）── */
   sidebarWidth: number;
   sidebarCollapsed: boolean;
@@ -730,6 +738,10 @@ export const DEFAULT_SETTINGS: Settings = {
   colorTags: {},
   colorRules: [],
   uiZoom: 1,
+  // 正文字号默认 13px（2026-12-08「只放大字体」）：与 index.css --np-font-ui
+  // 基准值同源，改默认必须两处同改
+  fontUi: 13,
+  pinnedFiles: [],
   // 布局方案边栏默认宽（2026-11-25 用户反馈 136 时标题「布局方案」折两行）：
   // 标题行最小需求 ≈146（卡 padding 12 + 行 padding 10 + 四字 52 + 三钮 70 + gap），
   // 取 168 留余量；旧档 136 由 settings.load 一次性迁移

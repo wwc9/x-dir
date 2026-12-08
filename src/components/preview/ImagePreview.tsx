@@ -95,6 +95,10 @@ export function ImagePreview({
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      // 阻断到 window 的 Ctrl+滚轮全局界面缩放（App.onZoomWheel）：悬停预览
+      // 时 Ctrl+滚轮只缩放预览内容，不放大整个软件（2026-12-08 用户需求；
+      // 普通滚轮本就只走本处理器，全局缩放对无 ctrl 事件不响应）
+      e.stopPropagation();
       interacted.current = true;
       const r = el.getBoundingClientRect();
       const mx = e.clientX - r.left - r.width / 2;

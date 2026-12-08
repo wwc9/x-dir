@@ -1,25 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  BookmarkPlus,
   Copy,
   FolderInput,
   Inbox,
   PanelLeftClose,
   PanelLeftOpen,
-  Pencil,
-  Save,
-  SaveAll,
   Trash2,
   X,
 } from "lucide-react";
 
 import { api, THIS_PC } from "../lib/ipc";
-import {
-  applyPreset,
-  mkPane,
-  treeDividers,
-  type LayoutNode,
-  type Preset,
-} from "../lib/layoutTree";
+import { applyPreset, mkPane, treeDividers, type LayoutNode, type Preset } from "../lib/layoutTree";
 import { extOf, fileIcon } from "../lib/fileIcons";
 import { fileNameOf } from "../lib/path";
 import {
@@ -33,26 +25,52 @@ import {
   shelfShiftRange,
   type ShelfSel,
 } from "../lib/shelf";
-import { randomSchemeName } from "../lib/schemeName";
-import { moveWorkspace, orderWorkspaces } from "../lib/workspaceOrder";
 import { DENSITY } from "../lib/tokens";
 import { useDnd } from "../stores/dnd";
 import { useIcons } from "../stores/icons";
 import { useLayout } from "../stores/layout";
+import { usePanes } from "../stores/panes";
 import { useSettings } from "../stores/settings";
 import { useT } from "../lib/i18n";
-import { confirmDialog, useUi } from "../stores/ui";
+import { useUi } from "../stores/ui";
 import { beginShelfDrag, endShelfDrag } from "../lib/oleDispatch";
 import { AppIcon } from "./AppIcon";
 import { FadeInIcon } from "./FileList";
 
-/** 自动保存的会话不属于用户方案，不显示在边栏 */
-const LAST_SESSION = "上次会话";
-/** 内置默认方案：可保存覆盖（保存后跟随自定义布局），不可删除；出厂形态 = 2×2 */
-const DEFAULT_SCHEME = "默认方案";
-const DEFAULT_PRESET = "2x2";
-/** 默认方案的出厂预览树（未保存过时显示/应用这棵） */
-const DEFAULT_TREE: LayoutNode = applyPreset(mkPane(THIS_PC), DEFAULT_PRESET);
+// 下限与默认宽同值：标题「收藏夹」+ 两钮单行最小需求（旧方案卡口径沿用 168）
+const W_MIN = 168;
+const W_MAX = 340;
+/** 上下分割比例钳制（收藏夹卡占比）：两侧各保 20% 可用高度 */
+const SPLIT_MIN = 0.2;
+const SPLIT_MAX = 0.8;
+
+/** 布局缩略图（描线风格，同布局预设图示）：外框圆角矩形 + 内部分割线；
+ *  线段几何由 lib/layoutTree.ts 的 treeDividers 纯函数给出（带单测）。
+ *  2026-12-08 起由顶部方案条带（SchemeStrip）共用 */
+export function MiniTreeSvg({ node, size }: { node: LayoutNode; size: number }) {
+  return (
+    <svg
+      className="np-side-svg"
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      aria-hidden
+    >
+      <rect
+        x={0.5}
+        y={0.5}
+        width={size - 1}
+        height={size - 1}
+        rx={2.5}
+        fill="none"
+        stroke="currentColor"
+      />
+      {treeDividers(node, size).map((l, i) => (
+        <line key={i} x1={l[0]} y1={l[1]} x2={l[2]} y2={l[3]} stroke="currentColor" />
+      ))}
+    </svg>
+  );
+}
 
 /** 布局预设（顺序与图示一致）：应用 = 以当前窗格路径按预设重建分割树。
  *  导出供顶栏「更多」菜单的布局预设子菜单复用同一清单 */
@@ -79,46 +97,6 @@ export const PRESET_LIST: { id: Preset; label: string; tip: string }[] = [
 const PRESET_TREES = Object.fromEntries(
   PRESET_LIST.map((p) => [p.id, applyPreset(mkPane(THIS_PC), p.id)]),
 ) as Record<Preset, LayoutNode>;
-
-// 下限与默认宽同值：标题「布局方案」+ 三钮单行最小需求 ≈146，取 168
-//（2026-11-25 用户反馈拖窄/默认 136 时标题折两行）
-const W_MIN = 168;
-const W_MAX = 340;
-/** 上下分割比例钳制（布局方案卡占比）：两侧各保 20% 可用高度 */
-const SPLIT_MIN = 0.2;
-const SPLIT_MAX = 0.8;
-
-interface Scheme {
-  name: string;
-  tree: LayoutNode | null;
-}
-
-/** 布局缩略图（描线风格，同布局预设图示）：外框圆角矩形 + 内部分割线；
- *  线段几何由 lib/layoutTree.ts 的 treeDividers 纯函数给出（带单测） */
-function MiniTreeSvg({ node, size }: { node: LayoutNode; size: number }) {
-  return (
-    <svg
-      className="np-side-svg"
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
-      aria-hidden
-    >
-      <rect
-        x={0.5}
-        y={0.5}
-        width={size - 1}
-        height={size - 1}
-        rx={2.5}
-        fill="none"
-        stroke="currentColor"
-      />
-      {treeDividers(node, size).map((l, i) => (
-        <line key={i} x1={l[0]} y1={l[1]} x2={l[2]} y2={l[3]} stroke="currentColor" />
-      ))}
-    </svg>
-  );
-}
 
 /** 布局预设选择面板（16 种，4×4；挂在顶栏"布局预设"按钮下，2026-10-12 自边栏移入）：
  *  应用后弹层保持打开，可连续试排 */
@@ -624,45 +602,99 @@ function ShelfMini() {
   );
 }
 
-/** 左侧边栏：布局方案（工作区）列表 + 内置默认方案；可拖拽调宽、可折叠 */
-export function Sidebar() {  const t = useT();
-  const [items, setItems] = useState<Scheme[]>([]);
-  // 显示顺序（2026-11-06 拖动排序）：settings.workspaceOrder 重排，新方案
-  // 字典序追加尾；松手落 settings。拖拽用指针事件手写（HTML5 dnd 在主窗被
-  // tauri 原生拖放接收接管而无法启动——Windows 上 dragDropEnabled 默认开启
-  // 会吞页面内 dragstart，而原生接收是外部文件拖入的依赖不能关），与侧栏
-  // 宽度拖拽同款 mousedown+move 会话模式
-  const order = useSettings((s) => s.workspaceOrder);
-  const [dragName, setDragName] = useState<string | null>(null);
-  const dragNameRef = useRef<string | null>(null);
-  const [overIdx, setOverIdx] = useState<number | null>(null);
-  /** 指针拖拽会话：down 起点 → 位移超阈值进入拖拽态；ref 全程同步可读 */
-  const dragSessionRef = useRef<{
-    name: string;
-    startX: number;
-    startY: number;
-    moved: boolean;
-  } | null>(null);
-  /** 本次拖拽结束时要吞掉的 click（up 与补发 click 之间 dragSessionRef 已清空，
-   *  守卫改读本标记；click 消费或宏任务兜底复位） */
-  const swallowClickRef = useRef(false);
-  const ordered = useMemo(
-    () => orderWorkspaces(items.map((i) => i.name), order),
-    [items, order],
+/** 收藏夹卡（2026-12-08 用户需求「左侧布局方案的空间换成收藏夹」）：收藏的
+ *  文件夹列表换入左侧栏主位（布局方案卡迁往顶部条带 SchemeStrip）。
+ *  行 = 名称 + 完整路径（两行），点击活动窗格导航；行悬停移除、标题行
+ *  「＋」收藏当前文件夹（与顶栏收藏夹弹层同一份 settings.favorites） */
+function FavoritesCard({ ratio }: { ratio: number }) {
+  const t = useT();
+  const favorites = useSettings((s) => s.favorites);
+
+  /** 活动窗格导航（与顶栏收藏夹弹层同口径） */
+  const navigate = (p: string) => {
+    const pane = useLayout.getState().activePane();
+    const tabId = pane?.tabs[pane.activeTab]?.id;
+    if (tabId) usePanes.getState().navigate(tabId, p);
+  };
+
+  return (
+    <div
+      className="np-side-card np-favcard"
+      style={{ flex: `0 1 ${ratio * 100}%`, minHeight: 96 }}
+    >
+      <div className="np-side-h">
+        <span>{t("收藏夹")}</span>
+        <div className="np-side-actions">
+          <button
+            className="np-side-add"
+            data-tip={t("添加当前文件夹")}
+            onClick={() => {
+              const p = useLayout.getState().activePath();
+              if (p === THIS_PC) {
+                useUi.getState().toast(t("“此电脑”不能加入收藏"), "error");
+              } else {
+                useSettings.getState().addFavorite(p);
+              }
+            }}
+          >
+            <AppIcon icon={BookmarkPlus} size={DENSITY.iconSm} />
+          </button>
+          <button
+            className="np-side-add"
+            data-tip={t("折叠边栏")}
+            onClick={() => useSettings.getState().update({ sidebarCollapsed: true })}
+          >
+            <AppIcon icon={PanelLeftClose} size={DENSITY.iconSm} />
+          </button>
+        </div>
+      </div>
+      {favorites.length === 0 ? (
+        <div className="np-fav-empty">
+          <div className="np-shelf-empty-badge">
+            <AppIcon icon={BookmarkPlus} size={DENSITY.iconLg} />
+          </div>
+          <div className="np-shelf-empty-main">{t("收藏夹还是空的")}</div>
+          <div className="np-shelf-empty-sub">
+            {t("进入文件夹后点上方“添加当前文件夹”，或用右键菜单收藏。")}
+          </div>
+        </div>
+      ) : (
+        <div className="np-fav-list">
+          {favorites.map((f) => (
+            <div
+              key={f.path}
+              className="np-fav-item"
+              data-tip={f.path}
+              onClick={() => navigate(f.path)}
+            >
+              <span className="np-fav-item-l1">
+                <AppIcon icon={BookmarkPlus} size={DENSITY.iconXs} className="np-fav-star" />
+                <span className="np-fav-name">{f.name}</span>
+              </span>
+              <span className="np-fav-path">{f.path}</span>
+              <button
+                className="np-fav-del"
+                data-tip={t("移除收藏")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useSettings.getState().removeFavorite(f.path);
+                }}
+              >
+                <AppIcon icon={X} size={DENSITY.iconXs} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
-  const itemOf = useMemo(() => {
-    const m = new Map(items.map((i) => [i.name, i]));
-    return (n: string) => m.get(n);
-  }, [items]);
-  // 当前选中方案（2026-11-17 用户反馈「重启回到默认方案」定案）：单一事实源
-  // = settings.activeScheme（随 settings.json 持久化，重启记住选中）；
-  // null = 未选，显示回落内置默认方案（与既有首屏高亮口径一致）
-  const savedScheme = useSettings((s) => s.activeScheme);
-  const current = savedScheme ?? DEFAULT_SCHEME;
-  const setCurrent = (name: string | null) =>
-    useSettings.getState().update({ activeScheme: name });
-  /** 已保存的默认方案树；null = 未保存过（应用/显示出厂 2×2） */
-  const [defaultTree, setDefaultTree] = useState<LayoutNode | null>(null);
+}
+
+/** 左侧边栏：收藏夹（主位）+ 暂存区（下方）；可拖拽调宽、可折叠。
+ *  布局方案卡已迁往顶部条带（components/SchemeStrip.tsx，2026-12-08 用户需求
+ *  「左侧布局方案的空间换成收藏夹，方案收进最上面功能栏」） */
+export function Sidebar() {
+  const t = useT();
   // 宽度/折叠/上下分割集中存 settings（2026-10-12 配置集中化）；拖动经本地态实时反馈、松手提交
   const savedWidth = useSettings((s) => s.sidebarWidth);
   const collapsed = useSettings((s) => s.sidebarCollapsed);
@@ -674,211 +706,6 @@ export function Sidebar() {  const t = useT();
   const width = dragW ?? savedWidth;
   const ratio = dragRatio ?? savedRatio;
   const asideRef = useRef<HTMLElement>(null);
-
-  const refresh = useCallback(() => {
-    // 默认方案单独取（不在用户方案列表里）：已保存则缩略图/应用跟随，未保存回落出厂树
-    api
-      .loadWorkspace(DEFAULT_SCHEME)
-      .then((ws) => setDefaultTree((ws.tree as LayoutNode | null) ?? null))
-      .catch(() => setDefaultTree(null));
-    api
-      .listWorkspaces()
-      .then((names) => {
-        // 选中方案已被删除（导入覆盖同名档缺失/外部删档）时回落未选，防高亮悬空
-        const saved = useSettings.getState().activeScheme;
-        if (saved && saved !== DEFAULT_SCHEME && !names.includes(saved)) {
-          setCurrent(null);
-        }
-        return Promise.all(
-          names
-            .filter((n) => n !== LAST_SESSION && n !== DEFAULT_SCHEME)
-            .map(async (name) => {
-              try {
-                const ws = await api.loadWorkspace(name);
-                return { name, tree: (ws.tree as LayoutNode | null) ?? null };
-              } catch {
-                return { name, tree: null };
-              }
-            }),
-        );
-      })
-      .then(setItems)
-      .catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
-    refresh();
-    // 配置导入会整体替换 workspaces/*.json：监听导入完成事件刷新方案列表
-    const onImported = () => refresh();
-    window.addEventListener("xdir-workspaces-changed", onImported);
-    return () => window.removeEventListener("xdir-workspaces-changed", onImported);
-  }, [refresh]);
-
-  // 指针拖拽排序会话（2026-11-06）：down 记起点（卡片 onPointerDown 写入
-  // dragSessionRef），move 超 4px 阈值进入拖拽态——源卡半透明 + 指针下目标卡
-  // 上缘 accent 指示线（elementsFromPoint 命中 [data-ws-name]）；up 落位
-  // （moveWorkspace → settings.workspaceOrder）或未激活则还原为点击语义。
-  // 命中元素经 pointer-events 顶层的 tooltip 层不受影响（tooltip 无 data-ws-name）
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      const ss = dragSessionRef.current;
-      if (!ss) return;
-      if (!ss.moved && Math.hypot(e.clientX - ss.startX, e.clientY - ss.startY) < 4) return;
-      if (!ss.moved) {
-        ss.moved = true;
-        dragNameRef.current = ss.name;
-        setDragName(ss.name);
-      }
-      const hit = document
-        .elementsFromPoint(e.clientX, e.clientY)
-        .find((el) => el instanceof HTMLElement && el.dataset.wsName) as HTMLElement | undefined;
-      const overName = hit?.dataset.wsName ?? null;
-      const idx = overName ? ordered.indexOf(overName) : -1;
-      setOverIdx(idx >= 0 && overName !== ss.name ? idx : null);
-    };
-    const onUp = () => {
-      const ss = dragSessionRef.current;
-      dragSessionRef.current = null;
-      // 拖拽已发生时吞掉随后浏览器补发的 click（onClickCapture 消费）。
-      // 不能让 onClickCapture 读 dragSessionRef——up 已把它清空，守卫必然落空。
-      // 宏任务兜底复位：click 未派发（如指针移出窗口松开）时不滞留
-      if (ss?.moved) {
-        swallowClickRef.current = true;
-        window.setTimeout(() => {
-          swallowClickRef.current = false;
-        }, 0);
-      }
-      if (ss?.moved) {
-        // overIdx 经 setState 异步——落位目标在 onMove 里同步算不出，这里
-        // 从最终指示态取：直接读 React 最新渲染前的 overIdx 闭包值可能滞后
-        // 一帧，改为在 onMove 同步镜像一份 ref
-        const target = overIdxRef.current;
-        if (target !== null) {
-          const from = ordered.indexOf(ss.name);
-          if (from >= 0 && target !== from) {
-            useSettings
-              .getState()
-              .update({ workspaceOrder: moveWorkspace(ordered, from, target) });
-          }
-        }
-      }
-      dragNameRef.current = null;
-      setDragName(null);
-      setOverIdx(null);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-  }, [ordered]);
-  const overIdxRef = useRef<number | null>(null);
-  overIdxRef.current = overIdx;
-
-  function applyDefault() {
-    useLayout.getState().init(defaultTree ?? DEFAULT_TREE);
-    setCurrent(DEFAULT_SCHEME);
-  }
-
-  /** 保存到选中方案（含内置默认方案，直接覆盖；缩略图随 refresh 更新） */
-  async function saveToCurrent() {
-    const tree = useLayout.getState().tree;
-    if (!tree) return;
-    if (!current) {
-      await saveCurrent();
-      return;
-    }
-    try {
-      await api.saveWorkspace(current, tree);
-      useUi.getState().toast(t("已保存到方案“{name}”", { name: t(current) }));
-      refresh();
-    } catch (e) {
-      useUi.getState().toast(t("保存方案失败：{e}", { e: String(e) }), "error");
-    }
-  }
-
-  async function saveCurrent() {
-    // 随机默认名：避开已有方案（含内置），撞名自动追加序号
-    const existing = await api.listWorkspaces().catch<string[]>(() => []);
-    const name = await useUi.getState().openDialog<string | null>({
-      type: "input",
-      title: t("保存布局方案"),
-      label: t("方案名称"),
-      initial: randomSchemeName(existing),
-      okText: t("保存"),
-    });
-    const tree = useLayout.getState().tree;
-    if (!name || !tree) return;
-    if (name === DEFAULT_SCHEME) {
-      useUi.getState().toast(t("“默认方案”是内置方案，请换一个名字"), "error");
-      return;
-    }
-    try {
-      await api.saveWorkspace(name, tree);
-      useUi.getState().toast(t("方案“{name}”已保存", { name: t(name) }));
-      setCurrent(name);
-      refresh();
-    } catch (e) {
-      useUi.getState().toast(t("保存方案失败：{e}", { e: String(e) }), "error");
-    }
-  }
-
-  async function apply(name: string) {
-    try {
-      const ws = await api.loadWorkspace(name);
-      if (ws.tree) {
-        useLayout.getState().init(ws.tree as never);
-        setCurrent(name);
-      }
-    } catch (e) {
-      useUi.getState().toast(t("加载失败：{e}", { e: String(e) }), "error");
-    }
-  }
-
-  async function remove(name: string) {
-    const ok = await confirmDialog({
-      title: t("删除方案"),
-      message: t("确定删除方案“{name}”吗？删除后不可恢复。", { name: t(name) }),
-      kind: "danger",
-      okText: t("删除"),
-    });
-    if (!ok) return;
-    await api.deleteWorkspace(name).catch(() => undefined);
-    if (current === name) setCurrent(null);
-    refresh();
-  }
-
-  /** 重命名方案（2026-11-11）：同名冲突由后端拒绝（红字 toast，不静默覆盖）；
-   *  成功后顺序表原地换名（保留拖动排序），当前选中名跟随 */
-  async function rename(name: string) {
-    const next = await useUi.getState().openDialog<string | null>({
-      type: "input",
-      title: t("重命名方案"),
-      label: t("方案名称"),
-      initial: name,
-      okText: t("重命名"),
-    });
-    if (!next || next === name) return;
-    if (next === DEFAULT_SCHEME) {
-      useUi.getState().toast(t("“默认方案”是内置方案，请换一个名字"), "error");
-      return;
-    }
-    try {
-      await api.renameWorkspace(name, next);
-      const order = useSettings.getState().workspaceOrder;
-      if (order.includes(name)) {
-        useSettings
-          .getState()
-          .update({ workspaceOrder: order.map((n) => (n === name ? next : n)) });
-      }
-      if (current === name) setCurrent(next);
-      useUi.getState().toast(t("方案已重命名为“{name}”", { name: t(next) }));
-      refresh();
-    } catch (e) {
-      useUi.getState().toast(t("重命名失败：{e}", { e: String(e) }), "error");
-    }
-  }
 
   function startResize(e: React.MouseEvent) {
     e.preventDefault();
@@ -952,7 +779,8 @@ export function Sidebar() {  const t = useT();
   }
 
   if (collapsed) {
-    // 折叠态：顶部展开按钮，下方竖排各方案（缩略图 + 名称首字），点击直接切换
+    // 折叠态（2026-12-08 简化）：方案快捷切换已随方案卡迁往顶部条带，
+    // 折叠侧栏只剩展开钮与暂存区 mini
     return (
       <aside className="np-sidebar np-sidebar-collapsed">
         <button
@@ -962,31 +790,6 @@ export function Sidebar() {  const t = useT();
         >
           <AppIcon icon={PanelLeftOpen} size={DENSITY.iconSm} />
         </button>
-        <button
-          className={`np-side-mini${current === DEFAULT_SCHEME ? " on" : ""}`}
-          data-tip={t("切换到默认方案")}
-          onClick={applyDefault}
-        >
-          <span className="np-side-thumb">
-            <MiniTreeSvg node={defaultTree ?? DEFAULT_TREE} size={DENSITY.sideThumbSm} />
-          </span>
-          <span className="np-side-char">{t(DEFAULT_SCHEME).slice(0, 2)}</span>
-        </button>
-        {items.map((it) => (
-          <button
-            key={it.name}
-            className={`np-side-mini${current === it.name ? " on" : ""}`}
-            data-tip={it.name}
-            onClick={() => void apply(it.name)}
-          >
-            {it.tree && (
-              <span className="np-side-thumb">
-                <MiniTreeSvg node={it.tree} size={DENSITY.sideThumbSm} />
-              </span>
-            )}
-            <span className="np-side-char">{it.name.slice(0, 2)}</span>
-          </button>
-        ))}
         <ShelfMini />
       </aside>
     );
@@ -994,128 +797,7 @@ export function Sidebar() {  const t = useT();
 
   return (
     <aside ref={asideRef} className="np-sidebar" style={{ flexBasis: width }}>
-      <div
-        className="np-side-card"
-        style={{ flex: `0 1 ${ratio * 100}%`, minHeight: 96 }}
-      >
-      <div className="np-side-h">
-        <span>{t("布局方案")}</span>
-        <div className="np-side-actions">
-          <button
-            className="np-side-add"
-            data-tip={t("保存当前布局到选中方案")}
-            onClick={() => void saveToCurrent()}
-          >
-            <AppIcon icon={Save} size={DENSITY.iconSm} />
-          </button>
-          <button
-            className="np-side-add"
-            data-tip={t("把当前窗口组合另存为新方案")}
-            onClick={() => void saveCurrent()}
-          >
-            <AppIcon icon={SaveAll} size={DENSITY.iconSm} />
-          </button>
-          <button
-            className="np-side-add"
-            data-tip={t("折叠边栏")}
-            onClick={() => useSettings.getState().update({ sidebarCollapsed: true })}
-          >
-            <AppIcon icon={PanelLeftClose} size={DENSITY.iconSm} />
-          </button>
-        </div>
-      </div>
-
-      <div className="np-side-scroll">
-        <div
-          className={`np-side-item${current === DEFAULT_SCHEME ? " on" : ""}`}
-          onClick={applyDefault}
-          data-tip={
-            current === DEFAULT_SCHEME
-              ? t("当前方案（改动后点上方保存覆盖）")
-              : t("应用默认方案（可保存覆盖；不可删除）")
-          }
-        >
-          <span className="np-side-thumb">
-            <MiniTreeSvg node={defaultTree ?? DEFAULT_TREE} size={DENSITY.sideThumbMd} />
-          </span>
-          <span className="np-side-name">{t(DEFAULT_SCHEME)}</span>
-        </div>
-
-        {ordered.map((name, idx) => {
-          const it = itemOf(name);
-          if (!it) return null;
-          return (
-            <div
-              key={it.name}
-              data-ws-name={it.name}
-              className={`np-side-item${current === it.name ? " on" : ""}${
-                dragName === it.name ? " dragging" : ""
-              }${overIdx === idx && dragName && dragName !== it.name ? " drag-over" : ""}`}
-              onPointerDown={(e) => {
-                // 左键且非删除钮/链路上才进入潜在拖拽会话；点击语义由 onClick
-                // 承担（位移未超阈值时会话不激活，click 照常）
-                if (e.button !== 0) return;
-                dragSessionRef.current = {
-                  name: it.name,
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  moved: false,
-                };
-              }}
-              onClickCapture={(e) => {
-                // 拖拽已发生时吞掉落点 click（up 后浏览器补发的 click 不应切换方案）：
-                // 会话在 up 已清空，改读 swallowClickRef 标记
-                if (swallowClickRef.current) {
-                  swallowClickRef.current = false;
-                  e.stopPropagation();
-                  e.preventDefault();
-                }
-              }}
-              onClick={() => void apply(it.name)}
-              data-tip={
-                current === it.name
-                  ? t("当前方案（改动后点上方保存覆盖）")
-                  : t("点击切换 · 拖动调整顺序")
-              }
-            >
-              {it.tree && (
-                <span className="np-side-thumb">
-                  <MiniTreeSvg node={it.tree} size={DENSITY.sideThumbMd} />
-                </span>
-              )}
-              <span className="np-side-name">{it.name}</span>
-              <button
-                className="np-side-ren"
-                data-tip={t("重命名方案")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void rename(it.name);
-                }}
-              >
-                <AppIcon icon={Pencil} size={DENSITY.iconXs} />
-              </button>
-              <button
-                className="np-side-del"
-                data-tip={t("删除方案")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void remove(it.name);
-                }}
-              >
-                <AppIcon icon={X} size={DENSITY.iconXs} />
-              </button>
-            </div>
-          );
-        })}
-        {items.length === 0 && (
-          <div className="np-side-empty">
-            {t("还没有自定义方案。")}
-            <br />
-            {t("摆好窗格组合后，点上方“另存为新方案”保存。")}
-          </div>
-        )}
-      </div>
-      </div>
+      <FavoritesCard ratio={ratio} />
 
       <div
         className="np-side-split"

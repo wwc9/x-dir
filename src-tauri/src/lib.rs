@@ -31,6 +31,11 @@ use watch::WatchManager;
 
 pub struct AppState {
     pub cache: Mutex<SnapshotCache>,
+    /// 全局置顶路径清单（2026-12-08 用户需求，小写归一键）：settings.json
+    /// `pinnedFiles` 的进程内缓存——list_dir 每页排序都要读，直读磁盘 JSON
+    /// 太重；由 启动 / save_settings / import_config 三处刷新（与磁盘档保持
+    /// 最终一致），读侧仅锁内 clone 小数组
+    pub pinned: Mutex<Vec<String>>,
     pub jobs: JobManager,
     pub watches: WatchManager,
     /// V2 真实图标/缩略图 LRU 缓存（铁律 2：缩略图上限 200）
@@ -311,6 +316,7 @@ pub fn run() {
         })
         .manage(AppState {
             cache: Mutex::new(SnapshotCache::new(20)),
+            pinned: Mutex::new(commands::config_cmds::load_pinned_from_disk()),
             jobs: JobManager::new(),
             watches: WatchManager::new(),
             icons: Mutex::new(IconStore::new()),

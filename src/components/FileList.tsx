@@ -100,7 +100,7 @@ import {
 } from "../lib/columns";
 import { AppIcon } from "./AppIcon";
 import { useDragCtrl } from "./DropBadge";
-import { Copy, CornerLeftUp, HardDrive, Monitor, Move, Trash2 } from "lucide-react";
+import { Copy, CornerLeftUp, HardDrive, Monitor, Move, Pin, Trash2 } from "lucide-react";
 import { ColGrip, colDragClickGuard, type ColResizeCtl } from "./ColGrip";
 const DND_MIME = "application/x-xdir";
 const freeCache = new Map<string, number>();
@@ -295,6 +295,13 @@ export function FileList({
   const confirmDelete = useSettings((s) => s.confirmDelete);
   const realIcons = useSettings((s) => s.realIcons);
   const showFolderSize = useSettings((s) => s.showFolderSize);
+  // 全局置顶（2026-12-08）：行标渲染 + 右键「置顶/取消置顶」标签的依据。
+  // 排序在 Rust 端完成（置顶优先），前端只按路径标记行
+  const pinnedFiles = useSettings((s) => s.pinnedFiles);
+  const pinnedSet = useMemo(
+    () => new Set(pinnedFiles.map((p) => p.toLowerCase())),
+    [pinnedFiles],
+  );
   const dirSizes = useDirSizes((s) => s.sizes);
 
   /** 大小列文本：文件 = 字节数；文件夹 = 开关开启时异步计算的递归体积
@@ -1413,6 +1420,24 @@ export function FileList({
         return { label: t("复制"), action: () => useClipboard.getState().set("copy", selectedPaths()) };
       case "paste":
         return { label: t("粘贴"), action: () => void doPaste() };
+      case "pinFile": {
+        // 全局置顶（2026-12-08）：多选整批置顶/取消；已置顶整批取消（标签随态）。
+        // 落盘即时冲刷（togglePinned 内 settlePendingSave）→ Rust 缓存随
+        // save_settings 刷新 → 其后的软刷新按置顶优先重排（时序契约见 ipc.ts）
+        if (isRecycleBin || isThisPc) return null;
+        const st = useSettings.getState();
+        const pinned = st.pinnedFiles.some((p) =>
+          p.toLowerCase() === entry0.path.toLowerCase(),
+        );
+        return {
+          label: pinned ? t("取消置顶") : t("置顶"),
+          action: () => {
+            const paths = selectedPaths();
+            st.togglePinned(paths.length ? paths : [entry0.path]);
+            usePanes.getState().bumpRefresh(tabId);
+          },
+        };
+      }
       case "copyPath": {
         // 空白处右键 = 复制当前目录路径
         const text = sel.length ? selectedPaths().join("\n") : path;
@@ -2571,6 +2596,14 @@ export function FileList({
                       style={tag ? { color: `var(--np-tag-${tag})` } : undefined}
                     >
                       {tag && <span className="np-tagdot" style={{ background: `var(--np-tag-${tag})` }} />}
+                      {pinnedSet.has(entry.path.toLowerCase()) && (
+                        <AppIcon
+                          icon={Pin}
+                          size={DENSITY.iconXs}
+                          className="np-pin-mark"
+                          aria-label={t("已置顶")}
+                        />
+                      )}
                       <TaName
                         name={entry.name}
                         py={entry.py}

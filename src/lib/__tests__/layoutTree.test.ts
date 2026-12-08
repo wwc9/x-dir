@@ -16,6 +16,7 @@ import {
   setRatio,
   setSizes,
   splitPane,
+  squeezeVictimIndex,
   swapPanes,
   treeDividers,
   updatePane,
@@ -111,6 +112,22 @@ describe("ratio / sizes", () => {
     expect(clampRatio(0.01)).toBe(0.15);
     expect(clampRatio(0.99)).toBe(0.85);
     expect(clampRatio(0.5)).toBe(0.5);
+  });
+
+  it("squeezeVictimIndex：分割线拖到极限的被挤压邻居选取（2026-12-08）", () => {
+    // 约定同渲染：sepIndex i 的分割线位于 children[i-1] 与 children[i] 之间
+    //（i ∈ 1..k-1）；delta 正 = 分割线右/下移 → 挤 children[i]，负 = 挤 children[i-1]
+    expect(squeezeVictimIndex(3, 1, 5)).toBe(1);
+    expect(squeezeVictimIndex(3, 1, -5)).toBe(0);
+    expect(squeezeVictimIndex(3, 2, 5)).toBe(2);
+    expect(squeezeVictimIndex(3, 2, -5)).toBe(1);
+    // 越界防御：首道分割线（i=0 不存在于 UI）左移无左邻
+    expect(squeezeVictimIndex(3, 0, -5)).toBeNull();
+    expect(squeezeVictimIndex(2, 1, 5)).toBe(1);
+    expect(squeezeVictimIndex(2, 1, -5)).toBe(0);
+    // 无位移 / 单孩子组
+    expect(squeezeVictimIndex(3, 1, 0)).toBeNull();
+    expect(squeezeVictimIndex(1, 0, 5)).toBeNull();
   });
 
   it("setRatio / setSizes 只命中目标 split", () => {

@@ -253,7 +253,7 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 - 菜单布局 = `settings.menuEntries`（有序 MenuEntry：builtin/sep × area 启用时机三档（两处出现/仅选中右键/仅空白处右键）× cond（对象/数量/扩展名）；条目行恒展示四个条件摘要 chip）。
 - 条件编辑器 = 锚定条目的 PopoverNext 浮层（不推移布局）+ np-seg 分段快选行 + `condSentence` 人话实时预览（配单测）；功能库**仅拖拽添加**（点击不入场）。
-- **78 个内置功能**入功能库（含 PDF 家族见 §6、办公批处理见 §7、图片五件套见 §8、功能库入口 `builtin:palette` 2026-11-12 入库「工具」组）；FileList 只按规范渲染，**禁止往 rowMenuItems 硬编码新菜单项**——新功能 = 注册表加一行 + 执行器加一个 case。
+- **80 个内置功能**入功能库（含 PDF 家族见 §6、办公批处理见 §7、图片五件套见 §8、功能库入口 `builtin:palette` 2026-11-12 入库「工具」组；2026-12-08 增 `pinFile` 置顶〔标记与系统〕与 `zoomPane` 临时放大窗格〔窗格，仅工具栏〕）；FileList 只按规范渲染，**禁止往 rowMenuItems 硬编码新菜单项**——新功能 = 注册表加一行 + 执行器加一个 case。
 - **「工具」组七键**：计算校验值（MD5/SHA-1/SHA-256/SHA-512，行级点亮 + GNU SUMS 无 BOM 保存）/ 校验核对（.md5/.sha256[sums] 逐项比对 ✓✗缺失报告）/ 修改时间与属性（时间四态 + 只读/隐藏位三态）/ 创建链接（硬链接/符号链接旁写）/ 文件分割（.partNNN + .crc SHA-256 清单）/ 文件合并（分组建序 + 验签重组）/ 功能库入口（快捷命令面板唤起）。
 - **复制路径 ▸ 变体**（正斜杠/带引号/\\?\ 扩展长/相对/所在文件夹，path.ts 纯函数）+ 复制名称（无扩展名）；行尾转换 ▸（字节级 CRLF/LF 互转不改编码，旁写 _crlf/_lf）。
 - **导出文件清单** = 参数面板 ExportListingDialog（穿透子文件夹 / 导出内容三档 / 格式四档 XLSX 默认 / 文件名内联校验，参数随 dialogPrefs 记忆）；列集十列（CSV/MD 同列集，txt = 完整路径）；免保存框直写当前文件夹（默认名 = 文件夹名-文件清单，重名 (2) 递增）；Rust `fs/listing.rs` 单源（行上限 20 万中止）+ `lib/listing.ts` 配 vitest。
@@ -743,3 +743,17 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 - **性能批**：列目录热路径两阶段重构（needs_scan 判定 → 锁外 scan_dir → 锁内纯切片回调 + spawn_blocking——旧在全局缓存锁内做整目录扫描，所有窗格/任务排队等锁）；natural_cmp 栈缓冲（10 万条目录一次翻页 ≈340 万次堆分配 → 栈缓冲）+ 平局追加名称自然序；analyze 全域 N+1 消除（DirEntry 自带元数据，旧每文件开句柄）；任务线程 catch_unwind（panic 补发失败回执，防 job-done 永不发出）；cache 锁中毒归一（旧 14+ 处 .unwrap() 连环瘫痪）；前端：icons 负缓存投毒修复（成功路径也被拉黑成死局）+ flush 批次续排 + search-batch 引用守卫 + **Pane.tsx 条件 Hook 修复**（坏档 workspace 即 React 白屏）+ jobs lateDone 窗口收敛 + settings 落盘 800ms 防抖 + save_settings 合并落盘保留补丁键（见 12.6）。
 - **安全加固批**：CSP 上线（script-src 'self' 关死 XSS 通道；worker-src blob 供 pdf.js；devCsp:null 保 HMR）；索引守护 UAC TOCTOU 收窄（副本与当前 exe SHA-256 比对不一致拒绝提权）；save_text_file 整路径逐段拒 `..`；AppError.code 补 E_TRASH/E_PDF/E_CANCELLED/E_JOB_FAILED 四个运行时码 + listDir extFilter 接线。
 - **审查误报澄清**（实测证明）：junction 在 std 语义下 symlink_metadata().is_dir()=false——textops zip 打包与内容搜索两处「联接环」原判不成立（遍历从不进联接，仅复制引擎因 fs::metadata 跟随式才真实中招）。
+
+### 13.6 缩放分层与布局交互批（2026-12-08 用户反馈四连，雪之下/路漫漫 提出）
+
+**范围**：缩放语义分层（界面缩放 ≠ 字号 ≠ 预览内容缩放）、全局置顶、左侧栏收藏夹化 + 方案条带、窗格布局交互三连（拖拽交换/极限移除/临时放大）。
+
+1. **字体大小设置（只放大字体）**：settings `fontUi`（px，11–18，默认 13；设置 → 外观「字体大小」自定义数字输入，脏档钳制回落）；`applyFontScale` 以 值/13 下发 `--np-font-scale` 根变量，index.css 的 `--np-font-ui/--np-font-sm` 两档字号 token 改 `calc(基准 × scale)`——只缩文字、行高/控件高等密度度量不随（与 uiZoom 的 WebView 等比全局放大分层）。
+2. **预览内容缩放接管 Ctrl+滚轮**：悬停可缩放预览时 Ctrl+滚轮只缩放预览内容、不再放大整个软件——ImagePreview 滚轮处理器补 `stopPropagation`（阻断 App 级 `onZoomWheel`）；PdfPreview 增内容缩放（0.4–4，`--np-pv-pdf-zoom` 经 calc 放大内容列宽，超宽走滚动容器既有横滚；换文档归零）；DocPreview 增 CSS zoom 缩放（0.5–3，换文档/类型归零）。表格/媒体/文件夹预览维持全局缩放语义。
+3. **全局置顶**：settings `pinnedFiles`（绝对路径，尾部追加、上限 200、小写去重；随配置导出迁移）；右键菜单 `pinFile`（标记与系统组，多选整批、标签随态翻「置顶/取消置顶」）；行名称前置 accent 图钉标。**排序在 Rust 端**（铁律 3）：`build_page` 增 `pinned` 参数——置顶命中恒排最前（组内沿用既有比较器，分页切片视图与置顶序一致）；数据源 = `AppState.pinned` 进程内缓存（settings.json `pinnedFiles` 小写归一），**启动 / save_settings / import_config 三处刷新**；`save_settings` 在返回前刷新缓存 = 前端 `togglePinned` 内 `settlePendingSave()` 即时冲刷 → 其后的软刷新必读到新序（时序契约）。cargo test：`pinned_entries_lead_the_page`（置顶先于未置顶文件夹/大小写不敏感/分页一致）。
+4. **左侧栏收藏夹化 + 方案条带**（用户定案「左侧布局方案的空间换成收藏夹；方案收进最上面功能栏」）：左侧栏主位 = 收藏夹卡（`Sidebar.tsx::FavoritesCard`，行 = 名称+完整路径两行，点击活动窗格导航、悬停移除、标题行「＋」收藏当前文件夹；空态引导），暂存区与上下分割/折叠保留（折叠态简化为 展开钮+暂存 mini）；新组件 `SchemeStrip.tsx` 挂顶栏下方（整页打开时随主界面让位）——内置默认方案 chip 恒在前、自定义方案按 workspaceOrder 顺排，chip = 描线缩略图+名称，点击应用 / 右键重命名删除 / 拖动排序（指针会话同原侧栏口径），两侧箭头横向滑动（端点禁用），尾段「另存为新方案 / 保存到当前方案」虚线 chip；`activeScheme` 单一事实源与启动回退链不变（App.tsx）。旧方案卡 5 条词条随迁移清理出 EN 词典（i18nCoverage 死词条审计）。
+5. **窗格拖拽交换**：标签条**空白处**按下（target = 标签条本体，与标签拖拽互斥）位移超 6px 入会话——`ui.paneDragFrom/paneDragOver` 跨实例广播，源窗格半透明、悬停目标 accent 内描边，up 命中他窗格 = `exchangePanes`（互换 tabs/activeTab，几何位置不动）。
+6. **分割线拖到极限完全移除**（用户定案「完全移除」）：`layoutTree.squeezeVictimIndex` 纯函数（配 vitest）按分割线两侧邻居选取被挤压方（仅叶窗格——嵌套 split 组不做整组移除防误删多窗格）；组件层用邻居**实时 DOM 占比**判定（树内 sizes 拖拽中不更新）：降到 `SQUEEZE_NEAR_MIN_PCT`（10%，略高于库 minSize 8%）进入臂展态、同向再拖满 `SQUEEZE_ARM_PX`（24px）才 `close`（防快速划过误删），反向回拖解除。
+7. **单窗格临时放大**：工具栏新窗格工具 `zoomPane`（功能库「窗格」组，仅工具栏能力位）+ 双击标签条空白处同效；`ui.zoomPaneId` 驱动 `.np-pane-zoom`（DOM 原位 fixed 铺满整窗，组件不重挂，列表/选中/滚动全保；z 80 压顶栏，portal 弹层仍在其上）；还原 = Esc（keyboard Esc 链置于预览关闭/交换取消之后，shortcuts `pane-zoom-close` 条目 + keyboard.test 对齐）/ 再点工具钮 / 导航栏尾端还原钮（放大态才出现）；窗格关闭时组件卸载清理全局态。
+
+**验证**：vitest 847 / cargo 490 / clippy -D warnings / tsc --strict / npm build 全绿。

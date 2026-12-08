@@ -93,7 +93,6 @@ export const EN: Record<string, string> = {
     "Drop files or folders to stage them; they persist across sessions",
   "展开边栏": "Expand sidebar",
   "折叠边栏": "Collapse sidebar",
-  "切换到默认方案": "Switch to the default layout",
   "默认方案": "Default layout",
   "保存当前布局到选中方案": "Save current layout to the selected scheme",
   "把当前窗口组合另存为新方案": "Save current panes as a new scheme",
@@ -115,9 +114,6 @@ export const EN: Record<string, string> = {
     "Copy: dragging an item to a pane copies it, keeping the original (current mode)",
   "切换为复制：拖动条目到窗格即复制，保留原件":
     "Switch to Copy: dragging an item to a pane copies it, keeping the original",
-  "当前方案（改动后点上方保存覆盖）":
-    "Current scheme (click save above to overwrite changes)",
-  "点击切换 · 拖动调整顺序": "Click to switch · drag to reorder",
   "点击展开任务面板（暂停/继续/取消）":
     "Click to expand the task panel (pause/resume/cancel)",
   "点击取消交换（Esc 同效）": "Click to cancel the swap (Esc works too)",
@@ -763,7 +759,6 @@ export const EN: Record<string, string> = {
   "未选中文件": "No file selected",
   "按规则给文件名着色，自上而下首个命中的规则生效（支持 *.ext 或名称包含）。": "Color file names by rules — the first match from the top wins (*.ext or name contains).",
   "搜索功能": "Search functions",
-  "摆好窗格组合后，点上方“另存为新方案”保存。": "Arrange your panes, then click “Save as new scheme” above.",
   "文件夹": "Folder",
   "文件类型": "File type",
   "新建标签": "New tab",
@@ -896,7 +891,6 @@ export const EN: Record<string, string> = {
   "过滤当前文件夹（名称 / 拼音首字母，多词空格分隔）": "Filter current folder (name / pinyin initials; separate words with spaces)",
   "返回上一级": "Up one level",
   "返回主界面": "Back to main",
-  "还没有自定义方案。": "No custom schemes yet.",
   "退出过滤": "Exit filter",
   "选中数量": "Selected count",
   "选择…": "Select…",
@@ -2195,6 +2189,39 @@ export const EN: Record<string, string> = {
   "当前目录未找到：{p}": "Not found in the current folder: {p}",
   "跳转目标不是文件夹：{p}": "Jump target is not a folder: {p}",
   "运行失败：{e}": "Run failed: {e}",
+  // ── 2026-12-08 用户需求批：字号 / 置顶 / 收藏夹卡 / 方案条带 / 窗格放大 ──
+  "字体大小": "Font size",
+  "只放大界面文字（11–18，默认 13），窗口与控件尺寸不变；留空或非法值回落 13":
+    "Scales interface text only (11–18, default 13) while window and control sizes stay unchanged; empty or invalid input falls back to 13",
+  "正文字号（px）": "Body font size (px)",
+  "输入 11–18 的字号值，回车或失焦生效；留空回落 13":
+    "Type a font size between 11 and 18; applies on Enter or blur; empty resets to 13",
+  "置顶": "Pin to top",
+  "取消置顶": "Unpin",
+  "已置顶": "Pinned",
+  "本应用列表置顶显示（全局虚拟，不改磁盘；再点取消）":
+    "Show at the top of lists in this app only (global virtual order, disk untouched; click again to unpin)",
+  "收藏夹还是空的": "No favorites yet",
+  "进入文件夹后点上方“添加当前文件夹”，或用右键菜单收藏。":
+    "Open a folder, then click “Add current folder” above, or favorite it from the context menu.",
+  "向左滑动": "Scroll left",
+  "向右滑动": "Scroll right",
+  "当前方案（改动后点右侧保存覆盖）":
+    "Current scheme (use a Save button on the right to overwrite after changes)",
+  "点击切换 · 右键重命名/删除 · 拖动调整顺序":
+    "Click to apply · right-click to rename/delete · drag to reorder",
+  "另存为新方案": "Save as new scheme",
+  "保存到当前方案": "Save to current scheme",
+  "还没有自定义方案，摆好窗格组合后点「另存为新方案」。":
+    "No custom schemes yet. Arrange the panes, then click “Save as new scheme”.",
+  "还原窗格": "Restore pane",
+  "还原窗格（铺满顶层的临时放大态）":
+    "Restore pane (currently zoomed above everything)",
+  "临时放大窗格": "Zoom pane temporarily",
+  "窗格浮到最顶层铺满窗口（Esc 还原）":
+    "Float the pane above everything filling the window (Esc to restore)",
+  "还原临时放大的窗格（铺满顶层的窗格；双击标签条或工具钮可再次进入）":
+    "Restore the zoomed pane (filling the window; double-click the tab strip or use the toolbar button to zoom again)",
 };
 
 /** 翻译：zh 原样返回；en 查词典、未收录回落中文；params 替换 {x} 占位符 */

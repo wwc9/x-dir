@@ -145,38 +145,50 @@ pub fn entry_matches_terms(e: &FileEntry, terms: &[String]) -> bool {
     })
 }
 
-/// 过滤 + 排序 + 分页切片（铁律：Rust 端完成后分页下发，§4.3）
+/// 过滤 + 置顶优先 + 排序 + 分页切片（铁律：Rust 端完成后分页下发，§4.3）。
+/// `pinned` = 全局置顶路径（小写归一，调用方从 AppState 缓存取）：命中条目
+/// 恒排最前（组内保持既有排序），纯应用内虚拟排序不改磁盘——排序在 Rust 端
+/// 完成，分页切片视图才与置顶序一致（前端分页协议无需感知）
+#[allow(clippy::too_many_arguments)] // 参数表 = 分页切片视图契约，与调用方逐字对齐
 pub fn build_page(
     entries: &[FileEntry],
     sort: &SortSpec,
+    pinned: &[String],
     ext_filter: Option<&[String]>,
     name_filter: Option<&str>,
     show_hidden: bool,
     offset: usize,
     limit: usize,
 ) -> DirPage {
-    let mut view: Vec<&FileEntry> = entries
+    // 置顶命中预计算（每条目一次小写分配，比较热路径零分配）：
+    // pinned 已由调用方小写归一，此处键 = 条目完整路径小写
+    let pinned_keys: std::collections::HashSet<&str> = pinned.iter().map(|s| s.as_str()).collect();
+    let mut view: Vec<(bool, &FileEntry)> = entries
         .iter()
         .filter(|e| show_hidden || !(e.attrs.hidden || e.attrs.system))
+        .map(|e| (pinned_keys.contains(e.path.to_lowercase().as_str()), e))
         .collect();
     if let Some(q) = name_filter {
         let terms = name_filter_terms(q);
         if !terms.is_empty() {
-            view.retain(|e| entry_matches_terms(e, &terms));
+            view.retain(|(_, e)| entry_matches_terms(e, &terms));
         }
     }
     if let Some(exts) = ext_filter
         && !exts.is_empty()
     {
-        view.retain(|e| e.is_dir || exts.iter().any(|x| x.eq_ignore_ascii_case(ext_of(&e.name))));
+        view.retain(|(_, e)| {
+            e.is_dir || exts.iter().any(|x| x.eq_ignore_ascii_case(ext_of(&e.name)))
+        });
     }
-    view.sort_unstable_by(|a, b| cmp_entries(a, b, sort));
+    // 置顶优先（bool 降序 = true 在前），组内沿用既有比较器
+    view.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| cmp_entries(a.1, b.1, sort)));
     let total = view.len();
     let start = offset.min(total);
     let end = offset.saturating_add(limit).min(total);
     DirPage {
         total,
-        entries: view[start..end].iter().map(|e| (*e).clone()).collect(),
+        entries: view[start..end].iter().map(|(_, e)| (*e).clone()).collect(),
     }
 }
 
@@ -253,13 +265,23 @@ mod tests {
             e("b.docx", false, 1),
             e("d", true, 0),
         ];
-        let page = build_page(&entries, &asc(SortKey::Name), None, None, false, 0, 100);
+        let page = build_page(
+            &entries,
+            &asc(SortKey::Name),
+            &[],
+            None,
+            None,
+            false,
+            0,
+            100,
+        );
         assert_eq!(page.total, 3); // 隐藏项被过滤
 
         let exts = vec!["PDF".to_string()];
         let page = build_page(
             &entries,
             &asc(SortKey::Name),
+            &[],
             Some(&exts),
             None,
             true,
@@ -281,6 +303,7 @@ mod tests {
         let page = build_page(
             &entries,
             &asc(SortKey::Name),
+            &[],
             None,
             Some("pzh"),
             false,
@@ -292,6 +315,7 @@ mod tests {
         let page = build_page(
             &entries,
             &asc(SortKey::Name),
+            &[],
             None,
             Some("Port"),
             false,
@@ -304,6 +328,7 @@ mod tests {
         let page = build_page(
             &entries,
             &asc(SortKey::Name),
+            &[],
             None,
             Some("docs"),
             false,
@@ -317,6 +342,7 @@ mod tests {
         let page = build_page(
             &entries,
             &asc(SortKey::Name),
+            &[],
             None,
             Some("port pzh"),
             false,
@@ -327,6 +353,7 @@ mod tests {
         let page = build_page(
             &entries,
             &asc(SortKey::Name),
+            &[],
             None,
             Some("report pdf"),
             false,
@@ -337,11 +364,29 @@ mod tests {
 
         // 空串 / 纯空白 = 不过滤
         for q in ["", "   "] {
-            let page = build_page(&entries, &asc(SortKey::Name), None, Some(q), false, 0, 100);
+            let page = build_page(
+                &entries,
+                &asc(SortKey::Name),
+                &[],
+                None,
+                Some(q),
+                false,
+                0,
+                100,
+            );
             assert_eq!(page.total, 3);
         }
         // None = 不过滤
-        let page = build_page(&entries, &asc(SortKey::Name), None, None, false, 0, 100);
+        let page = build_page(
+            &entries,
+            &asc(SortKey::Name),
+            &[],
+            None,
+            None,
+            false,
+            0,
+            100,
+        );
         assert_eq!(page.total, 3);
     }
 
@@ -367,11 +412,58 @@ mod tests {
         let entries: Vec<FileEntry> = (0..100)
             .map(|i| e(&format!("f{:03}", i), false, i))
             .collect();
-        let page = build_page(&entries, &asc(SortKey::Name), None, None, true, 10, 5);
+        let page = build_page(&entries, &asc(SortKey::Name), &[], None, None, true, 10, 5);
         assert_eq!(page.total, 100);
         assert_eq!(page.entries.len(), 5);
         assert_eq!(page.entries[0].name, "f010");
-        let tail = build_page(&entries, &asc(SortKey::Size), None, None, true, 98, 5);
+        let tail = build_page(&entries, &asc(SortKey::Size), &[], None, None, true, 98, 5);
         assert_eq!(tail.entries.len(), 2);
+    }
+
+    #[test]
+    fn pinned_entries_lead_the_page() {
+        // 置顶 = 全局虚拟置顶（2026-12-08 用户需求）：命中条目恒排最前
+        //（文件先于未置顶文件夹），组内保持既有排序；大小写不敏感命中
+        let entries = [
+            e("zzz.txt", false, 3),
+            e("Beta.txt", false, 2),
+            e("aaa", true, 0),
+            e("alpha.txt", false, 1),
+        ];
+        let pinned = vec![
+            "c:\\t\\ALPHA.TXT".to_lowercase(),
+            "c:\\t\\zzz.txt".to_string(),
+        ];
+        let page = build_page(
+            &entries,
+            &asc(SortKey::Name),
+            &pinned,
+            None,
+            None,
+            true,
+            0,
+            100,
+        );
+        let names: Vec<&str> = page.entries.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, vec!["alpha.txt", "zzz.txt", "aaa", "Beta.txt"]);
+
+        // 置顶也参与分页（总序一致，翻页视图稳定）
+        let page = build_page(
+            &entries,
+            &asc(SortKey::Name),
+            &pinned,
+            None,
+            None,
+            true,
+            1,
+            2,
+        );
+        let names: Vec<&str> = page.entries.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, vec!["zzz.txt", "aaa"]);
+
+        // 未命中路径不影响排序
+        let none = build_page(&entries, &asc(SortKey::Name), &[], None, None, true, 0, 100);
+        let names: Vec<&str> = none.entries.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, vec!["aaa", "alpha.txt", "Beta.txt", "zzz.txt"]);
     }
 }

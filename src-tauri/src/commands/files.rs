@@ -82,10 +82,18 @@ pub async fn list_dir(
                 .insert(&path, entries);
         }
         let mut cache = state.cache.lock().unwrap_or_else(|p| p.into_inner());
+        // 全局置顶（2026-12-08）：小写归一路径清单自 AppState 缓存取（启动/
+        // save_settings/import_config 三处随磁盘档刷新），排序在 Rust 端完成
+        let pinned = state
+            .pinned
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
         Ok(cache.with_entries(&path, |entries| {
             build_page(
                 entries,
                 &sort,
+                &pinned,
                 exts.as_deref(),
                 query.as_deref(),
                 show_hidden,

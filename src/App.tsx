@@ -46,6 +46,7 @@ import { NavTree } from "./components/NavTree";
 import { QuickPreviewHost } from "./components/QuickPreview";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Sidebar } from "./components/Sidebar";
+import { SchemeStrip } from "./components/SchemeStrip";
 import { TitleBar } from "./components/TitleBar";
 import { MenuEditorPage } from "./components/MenuEditorPage";
 import { CalendarPage } from "./components/CalendarPage";
@@ -412,6 +413,10 @@ export default function App() {
       <div className="np-winedge np-winedge-left" aria-hidden />
       <div className="np-winedge np-winedge-right" aria-hidden />
       <TitleBar />
+      {/* 布局方案条带（2026-12-08 用户需求「方案收进最上面功能栏」）：内置方案
+          在前、自定义方案顺排，横向滑动切换；与侧栏解耦，整页打开时随主界面
+          一起让位（条带操作只作用于主界面窗格） */}
+      {!menuPage && !gsearchOpen && !calendarOpen && !statsOpen && <SchemeStrip />}
       <div className="np-body">
         {menuPage ? (
           <MenuEditorPage />

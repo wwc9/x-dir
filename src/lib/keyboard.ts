@@ -534,6 +534,13 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
+  // 单窗格临时放大（2026-12-08 用户需求「Esc 关闭最顶层工作区」）：铺满顶层的
+  // 窗格 Esc 还原。置于预览关闭/交换取消之后——更上层的浮层先收，再还原窗格
+  if (k === "Escape" && useUi.getState().zoomPaneId) {
+    useUi.getState().closeZoomPane();
+    e.preventDefault();
+    return;
+  }
   // Esc：先关活动窗格的递归搜索，再退视图过滤，最后清空选择（Explorer 惯例；
   // 上面各分支优先）
   if (k === "Escape" && tabId) {

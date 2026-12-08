@@ -30,6 +30,7 @@ vi.mock("../../stores/ui", async () => {
     menuPage: boolean;
     calendarOpen: boolean;
     swapFrom: string | null;
+    zoomPaneId: string | null;
     typeAhead: { buf: string; hit: string | null } | null;
     closeMenu(): void;
     openGlobalSearch(): void;
@@ -38,6 +39,7 @@ vi.mock("../../stores/ui", async () => {
     closeMenuPage(): void;
     closeCalendar(): void;
     cancelSwap(): void;
+    closeZoomPane(): void;
     setTypeAhead(t: { buf: string; hit: string | null } | null): void;
     toast(text: string, kind?: "info" | "error"): void;
   }>()((set) => ({
@@ -48,6 +50,7 @@ vi.mock("../../stores/ui", async () => {
     menuPage: false,
     calendarOpen: false,
     swapFrom: null,
+    zoomPaneId: null,
     typeAhead: null,
     closeMenu: () => set({ menu: null }),
     openGlobalSearch: () => set({ globalSearch: true, menuPage: false }),
@@ -57,6 +60,7 @@ vi.mock("../../stores/ui", async () => {
     closeMenuPage: () => set({ menuPage: false }),
     closeCalendar: () => set({ calendarOpen: false }),
     cancelSwap: () => set({ swapFrom: null }),
+    closeZoomPane: () => set({ zoomPaneId: null }),
     setTypeAhead: (t) => set({ typeAhead: t }),
     toast: () => undefined,
   }));
@@ -340,6 +344,15 @@ describe("窗格与布局", () => {
     expect(fire({ key: "Escape" }).prevented).toBe(true);
     expect(useUi.getState().swapFrom).toBeNull();
     covered.add("swap-cancel");
+  });
+
+  it("pane-zoom-close：临时放大窗格时 Esc 还原", () => {
+    useUi.setState({ zoomPaneId: useLayout.getState().activePaneId });
+    expect(fire({ key: "Escape" }).prevented).toBe(true);
+    expect(useUi.getState().zoomPaneId).toBeNull();
+    // 无放大态时 Esc 不进该分支（继续走搜索/过滤/清选链）
+    expect(fire({ key: "Escape" }).prevented).toBe(true); // 末段清选链接管
+    covered.add("pane-zoom-close");
   });
 
   it("copy-to-pane / move-to-pane：Ctrl+Shift+C / X 传输到目标窗格", () => {

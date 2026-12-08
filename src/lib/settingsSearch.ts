@@ -14,6 +14,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "appearance", title: "主题" },
   { tab: "appearance", title: "语言" },
   { tab: "appearance", title: "界面缩放" },
+  { tab: "appearance", title: "字体大小" },
   { tab: "appearance", title: "强调色" },
   { tab: "appearance", title: "真实文件图标" },
   { tab: "appearance", title: "面板圆角" },

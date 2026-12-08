@@ -157,6 +157,28 @@ export function DocPreview({
 
   // 预览内查找：容器扫描 + CSS Highlight API 高亮（覆盖 pre/markdown/blocks）
   const bodyRef = useRef<HTMLDivElement>(null);
+
+  // 内容缩放（2026-12-08 用户需求「预览按住 Ctrl 放大，别放大整个软件」）：
+  // Ctrl+滚轮步进 0.5–3，CSS zoom 等比放大文档正文（布局/滚动尺寸随动，
+  // 高亮 Range 坐标同源不受影响）；stopPropagation 阻断 App 级全局界面缩放，
+  // 悬停文档预览时 Ctrl+滚轮语义让位给预览内容；换文档/换类型归零
+  const [zoom, setZoom] = useState(1);
+  useEffect(() => {
+    setZoom(1);
+  }, [kind, text, office]);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setZoom((z) => Math.min(3, Math.max(0.5, z * (e.deltaY < 0 ? 1.1 : 1 / 1.1))));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [text, office]);
+
   useEffect(() => {
     const el = bodyRef.current;
     if (!el || !search) return;
@@ -171,7 +193,7 @@ export function DocPreview({
 
   if (!text && !office) return null;
   return (
-    <div className="np-pv-doc" ref={bodyRef}>
+    <div className="np-pv-doc" ref={bodyRef} style={zoom !== 1 ? { zoom } : undefined}>
       {text && (
         <>
           {!text.content && <div className="np-pv-empty">{t("（空文件）")}</div>}

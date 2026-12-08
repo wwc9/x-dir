@@ -20,6 +20,41 @@ pub fn get_settings() -> Value {
     load_settings_doc().unwrap_or(Value::Null)
 }
 
+/// 全局置顶路径清单（2026-12-08 用户需求）：读 settings.json `pinnedFiles`
+/// 数组（字符串项过滤，小写归一 + 去重，上限 200 尾部保留）。启动时填
+/// AppState.pinned 的初始值；磁盘档缺失/损坏 = 空清单
+pub fn load_pinned_from_disk() -> Vec<String> {
+    pinned_from_value(&load_settings_doc().unwrap_or(Value::Null))
+}
+
+fn pinned_from_value(v: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Some(arr) = v.get("pinnedFiles").and_then(|x| x.as_array()) {
+        for item in arr {
+            if let Some(p) = item.as_str() {
+                let k = p.to_lowercase();
+                if !out.contains(&k) {
+                    out.push(k);
+                }
+            }
+        }
+    }
+    if out.len() > 200 {
+        out.drain(..out.len() - 200);
+    }
+    out
+}
+
+/// 置顶缓存刷新（save_settings / import_config 落盘后调用）：以磁盘最新档
+/// 覆盖进程内缓存。save_settings 命令在返回前刷新——前端置顶动作「先冲刷
+/// 落盘再刷新列表」的时序契约依赖此点（列表刷新的 list_dir 必读到新序）
+pub fn refresh_pinned_cache(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let state = app.state::<crate::AppState>();
+    let next = pinned_from_value(&load_settings_doc().unwrap_or(Value::Null));
+    *state.pinned.lock().unwrap_or_else(|p| p.into_inner()) = next;
+}
+
 /// 截图标注偏好：白名单键补丁式 read-modify-write——轻量截图页拿不到主窗
 /// 完整设置对象，整对象回写会覆盖掉其他键；只写传入且在白名单内的键。
 /// 键 = 阴影/边框装饰三键 + 滚轮调节持久化的逐类型宽度五键
@@ -108,10 +143,16 @@ const PATCH_OWNED_KEYS: &[&str] = &[
 ];
 
 #[tauri::command]
-pub async fn save_settings(json: Value) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || save_settings_blocking(json))
-        .await
-        .map_err(|e| format!("保存线程失败：{e}"))?
+pub async fn save_settings(app: tauri::AppHandle, json: Value) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let r = save_settings_blocking(json);
+        // 置顶缓存随写盘刷新（返回前完成，前端「冲刷 → 刷新列表」的时序
+        // 契约依赖此点；刷新失败不阻断保存结果）
+        refresh_pinned_cache(&app);
+        r
+    })
+    .await
+    .map_err(|e| format!("保存线程失败：{e}"))?
 }
 
 fn save_settings_blocking(json: Value) -> Result<(), String> {
@@ -639,6 +680,8 @@ pub fn import_config(app: tauri::AppHandle, path: String) -> Result<ImportSummar
     let text = std::fs::read_to_string(&path).map_err(|e| format!("读取失败：{e}"))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("不是有效的 JSON：{e}"))?;
     let summary = apply_bundle(&config_root(), &v)?;
+    // 置顶缓存随导入刷新（导入整体覆盖 settings.json，缓存可能整体换档）
+    refresh_pinned_cache(&app);
     let _ = app.emit("config-imported", ());
     Ok(summary)
 }

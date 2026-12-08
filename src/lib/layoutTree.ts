@@ -303,6 +303,27 @@ export function reorderTab(
 const RATIO_MIN = 0.15;
 const RATIO_MAX = 0.85;
 
+/// 分割线拖拽挤压（2026-12-08 用户需求「拖到极限边缘，滑动方向上的其他工作区
+/// 完全移除」）：k = 同层孩子数，sepIndex = 分割线（位于 children[sepIndex-1]
+/// 与 children[sepIndex] 之间），delta = 沿分割轴向的指针位移（正 = 朝
+/// children[sepIndex] 一侧）。返回被挤压侧邻居的下标；越界（首/末分割线只有
+/// 一侧邻居）或无位移返回 null。移除阈值判定在组件层用邻居的实时 DOM 占比
+/// 进行（树内 sizes 拖拽中不更新），两个常量为其参数：
+/// 占比降到 SQUEEZE_NEAR_MIN_PCT（略高于库 minSize 8%）进入待移除臂展态，
+/// 继续同向拖满 SQUEEZE_ARM_PX 才真正 close（防快速划过误删）。
+export const SQUEEZE_NEAR_MIN_PCT = 10;
+export const SQUEEZE_ARM_PX = 24;
+
+export function squeezeVictimIndex(
+  k: number,
+  sepIndex: number,
+  delta: number,
+): number | null {
+  if (k < 2 || !delta) return null;
+  const idx = delta > 0 ? sepIndex : sepIndex - 1;
+  return idx >= 0 && idx < k ? idx : null;
+}
+
 export function clampRatio(r: number): number {
   return Math.min(RATIO_MAX, Math.max(RATIO_MIN, r));
 }

@@ -53,7 +53,7 @@ import { PERF_TABLE, detectTier, type PerfTier } from "../lib/perf";
 import { ACCENT_PRESETS } from "../lib/accent";
 import { searchSettings } from "../lib/settingsSearch";
 import { NpSelect } from "./NpSelect";
-import { GLASS_BGS, TAG_COLORS } from "../stores/settings";
+import { GLASS_BGS, FONT_UI, TAG_COLORS } from "../stores/settings";
 
 const VIEW_LABELS: Record<ViewMode, string> = {
   list: "列表",
@@ -180,6 +180,8 @@ export function SettingsPanel() {
   const settingsTab = useUi((st) => st.settingsTab);
   const [tab, setTab] = useState<TabId>(settingsTab ?? "appearance");
   const [quickRule, setQuickRule] = useState("");
+  /** 字体大小输入缓冲（外观页，2026-12-08）：聚焦回显当前值，失焦/回车提交钳制 */
+  const [fontText, setFontText] = useState("");
   /** 清理历史条目的天数输入（设置 → 剪贴板，2026-11-12 用户需求；0 = 全部） */
   const [clipClearDays, setClipClearDays] = useState(3);
   /** 设置搜索（2026-11-25）：非空时左栏导航切换为跨分类命中清单 */
@@ -422,6 +424,40 @@ export function SettingsPanel() {
                 options={ZOOM_STEPS.map((z) => ({ value: z, label: `${Math.round(z * 100)}%` }))}
                 onChange={(z) => s.update({ uiZoom: z })}
               />
+            </SetRow>
+            {/* 字体大小（2026-12-08 用户需求「只放大字体，不放大窗口」）：
+                自定义输入（11–18px，默认 13）——区别于界面缩放的等比全局放大，
+                经 --np-font-scale 只缩放文字 token，行高/控件高不随 */}
+            <SetRow label={t("字体大小")} desc={t("只放大界面文字（11–18，默认 13），窗口与控件尺寸不变；留空或非法值回落 13")}>
+              <div className="np-fontsz">
+                <input
+                  className="bp6-input np-fontsz-input"
+                  inputMode="numeric"
+                  value={fontText}
+                  placeholder={String(s.fontUi)}
+                  aria-label={t("正文字号（px）")}
+                  data-tip={t("输入 11–18 的字号值，回车或失焦生效；留空回落 13")}
+                  onChange={(e) => setFontText(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                  onFocus={(e) => {
+                    setFontText(String(s.fontUi));
+                    e.target.select();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  }}
+                  onBlur={(e) => {
+                    const v = Number.parseInt(e.target.value, 10);
+                    s.update({
+                      fontUi:
+                        Number.isFinite(v) && v >= FONT_UI.min && v <= FONT_UI.max
+                          ? v
+                          : FONT_UI.def,
+                    });
+                    setFontText("");
+                  }}
+                />
+                <span className="np-fontsz-unit">px</span>
+              </div>
             </SetRow>
             <SetRow label={t("真实文件图标")} desc={t("提取文件关联的系统图标，替代内置线性图标")}>
               <Switch

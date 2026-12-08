@@ -52,6 +52,10 @@ export default function PdfPreview({
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [ratio, setRatio] = useState(1.414); // 首页宽高比估算（A4 竖版），measureElement 修正
   const [width, setWidth] = useState(0);
+  /** 内容缩放（2026-12-08 用户需求「预览按住 Ctrl 放大，别放大整个软件」）：
+   *  Ctrl+滚轮步进，0.4–4；经 --np-pv-pdf-zoom 放大内容列宽，页面按渲染宽
+   *  重绘、横向超宽走滚动容器既有的 overflow:auto；换文档归零 */
+  const [zoom, setZoom] = useState(1);
   const [jump, setJump] = useState("");
   /** 预览旋转角（0/90/180/270，叠加在页面自带 /Rotate 之上；换文档归零） */
   const [rot, setRot] = useState(0);
@@ -71,6 +75,7 @@ export default function PdfPreview({
     let task: { destroy(): void } | null = null;
     setDoc(null);
     setRot(0);
+    setZoom(1);
     rotPrev.current = rotateSignal;
     pageTextsRef.current = null;
     setSearchReady(0);
@@ -124,6 +129,21 @@ export default function PdfPreview({
     ro.observe(el);
     setWidth(el.clientWidth);
     return () => ro.disconnect();
+  }, [doc]);
+
+  // Ctrl+滚轮缩放内容（非 passive 才能 preventDefault）；stopPropagation 阻断
+  // App 级全局界面缩放——悬停预览时 Ctrl+滚轮语义让位给预览内容（同图片预览）
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setZoom((z) => Math.min(4, Math.max(0.4, z * (e.deltaY < 0 ? 1.1 : 1 / 1.1))));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
   }, [doc]);
 
   // 宿主旋转信号：递增即顺时针 90°（跳过挂载时的初始值）；记下当前首屏页，
@@ -245,7 +265,12 @@ export default function PdfPreview({
           <div
             ref={innerRef}
             className="np-pv-pdf-inner"
-            style={{ height: virtualizer.getTotalSize() }}
+            style={{
+              height: virtualizer.getTotalSize(),
+              // 缩放经 CSS 变量放大内容列宽（calc 乘法，宽超容器走 overflow:auto
+              // 横滚）；ResizeObserver 实测新宽 → 页面按新渲染宽重绘
+              width: `calc(min(820px, 100% - 20px) * ${zoom})`,
+            }}
           >
             {virtualizer.getVirtualItems().map((row) => (
               <div

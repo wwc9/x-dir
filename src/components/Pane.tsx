@@ -43,6 +43,7 @@ import {
   Trash2,
   LayoutGrid,
   List,
+  Minimize2,
   MoreHorizontal,
   Plus,
   Rows3,
@@ -116,6 +117,7 @@ const TOOL_TIER: Record<string, "always" | "mid-wide" | "only-wide"> = {
   splitH: "mid-wide",
   splitV: "mid-wide",
   swap: "mid-wide",
+  zoomPane: "mid-wide",
   copyPath: "only-wide",
   addFavorite: "only-wide",
   openTerminal: "only-wide",
@@ -156,6 +158,11 @@ const TOOL_KBD: Record<string, string> = {
 export function Pane({ pane }: { pane: PaneNode }) {
   const active = useLayout((s) => s.activePaneId === pane.id);
   const swapFrom = useUi((s) => s.swapFrom);
+  // 单窗格临时放大（2026-12-08）：本窗格浮升最顶层铺满整窗
+  const zoomed = useUi((s) => s.zoomPaneId === pane.id);
+  // 窗格指针拖拽交换（标签条空白处拖动发起）：源/悬停目标（跨实例共享态）
+  const paneDragFrom = useUi((s) => s.paneDragFrom);
+  const paneDragOver = useUi((s) => s.paneDragOver);
   // 窗格工具栏配置（定制「窗格工具栏」区；启用条目有序，未列入不显示）
   const toolbarEntries = useSettings((s) => s.toolbarEntries);
   const tab = pane.tabs[pane.activeTab];
@@ -263,8 +270,8 @@ export function Pane({ pane }: { pane: PaneNode }) {
   // 工具栏启用条件（与菜单统一为「选中依赖」语义）：不限/无选中 = 恒可用
   // （功能自身兼容有/无选中，或作用于当前文件夹）；选中项 = 按当前窗格选中项
   // 做完整条件判定（对象/数量/扩展名，entryVisible），未满足 = 按钮置灰。
-  // 窗格工具（up/view/addr/search/split/swap）天生文件夹作用域，恒可用
-  const TOOL_FOLDER = new Set(["up", "view", "addr", "search", "splitH", "splitV", "swap"]);
+  // 窗格工具（up/view/addr/search/split/swap/zoomPane）天生文件夹作用域，恒可用
+  const TOOL_FOLDER = new Set(["up", "view", "addr", "search", "splitH", "splitV", "swap", "zoomPane"]);
   const toolReady = (en: MenuEntry, key: string) => {
     if (TOOL_FOLDER.has(key) || en.area !== "sel") return true;
     return entryVisible(en.cond, "sel", getSelItems());
@@ -394,6 +401,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
     "splitH",
     "splitV",
     "swap",
+    "zoomPane",
     "copyPath",
     "addFavorite",
     "openTerminal",
@@ -455,6 +463,10 @@ export function Pane({ pane }: { pane: PaneNode }) {
         else u.beginSwap(pane.id);
         break;
       }
+      case "zoomPane":
+        // 临时放大（2026-12-08）：本窗格浮升最顶层铺满整窗；再点/Esc/双击标签条还原
+        useUi.getState().toggleZoomPane(pane.id);
+        break;
       case "copyPath":
         copyPath();
         break;
@@ -627,6 +639,66 @@ export function Pane({ pane }: { pane: PaneNode }) {
       window.removeEventListener("pointercancel", onCancel);
     };
   }, []);
+
+  // ── 窗格指针拖拽交换（2026-12-08 用户需求「拖拽工作区交换」）：标签条空白处
+  //    按下 → 位移超 6px 入拖拽态（ui.paneDragFrom/paneDragOver 跨实例广播）→
+  //    elementsFromPoint 命中 [data-pane-id] 高亮目标窗格 → up 落位 =
+  //    exchangePanes（互换两窗格的标签，几何位置不动）。与标签拖拽互斥：
+  //    本会话仅从标签条空白处发起（target = 标签条本体），标签自身的拖拽
+  //    （beginTabDrag）优先不受影响 ──
+  const paneDragRef = useRef<{ paneId: string; x: number; y: number; moved: boolean } | null>(null);
+  useEffect(() => {
+    const onMove = (ev: PointerEvent) => {
+      const ss = paneDragRef.current;
+      if (!ss) return;
+      if (!ss.moved && Math.hypot(ev.clientX - ss.x, ev.clientY - ss.y) < 6) return;
+      if (!ss.moved) {
+        ss.moved = true;
+        useUi.getState().setPaneDrag(ss.paneId);
+      }
+      const hit = document
+        .elementsFromPoint(ev.clientX, ev.clientY)
+        .find(
+          (el) => el instanceof HTMLElement && el.dataset.paneId !== undefined,
+        ) as HTMLElement | undefined;
+      const target = hit?.dataset.paneId ?? null;
+      const over = target && target !== ss.paneId ? target : null;
+      if (useUi.getState().paneDragOver !== over) {
+        useUi.getState().setPaneDrag(ss.paneId, over);
+      }
+    };
+    const finish = (commit: boolean) => {
+      const ss = paneDragRef.current;
+      paneDragRef.current = null;
+      if (!ss?.moved) return;
+      const over = useUi.getState().paneDragOver;
+      useUi.getState().setPaneDrag(null);
+      if (commit && over && over !== ss.paneId) {
+        useLayout.getState().exchangePanes(ss.paneId, over);
+      }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+  }, []);
+
+  // 放大/拖拽会话的窗格级清理：窗格关闭（组件卸载）时若还占着全局态，
+  // 就地归还——否则 Esc 还原与拖拽指示会指向已不存在的窗格
+  useEffect(
+    () => () => {
+      const u = useUi.getState();
+      if (u.zoomPaneId === pane.id) u.closeZoomPane();
+      if (u.paneDragFrom === pane.id) u.setPaneDrag(null);
+    },
+    [pane.id],
+  );
   const [searchPopX, setSearchPopX] = useState(0);
   useLayoutEffect(() => {
     if (!searching) return;
@@ -1052,7 +1124,9 @@ export function Pane({ pane }: { pane: PaneNode }) {
       }}
       className={`np-pane ${active ? "np-pane-active" : ""} ${
         swapFrom && swapFrom !== pane.id ? "np-swap-pick" : ""
-      }`}
+      } ${zoomed ? "np-pane-zoom" : ""} ${
+        paneDragFrom === pane.id ? "np-pane-dragging" : ""
+      } ${paneDragOver === pane.id ? "np-pane-drag-over" : ""}`}
     >
       {/* 导航栏（§7.1：仅作用于本窗格）；历史经地址栏右侧下拉。
           工具栏由「定制」页编排（settings.toolbarEntries）*/}
@@ -1199,6 +1273,19 @@ export function Pane({ pane }: { pane: PaneNode }) {
           onClick={() => closePaneConfirmed(pane.id)}
           data-tip={t("关闭窗格")} data-kbd="Ctrl+F4"
         />
+        {/* 临时放大（2026-12-08）：放大态在窗格导航栏尾端补还原钮（鼠标路径，
+            键盘 Esc 同效）；icon=active 走 accent 激活语言提示当前处于放大态 */}
+        {zoomed && (
+          <Button
+            minimal
+            size="small"
+            icon={ic(Minimize2)}
+            active
+            aria-label={t("还原窗格")}
+            data-tip={t("还原窗格（铺满顶层的临时放大态）")} data-kbd="Esc"
+            onClick={() => useUi.getState().closeZoomPane()}
+          />
+        )}
       </div>
 
       {/* 标签条：横向溢出滚动（竖滚轮转横滚，非 passive 监听可拦截默认竖滚——
@@ -1212,6 +1299,19 @@ export function Pane({ pane }: { pane: PaneNode }) {
           const el = tabbarRef.current;
           if (!el || el.scrollWidth <= el.clientWidth) return;
           if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+        }}
+        onPointerDown={(e) => {
+          // 仅标签条空白处发起窗格拖拽交换（标签自身/新建钮有自己的行为；
+          // target = 标签条本体才进入潜在会话，位移阈值由窗口级会话判定）
+          if (e.target === e.currentTarget) {
+            if (e.button !== 0) return;
+            paneDragRef.current = { paneId: pane.id, x: e.clientX, y: e.clientY, moved: false };
+          }
+        }}
+        onDoubleClick={(e) => {
+          // 双击标签条空白处 = 临时放大/还原本窗格（Explorer 双击标题栏最大化
+          // 同隐喻；仅空白处，双击标签无语义）
+          if (e.target === e.currentTarget) useUi.getState().toggleZoomPane(pane.id);
         }}
       >        {pane.tabs.map((tab, i) => {
           const isActive = i === pane.activeTab;

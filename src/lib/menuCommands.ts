@@ -51,6 +51,7 @@ import {
   List,
   Lock,
   LockOpen,
+  Maximize2,
   Merge,
   Minimize2,
   PanelTop,
@@ -59,6 +60,7 @@ import {
   Plus,
   Presentation,
   PackageOpen,
+  Pin,
   RefreshCw,
   Repeat,
   Replace,
@@ -168,10 +170,17 @@ export const BUILTIN_FNS: BuiltinFn[] = [
   { key: "splitH", label: "横向分裂", desc: "横向分裂出新窗格", group: "窗格", icon: Columns2, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   { key: "splitV", label: "纵向分裂", desc: "纵向分裂出新窗格", group: "窗格", icon: Rows2, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   { key: "swap", label: "交换窗格", desc: "交换两窗格位置", group: "窗格", icon: ArrowLeftRight, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
+  // 临时放大窗格（2026-12-08 用户需求）：窗格浮升最顶层铺满整窗，Esc/再点还原；
+  // 组件不重挂，列表/选中/滚动状态全保
+  { key: "zoomPane", label: "临时放大窗格", desc: "窗格浮到最顶层铺满窗口（Esc 还原）", group: "窗格", icon: Maximize2, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   // ── 标记与系统 ──
   { key: "colorTag", label: "颜色标记", desc: "用颜色给文件做标记", group: "标记与系统", icon: Palette, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   { key: "addFavorite", label: "添加到收藏夹", desc: "收藏此文件夹", group: "标记与系统", icon: BookmarkPlus, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ target: "dir" }) },
   { key: "shelfAdd", label: "添加到暂存区", desc: "加入暂存架稍后统一处理", group: "标记与系统", icon: Bookmark, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
+  // 置顶（2026-12-08 用户需求）：全局虚拟置顶——应用内所有列表按置顶优先
+  // 排序（Rust list_dir 排序层实现），不改磁盘；执行器按当前置顶态翻标签
+  // （已置顶显示「取消置顶」）
+  { key: "pinFile", label: "置顶", desc: "本应用列表置顶显示（全局虚拟，不改磁盘；再点取消）", group: "标记与系统", icon: Pin, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   { key: "sysMenu", label: "更多系统选项", desc: "系统级右键菜单（打开方式等）", group: "标记与系统", icon: Ellipsis, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   { key: "openTerminal", label: "在终端打开", desc: "在此目录打开终端", group: "标记与系统", icon: Terminal, area: "sel", supportsSel: true, supportsBlank: true, cond: C({}) },
   // ── 整理 ──
@@ -294,6 +303,7 @@ const TOOLBAR_FOLDER_KEYS = new Set<string>([
   "splitH",
   "splitV",
   "swap",
+  "zoomPane",
   "newFolder",
   "refresh",
   "copyPath",

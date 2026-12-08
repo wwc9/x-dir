@@ -58,6 +58,11 @@ interface SettingsStore extends Settings {
   applyPerfMode(resolved: PerfTier): void;
   addFavorite(path: string, name?: string): void;
   removeFavorite(path: string): void;
+  /** 全局置顶（2026-12-08）：路径已在置顶清单则整批移除，否则整批追加
+   *  （尾部追加、上限 PINNED_CAP，路径小写去重）；落盘即时冲刷——Rust
+   *  list_dir 的置顶排序读 save_settings 时刷新的进程内缓存，防抖窗会让
+   *  置顶后的列表刷新拿到旧序 */
+  togglePinned(paths: string[]): void;
   setTagged(path: string, color: Settings["colorTags"][string] | null): void;
   /** 暂存区：追加（去重 + 上限截断），返回实际新增数（0 = 全部重复或已满） */
   addShelf(paths: string[]): number;
@@ -70,6 +75,9 @@ interface SettingsStore extends Settings {
 /** settings.json 落盘防抖定时器：连续 update（recentFolders 随每次导航触发）
  *  只落最后一次；页面卸载前冲刷，窗口期内退出不丢末次改动 */
 let saveTimer: number | undefined;
+
+/** 全局置顶清单上限（2026-12-08）：超出截断最旧的置顶（尾部追加口径） */
+const PINNED_CAP = 200;
 
 function toPlain(s: SettingsStore): Settings {  return {
     theme: s.theme,
@@ -112,6 +120,8 @@ function toPlain(s: SettingsStore): Settings {  return {
     colorTags: s.colorTags,
     colorRules: s.colorRules,
     uiZoom: s.uiZoom,
+    fontUi: s.fontUi,
+    pinnedFiles: s.pinnedFiles,
     sidebarWidth: s.sidebarWidth,
     sidebarCollapsed: s.sidebarCollapsed,
     sideSplitRatio: s.sideSplitRatio,
@@ -384,6 +394,20 @@ export function applyMetrics(radius: number, gap: number) {
   root.setProperty("--np-gutter", `${gap}px`);
 }
 
+/** 字号档（2026-12-08 用户需求「只放大字体」）：设置 → 外观「字体大小」
+ *  自定义输入的合法域与默认值；DEFAULT/13 与 index.css --np-font-ui 基准
+ *  calc 系数同源，改默认必须两处同改 */
+export const FONT_UI = { min: 11, max: 18, def: 13 } as const;
+
+/** 字号下发（只放大字体，不放大窗口）：--np-font-scale = 值/13，index.css
+ *  的 --np-font-ui/--np-font-sm 两档字号 token 经 calc 联动，行高/控件高等
+ *  密度度量不随；def 档移除覆写回落 CSS 字面量（首帧无跳变同 applyMetrics 口径） */
+export function applyFontScale(fontUi: number) {
+  const root = document.documentElement.style;
+  if (fontUi === FONT_UI.def) root.removeProperty("--np-font-scale");
+  else root.setProperty("--np-font-scale", String(fontUi / FONT_UI.def));
+}
+
 /** 强调色预设下发（2026-11-25 外观 tab）：内联写 --np-accent-user（浅色块
  *  消费）/ --np-accent-user-dark（深色块消费）两个用户变量——index.css 的
  *  --np-accent 走 var() 回退链，--np-sel/--np-glass-hover 已改 accent 派生，
@@ -499,6 +523,18 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
         : dflt;
     merged.uiRadius = clampMetric(merged.uiRadius, 0, 24, DEFAULT_SETTINGS.uiRadius);
     merged.uiGap = clampMetric(merged.uiGap, 0, 24, DEFAULT_SETTINGS.uiGap);
+    // 正文字号（2026-12-08「只放大字体」）：11–18px，脏数据/越界回落默认 13
+    merged.fontUi = clampMetric(merged.fontUi, FONT_UI.min, FONT_UI.max, FONT_UI.def);
+    // 全局置顶（2026-12-08）：非数组/含非串条目整表清洗，路径小写去重
+    merged.pinnedFiles = Array.isArray(merged.pinnedFiles)
+      ? [
+          ...new Map(
+            merged.pinnedFiles
+              .filter((x): x is string => typeof x === "string")
+              .map((p) => [p.toLowerCase(), p] as const),
+          ).values(),
+        ]
+      : [];
     // 窗口毛玻璃档位脏值回落关（旧档未知串/OS 方案旧枚举 mica/acrylic 同回落）
     if (merged.windowGlass !== "off" && merged.windowGlass !== "on")
       merged.windowGlass = "off";
@@ -655,6 +691,7 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     applyTheme(get().theme);
     applyZoom(get().uiZoom);
     applyMetrics(get().uiRadius, get().uiGap);
+    applyFontScale(get().fontUi);
     applyPerfFx(get().fxGlass, get().fxAnim);
     applyWindowGlass(get().windowGlass);
     applyGlassBg(
@@ -703,6 +740,7 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       );
     if (p.theme) applyTheme(p.theme);
     if (p.uiZoom !== undefined) applyZoom(p.uiZoom);
+    if (p.fontUi !== undefined) applyFontScale(p.fontUi);
     if (p.uiRadius !== undefined || p.uiGap !== undefined)
       applyMetrics(get().uiRadius, get().uiGap);
     if (p.accent !== undefined) applyAccent(p.accent);
@@ -727,6 +765,26 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
 
   removeFavorite(path) {
     get().update({ favorites: get().favorites.filter((f) => f.path !== path) });
+  },
+
+  togglePinned(paths) {
+    if (!paths.length) return;
+    const cur = get().pinnedFiles;
+    const lowerSet = new Set(cur.map((p) => p.toLowerCase()));
+    const allPinned = paths.every((p) => lowerSet.has(p.toLowerCase()));
+    let next: string[];
+    if (allPinned) {
+      const drop = new Set(paths.map((p) => p.toLowerCase()));
+      next = cur.filter((p) => !drop.has(p.toLowerCase()));
+    } else {
+      const add = paths.filter((p) => !lowerSet.has(p.toLowerCase()));
+      // 尾部追加 + 上限截断（保最新置顶；PINNED_CAP 与 ipc.ts 注释同值口径）
+      next = [...cur, ...add].slice(-PINNED_CAP);
+    }
+    get().update({ pinnedFiles: next });
+    // 即时冲刷（绕过 800ms 防抖）：Rust save_settings 刷新置顶缓存后，
+    // 调用方的列表刷新才能拿到置顶排序（时序契约见 ipc.ts pinnedFiles 注释）
+    void settlePendingSave();
   },
 
   setTagged(path, color) {

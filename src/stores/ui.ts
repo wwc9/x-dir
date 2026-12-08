@@ -206,6 +206,19 @@ interface UiStore {
   updateCheck: UpdateCheck | null;
   /** 窗格交换选择模式：非空 = 该窗格已按下"交换"，等待点选目标窗格 */
   swapFrom: string | null;
+  /** 单窗格临时放大（2026-12-08 用户需求「选择某个工作区暂时放大，放最顶层，
+   *  Esc 关闭」）：非空 = 该窗格 DOM 浮升到最顶层铺满整窗（CSS fixed 提升，
+   *  组件不重挂、列表状态全保）；Esc / 再点工具钮 / 双击标签条还原 */
+  zoomPaneId: string | null;
+  /** 窗格指针拖拽交换会话（标签条空白处拖动发起，2026-12-08）：
+   *  paneDragFrom = 拖拽源窗格（其标签条/本体贴半透明），paneDragOver =
+   *  当前悬停的目标窗格（accent 描边指示）；up 落在目标 = 互换两窗格位置 */
+  paneDragFrom: string | null;
+  paneDragOver: string | null;
+  setPaneDrag(from: string | null, over?: string | null): void;
+  /** 窗格临时放大开/关（同 id 再调 = 还原） */
+  toggleZoomPane(paneId: string): void;
+  closeZoomPane(): void;
   /** 标签指针拖拽的跨窗格目标窗格 id（源窗格 onMove 写入，目标窗格
    *  标签条据此高亮——本地 state 跨实例不可见，2026-11-28 二轮修复死渲染） */
   tabDragCross: string | null;
@@ -269,8 +282,23 @@ export const useUi = create<UiStore>()((set, get) => ({
   welcomeOpen: false,
   updateCheck: null,
   swapFrom: null,
+  zoomPaneId: null,
+  paneDragFrom: null,
+  paneDragOver: null,
   tabDragCross: null,
   typeAhead: null,
+
+  setPaneDrag(from, over = null) {
+    set({ paneDragFrom: from, paneDragOver: from ? over : null });
+  },
+
+  toggleZoomPane(paneId) {
+    set((s) => ({ zoomPaneId: s.zoomPaneId === paneId ? null : paneId }));
+  },
+
+  closeZoomPane() {
+    set({ zoomPaneId: null });
+  },
 
   setTypeAhead(t) {
     set({ typeAhead: t });

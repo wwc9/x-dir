@@ -88,6 +88,12 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         scope: "global",
       },
       { id: "swap-cancel", keys: ["Esc"], label: "取消交换窗格的选择模式", scope: "global" },
+      {
+        id: "pane-zoom-close",
+        keys: ["Esc"],
+        label: "还原临时放大的窗格（铺满顶层的窗格；双击标签条或工具钮可再次进入）",
+        scope: "global",
+      },
     ],
   },
   {

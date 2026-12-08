@@ -99,8 +99,11 @@
   --np-code-attr: #0550ae;
 
   /* —— 密度（文件管理器紧凑规范）—— */
-  --np-font-ui: 13px;
-  --np-font-sm: 11px;
+  /* 字号两档随 --np-font-scale 缩放（2026-12-08 用户需求「只放大字体」）：
+     设置 → 外观「字体大小」自定义输入（11–18px，默认 13），applyFontScale
+     以 输入值/13 写根变量；行高/控件高等密度度量不随——文字放大、窗口结构不变 */
+  --np-font-ui: calc(13px * var(--np-font-scale, 1));
+  --np-font-sm: calc(11px * var(--np-font-scale, 1));
   --np-row-h: 28px;
   /* 表格预览多行档行高基线（与 lib/tokens.ts DENSITY.sheetLineH 同名同值） */
   --np-sheet-line-h: 20px;
@@ -2094,6 +2097,246 @@ body.np-col-resizing .np-menued-grip::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* ═══ 2026-12-08 用户需求批：字号输入 / 顶部布局方案条带 / 收藏夹卡 /
+   窗格临时放大 / 窗格拖拽交换 / 全局置顶标记 ═══ */
+
+/* 设置 → 外观「字体大小」：自定义数字输入（11–18，默认 13）+ px 单位 */
+.np-fontsz {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.np-fontsz-input {
+  width: 64px;
+  height: var(--np-ctl-h);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.np-fontsz-unit {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
+
+/* 顶部布局方案条带（SchemeStrip，2026-12-08「方案收进最上面功能栏」）：
+   内置方案在前、自定义顺排；放不下左右箭头横向滑动 */
+.np-schemestrip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 6px;
+  background: var(--np-surface);
+  border: 1px solid var(--np-border);
+  border-radius: var(--np-radius-pane);
+}
+.np-schemestrip-cap {
+  flex: none;
+  font-size: var(--np-font-ui);
+  color: var(--np-muted);
+  padding: 0 6px 0 4px;
+}
+.np-schemestrip-arrow {
+  width: 22px;
+  height: 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--np-radius);
+  color: var(--np-fg);
+}
+.np-schemestrip-arrow:hover {
+  background: var(--np-hover);
+}
+.np-schemestrip-arrow:disabled {
+  color: var(--np-muted);
+  opacity: 0.45;
+  cursor: default;
+  background: none;
+}
+.np-schemestrip-scroll {
+  display: flex;
+  align-items: center;
+  gap: var(--np-gap);
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 2px;
+}
+.np-schemestrip-scroll::-webkit-scrollbar {
+  display: none;
+}
+.np-schemestrip-div {
+  flex: none;
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+  background: var(--np-hairline);
+}
+.np-schemestrip-hint {
+  flex: none;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  white-space: nowrap;
+  padding: 0 6px;
+}
+.np-scheme-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: var(--np-ctl-h);
+  padding: 0 8px;
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--np-radius);
+  white-space: nowrap;
+}
+.np-scheme-chip:hover {
+  background: var(--np-hover);
+}
+.np-scheme-chip.on {
+  background: var(--np-sel);
+  color: var(--np-accent);
+  font-weight: 500;
+}
+.np-scheme-chip.dragging {
+  opacity: 0.5;
+}
+.np-scheme-chip.drag-over {
+  box-shadow: inset 2px 0 0 var(--np-accent);
+}
+.np-scheme-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-scheme-save {
+  color: var(--np-muted);
+  border: 1px dashed var(--np-border);
+}
+.np-scheme-save:hover {
+  color: var(--np-accent);
+  background: var(--np-hover);
+}
+
+/* 收藏夹卡（左侧栏主位，2026-12-08「布局方案的空间换成收藏夹」）：
+   行 = 名称 + 完整路径两行；行悬停/点击淡染，路径走辅助档 muted。
+   上下占比 flex 由组件内联下发（同旧方案卡口径），此处仅结构 */
+.np-favcard {
+  display: flex;
+  flex-direction: column;
+}
+.np-fav-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 2px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.np-fav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  border-radius: var(--np-radius);
+  cursor: pointer;
+  min-width: 0;
+}
+.np-fav-item:hover {
+  background: var(--np-hover);
+}
+.np-fav-item:hover .np-fav-del {
+  opacity: 1;
+}
+.np-fav-item-l1 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.np-fav-star {
+  color: var(--np-accent);
+  flex: none;
+}
+.np-fav-name {
+  font-size: var(--np-font-ui);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.np-fav-path {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  padding-left: 19px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.np-fav-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--np-radius);
+  color: var(--np-muted);
+}
+.np-fav-item:hover .np-fav-del {
+  display: flex;
+}
+.np-fav-del:hover {
+  color: var(--np-fg);
+  background: var(--np-hover);
+}
+.np-fav-empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  padding: 8px;
+}
+
+/* 窗格临时放大（2026-12-08「选择某个工作区暂时放大，放最顶层，Esc 关闭」）：
+   DOM 原位提升为 fixed 铺满整窗——组件不重挂，列表/选中/滚动状态全保；
+   z 80 = 压过顶栏与全部分栏（对话框/菜单等 portal 浮层仍在其上） */
+.np-pane.np-pane-zoom {
+  position: fixed;
+  inset: var(--np-gutter);
+  z-index: 80;
+  border-radius: var(--np-radius-pane);
+  box-shadow: var(--np-shadow);
+}
+
+/* 窗格拖拽交换会话（标签条空白处拖动发起）：源半透明、悬停目标 accent 描边 */
+.np-pane.np-pane-dragging {
+  opacity: 0.55;
+}
+.np-pane.np-pane-drag-over {
+  box-shadow: inset 0 0 0 2px var(--np-accent);
+}
+
+/* 全局置顶行标记（2026-12-08）：名称前 accent 小图钉 */
+.np-pin-mark {
+  color: var(--np-accent);
+  flex: none;
+  margin-right: 2px;
+}
+
 /* 边栏三卡共用标题行（布局方案 / 暂存区 / 导航树）。字号 = 正文 13px 与文件
    窗格标签标题一致（2026-11-25 用户需求；图标两侧本同 iconSm 14 档，仅字号
    偏差），ui-standards §4.7「各级标题一律正文 13px」同口径 */
