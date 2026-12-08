@@ -14,6 +14,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Pencil,
   Plus,
   Search,
   Tags,
@@ -26,6 +27,7 @@ import { useUi, type MenuItem } from "../stores/ui";
 import { t, useT } from "../lib/i18n";
 import { api, type TagColor, type WorkEntry, type WorklogHit } from "../lib/ipc";
 import {
+  calMoveEntry,
   dateKey,
   dayKind,
   holidayOf,
@@ -466,7 +468,7 @@ export function CalendarPage() {
   //    「今天/明天/后天/大后天/M月D日」日期前缀智能解析（parseQuickTask），
   //    跨月目标自动扩窗；回车后清空并保持焦点 = 连续录入 ──
   const [quickText, setQuickText] = useState("");
-  const quickRef = useRef<HTMLInputElement | null>(null);
+  const quickRef = useRef<HTMLTextAreaElement | null>(null);
   // 快速添加的分类选择（2026-12-08 用户需求「输入框支持同时选择一个任务分类，
   // 默认不设置」）："" = 未分类；添加后保留选择便于同分类连续录入
   const [quickCat, setQuickCat] = useState("");
@@ -503,16 +505,18 @@ export function CalendarPage() {
     window.setTimeout(() => quickRef.current?.focus(), 0);
   }, [quickText, quickCat, sel, TODAY, mutate, ensureMonth]);
 
-  // ── 右栏任务行拖拽排序（2026-12-08 用户需求）：行上按下 ≥4px 起拖，插入
-  //    位 = 上缘 accent 指示线（同收藏夹/标签语言），松手按相对序 splice；
-  //    拖后 300ms 吞点击（防松手落点误触勾选/编辑）；行内点选/编辑不受影响 ──
+  // ── 右栏任务行拖拽（2026-12-08 用户需求「拖拽任务到其他分组」+ 组内排序）：
+  //    行上按下 ≥4px 起拖，目标 = 任务行（上缘 accent 插入线，随目标行分类，
+  //    calMoveEntry row 语义）或分组头（整条移入该分类，cat 语义）；松手提交 +
+  //    300ms 吞点击（防松手落点误触勾选/修改）──
   const [rowDragIdx, setRowDragIdx] = useState<number | null>(null);
-  const [rowOverIdx, setRowOverIdx] = useState<number | null>(null);
+  const [rowOver, setRowOver] = useState<
+    { kind: "row"; index: number } | { kind: "cat"; cat: string | null } | null
+  >(null);
   const rowDragRef = useRef<{ index: number; x: number; y: number; moved: boolean } | null>(null);
   const rowSwallowRef = useRef(0);
-  const rowOverIdxRef = useRef<number | null>(null);
-  rowOverIdxRef.current = rowOverIdx;
-  const listElRef = useRef<HTMLDivElement | null>(null);
+  const rowOverRef = useRef<{ kind: "row"; index: number } | { kind: "cat"; cat: string | null } | null>(null);
+  rowOverRef.current = rowOver;
   const onRowMouseDown = (e: React.MouseEvent, index: number) => {
     if (e.button !== 0) return;
     setSelEntry(index);
@@ -529,7 +533,17 @@ export function CalendarPage() {
       const rowHit = els.find(
         (el) => el instanceof HTMLElement && el.dataset.trowIdx !== undefined,
       ) as HTMLElement | undefined;
-      setRowOverIdx(rowHit ? Number(rowHit.dataset.trowIdx) : null);
+      const headHit = els.find(
+        (el) => el instanceof HTMLElement && el.dataset.catHead !== undefined,
+      ) as HTMLElement | undefined;
+      if (rowHit) {
+        setRowOver({ kind: "row", index: Number(rowHit.dataset.trowIdx) });
+      } else if (headHit) {
+        const c = headHit.dataset.catHead!;
+        setRowOver({ kind: "cat", cat: c === "" ? null : c });
+      } else {
+        setRowOver(null);
+      }
     };
     const onUp = () => {
       const ss = rowDragRef.current;
@@ -538,18 +552,16 @@ export function CalendarPage() {
       window.removeEventListener("pointerup", onUp);
       if (!ss?.moved) return;
       rowSwallowRef.current = Date.now() + 300;
-      const target = rowOverIdxRef.current;
+      const target = rowOverRef.current;
       setRowDragIdx(null);
-      setRowOverIdx(null);
-      if (target === null || target === ss.index) return;
+      setRowOver(null);
+      if (!target) return;
       const cur = worklogRef.current[sel] ?? [];
-      if (target >= cur.length) return;
-      const next = [...cur];
-      const [moved] = next.splice(ss.index, 1);
-      if (!moved) return;
-      const to = next.findIndex((_, j) => j === (target > ss.index ? target - 1 : target));
-      next.splice(to < 0 ? next.length : to, 0, moved);
-      mutate(sel, next);
+      const next =
+        target.kind === "row"
+          ? calMoveEntry(cur, ss.index, { kind: "row", index: target.index })
+          : calMoveEntry(cur, ss.index, { kind: "cat", category: target.cat });
+      if (next !== cur) mutate(sel, next);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -818,6 +830,31 @@ export function CalendarPage() {
     }
     return m;
   }, [months, worklog]);
+
+  // ── 右栏任务清单按分类分组（2026-12-08 用户需求「任务列表按照任务分类
+  //    分组展示，默认未分类」）：命名分类按注册表序在前（仅含有条目的），
+  //    未分类节固定最后；单节时无节头平铺。分组头是跨组拖拽的落点 ──
+  const daySections = useMemo(() => {
+    const map = new Map<string | null, Array<{ e: WorkEntry; idx: number }>>();
+    selEntries.forEach((e, idx) => {
+      const c = e.category ?? null;
+      if (!map.has(c)) map.set(c, []);
+      map.get(c)!.push({ e, idx });
+    });
+    const out: Array<{
+      cat: string | null;
+      catName: string;
+      color?: string;
+      items: Array<{ e: WorkEntry; idx: number }>;
+    }> = [];
+    for (const c of categories) {
+      if (map.has(c.id))
+        out.push({ cat: c.id, catName: c.name, color: c.color, items: map.get(c.id)! });
+    }
+    if (map.has(null) && map.get(null)!.length)
+      out.push({ cat: null, catName: t("未分类"), items: map.get(null)! });
+    return out;
+  }, [selEntries, categories, t]);
 
   // ── 年视图热力图数据 ──
   const heat = useMemo(() => {
@@ -1265,15 +1302,14 @@ export function CalendarPage() {
                   </span>
                 </div>
                 <div className="np-cal-d2">{lunarLine(selParts[0], selParts[1], selParts[2])}</div>
-                {/* 快速添加（滴答清单式，2026-12-08）：常驻输入回车即建，支持
-                    日期前缀解析；分类随右侧选择带入（默认未分类，添加后保留
-                    选择便于同分类连续录入） */}
+                {/* 快速添加卡（滴答清单式，2026-12-08 用户需求「左下选择任务
+                    分类，右下添加按钮，高度三行」）：回车或点「添加」即建，
+                    支持日期前缀解析；分类随左下选择带入（默认未分类） */}
                 <div className="np-cal-quick">
-                  <InputGroup
-                    small
-                    inputRef={quickRef}
-                    leftElement={ic(Plus)}
-                    className="np-cal-quickinput"
+                  <textarea
+                    ref={quickRef}
+                    className="np-cal-quicktext"
+                    rows={3}
                     placeholder={t("添加任务，回车确认…")}
                     value={quickText}
                     spellCheck={false}
@@ -1286,74 +1322,113 @@ export function CalendarPage() {
                       }
                     }}
                   />
-                  <NpSelect<string>
-                    className="np-cal-quickcat"
-                    value={quickCat}
-                    title={t("任务分类")}
-                    data-tip={t("新任务的分类（默认未分类）")}
-                    options={[
-                      { value: "", label: t("未分类") },
-                      ...categories.map((c) => ({ value: c.id, label: c.name })),
-                      { value: "__new__", label: t("＋ 新建分类…") },
-                    ]}
-                    onChange={(v) => {
-                      if (v === "__new__") {
-                        void useUi
-                          .getState()
-                          .openDialog<string>({ type: "categoryNew" })
-                          .then((id) => {
-                            if (id) setQuickCat(id);
-                          });
-                        return;
-                      }
-                      setQuickCat(v);
-                    }}
-                  />
+                  <div className="np-cal-quickrow">
+                    <NpSelect<string>
+                      className="np-cal-quickcat"
+                      value={quickCat}
+                      title={t("任务分类")}
+                      data-tip={t("新任务的分类（默认未分类）")}
+                      options={[
+                        { value: "", label: t("未分类") },
+                        ...categories.map((c) => ({ value: c.id, label: c.name })),
+                        { value: "__new__", label: t("＋ 新建分类…") },
+                      ]}
+                      onChange={(v) => {
+                        if (v === "__new__") {
+                          void useUi
+                            .getState()
+                            .openDialog<string>({ type: "categoryNew" })
+                            .then((id) => {
+                              if (id) setQuickCat(id);
+                            });
+                          return;
+                        }
+                        setQuickCat(v);
+                      }}
+                    />
+                    <Button
+                      className="np-cal-quickadd"
+                      size="small"
+                      intent="primary"
+                      onClick={quickAdd}
+                    >
+                      {t("添加")}
+                    </Button>
+                  </div>
                 </div>
-                <div
-                  ref={listElRef}
-                  className="np-cal-elist"
-                >
+                <div className="np-cal-elist">
                   {selEntries.length === 0 && (
                     <div className="np-cal-empty">
                       {t("这一天还没有记录，在上方输入框回车即可添加。")}
                     </div>
                   )}
-                  {selEntries.map((e, i) => (
-                    <EntryRow
-                      key={i}
-                      index={i}
-                      entry={e}
-                      overdue={selOverdue && e.status !== "done"}
-                      selected={selEntry === i}
-                      dragging={rowDragIdx === i}
-                      dragOver={rowOverIdx === i && rowDragIdx !== null && rowDragIdx !== i}
-                      swallowRef={rowSwallowRef}
-                      categories={categories}
-                      onSelect={() => setSelEntry(i)}
-                      onRowMouseDown={(ev) => onRowMouseDown(ev, i)}
-                      onToggle={() => {
-                        const list = [...selEntries];
-                        if (!list[i]) return;
-                        list[i] = { ...list[i], status: list[i].status === "done" ? "todo" : "done" };
-                        mutate(sel, list);
-                      }}
-                      onChange={(next) => {
-                        const list = [...selEntries];
-                        list[i] = next;
-                        mutate(sel, list);
-                      }}
-                      onRemove={() => {
-                        const list = selEntries.filter((_, j) => j !== i);
-                        mutate(sel, list);
-                        setSelEntry(null);
-                      }}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        entryMenu(sel, i, e.clientX, e.clientY);
-                      }}
-                    />
+                  {daySections.map((sec) => (
+                    <div key={sec.cat ?? "__uncat__"}>
+                      {daySections.length > 1 && (
+                        <div
+                          className={
+                            "np-cal-tghead" +
+                            (rowOver?.kind === "cat" && (rowOver.cat ?? "") === (sec.cat ?? "")
+                              ? " is-dragover"
+                              : "")
+                          }
+                          data-cat-head={sec.cat ?? ""}
+                        >
+                          {sec.color && (
+                            <i
+                              className="np-cal-tdot"
+                              style={{ background: `var(--np-tag-${sec.color})` }}
+                            />
+                          )}
+                          <span className="np-ellipsis">{sec.catName}</span>
+                          <span className="np-cal-tgcount">{sec.items.length}</span>
+                        </div>
+                      )}
+                      {sec.items.map(({ e, idx }) => (
+                        <EntryRow
+                          key={idx}
+                          index={idx}
+                          entry={e}
+                          overdue={selOverdue && e.status !== "done"}
+                          selected={selEntry === idx}
+                          dragging={rowDragIdx === idx}
+                          dragOver={
+                            rowOver?.kind === "row" &&
+                            rowOver.index === idx &&
+                            rowDragIdx !== null &&
+                            rowDragIdx !== idx
+                          }
+                          swallowRef={rowSwallowRef}
+                          categories={categories}
+                          onSelect={() => setSelEntry(idx)}
+                          onRowMouseDown={(ev) => onRowMouseDown(ev, idx)}
+                          onToggle={() => {
+                            const list = [...selEntries];
+                            if (!list[idx]) return;
+                            list[idx] = {
+                              ...list[idx],
+                              status: list[idx].status === "done" ? "todo" : "done",
+                            };
+                            mutate(sel, list);
+                          }}
+                          onChange={(next) => {
+                            const list = [...selEntries];
+                            list[idx] = next;
+                            mutate(sel, list);
+                          }}
+                          onRemove={() => {
+                            const list = selEntries.filter((_, j) => j !== idx);
+                            mutate(sel, list);
+                            setSelEntry(null);
+                          }}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            entryMenu(sel, idx, e.clientX, e.clientY);
+                          }}
+                        />
+                      ))}
+                    </div>
                   ))}
                 </div>
                 <div className="np-cal-dfoot">
@@ -1641,9 +1716,16 @@ function EntryRow({
           }}
         />
       ) : (
-        <span
-          className="np-cal-ttext"
-          data-tip={entry.text}
+        <span className="np-cal-ttext" data-tip={entry.text}>
+          {entry.text}
+        </span>
+      )}
+      {!editing && (
+        <button
+          className="np-cal-tmod"
+          aria-label={t("修改")}
+          data-tip={t("修改")}
+          tabIndex={-1}
           onClick={(e) => {
             e.stopPropagation();
             if (swallowed()) return;
@@ -1651,8 +1733,8 @@ function EntryRow({
             setEditing(true);
           }}
         >
-          {entry.text}
-        </span>
+          <AppIcon icon={Pencil} size={DENSITY.iconXs} />
+        </button>
       )}
       {overdue && <span className="np-cal-chip is-off is-small">{t("已过期")}</span>}
       {cat && (

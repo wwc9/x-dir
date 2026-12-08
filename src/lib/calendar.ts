@@ -340,6 +340,40 @@ const STATUS_SUFFIX: Record<CalStatus, string> = {
   todo: "（待办）",
 };
 
+/** 右栏任务行移动（2026-12-08 用户需求「拖拽任务到其他分组」+ 组内排序）：
+ *  row 目标 = 移到目标行位（插入目标行之前）并随目标行分类；cat 目标 =
+ *  移入该分类（category 为 null 即未分类），落点 = 该分类现有条目的末尾；
+ *  from 越界 / 目标行为自身时原样返回 */
+export function calMoveEntry(
+  list: WorkEntry[],
+  from: number,
+  target: { kind: "row"; index: number } | { kind: "cat"; category: string | null },
+): WorkEntry[] {
+  if (from < 0 || from >= list.length) return list;
+  const moved = list[from];
+  if (target.kind === "row") {
+    if (target.index === from || target.index < 0 || target.index >= list.length)
+      return list;
+    const rest = list.filter((_, i) => i !== from);
+    const to = target.index > from ? target.index - 1 : target.index;
+    const out = [...rest];
+    out.splice(to, 0, { ...moved, category: rest[to]?.category ?? undefined });
+    return out;
+  }
+  const cat = target.category ?? undefined;
+  const rest = list.filter((_, i) => i !== from);
+  let to = rest.length;
+  for (let i = rest.length - 1; i >= 0; i--) {
+    if ((rest[i].category ?? null) === (cat ?? null)) {
+      to = i + 1;
+      break;
+    }
+  }
+  const out = [...rest];
+  out.splice(to, 0, { ...moved, category: cat });
+  return out;
+}
+
 /** 快速添加日期前缀解析（滴答清单惯例，2026-12-08 用户需求「参考滴答清单
  *  添加界面逻辑」）：「今天 / 明天 / 后天 / 大后天 / M月D日」前缀指定目标日
  *  （中文无空格习惯，前缀后直接接任务文本），其余为任务文本；无前缀回落

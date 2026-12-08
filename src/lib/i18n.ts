@@ -1699,6 +1699,7 @@ export const EN: Record<string, string> = {
   "把名称里的数字 [加/减/乘/除] [2]": "Numbers [add/subtract/multiply/divide] [2]",
   "把名称里的日期统一成 [2026-11-07]": "Unify dates to [2026-11-07]",
   "添加": "Add",
+  "修改": "Edit",
   "替换": "Replace",
   "只改主名": "Main name only",
   "保留 .docx 等扩展名不动": "Keeps extensions like .docx untouched",

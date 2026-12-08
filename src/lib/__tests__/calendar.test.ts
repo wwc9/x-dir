@@ -13,10 +13,12 @@ import {
   lunarLine,
   lunarSubtitle,
   monthMatrix,
+  calMoveEntry,
   parseQuickTask,
   rangeKeys,
   rangeStats,
   weekRangeContaining,
+  type WorkEntry,
   type Worklog,
 } from "../calendar";
 
@@ -168,6 +170,34 @@ describe("parseQuickTask（快速添加日期前缀解析）", () => {
       date: "2026-12-08",
       text: "",
     });
+  });
+});
+
+describe("calMoveEntry（右栏任务行移动/跨组拖拽）", () => {
+  const wl: WorkEntry[] = [
+    { text: "a", status: "todo", category: "work" },
+    { text: "b", status: "todo" },
+    { text: "c", status: "todo", category: "work" },
+    { text: "d", status: "todo" },
+  ];
+
+  it("row 目标：移到目标行位并随目标行分类", () => {
+    const next = calMoveEntry(wl, 0, { kind: "row", index: 3 });
+    expect(next.map((x) => x.text)).toEqual(["b", "c", "a", "d"]);
+    expect(next[2].category).toBeUndefined(); // a 插到目标行 d 之前并随其归未分类
+  });
+  it("cat 目标：移入该分类并落其条目末尾", () => {
+    const next = calMoveEntry(wl, 1, { kind: "cat", category: "work" });
+    expect(next.map((x) => x.text)).toEqual(["a", "c", "b", "d"]);
+    expect(next[2].category).toBe("work");
+  });
+  it("cat 目标该分类无条目 = 追加到末尾", () => {
+    const next = calMoveEntry(wl, 0, { kind: "cat", category: "personal" });
+    expect(next[next.length - 1]).toEqual({ text: "a", status: "todo", category: "personal" });
+  });
+  it("目标行为自身 / from 越界 = 原样返回", () => {
+    expect(calMoveEntry(wl, 1, { kind: "row", index: 1 })).toBe(wl);
+    expect(calMoveEntry(wl, 9, { kind: "row", index: 0 })).toBe(wl);
   });
 });
 
