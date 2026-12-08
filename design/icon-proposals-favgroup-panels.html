@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新建分组 & 面板显示 · 图标三案预览</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: light-dark(#e9ecf1, #161616);
+    color: light-dark(#171d26, #d4d4d4);
+    font: 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    transition: background .15s, color .15s;
+  }
+  .page { max-width: 980px; margin: 0 auto; }
+  header.top { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; flex-wrap: wrap; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .modeswitch { display: inline-flex; gap: 2px; background: light-dark(#f0f2f5, #3a3a3a); border-radius: 999px; padding: 2px; }
+  .modeswitch button {
+    border: 0; background: transparent; color: light-dark(#66707e, #8f8f8f);
+    font: inherit; font-size: 12px; padding: 3px 12px; border-radius: 999px; cursor: pointer;
+  }
+  .modeswitch button.on { background: light-dark(#3574f0, #5c9dff); color: #fff; }
+  .hint { color: light-dark(#66707e, #8f8f8f); font-size: 12px; margin: 0 0 20px; }
+  .hint b { color: light-dark(#171d26, #d4d4d4); font-weight: 500; }
+
+  /* ── X-Dir 产品 token（与应用 index.css 同值，浅/深经 light-dark 双锚点）── */
+  .xd {
+    --np-surface: light-dark(#ffffff, #2b2b2b);
+    --np-surface-2: light-dark(#f0f2f5, #3a3a3a);
+    --np-fg: light-dark(#171d26, #d4d4d4);
+    --np-muted: light-dark(#66707e, #8f8f8f);
+    --np-accent: light-dark(#3574f0, #5c9dff);
+    --np-hover: light-dark(rgba(26,33,41,.055), rgba(255,255,255,.07));
+    --np-hairline: light-dark(rgba(16,24,40,.06), rgba(255,255,255,.08));
+    --np-radius: 6px;
+    --np-pane: 10px;
+  }
+  .xd svg { display: block; }
+
+  .proposal { margin-bottom: 28px; }
+  .p-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .p-head h2 { font-size: 14px; font-weight: 600; margin: 0; }
+  .p-head .tag {
+    font-size: 11px; color: var(--np-accent, light-dark(#3574f0,#5c9dff));
+    background: color-mix(in srgb, var(--np-accent, light-dark(#3574f0,#5c9dff)) 12%, transparent);
+    border-radius: 999px; padding: 1px 10px;
+  }
+  .p-head .cur { font-size: 11px; color: light-dark(#66707e, #8f8f8f); }
+  .mocks { display: flex; gap: 14px; align-items: stretch; flex-wrap: wrap; }
+
+  /* ── 收藏夹卡 mock ── */
+  .favcard {
+    background: var(--np-surface); border-radius: var(--np-pane);
+    padding: 8px 6px 6px; width: 252px; flex: none;
+    display: flex; flex-direction: column; gap: 1px;
+  }
+  .fav-h { display: flex; align-items: center; padding: 0 2px 4px; }
+  .fav-h .t { font-weight: 600; font-size: 13px; }
+  .fav-h .acts { display: flex; gap: 2px; margin-left: auto; }
+  .sbtn {
+    width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+    border: 0; background: transparent; border-radius: var(--np-radius);
+    color: var(--np-muted); cursor: pointer; padding: 0;
+  }
+  .sbtn svg { width: 14px; height: 14px; }
+  .sbtn:hover { background: var(--np-hover); color: var(--np-accent); }
+  .sbtn.cand { position: relative; }
+  .sbtn.cand:hover { background: color-mix(in srgb, var(--np-accent) 14%, transparent); }
+  .cand-dot::after {
+    content: ""; position: absolute; top: 1px; right: 1px; width: 6px; height: 6px;
+    border-radius: 999px; background: var(--np-accent);
+  }
+  .grow { flex: 1 1 320px; min-width: 300px; }
+  .grp { display: flex; align-items: center; gap: 7px; height: 24px; padding: 0 8px;
+         font-size: 13px; color: var(--np-muted); border-radius: var(--np-radius); }
+  .grp .chev { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; }
+  .grp .chev svg { width: 12px; height: 12px; }
+  .grp .cnt { font-size: 11px; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .item { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px;
+          border-radius: var(--np-radius); font-size: 13px; }
+  .item .ic { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;
+              color: var(--np-muted); }
+  .item .ic svg { width: 16px; height: 16px; }
+
+  /* ── 顶栏 mock ── */
+  .tb {
+    background: var(--np-surface); border-radius: var(--np-pane);
+    height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 10px;
+  }
+  .logo { display: grid; grid-template-columns: repeat(3, 1fr); width: 22px; height: 22px;
+          border-radius: 4px; overflow: hidden; margin-right: 2px; flex: none; }
+  .logo i { background: var(--c); }
+  .logo i:nth-child(1) { --c: #2f6ae8; } .logo i:nth-child(2) { --c: #3b82e8; }
+  .logo i:nth-child(3) { --c: #55a0ef; } .logo i:nth-child(4) { --c: #4a92ec; }
+  .logo i:nth-child(5) { --c: #64a8f5; } .logo i:nth-child(6) { --c: #7db9f8; }
+  .logo i:nth-child(7) { --c: #6cb0f6; } .logo i:nth-child(8) { --c: #93c6fa; }
+  .logo i:nth-child(9) { --c: #b4d8fc; }
+  .brand { font-weight: 600; font-size: 13px; margin-right: 8px; }
+  .sep { width: 1px; height: 14px; margin: 0 5px; background: color-mix(in srgb, var(--np-fg) 22%, transparent); flex: none; }
+  .tbtn {
+    width: 28px; height: 24px; display: flex; align-items: center; justify-content: center;
+    border: 0; background: transparent; border-radius: var(--np-radius);
+    color: var(--np-fg); cursor: pointer; padding: 0; position: relative; flex: none;
+  }
+  .tbtn svg { width: 14px; height: 14px; }
+  .tbtn:hover { background: var(--np-hover); }
+  .tbtn.cand:hover { background: color-mix(in srgb, var(--np-accent) 14%, transparent); color: var(--np-accent); }
+  .tb .fill { flex: 1; }
+  .winb { width: 32px; height: 24px; display: flex; align-items: center; justify-content: center;
+          border: 0; background: transparent; border-radius: var(--np-radius);
+          color: var(--np-fg); cursor: pointer; padding: 0; }
+  .winb svg { width: 14px; height: 14px; }
+  .winb.close:hover { background: #e81123; color: #fff; }
+
+  /* ── 图标铭牌 ── */
+  .plates { display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .plate {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--np-surface); border-radius: var(--np-pane); padding: 8px 14px 8px 10px;
+  }
+  .plate .big {
+    width: 34px; height: 34px; border-radius: 8px; background: var(--np-surface-2);
+    display: flex; align-items: center; justify-content: center; color: var(--np-fg);
+  }
+  .plate .big svg { width: 20px; height: 20px; }
+  .plate .nm { font-size: 12px; font-weight: 500; }
+  .plate .ds { font-size: 11px; color: var(--np-muted); max-width: 300px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1>新建分组 & 面板显示 · 图标三案</h1>
+    <div class="modeswitch" id="modeswitch">
+      <button data-m="" class="on">跟随系统</button>
+      <button data-m="light">浅色</button>
+      <button data-m="dark">深色</button>
+    </div>
+  </header>
+  <p class="hint">图标均已按 <b>14px 按钮档</b> 放进真实语境（收藏夹卡头 / 顶栏左段），悬停可看 hover 态；角标蓝点 = 提案落位。回复 <b>方案 A / B / C</b> 即可，也可混搭（如「新建分组用 A、面板显示用 C」）。全部候选均在项目 lucide-react 现有图标集内，选定后<b>无新增依赖</b>。</p>
+
+  <!-- ═══════════ 现状对照 ═══════════ -->
+  <section class="proposal xd">
+    <div class="p-head"><h2>现状（对照基准）</h2><span class="cur">Folders / LayoutPanelLeft</span></div>
+    <div class="mocks">
+      <div class="favcard">
+        <div class="fav-h">
+          <span class="t">收藏夹</span>
+          <div class="acts">
+            <button class="sbtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></button>
+            <button class="sbtn cand"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2.5a1.5 1.5 0 0 1 1.2.6l.6.8a1.5 1.5 0 0 0 1.2.6z"></path><path d="M3 8.268a2 2 0 0 0-1 1.738V19a2 2 0 0 0 2 2h11a2 2 0 0 0 1.732-1"></path></svg></button>
+            <button class="sbtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v6"></path><path d="M15 10H9"></path><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"></path></svg></button>
+            <button class="sbtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button>
+          </div>
+        </div>
+        <div class="grp"><span class="chev"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></span>项目资料<span class="cnt">12</span></div>
+        <div class="item"><span class="ic"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"></path><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"></path><path d="M3 5a2 2 0 0 0 2 2h3"></path><path d="M3 3v13a2 2 0 0 0 2 2h3"></path></svg></span>审计底稿</div>
+        <div class="item"><span class="ic"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"></path><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"></path><path d="M3 5a2 2 0 0 0 2 2h3"></path><path d="M3 3v13a2 2 0 0 0 2 2h3"></path></svg></span>合同扫描</div>
+      </div>
+      <div class="grow"><div class="tb">
+        <span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="brand">X-Dir</span>
+        <span class="sep"></span>
+        <button class="tbtn" data-tip="浏览记录"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg></button>
+        <button class="tbtn" data-tip="窗格布局预设"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="7" x="3" y="3" rx="1"></rect><rect width="9" height="7" x="3" y="14" rx="1"></rect><rect width="5" height="7" x="16" y="14" rx="1"></rect></svg></button>
+        <button class="tbtn cand" title="面板显示（现状 LayoutPanelLeft）"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="18" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect></svg></button>
+        <span class="sep"></span>
+        <button class="tbtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></button>
+        <button class="tbtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"></path><circle cx="12" cy="13" r="3"></circle></svg></button>
+        <button class="tbtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M12 11h4"></path><path d="M12 16h4"></path><path d="M8 11h.01"></path><path d="M8 16h.01"></path></svg></button>
+        <span class="fill"></span>
+        <button class="tbtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
+        <span class="sep"></span>
+        <button class="winb"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path></svg></button>
+        <button class="winb"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"></rect></svg></button>
+        <button class="winb close"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button>
+      </div></div>
+    </div>
+    <div class="plates">
+      <div class="plate"><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2.5a1.5 1.5 0 0 1 1.2.6l.6.8a1.5 1.5 0 0 0 1.2.6z"></path><path d="M3 8.268a2 2 0 0 0-1 1.738V19a2 2 0 0 0 2 2h11a2 2 0 0 0 1.732-1"></path></svg></span><div><div class="nm">Folders（现用）</div><div class="ds">双叠文件夹——与「收藏/添加」钮的文件夹语汇有重叠</div></div></div>
+      <div class="plate"><span class="big"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="18" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect></svg></span><div><div class="nm">LayoutPanelLeft（现用）</div><div class="ds">左面板+右两块——与「窗格布局预设」LayoutTemplate 形近，易混</div></div></div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 提案模板（A/B/C 由脚本回填） ═══════════ -->
+  <template id="tpl">
+    <section class="proposal xd">
+      <div class="p-head"><h2></h2><span class="tag"></span><span class="cur"></span></div>
+      <div class="mocks">
+        <div class="favcard">
+          <div class="fav-h">
+            <span class="t">收藏夹</span>
+            <div class="acts">
+              <button class="sbtn" title="过滤收藏"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></button>
+              <button class="sbtn cand cand-dot" title="新建分组（提案落位）"></button>
+              <button class="sbtn" title="添加当前文件夹"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v6"></path><path d="M15 10H9"></path><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"></path></svg></button>
+              <button class="sbtn" title="关闭收藏夹"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button>
+            </div>
+          </div>
+          <div class="grp"><span class="chev"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></span>项目资料<span class="cnt">12</span></div>
+          <div class="item"><span class="ic"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"></path><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"></path><path d="M3 5a2 2 0 0 0 2 2h3"></path><path d="M3 3v13a2 2 0 0 0 2 2h3"></path></svg></span>审计底稿</div>
+          <div class="item"><span class="ic"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"></path><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"></path><path d="M3 5a2 2 0 0 0 2 2h3"></path><path d="M3 3v13a2 2 0 0 0 2 2h3"></path></svg></span>合同扫描</div>
+        </div>
+        <div class="grow"><div class="tb">
+          <span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="brand">X-Dir</span>
+          <span class="sep"></span>
+          <button class="tbtn" title="浏览记录"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg></button>
+          <button class="tbtn" title="窗格布局预设"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="7" x="3" y="3" rx="1"></rect><rect width="9" height="7" x="3" y="14" rx="1"></rect><rect width="5" height="7" x="16" y="14" rx="1"></rect></svg></button>
+          <button class="tbtn cand cand-dot" title="面板显示（提案落位）"></button>
+          <span class="sep"></span>
+          <button class="tbtn" title="全盘搜索"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></button>
+          <button class="tbtn" title="截图"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"></path><circle cx="12" cy="13" r="3"></circle></svg></button>
+          <button class="tbtn" title="剪贴板历史"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M12 11h4"></path><path d="M12 16h4"></path><path d="M8 11h.01"></path><path d="M8 16h.01"></path></svg></button>
+          <span class="fill"></span>
+          <button class="tbtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
+          <span class="sep"></span>
+          <button class="winb"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path></svg></button>
+          <button class="winb"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"></rect></svg></button>
+          <button class="winb close"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button>
+        </div></div>
+      </div>
+      <div class="plates">
+        <div class="plate"><span class="big fav-icon"></span><div><div class="nm fav-nm"></div><div class="ds fav-ds"></div></div></div>
+        <div class="plate"><span class="big pan-icon"></span><div><div class="nm pan-nm"></div><div class="ds pan-ds"></div></div></div>
+      </div>
+    </section>
+  </template>
+
+  <div id="proposals"></div>
+</div>
+
+<script>
+  // lucide 24×24 标准骨架（stroke currentColor / width 2 / round）
+  const S = (inner) =>
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + inner + "</svg>";
+  const ICONS = {
+    group: S('<path d="M3 7V5c0-1.1.9-2 2-2h2"></path><path d="M17 3h2c1.1 0 2 .9 2 2v2"></path><path d="M21 17v2c0 1.1-.9 2-2 2h-2"></path><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"></path><rect width="7" height="5" x="7" y="7" rx="1"></rect><rect width="7" height="5" x="10" y="12" rx="1"></rect>'),
+    eye: S('<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle>'),
+    layers: S('<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path>'),
+    dashboard: S('<rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect>'),
+    tags: S('<path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z"></path><path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2 2 0 0 0 3.191.193"></path><circle cx="10.5" cy="6.5" r=".5" fill="currentColor"></circle>'),
+    panelleft: S('<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path>'),
+  };
+  const SETS = [
+    {
+      name: "方案 A", tag: "语义直给", cur: "Group / Eye",
+      fav: { icon: "group", nm: "新建分组 → Group", ds: "两个形状圈成一「组」，lucide 语义即成组；与收藏夹的文件夹语汇脱钩，一眼是「组织/分组」而非「目录」" },
+      pan: { icon: "eye", nm: "面板显示 → Eye", ds: "四开关的本质是「显示/隐藏」，眼睛是最直觉的显隐符号；与布局预设（LayoutTemplate）彻底区分" },
+    },
+    {
+      name: "方案 B", tag: "几何同族", cur: "Layers / LayoutDashboard",
+      fav: { icon: "layers", nm: "新建分组 → Layers", ds: "层叠 = 归组分层；矩形几何语言与顶栏布局类图标同族，克制不抢眼" },
+      pan: { icon: "dashboard", nm: "面板显示 → LayoutDashboard", ds: "四块均分面板 = 导航树/收藏/暂存/方案栏的「多面板」总览；与布局预设的三块构图相异，不易混" },
+    },
+    {
+      name: "方案 C", tag: "管理隐喻", cur: "Tags / PanelLeft",
+      fav: { icon: "tags", nm: "新建分组 → Tags", ds: "命名分组本质是给收藏打标签归堆；标签角 = 分类管理的通用隐喻，且与颜色标记（色点）语义呼应" },
+      pan: { icon: "panelleft", nm: "面板显示 → PanelLeft", ds: "侧面板 + 分栏 = 「面板显隐」直译；极简单形在 14px 下识别度最高" },
+    },
+  ];
+  const tpl = document.getElementById("tpl");
+  const host = document.getElementById("proposals");
+  for (const set of SETS) {
+    const node = tpl.content.cloneNode(true);
+    node.querySelector("h2").textContent = set.name;
+    node.querySelector(".tag").textContent = set.tag;
+    node.querySelector(".cur").textContent = set.cur;
+    node.querySelector(".sbtn.cand").innerHTML = ICONS[set.fav.icon];
+    node.querySelector(".tbtn.cand").innerHTML = ICONS[set.pan.icon];
+    node.querySelector(".fav-icon").innerHTML = ICONS[set.fav.icon];
+    node.querySelector(".fav-nm").textContent = set.fav.nm;
+    node.querySelector(".fav-ds").textContent = set.fav.ds;
+    node.querySelector(".pan-icon").innerHTML = ICONS[set.pan.icon];
+    node.querySelector(".pan-nm").textContent = set.pan.nm;
+    node.querySelector(".pan-ds").textContent = set.pan.ds;
+    host.appendChild(node);
+  }
+
+  // 主题切换：color-scheme 驱动 light-dark() 全量换肤
+  const sw = document.getElementById("modeswitch");
+  sw.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    document.documentElement.style.colorScheme = b.dataset.m;
+    sw.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  });
+</script>
+</body>
+</html>
