@@ -251,10 +251,11 @@ export function SettingsPanel() {
     );
   };
 
-  /** 剪贴板历史总开关：落盘 + 热键重注册 + 监听启停 */
+  /** 剪贴板历史总开关：落盘 + 热键重注册 + 监听启停；关闭时收起剪贴板浮窗 */
   const applyClipEnabled = (enabled: boolean) => {
     s.update({ cliphistEnabled: enabled });
     const st = useSettings.getState();
+    if (!enabled) void api.cliphistHide().catch(() => undefined);
     void api
       .hotkeysSync(hotkeySpecs(st))
       .catch((e) => useUi.getState().toast(t("剪贴板热键未生效：{e}", { e: String(e) }), "error"));
@@ -860,7 +861,7 @@ export function SettingsPanel() {
         )}
         {tab === "shot" && (
           <>
-            <SetRow label={t("截图快捷键")} desc={t("系统级全局热键，X-Dir 运行时任意界面可按（含游戏等全屏应用除外）")}>
+            <SetRow label={t("启用截图")} desc={t("关闭后停用截图功能：全局热键失效，顶栏入口隐藏")}>
               <Switch
                 checked={s.shotEnabled}
                 onChange={(e) => applyShotHotkey(e.currentTarget.checked, s.shotHotkey)}
@@ -874,11 +875,16 @@ export function SettingsPanel() {
                 value={s.shotHotkey}
                 disabled={!s.shotEnabled}
                 onApply={(h) => applyShotHotkey(s.shotEnabled, h)}
-                notify={(msg) => useUi.getState().toast(msg, "error")}
+                notify={(msg) => useUi.getState().toast(t("截图热键未生效：{e}", { e: String(msg) }), "error")}
               />
             </SetRow>
             <SetRow label={t("立即试一次")} desc={t("直接开始一次截图（等同按下全局热键）")}>
-              <Button minimal size="small" onClick={() => void api.shotBegin().catch(() => undefined)}>
+              <Button
+                minimal
+                size="small"
+                disabled={!s.shotEnabled}
+                onClick={() => void api.shotBegin().catch(() => undefined)}
+              >
                 {t("截图…")}
               </Button>
             </SetRow>

@@ -126,6 +126,7 @@ export function TitleBar() {
   // 截图/剪贴板热键键位（tooltip 键帽随设置实时跟随）
   const shotEnabled = useSettings((s) => s.shotEnabled);
   const shotHotkey = useSettings((s) => s.shotHotkey);
+  const cliphistEnabled = useSettings((s) => s.cliphistEnabled);
   const cliphistHotkey = useSettings((s) => s.cliphistHotkey);
   // 全盘搜索唯一快捷键（2026-11-27 应用内 Ctrl+Shift+F 退役）= 系统级热键，可录制
   const gsearchHotkey = useSettings((s) => s.gsearchHotkey);
@@ -500,34 +501,39 @@ export function TitleBar() {
       />
 
       {/* 截图（2026-11-06）：与系统热键同效——定格光标所在显示器并打开覆盖窗；
-          按钮不受 shotEnabled 门控（热键可关，手动入口常开），键帽只在热键
-          启用时展示当前键位 */}
-      <Button
-        minimal
-        size="small"
-        icon={ic(Camera)}
-        data-tb="tb-camera"
-        aria-label={t("截图")}
-        data-tip={t("截图")} data-kbd={shotEnabled ? shotHotkey : undefined}
-        onClick={() => {
-          void api.shotBegin().catch((e) => useUi.getState().toast(String(e), "error"));
-        }}
-      />
+          2026-12-08 用户需求「设置增加启用/关闭开关」：shotEnabled 关闭 = 按钮
+          与更多菜单项一并隐藏（热键同步失效），键帽只在热键启用时展示键位 */}
+      {shotEnabled && (
+        <Button
+          minimal
+          size="small"
+          icon={ic(Camera)}
+          data-tb="tb-camera"
+          aria-label={t("截图")}
+          data-tip={t("截图")} data-kbd={shotEnabled ? shotHotkey : undefined}
+          onClick={() => {
+            void api.shotBegin().catch((e) => useUi.getState().toast(String(e), "error"));
+          }}
+        />
+      )}
 
       {/* 剪贴板历史（2026-11-06）：与系统热键同入口的开/关浮窗；开 = 抓主窗
           为粘贴目标、光标显示器居中上屏，已开 = 收浮窗。2026-12-08「3个3个
-          一组」归入搜索与捕获组第三钮 */}
-      <Button
-        minimal
-        size="small"
-        icon={ic(ClipboardList)}
-        data-tb="tb-clipboard"
-        aria-label={t("剪贴板历史")}
-        data-tip={t("剪贴板历史")} data-kbd={cliphistHotkey}
-        onClick={() => {
-          void api.cliphistToggle().catch((e) => useUi.getState().toast(String(e), "error"));
-        }}
-      />
+          一组」归入搜索与捕获组第三钮；cliphistEnabled 关闭 = 按钮与更多
+          菜单项一并隐藏（监听与热键同步停用，浮窗收起） */}
+      {cliphistEnabled && (
+        <Button
+          minimal
+          size="small"
+          icon={ic(ClipboardList)}
+          data-tb="tb-clipboard"
+          aria-label={t("剪贴板历史")}
+          data-tip={t("剪贴板历史")} data-kbd={cliphistHotkey}
+          onClick={() => {
+            void api.cliphistToggle().catch((e) => useUi.getState().toast(String(e), "error"));
+          }}
+        />
+      )}
 
       {/* 语义分组分隔：搜索与捕获组 | 会话工具组（2026-11-14 用户定案 3/3/3，
           2026-12-08「3个3个一组」回正；data-tb=tb-sep-sess 随会话组清空同收
@@ -709,7 +715,7 @@ export function TitleBar() {
                 />
               )}
               {tbHidden("gsearch") && <MenuDivider />}
-              {tbHidden("camera") && (
+              {tbHidden("camera") && shotEnabled && (
                 <MenuItem
                   icon={ic(Camera)}
                   text={t("截图")}
@@ -719,7 +725,7 @@ export function TitleBar() {
                   }}
                 />
               )}
-              {tbHidden("clipboard") && (
+              {tbHidden("clipboard") && cliphistEnabled && (
                 <MenuItem
                   icon={ic(ClipboardList)}
                   text={t("剪贴板历史")}
