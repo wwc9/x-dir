@@ -2314,44 +2314,6 @@ body.np-col-resizing .np-menued-grip::after {
   color: var(--np-danger);
   background: var(--np-hover);
 }
-/* 折叠态标题钮（C2）：点击弹飞出面板 */
-.np-fav-foldtitle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--np-font-ui);
-  color: var(--np-fg);
-}
-.np-fav-foldtitle:hover {
-  color: var(--np-accent);
-}
-/* 折叠态飞出面板（C2）：右侧锚定的收藏清单，行点击跳转/定位 */
-.np-fav-flyout {
-  position: fixed;
-  z-index: 90;
-  width: 272px;
-  background: var(--np-surface);
-  border: 1px solid var(--np-border);
-  border-radius: var(--np-radius-pane);
-  box-shadow: var(--np-shadow-float);
-  padding: 6px;
-}
-.np-fav-flyout-h {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px;
-  padding: 2px 4px 4px 6px;
-  font-size: var(--np-font-ui);
-  color: var(--np-muted);
-}
-.np-fav-flyout-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-height: 60vh;
-  overflow-y: auto;
-}
 .np-fav-list {
   flex: 1;
   min-height: 0;
@@ -2536,16 +2498,6 @@ html.nofx-anim .np-pane.np-pane-enter {
   font-size: var(--np-font-ui);
   color: var(--np-muted);
   flex: 0 0 auto;
-}
-/* 折叠卡计数徽标（2026-12-08 两卡各自折叠）：标题旁 muted 小胶囊 */
-.np-side-count {
-  font-size: var(--np-font-sm);
-  background: var(--np-surface-2);
-  border-radius: var(--np-radius-pill);
-  padding: 1px 7px;
-}
-.np-side-count-warn {
-  color: var(--np-danger);
 }
 /* 标题行右端操作组：保存 / 另存为新方案 / 折叠（2026-10-12 自第二行并入标题行，
    与导航树头同构，两卡标题行高随之对齐） */

@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpDown,
   BookmarkPlus,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Eraser,
   FolderInput,
@@ -297,7 +295,7 @@ function useShelfSel(items: string[]) {
 /** 暂存区（侧边栏下半）：临时拖放文件/文件夹，用到时拖出到目标窗格。
  *  拖入 = OLE 落点分流（oleDispatch 命中 [data-shelf] 即入库，Explorer 拖入同管线）；
  *  拖出 = 行拖起走同一 startDrag 管线，落窗格即移动，effect ≠ none 视为已取走并移出暂存。 */
-function Shelf({ folded }: { folded: boolean }) {
+function Shelf() {
   const t = useT();
   const items = useSettings((s) => s.staging);
   const realIcons = useSettings((s) => s.realIcons);
@@ -329,24 +327,19 @@ function Shelf({ folded }: { folded: boolean }) {
   }, [point]);
 
   return (
-    <div
-      ref={ref}
-      className={`np-shelf${over ? " on" : ""}`}
-      style={folded ? { flex: "0 0 auto" } : undefined}
-      data-shelf
-    >
+    <div ref={ref} className={`np-shelf${over ? " on" : ""}`} data-shelf>
       <div className="np-side-h">
+        {/* 关闭钮（2026-12-08 用户需求「三个按钮图标统一，找关闭按钮」）：点击
+            整卡隐藏消失，顶栏「暂存区」独立开关开回 */}
         <button
           className="np-side-add"
-          aria-label={t(folded ? "展开暂存区" : "收起暂存区")}
-          data-tip={t(folded ? "展开暂存区" : "收起暂存区")}
-          onClick={() => useSettings.getState().update({ shelfCollapsed: !folded })}
+          aria-label={t("关闭暂存区")}
+          data-tip={t("关闭暂存区（顶栏「暂存区」开关可再开启）")}
+          onClick={() => useSettings.getState().update({ shelfVisible: false })}
         >
-          <AppIcon icon={folded ? ChevronDown : ChevronUp} size={DENSITY.iconSm} />
+          <AppIcon icon={X} size={DENSITY.iconSm} />
         </button>
         <span className="np-shelf-title">{t("暂存区")}</span>
-        {folded && <span className="np-side-count">{items.length}</span>}
-        {!folded && (
         <div className="np-side-actions">
           {/* 拖出语义切换（2026-10-21 定案 · 方案 F 滑块式双图标分段，替换原双段
               文字分段）：thumb 滑块平移指示当前态，folder-input = 移动、copy = 复制，
@@ -396,9 +389,8 @@ function Shelf({ folded }: { folded: boolean }) {
             <AppIcon icon={Trash2} size={DENSITY.iconSm} />
           </button>
         </div>
-        )}
       </div>
-      {!folded && (items.length === 0 ? (
+      {items.length === 0 ? (
         <div className="np-shelf-empty">
           <div className="np-shelf-empty-badge">
             <AppIcon icon={Inbox} size={DENSITY.iconLg} />
@@ -450,7 +442,7 @@ function Shelf({ folded }: { folded: boolean }) {
             );
           })}
         </div>
-      ))}
+      )}
       {/* 拖放语义徽标（2026-11-25）：与窗格落点徽标同款 accent pill，居中暂存卡 */}
       {over && (
         <span className="np-drop-badge">
@@ -468,18 +460,16 @@ function Shelf({ folded }: { folded: boolean }) {
  *  复制路径/重命名/移除）；B2 显示名行内重命名（只改显示名不动磁盘）；
  *  B3 失效降灰 + 一键清理（stat_paths 差集探测，30s 轮询）；
  *  C1 卡内过滤（>10 条出现过滤钮，名称/路径即时收窄）；
- *  C2 折叠态飞出面板（点击标题弹出，跳转不展开不挤占另一卡）；
  *  D1 颜色标记联动（colorTags 同源）；
  *  拖入收藏/类型图标/真图标/点击分流/悬停移除（前批既有能力保留）；
- *  fullHeight = 暂存卡折叠时收藏卡占满侧栏剩余全部高度（2026-12-08 用户
- *  需求「只有其中一个开启时占全部高度」，不再受 0.2–0.8 比例上限） */
+ *  fullHeight = 暂存卡关闭时收藏卡占满侧栏剩余全部高度（2026-12-08 用户
+ *  需求「只有其中一个开启时占全部高度」，不再受 0.2–0.8 比例上限）；
+ *  卡头关闭钮直接隐藏整卡（顶栏「收藏夹」独立开关开回） */
 function FavoritesCard({
   ratio,
-  folded,
   fullHeight,
 }: {
   ratio: number;
-  folded: boolean;
   fullHeight: boolean;
 }) {
   const t = useT();
@@ -731,39 +721,6 @@ function FavoritesCard({
     useUi.getState().openMenu(items, e.clientX, e.clientY);
   };
 
-  // ── C2 折叠态飞出面板：点击标题弹出（右侧锚定、外点/Esc 关闭），跳转
-  //     不展开不挤占另一卡 ──
-  const [flyout, setFlyout] = useState(false);
-  const flyRef = useRef<HTMLDivElement>(null);
-  const [flyPos, setFlyPos] = useState({ x: 0, y: 0 });
-  const openFlyout = () => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return;
-    const h = Math.min(favorites.length, 12) * 40 + 42;
-    setFlyPos({
-      x: Math.min(r.right + 8, Math.max(8, window.innerWidth - 272)),
-      y: Math.min(Math.max(8, r.top - 4), Math.max(8, window.innerHeight - h - 8)),
-    });
-    setFlyout(true);
-  };
-  useEffect(() => {
-    if (!flyout) return;
-    const onDown = (e: MouseEvent) => {
-      const el = e.target as Node;
-      if (flyRef.current?.contains(el) || ref.current?.contains(el)) return;
-      setFlyout(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFlyout(false);
-    };
-    window.addEventListener("mousedown", onDown, true);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("mousedown", onDown, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [flyout]);
-
   // ── A2 排序档循环钮提示 ──
   const SORT_TIPS: Record<Settings["favSort"], string> = {
     manual: t("排序：手动（拖动条目调整顺序，点击切换为按名称）"),
@@ -778,61 +735,42 @@ function FavoritesCard({
       ref={ref}
       className={`np-side-card np-favcard${over ? " on" : ""}`}
       style={
-        folded
-          ? { flex: "0 0 auto" }
-          : fullHeight
-            ? { flex: "1 1 auto", minHeight: 96 }
-            : { flex: `0 1 ${ratio * 100}%`, minHeight: 96 }
+        fullHeight
+          ? { flex: "1 1 auto", minHeight: 96 }
+          : { flex: `0 1 ${ratio * 100}%`, minHeight: 96 }
       }
       data-favcard
     >
       <div className="np-side-h">
+        {/* 关闭钮（2026-12-08 用户需求「三个按钮图标统一，找关闭按钮」）：点击
+            整卡隐藏消失，顶栏「收藏夹」独立开关开回 */}
         <button
           className="np-side-add"
-          aria-label={t(folded ? "展开收藏夹" : "收起收藏夹")}
-          data-tip={t(folded ? "展开收藏夹" : "收起收藏夹")}
-          onClick={() => useSettings.getState().update({ favCollapsed: !folded })}
+          aria-label={t("关闭收藏夹")}
+          data-tip={t("关闭收藏夹（顶栏「收藏夹」开关可再开启）")}
+          onClick={() => useSettings.getState().update({ favVisible: false })}
         >
-          <AppIcon icon={folded ? ChevronDown : ChevronUp} size={DENSITY.iconSm} />
+          <AppIcon icon={X} size={DENSITY.iconSm} />
         </button>
-        {/* 折叠态标题可点 = 飞出面板（C2）；展开态为纯标题 */}
-        {folded ? (
-          <button
-            className="np-fav-foldtitle"
-            data-tip={t("收藏夹 {n} 项（点击打开飞出面板）", { n: favorites.length })}
-            onClick={openFlyout}
-          >
-            {t("收藏夹")}
-            <span className="np-side-count">{favorites.length}</span>
-          </button>
-        ) : (
-          <span>{t("收藏夹")}</span>
-        )}
+        <span>{t("收藏夹")}</span>
         <div className="np-side-actions">
-          {!folded && (
-            <>
-              <button
-                className="np-side-add"
-                aria-label={t("过滤收藏（名称 / 路径）")}
-                data-tip={t("过滤收藏（名称 / 路径）")}
-                disabled={favorites.length <= 10}
-                onClick={() => setFilterOn((o) => !o)}
-              >
-                <AppIcon icon={Search} size={DENSITY.iconSm} />
-              </button>
-              <button
-                className="np-side-add"
-                aria-label={SORT_TIPS[favSort]}
-                data-tip={SORT_TIPS[favSort]}
-                onClick={() => useSettings.getState().update({ favSort: nextSort(favSort) })}
-              >
-                <AppIcon icon={ArrowUpDown} size={DENSITY.iconSm} />
-              </button>
-            </>
-          )}
-          {folded && missingCount > 0 && (
-            <span className="np-side-count np-side-count-warn">{missingCount}</span>
-          )}
+          <button
+            className="np-side-add"
+            aria-label={t("过滤收藏（名称 / 路径）")}
+            data-tip={t("过滤收藏（名称 / 路径）")}
+            disabled={favorites.length <= 10}
+            onClick={() => setFilterOn((o) => !o)}
+          >
+            <AppIcon icon={Search} size={DENSITY.iconSm} />
+          </button>
+          <button
+            className="np-side-add"
+            aria-label={SORT_TIPS[favSort]}
+            data-tip={SORT_TIPS[favSort]}
+            onClick={() => useSettings.getState().update({ favSort: nextSort(favSort) })}
+          >
+            <AppIcon icon={ArrowUpDown} size={DENSITY.iconSm} />
+          </button>
           <button
             className="np-side-add"
             data-tip={t("添加当前文件夹")}
@@ -849,7 +787,7 @@ function FavoritesCard({
           </button>
         </div>
       </div>
-      {!folded && filterOn && (
+      {filterOn && (
         <div className="np-fav-filter">
           <AppIcon icon={Search} size={DENSITY.iconXs} />
           <input
@@ -878,7 +816,7 @@ function FavoritesCard({
           </button>
         </div>
       )}
-      {!folded && missingCount > 0 && (
+      {missingCount > 0 && (
         <button
           className="np-fav-clean"
           data-tip={t("清除失效收藏（{n} 项）", { n: missingCount })}
@@ -888,7 +826,7 @@ function FavoritesCard({
           {t("清除失效收藏（{n} 项）", { n: missingCount })}
         </button>
       )}
-      {!folded && (favorites.length === 0 ? (
+      {favorites.length === 0 ? (
         <div className="np-fav-empty">
           <div className="np-shelf-empty-badge">
             <AppIcon icon={BookmarkPlus} size={DENSITY.iconLg} />
@@ -998,7 +936,7 @@ function FavoritesCard({
             );
           })}
         </div>
-      ))}
+      )}
       {/* 拖放落点徽标（2026-12-08 用户需求「增加拖动的组件和动效」）：与暂存区
           落点徽标同款 accent pill，居中收藏卡 */}
       {over && (
@@ -1006,55 +944,6 @@ function FavoritesCard({
           <AppIcon icon={BookmarkPlus} size={DENSITY.iconSm} />
           {t("释放加入收藏夹")}
         </span>
-      )}
-      {/* 折叠态飞出面板（C2）：右侧锚定，行点击 = 跳转/定位 */}
-      {folded && flyout && (
-        <div ref={flyRef} className="np-fav-flyout" style={{ left: flyPos.x, top: flyPos.y }}>
-          <div className="np-fav-flyout-h">
-            <span>
-              {t("收藏夹")} · {favorites.length}
-            </span>
-            <button
-              className="np-side-add"
-              data-tip={t("添加当前文件夹")}
-              onClick={() => {
-                const p = useLayout.getState().activePath();
-                if (p === THIS_PC) {
-                  useUi.getState().toast(t("“此电脑”不能加入收藏"), "error");
-                } else {
-                  useSettings.getState().addFavorite(p);
-                }
-              }}
-            >
-              <AppIcon icon={BookmarkPlus} size={DENSITY.iconSm} />
-            </button>
-          </div>
-          <div className="np-fav-flyout-list">
-            {favorites.map((f) => {
-              const spec = fileIcon(f.name, shelfEntryIsDir(f.path));
-              return (
-                <div
-                  key={f.path}
-                  className={`np-fav-item${missing.has(f.path.toLowerCase()) ? " is-missing" : ""}`}
-                  data-tip={f.path}
-                  onClick={() => {
-                    setFlyout(false);
-                    openFav(f.name, f.path);
-                  }}
-                >
-                  <span className="np-fav-item-l1">
-                    <AppIcon
-                      icon={spec.icon}
-                      size={DENSITY.iconMd}
-                      colorVar={spec.colorVar}
-                    />
-                    <span className="np-fav-name">{f.name}</span>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
       )}
     </div>
   );
@@ -1067,10 +956,10 @@ export function Sidebar() {
   const t = useT();
   // 宽度/折叠/上下分割集中存 settings（2026-10-12 配置集中化）；拖动经本地态实时反馈、松手提交
   const savedWidth = useSettings((s) => s.sidebarWidth);
-  // 两卡各自折叠（2026-12-08 用户需求「收藏夹和暂存区各自支持折叠收起」）：
-  // 折叠卡只保留标题行，空间让给另一卡；任一折叠时上下分割把手隐藏（比例失义）
-  const favFolded = useSettings((s) => s.favCollapsed);
-  const shelfFolded = useSettings((s) => s.shelfCollapsed);
+  // 两卡独立显隐（2026-12-08 用户需求「收藏夹和暂存区的开关是独立的」）：
+  // 顶栏两枚开关各管各卡，卡头关闭钮直接隐藏；只剩一张时其占满全部高度
+  const favVisible = useSettings((s) => s.favVisible);
+  const shelfVisible = useSettings((s) => s.shelfVisible);
   const savedRatio = useSettings((s) => s.sideSplitRatio);
   const [dragW, setDragW] = useState<number | null>(null);
   const dragWRef = useRef<number | null>(null);
@@ -1153,15 +1042,16 @@ export function Sidebar() {
 
   return (
     <aside ref={asideRef} className="np-sidebar" style={{ flexBasis: width }}>
-      {/* 只剩一张卡展开时占满侧栏全部高度（折叠卡为固定标题行） */}
-      <FavoritesCard
-        ratio={favFolded ? 0 : ratio}
-        folded={favFolded}
-        fullHeight={shelfFolded}
-      />
+      {/* 两卡独立显隐（2026-12-08 用户需求「开关是独立的」）：只剩一张时其
+          占满侧栏全部高度；分割把手仅在两卡同显时出现 */}
+      {favVisible && (
+        <FavoritesCard
+          ratio={shelfVisible ? ratio : 0}
+          fullHeight={!shelfVisible}
+        />
+      )}
 
-      {/* 任一卡折叠时上下分割把手隐藏（折叠卡 flex 已退化为固定标题行，比例失义） */}
-      {!favFolded && !shelfFolded && (
+      {favVisible && shelfVisible && (
         <div
           className="np-side-split"
           onMouseDown={startSplit}
@@ -1169,7 +1059,7 @@ export function Sidebar() {
         />
       )}
 
-      <Shelf folded={shelfFolded} />
+      {shelfVisible && <Shelf />}
 
       <div className="np-side-resize" onMouseDown={startResize} data-tip={t("拖动调整宽度")} />
     </aside>

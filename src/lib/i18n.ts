@@ -2203,12 +2203,14 @@ export const EN: Record<string, string> = {
     "Drag files or folders here, or open a folder and click “Add current folder” above.",
   "释放加入收藏夹": "Release to add to favorites",
   "已收藏 {n} 项": "Added {n} items to favorites",
-  "显示/隐藏收藏夹与暂存区（侧栏）": "Show/hide the favorites & staging sidebar",
-  "收藏夹与暂存区": "Favorites & staging",
-  "展开收藏夹": "Expand favorites",
-  "收起收藏夹": "Collapse favorites",
-  "展开暂存区": "Expand staging",
-  "收起暂存区": "Collapse staging",
+  "显示/隐藏收藏夹": "Show/hide favorites",
+  "显示/隐藏暂存区": "Show/hide staging",
+  "关闭收藏夹": "Close favorites",
+  "关闭暂存区": "Close staging",
+  "关闭收藏夹（顶栏「收藏夹」开关可再开启）":
+    "Close favorites (reopen from the toolbar switch)",
+  "关闭暂存区（顶栏「暂存区」开关可再开启）":
+    "Close staging (reopen from the toolbar switch)",
   // ── 收藏夹增强管理（2026-12-08 方案 A1/A2/B1/B2/B3/C1/C2/D1）──
   "排序：手动（拖动条目调整顺序，点击切换为按名称）":
     "Sort: manual (drag to reorder; click to switch to by name)",
@@ -2221,7 +2223,6 @@ export const EN: Record<string, string> = {
   "清除失效收藏（{n} 项）": "Remove {n} missing favorites",
   "已移除失效收藏 {n} 项": "Removed {n} missing favorites",
   "重命名收藏": "Rename favorite",
-  "收藏夹 {n} 项（点击打开飞出面板）": "{n} favorites (click to open the flyout panel)",
   "向左滑动": "Scroll left",
   "向右滑动": "Scroll right",
   "当前方案（改动后用保存钮覆盖）":

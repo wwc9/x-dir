@@ -17,15 +17,16 @@ import {
   ClipboardList,
   Copy,
   Ellipsis,
+  FolderBookmark,
   FolderOpen,
   FolderTree,
   History,
   Info,
+  Inbox,
   Languages,
   LayoutTemplate,
   Minus,
   Moon,
-  PanelsLeftBottom,
   PanelsTopLeft,
   WandSparkles,
   Search,
@@ -96,8 +97,9 @@ export function TitleBar() {
   // 布局方案条带开合（2026-12-08 二轮用户需求「方案栏类似导航栏：顶栏按钮开合，
   // 默认开启；栏尾折叠钮同开关」，与导航树钮同一交互范式）
   const stripVisible = useSettings((s) => s.schemeStripVisible);
-  // 收藏夹+暂存区侧栏整体开合（2026-12-08 用户需求「顶栏一个按钮开启关闭」）
-  const sidebarVisible = useSettings((s) => s.sidebarVisible);
+  // 收藏夹/暂存卡独立开关（2026-12-08 用户需求「开关是独立的」）
+  const favVisible = useSettings((s) => s.favVisible);
+  const shelfVisible = useSettings((s) => s.shelfVisible);
   const recentFolders = useSettings((s) => s.recentFolders);
   const theme = useSettings((s) => s.theme);
   const uiZoom = useSettings((s) => s.uiZoom);
@@ -328,20 +330,33 @@ export function TitleBar() {
       {/* 收藏夹顶栏弹层已取消（2026-12-08 用户需求「顶栏的收藏夹功能取消」）：
           收藏夹主位在左侧栏（拖入即收藏、文件定位/文件夹导航），顶栏不再重复 */}
 
-      {/* 收藏夹+暂存区侧栏开关（2026-12-08 用户需求「顶栏一个按钮开启关闭」）：
-          PanelsLeftBottom = 左下面板隐喻（收藏卡在上、暂存卡在下的整条侧栏），
+      {/* 收藏夹/暂存卡独立开关（2026-12-08 用户需求「三个按钮图标统一找关闭钮；
+          收藏夹和暂存区的开关是独立的」）：卡头关闭钮隐藏整卡，这里分别开回；
           与导航树/方案栏按钮同组同收纳档 */}
       <Button
         minimal
         size="small"
-        icon={ic(PanelsLeftBottom)}
+        icon={ic(FolderBookmark)}
         data-tb="tree"
-        active={sidebarVisible}
-        aria-label={t("收藏夹与暂存区")}
-        data-tip={t("显示/隐藏收藏夹与暂存区（侧栏）")}
+        active={favVisible}
+        aria-label={t("收藏夹")}
+        data-tip={t("显示/隐藏收藏夹")}
         onClick={() => {
           useUi.getState().exitPages();
-          useSettings.getState().update({ sidebarVisible: !sidebarVisible });
+          useSettings.getState().update({ favVisible: !favVisible });
+        }}
+      />
+      <Button
+        minimal
+        size="small"
+        icon={ic(Inbox)}
+        data-tb="tree"
+        active={shelfVisible}
+        aria-label={t("暂存区")}
+        data-tip={t("显示/隐藏暂存区")}
+        onClick={() => {
+          useUi.getState().exitPages();
+          useSettings.getState().update({ shelfVisible: !shelfVisible });
         }}
       />
 
@@ -588,12 +603,23 @@ export function TitleBar() {
               )}
               {moreTree && (
                 <MenuItem
-                  icon={ic(PanelsLeftBottom)}
-                  text={t("显示/隐藏收藏夹与暂存区（侧栏）")}
+                  icon={ic(FolderBookmark)}
+                  text={t("显示/隐藏收藏夹")}
                   onClick={() => {
                     setMoreOpen(false);
                     useUi.getState().exitPages();
-                    useSettings.getState().update({ sidebarVisible: !sidebarVisible });
+                    useSettings.getState().update({ favVisible: !favVisible });
+                  }}
+                />
+              )}
+              {moreTree && (
+                <MenuItem
+                  icon={ic(Inbox)}
+                  text={t("显示/隐藏暂存区")}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    useUi.getState().exitPages();
+                    useSettings.getState().update({ shelfVisible: !shelfVisible });
                   }}
                 />
               )}

@@ -125,9 +125,8 @@ function toPlain(s: SettingsStore): Settings {  return {
     pinnedFiles: s.pinnedFiles,
     schemeStripVisible: s.schemeStripVisible,
     sidebarWidth: s.sidebarWidth,
-    sidebarVisible: s.sidebarVisible,
-    favCollapsed: s.favCollapsed,
-    shelfCollapsed: s.shelfCollapsed,
+    favVisible: s.favVisible,
+    shelfVisible: s.shelfVisible,
     sideSplitRatio: s.sideSplitRatio,
     colWidths: s.colWidths,
     gsearchColWidths: s.gsearchColWidths,
@@ -525,13 +524,11 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       merged.favSort !== "type"
     )
       merged.favSort = DEFAULT_SETTINGS.favSort;
-    // 侧栏开合与两卡折叠（2026-12-08 用户需求）：非布尔脏档回落默认
-    if (typeof merged.sidebarVisible !== "boolean")
-      merged.sidebarVisible = DEFAULT_SETTINGS.sidebarVisible;
-    if (typeof merged.favCollapsed !== "boolean")
-      merged.favCollapsed = DEFAULT_SETTINGS.favCollapsed;
-    if (typeof merged.shelfCollapsed !== "boolean")
-      merged.shelfCollapsed = DEFAULT_SETTINGS.shelfCollapsed;
+    // 收藏夹/暂存卡独立显隐（2026-12-08 用户需求「开关是独立的」）：非布尔脏档回落默认
+    if (typeof merged.favVisible !== "boolean")
+      merged.favVisible = DEFAULT_SETTINGS.favVisible;
+    if (typeof merged.shelfVisible !== "boolean")
+      merged.shelfVisible = DEFAULT_SETTINGS.shelfVisible;
     // 界面度量钳制：圆角 0–24 / 间隔 0–24（0 = 窗格贴合，分隔条热区悬跨
     // 缝隙仍可拖拽，设置滑杆两档同口径）；脏数据（非有限数/越界）回落默认
     const clampMetric = (v: number | undefined, lo: number, hi: number, dflt: number) =>
