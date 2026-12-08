@@ -327,9 +327,12 @@ export function SettingsPanel() {
       canOutsideClickClose
       className="np-dialog np-settingsdlg"
       /* 宽度：≤125% 按 1/--np-ui-zoom 补偿（占窗比例恒定）；>125% 起保底
-         560 CSS（2026-12-07 用户反馈「175% 时设置页不能看了」——恒比外框
-         在高缩放档会把内容区压瘪，下限保内容可用；92vw 兜底永不溢出窗口） */
-      style={{ width: "min(max(560px, calc(720px / var(--np-ui-zoom, 1))), 92vw)" }}
+         640 CSS（2026-12-07 用户反馈「175% 时设置页不能看了」——恒比外框
+         在高缩放档会把内容区压瘪，下限保内容可用；92vw 兜底永不溢出窗口）。
+         2026-12-08 用户需求「放大 100% 缩放时的默认尺寸」：基准 720 → 880
+         （高度基准同批 520 → 640，见 index.css .np-settingsdlg .np-settings），
+         下限随之 560 → 640（高倍档内容区同步加宽） */
+      style={{ width: "min(max(640px, calc(880px / var(--np-ui-zoom, 1))), 92vw)" }}
     >
       <DialogBody>
         <div className="np-settings">

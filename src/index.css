@@ -2978,9 +2978,13 @@ html.nofx-anim .np-pane.np-pane-exit {
 /* 高度按 1/--np-ui-zoom 补偿（2026-12-07 用户需求「设置浮窗与主窗口的比例保持
    一致」）：WebView 缩放只作用于内容——外框 px 档按缩放倒数取值保持物理占窗
    不变（宽度补偿同口径，见 SettingsPanel 内联 style）；66vh 项本就是视窗比例
-   不随缩放。变量由 stores/settings.applyZoom 每次加载/缩放同步下发 */
+   不随缩放。变量由 stores/settings.applyZoom 每次加载/缩放同步下发。
+   2026-12-08 用户需求「放大 100% 默认尺寸 + 优化高倍档展示」：基准 520 →
+   640（宽度同批 720 → 880，SettingsPanel 内联）；高度补 440px 下限——旧版
+   高倍档高度按 1/zoom 无底收缩（175% 仅 ~297 CSS），是「设置页不能看了」
+   的另一半病灶（宽度下限 2026-12-07 只治了一半） */
 .np-settingsdlg .np-settings {
-  height: min(calc(520px / var(--np-ui-zoom, 1)), 66vh);
+  height: min(max(440px, calc(640px / var(--np-ui-zoom, 1))), 66vh);
 }
 .np-settings {
   flex: 1;
