@@ -1450,14 +1450,19 @@ export function Pane({ pane }: { pane: PaneNode }) {
         />
         {/* 窗格拖拽把手（2026-12-08 用户反馈「顶栏没有空白处可拖拽」）：常显
             GripHorizontal，贴标签条右端（margin-left auto 吸右缘）——拖到目标
-            窗格上松手即互换两窗格位置；标签条空白处拖拽入口保留 */}
+            窗格上松手即互换两窗格位置；双击 = 临时放大/还原（同标签条空白处
+            双击口径，2026-12-08 用户需求）；标签条空白处拖拽入口保留 */}
         <span
           className="np-pane-grip"
-          data-tip={t("拖动交换窗格位置（松手落在目标窗格上即互换）")}
+          data-tip={t("拖动交换窗格位置 · 双击临时放大")}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.preventDefault();
             paneDragRef.current = { paneId: pane.id, x: e.clientX, y: e.clientY, moved: false };
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            useUi.getState().toggleZoomPane(pane.id);
           }}
         >
           <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />

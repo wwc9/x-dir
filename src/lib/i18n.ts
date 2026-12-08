@@ -2220,8 +2220,8 @@ export const EN: Record<string, string> = {
   "临时放大窗格": "Zoom pane temporarily",
   "窗格浮到最顶层铺满窗口（Ctrl+M 再按或 Esc 还原）":
     "Float the pane above everything filling the window (Ctrl+M again or Esc to restore)",
-  "还原临时放大的窗格（铺满顶层的窗格；双击标签条或工具钮可再次进入）":
-    "Restore the zoomed pane (filling the window; double-click the tab strip or use the toolbar button to zoom again)",
+  "还原临时放大的窗格（铺满顶层的窗格；双击标签条/抓手或工具钮可再次进入）":
+    "Restore the zoomed pane (filling the window; double-click the tab strip/grip or use the toolbar button to zoom again)",
   "临时放大 / 还原活动窗格（铺满顶层；再按还原）":
     "Temporarily zoom / restore the active pane (fills the window; press again to restore)",
   // 方案条带二轮（2026-12-08 用户反馈：顶栏开合钮 + 栏尾折叠钮）
@@ -2230,8 +2230,7 @@ export const EN: Record<string, string> = {
   "隐藏布局方案栏": "Hide layout scheme bar",
   "隐藏布局方案栏（顶栏「布局方案栏」按钮可随时开回）":
     "Hide the layout scheme bar (reopen anytime from the toolbar button)",
-  "拖动交换窗格位置（松手落在目标窗格上即互换）":
-    "Drag to swap panes — drop on a target pane to exchange positions",
+  "拖动交换窗格位置 · 双击临时放大": "Drag to swap panes · double-click to zoom",
   "释放交换到此窗格": "Release to swap with this pane",
 };
 
