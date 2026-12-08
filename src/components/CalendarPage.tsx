@@ -6,7 +6,7 @@
 // 数据在 Rust 端 config/worklog.json（铁律 3：按月下发，前端不囤全量）。
 // 键盘：方向键移格 / Enter 新增 / T 今天 / PgUp PgDn 翻月 / Ctrl-C·V 跨日
 // 复制粘贴 / Delete 删除选中条目。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Dialog, DialogBody, InputGroup, Switch } from "@blueprintjs/core";
 import {
   ArrowLeft,
@@ -33,6 +33,7 @@ import {
   lunarSubtitle,
   monthMatrix,
   parseKey,
+  parseQuickTask,
   WEEK_ZH,
   type SubTag,
   type Worklog,
@@ -132,7 +133,6 @@ export function CalendarPage() {
   const worklogRef = useRef<Worklog>({});
   const pendingRef = useRef<Map<string, WorkEntry[]>>(new Map());
   const saveTimer = useRef<number | undefined>(undefined);
-  const lastEntryRef = useRef<HTMLTextAreaElement | null>(null);
   worklogRef.current = worklog;
   const monthsRef = useRef(months);
   monthsRef.current = months;
@@ -446,7 +446,8 @@ export function CalendarPage() {
     setSel(key);
   }, [ensureMonth]);
 
-  /** 新增一条（双击格子 / 悬停 ＋ / Enter），并聚焦其输入框 */
+  /** 新增入口（双击格子 / 悬停 ＋ / Enter）：选中该日 + 聚焦右栏快速添加框
+   *  （2026-12-08 滴答清单式重设计——输入 + 回车即建，不再直接落空条目） */
   const addEntry = useCallback(
     (key: string) => {
       setSel(key);
@@ -454,14 +455,43 @@ export function CalendarPage() {
       const p = key.split("-").map(Number);
       setY(p[0]);
       setM(p[1]);
-      // 新增默认「未完成」（2026-12-08 用户定案「新建的工作任务默认是未完成的
-      // 状态；任务状态就分两种，完成和未完成」；旧版默认 done 为误设）
-      const cur = worklogRef.current[key] ?? [];
-      mutate(key, [...cur, { text: "", status: "todo" }]);
-      window.setTimeout(() => lastEntryRef.current?.focus(), 0);
+      ensureMonth(p[0], p[1]);
+      window.setTimeout(() => quickRef.current?.focus(), 0);
     },
-    [mutate],
+    [ensureMonth],
   );
+
+  // ── 右栏快速添加（滴答清单式，2026-12-08 用户需求「添加任务更便捷友好，
+  //    参考滴答清单添加界面逻辑」）：常驻输入框回车即建（默认未完成），支持
+  //    「今天/明天/后天/大后天/M月D日」日期前缀智能解析（parseQuickTask），
+  //    跨月目标自动扩窗；回车后清空并保持焦点 = 连续录入 ──
+  const [quickText, setQuickText] = useState("");
+  const quickRef = useRef<HTMLInputElement | null>(null);
+  const quickAdd = useCallback(() => {
+    if (!quickText.trim()) return;
+    const { date, text } = parseQuickTask(quickText, sel, TODAY);
+    if (!text.trim()) {
+      // 仅日期前缀无文本：视为跳转到该日（不建空任务）
+      const p = date.split("-").map(Number);
+      setSel(date);
+      setY(p[0]);
+      setM(p[1]);
+      ensureMonth(p[0], p[1]);
+      setQuickText("");
+      window.setTimeout(() => quickRef.current?.focus(), 0);
+      return;
+    }
+    mutate(date, [...(worklogRef.current[date] ?? []), { text: text.trim(), status: "todo" }]);
+    setQuickText("");
+    if (date !== sel) {
+      const p = date.split("-").map(Number);
+      setSel(date);
+      setY(p[0]);
+      setM(p[1]);
+      ensureMonth(p[0], p[1]);
+    }
+    window.setTimeout(() => quickRef.current?.focus(), 0);
+  }, [quickText, sel, TODAY, mutate, ensureMonth]);
 
   /** 条目迁移（拖放 / 右键菜单同源）：源日删除 + 目标日追加 */
   const moveEntry = useCallback(
@@ -476,7 +506,8 @@ export function CalendarPage() {
     [mutate],
   );
 
-  /** 条目行右键轻菜单：三态标记 / 迁移 / 删除（useUi.openMenu 现成基建） */
+  /** 条目行右键轻菜单：二态标记 / 迁移 / 删除（useUi.openMenu 现成基建；
+   *  格子摘要行与右栏任务行共用） */
   const entryMenu = useCallback(
     (key: string, index: number, x: number, y: number) => {
       const entry = (worklogRef.current[key] ?? [])[index];
@@ -1140,22 +1171,47 @@ export function CalendarPage() {
                   {kind.kind === "weekend" && <span className="np-cal-chip">{t("周末")}</span>}
                   {kind.kind === "work" && <span className="np-cal-chip">{t("工作日")}</span>}
                 </div>
+                {/* 快速添加（滴答清单式，2026-12-08）：常驻输入回车即建，支持
+                    日期前缀解析；回车后清空保持焦点 = 连续录入 */}
+                <div className="np-cal-quick">
+                  <InputGroup
+                    small
+                    inputRef={quickRef}
+                    leftElement={ic(Plus)}
+                    className="np-cal-quickinput"
+                    placeholder={t("添加任务，回车确认…")}
+                    value={quickText}
+                    spellCheck={false}
+                    data-tip={t("支持「今天 / 明天 / 后天 / 大后天 / M月D日」前缀指定日期")}
+                    onChange={(e) => setQuickText(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        quickAdd();
+                      }
+                    }}
+                  />
+                </div>
                 <div className="np-cal-elist">
                   {selEntries.length === 0 && (
                     <div className="np-cal-empty">
-                      {t("这一天还没有记录，点「添加一条工作」或直接双击格子。")}
+                      {t("这一天还没有记录，在上方输入框回车即可添加。")}
                     </div>
                   )}
                   {selEntries.map((e, i) => (
-                    <EntryCard
+                    <EntryRow
                       key={i}
-                      index={i}
                       entry={e}
                       overdue={selOverdue && e.status !== "done"}
                       selected={selEntry === i}
-                      statusLabel={statusLabel}
                       categories={categories}
                       onSelect={() => setSelEntry(i)}
+                      onToggle={() => {
+                        const list = [...selEntries];
+                        if (!list[i]) return;
+                        list[i] = { ...list[i], status: list[i].status === "done" ? "todo" : "done" };
+                        mutate(sel, list);
+                      }}
                       onChange={(next) => {
                         const list = [...selEntries];
                         list[i] = next;
@@ -1166,19 +1222,14 @@ export function CalendarPage() {
                         mutate(sel, list);
                         setSelEntry(null);
                       }}
-                      refLast={i === selEntries.length - 1 ? lastEntryRef : undefined}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        entryMenu(sel, i, e.clientX, e.clientY);
+                      }}
                     />
                   ))}
                 </div>
-                <Button
-                  className="np-cal-addbtn"
-                  minimal
-                  size="small"
-                  icon={ic(Plus)}
-                  onClick={() => addEntry(sel)}
-                >
-                  {t("添加一条工作")}
-                </Button>
                 <div className="np-cal-dfoot">
                   <span>
                     {t("{a} 条 · {b} 字", {
@@ -1364,102 +1415,127 @@ function offsetKey(key: string, days: number): string {
   return dateKey(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
 }
 
-/** 单条工作卡：状态三态 Seg + 分类选择 + 悬停删除 + 自增高透明输入
- *  （已完成淡化/过期标红/单击卡片选中供 Delete 删除） */
-function EntryCard({
-  index,
+/** 单条任务行（滴答清单式紧凑清单，2026-12-08 右栏重设计）：一键勾选完成 /
+ *  点文字即改（行内输入，Enter·失焦提交，清空 = 删除）/ 分类迷你选择 /
+ *  悬停删除 / 右键迁移菜单；已完成淡化划线、过期标红、单击选中供 Delete */
+function EntryRow({
   entry,
   overdue,
   selected,
-  statusLabel,
   categories,
   onSelect,
+  onToggle,
   onChange,
   onRemove,
-  refLast,
+  onContextMenu,
 }: {
-  index: number;
   entry: WorkEntry;
   overdue: boolean;
   selected: boolean;
-  statusLabel: Record<(typeof STATUS_ORDER)[number], string>;
   categories: Array<{ id: string; name: string }>;
   onSelect(): void;
+  onToggle(): void;
   onChange(next: WorkEntry): void;
   onRemove(): void;
-  refLast?: RefObject<HTMLTextAreaElement | null>;
+  onContextMenu(e: React.MouseEvent): void;
 }) {
-  const fit = (el: HTMLTextAreaElement | null) => {
-    if (!el) return;
-    if (index !== undefined && refLast) refLast.current = el;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+  const t = useT();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(entry.text);
+  const done = entry.status === "done";
+  const commit = () => {
+    setEditing(false);
+    const v = draft.trim();
+    if (v === entry.text.trim()) return;
+    if (!v) {
+      onRemove(); // 清空 = 删除（与格子「清空即删条」口径一致）
+      return;
+    }
+    onChange({ ...entry, text: v });
   };
   const cls = [
-    "np-cal-entry",
-    entry.status === "done" ? "is-done" : "",
+    "np-cal-trow",
+    done ? "is-done" : "",
     overdue ? "is-overdue" : "",
     selected ? "is-sel" : "",
   ]
     .filter(Boolean)
     .join(" ");
   return (
-    <div className={cls} onMouseDown={onSelect}>
-      <div className="np-cal-erow">
-        <Seg<(typeof STATUS_ORDER)[number]>
-          value={entry.status}
-          options={STATUS_ORDER.map((s) => ({ value: s, label: statusLabel[s] }))}
-          onChange={(v) => onChange({ ...entry, status: v })}
+    <div className={cls} onMouseDown={onSelect} onContextMenu={onContextMenu}>
+      <button
+        className={"np-cal-tcheck" + (done ? " is-on" : "")}
+        aria-label={done ? t("标记待办") : t("标记已完成")}
+        data-tip={done ? t("标记待办") : t("标记已完成")}
+        tabIndex={-1}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+      >
+        <AppIcon icon={Check} size={DENSITY.iconXs} />
+      </button>
+      {editing ? (
+        <input
+          autoFocus
+          className="np-cal-tedit"
+          value={draft}
+          spellCheck={false}
+          onChange={(e) => setDraft(e.currentTarget.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            if (e.key === "Escape") setEditing(false);
+          }}
         />
-        {overdue && <span className="np-cal-chip is-off is-small">{t("已过期")}</span>}
-        <button
-          className="np-cal-edel"
-          aria-label={t("删除这条工作")}
-          data-tip={t("删除这条工作")}
+      ) : (
+        <span
+          className="np-cal-ttext"
+          data-tip={entry.text}
           onClick={(e) => {
             e.stopPropagation();
-            onRemove();
+            setDraft(entry.text);
+            setEditing(true);
           }}
         >
-          <AppIcon icon={X} size={DENSITY.iconXs} />
-        </button>
-      </div>
-      <textarea
-        ref={fit}
-        className="np-cal-etext"
-        value={entry.text}
-        placeholder={t("这条工作做了什么 / 要做什么…")}
-        spellCheck={false}
-        onChange={(e) => {
-          onChange({ ...entry, text: e.currentTarget.value });
-          fit(e.currentTarget);
+          {entry.text}
+        </span>
+      )}
+      {overdue && <span className="np-cal-chip is-off is-small">{t("已过期")}</span>}
+      <NpSelect<string>
+        className="np-cal-tcat"
+        value={entry.category ?? ""}
+        title={t("任务分类")}
+        options={[
+          { value: "", label: t("未分类") },
+          ...categories.map((c) => ({ value: c.id, label: c.name })),
+          { value: "__new__", label: t("＋ 新建分类…") },
+        ]}
+        onChange={(v) => {
+          if (v === "__new__") {
+            // 即席创建：保存后 resolveDialog 回传新 id，直接选中
+            void useUi
+              .getState()
+              .openDialog<string>({ type: "categoryNew" })
+              .then((id) => {
+                if (id) onChange({ ...entry, category: id });
+              });
+            return;
+          }
+          onChange({ ...entry, category: v || undefined });
         }}
       />
-      <div className="np-cal-ecat">
-        <NpSelect<string>
-          className="np-cal-catsel"
-          value={entry.category ?? ""}
-          title={t("任务分类")}
-          options={[
-            { value: "", label: t("未分类") },
-            ...categories.map((c) => ({ value: c.id, label: c.name })),
-            { value: "__new__", label: t("＋ 新建分类…") },
-          ]}
-          onChange={(v) => {
-            if (v === "__new__") {
-              // 即席创建：保存后 resolveDialog 回传新 id，直接选中
-              void useUi
-                .getState()
-                .openDialog<string>({ type: "categoryNew" })
-                .then((id) => {
-                  if (id) onChange({ ...entry, category: id });
-                });
-              return;
-            }
-            onChange({ ...entry, category: v || undefined });
-          }}
-        />
-      </div>
+      <button
+        className="np-cal-edel"
+        aria-label={t("删除这条工作")}
+        data-tip={t("删除这条工作")}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        <AppIcon icon={X} size={DENSITY.iconXs} />
+      </button>
     </div>
   );
 }

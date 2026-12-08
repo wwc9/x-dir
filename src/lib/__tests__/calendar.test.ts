@@ -13,6 +13,7 @@ import {
   lunarLine,
   lunarSubtitle,
   monthMatrix,
+  parseQuickTask,
   rangeKeys,
   rangeStats,
   weekRangeContaining,
@@ -116,6 +117,57 @@ describe("rangeKeys / rangeStats", () => {
     expect(st).toEqual({ days: 2, items: 3, done: 2, todo: 1 });
     const nov = rangeStats(wl, { mode: "month", y: 2026, m: 11 });
     expect(nov).toEqual({ days: 1, items: 1, done: 0, todo: 1 });
+  });
+});
+
+describe("parseQuickTask（快速添加日期前缀解析）", () => {
+  const today = new Date(2026, 11, 8); // 2026-12-08
+
+  it("无前缀回落当前选中日", () => {
+    expect(parseQuickTask("写周报", "2026-12-08", today)).toEqual({
+      date: "2026-12-08",
+      text: "写周报",
+    });
+  });
+  it("相对日期词：今天/明天/后天/大后天（中文免空格直连）", () => {
+    expect(parseQuickTask("明天交报告", "2026-12-08", today)).toEqual({
+      date: "2026-12-09",
+      text: "交报告",
+    });
+    expect(parseQuickTask("后天 开会", "2026-12-08", today)).toEqual({
+      date: "2026-12-10",
+      text: "开会",
+    });
+    expect(parseQuickTask("大后天复盘", "2026-12-08", today)).toEqual({
+      date: "2026-12-11",
+      text: "复盘",
+    });
+    expect(parseQuickTask("今天整理底稿", "2026-12-01", today)).toEqual({
+      date: "2026-12-08",
+      text: "整理底稿",
+    });
+  });
+  it("M月D日：已过自动顺延一年", () => {
+    expect(parseQuickTask("3月5日 见客户", "2026-12-08", today)).toEqual({
+      date: "2027-03-05",
+      text: "见客户",
+    });
+    expect(parseQuickTask("12月31日 年结", "2026-12-08", today)).toEqual({
+      date: "2026-12-31",
+      text: "年结",
+    });
+  });
+  it("仅日期无文本 = 空文本（调用方不创建空任务）", () => {
+    expect(parseQuickTask("明天", "2026-12-08", today)).toEqual({
+      date: "2026-12-09",
+      text: "",
+    });
+  });
+  it("空输入 = 空文本回落", () => {
+    expect(parseQuickTask("  ", "2026-12-08", today)).toEqual({
+      date: "2026-12-08",
+      text: "",
+    });
   });
 });
 

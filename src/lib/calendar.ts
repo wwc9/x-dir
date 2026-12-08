@@ -340,6 +340,38 @@ const STATUS_SUFFIX: Record<CalStatus, string> = {
   todo: "（待办）",
 };
 
+/** 快速添加日期前缀解析（滴答清单惯例，2026-12-08 用户需求「参考滴答清单
+ *  添加界面逻辑」）：「今天 / 明天 / 后天 / 大后天 / M月D日」前缀指定目标日
+ *  （中文无空格习惯，前缀后直接接任务文本），其余为任务文本；无前缀回落
+ *  fallback（当前选中日）。M月D日 已过 = 自动顺延一年（下一个出现日）。
+ *  仅日期无文本时 text = ""（调用方不创建空任务）。 */
+export function parseQuickTask(
+  input: string,
+  fallback: string,
+  today: Date,
+): { date: string; text: string } {
+  const s = input.trim();
+  if (!s) return { date: fallback, text: "" };
+  const m =
+    /^(今天|大后天|后天|明天)(.*)$/.exec(s) ?? /^(\d{1,2}月\d{1,2}日)(.*)$/.exec(s);
+  if (!m) return { date: fallback, text: s };
+  const kw = m[1];
+  const text = (m[2] ?? "").trim();
+  let dt: Date;
+  if (kw === "今天") {
+    dt = today;
+  } else if (kw === "明天" || kw === "后天" || kw === "大后天") {
+    const add = kw === "明天" ? 1 : kw === "后天" ? 2 : 3;
+    dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() + add);
+  } else {
+    const p = /(\d{1,2})月(\d{1,2})日/.exec(kw)!;
+    dt = new Date(today.getFullYear(), Number(p[1]) - 1, Number(p[2]));
+    if (dt < new Date(today.getFullYear(), today.getMonth(), today.getDate()))
+      dt = new Date(dt.getFullYear() + 1, dt.getMonth(), dt.getDate());
+  }
+  return { date: dateKey(dt.getFullYear(), dt.getMonth() + 1, dt.getDate()), text };
+}
+
 /** 构建 Markdown 导出全文：统计头 → 逐日小节（升序，跳过无记录日）→
  *  逐条任务清单语法（已完成 `- [x]`，待办 `- [ ]` + 状态词）；
  *  categories 提供时，挂分类的条目行首加 `[分类名] ` 前缀 */

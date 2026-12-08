@@ -10200,27 +10200,82 @@ body.np-col-resizing * {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
 }
-.np-cal-entry {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 7px 8px 6px;
-  background: var(--np-surface-2);
-  border-radius: var(--np-radius);
+/* 快速添加行（滴答清单式，2026-12-08）：常驻输入回车即建 + 日期前缀解析 */
+.np-cal-quick {
+  flex: 0 0 auto;
 }
-.np-cal-entry.is-done .np-cal-etext {
-  color: var(--np-muted);
+.np-cal-quick .np-cal-quickinput {
+  width: 100%;
 }
-.np-cal-entry.is-overdue .np-cal-etext {
-  color: var(--np-danger);
-}
-.np-cal-erow {
+/* 任务行（紧凑清单）：一键勾选 + 点文字即改 + 分类迷你选择 + 悬停删除 */
+.np-cal-trow {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: var(--np-radius);
+  background: var(--np-surface-2);
+  min-height: 26px;
+}
+.np-cal-trow.is-sel {
+  box-shadow: inset 0 0 0 1px var(--np-accent-border);
+}
+.np-cal-trow.is-done .np-cal-ttext {
+  color: var(--np-muted);
+  text-decoration: line-through;
+}
+.np-cal-trow.is-overdue .np-cal-ttext {
+  color: var(--np-danger);
+}
+.np-cal-tcheck {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--np-border);
+  border-radius: var(--np-radius-pill);
+  background: transparent;
+  color: transparent;
+}
+.np-cal-tcheck:hover {
+  border-color: var(--np-accent);
+}
+.np-cal-tcheck.is-on {
+  background: var(--np-accent);
+  border-color: var(--np-accent);
+  color: var(--np-accent-fg);
+}
+.np-cal-ttext {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+.np-cal-tedit {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--np-fg);
+  font: inherit;
+  font-size: var(--np-font-ui);
+  padding: 0;
+}
+.np-cal-tcat {
+  flex: 0 0 auto;
+  width: 84px;
+}
+.np-cal-trow .np-cal-edel {
+  margin-left: 0;
 }
 .np-cal-edel {
-  margin-left: auto;
   display: grid;
   place-items: center;
   padding: 0 3px;
@@ -10230,31 +10285,11 @@ body.np-col-resizing * {
   opacity: 0;
   cursor: pointer;
 }
-.np-cal-entry:hover .np-cal-edel {
+.np-cal-trow:hover .np-cal-edel {
   opacity: 0.8;
 }
 .np-cal-edel:hover {
   color: var(--np-danger);
-}
-.np-cal-etext {
-  width: 100%;
-  border: 0;
-  outline: none;
-  resize: none;
-  overflow: hidden;
-  background: transparent;
-  color: var(--np-fg);
-  font: inherit;
-  font-size: var(--np-font-ui);
-  line-height: 1.6;
-}
-.np-cal-etext::placeholder {
-  color: var(--np-muted);
-}
-.np-cal-addbtn {
-  flex: 0 0 auto;
-  border: 1px dashed var(--np-border);
-  border-radius: var(--np-radius);
 }
 .np-cal-dfoot {
   display: flex;
@@ -10439,13 +10474,6 @@ body.np-col-resizing * {
 }
 .np-cal-bar.is-cat-purple {
   background: var(--np-tag-purple);
-}
-.np-cal-entry.is-sel {
-  box-shadow: inset 0 0 0 1px var(--np-accent);
-}
-.np-cal-ecat {
-  display: flex;
-  min-width: 0;
 }
 .np-cal-catsel {
   width: 130px;
