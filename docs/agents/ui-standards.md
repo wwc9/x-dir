@@ -303,9 +303,13 @@ index.css `.np-rfloat` 段；新排序站点一律复用引擎，禁止再手写
   会话轴取 main/cross，横轴会话标签/chips 胶囊全程错位、落位飞抵同错）；
   混轴会话容器各自声明 `axis`（定制页左纵栏 y + 横工具栏条带 x 同一会话，
   工具栏按会话纵轴建模时命中恒错、插槽永不开启——横轴容器必须显式声明），
-  源行塌缩方向取其所属容器的轴；浮影 `pointer-events:none` 不遮站点的
-  elementsFromPoint；glasswin 下浮影入强霜家族（frostFamily.test.ts 名单
-  锁定）。引擎几何回归用试验台 `tools/reorder-harness.html`（真引擎编译
+  源行塌缩方向取其所属容器的轴；浮影叠层三属性（position/z-index/
+  pointer-events）由引擎行内钉死——克隆体带着源行类，行类若带 position
+  等叠层属性会按源序盖掉 `.np-rfloat` 级联值（收藏夹 `.np-fav-item
+  position:relative` 实测把胶囊打回 body 文档流末尾，排序照常但胶囊整场
+  不可见；CSS 基础规则同步升为 `body > .np-rfloat` 双保险），行内
+  `pointer-events:none` 同时不遮站点的 elementsFromPoint；glasswin 下
+  浮影入强霜家族（frostFamily.test.ts 名单锁定）。引擎几何回归用试验台 `tools/reorder-harness.html`（真引擎编译
   注入 + 真站点 CSS，工作区根起静态服务后逐场景测胶囊出生位/插槽跟手/
   滚动补偿/混轴命中，`tools/_rebuild-harness.py` 重生成）。窗格交换
   （拖拽工作区互换）与日历格子改期属「移动/交换」非列表排序，不在本条内。

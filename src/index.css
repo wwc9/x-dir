@@ -1164,8 +1164,11 @@ html.glasswin .np-winedge-top {
    由引擎行内样式驱动）+ 本胶囊跟随指针；让位 = 其余行 transform 滑开让出插槽
    （无插入线）；落定 = 胶囊飞入插槽换出源行淡入。虚线 accent 描边 + 半透明
    是胶囊的身份特征；fixed 定位 + pointer-events:none 不遮站点的
-   elementsFromPoint 命中。np-rfloat-badge = 批量块拖的 ×N 计数角标 */
-.np-rfloat {
+   elementsFromPoint 命中。np-rfloat-badge = 批量块拖的 ×N 计数角标。
+   选择器升为 body > .np-rfloat：克隆体带着源行类，单类行若带 position 等
+   叠层属性会按源序盖掉本规则（收藏夹 .np-fav-item position:relative 实测
+   把胶囊打回文档流末尾不可见）——引擎另在行内钉死三叠层属性双保险 */
+body > .np-rfloat {
   position: fixed;
   z-index: 1000;
   pointer-events: none;

@@ -167,6 +167,12 @@ export function startReorder(opts: {
   // ── 浮影胶囊（fixed + 指针跟随；pointer-events:none 不遮站点 elementsFromPoint）──
   const float = srcEl.cloneNode(true) as HTMLElement;
   float.classList.add("np-rfloat");
+  // 叠层三属性行内钉死：克隆会带上源行的行类，同特异性且定义靠后的类属性
+  // 会盖掉 .np-rfloat 的级联值（收藏夹 .np-fav-item position:relative 实测
+  // 把胶囊打回 body 文档流末尾——排序照常但胶囊整场不可见）；行内恒胜类规则
+  float.style.position = "fixed";
+  float.style.zIndex = "1000";
+  float.style.pointerEvents = "none";
   float.style.width = `${srcRect.width}px`;
   float.style.height = `${srcRect.height}px`;
   // 出生位 = 源行屏幕矩形（left/top 恒取屏幕坐标——曾按会话轴取 main/cross，

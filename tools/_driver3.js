@@ -143,6 +143,12 @@ await scenario("fav-regress", async () => {
     containers: secs.map((sec) => ({ el: sec, rows: () => $$(".np-fav-item", sec) })),
     pointer: { clientX: gx + 4, clientY: r.top + 14 },
   });
+  await sleep(200);
+  const f = document.querySelector(".np-rfloat");
+  const fr = f.getBoundingClientRect();
+  lines.push("== fav-regress ==");
+  lines.push("胶囊: pos=" + getComputedStyle(f).position + " 出生 src=[" + M(r.left) + "," + M(r.top) + "] float=[" + M(fr.left) + "," + M(fr.top) + "] " +
+    (getComputedStyle(f).position === "fixed" && Math.abs(fr.left - r.left) < 3 && Math.abs(fr.top - r.top) < 3 ? "OK" : "错位!"));
   const rec = [];
   for (let i = 1; i <= 4; i++) {
     const py = r.top + 10 + i * 28;
@@ -153,7 +159,7 @@ await scenario("fav-regress", async () => {
     rec.push("pY=" + M(py) + " hit=" + (hit ? hit.index : "null") +
       (gap ? " slotOff=" + M(gap.c - py) + " slotW=" + M(gap.sp) : " noGap"));
   }
-  lines.push("== fav-regress ==\n" + rec.join("\n"));
+  lines.push(rec.join("\n"));
   session.restore();
   await sleep(320);
 });
