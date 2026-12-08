@@ -2230,6 +2230,8 @@ export const EN: Record<string, string> = {
   "隐藏布局方案栏": "Hide layout scheme bar",
   "隐藏布局方案栏（顶栏「布局方案栏」按钮可随时开回）":
     "Hide the layout scheme bar (reopen anytime from the toolbar button)",
+  "拖动交换窗格位置（松手落在目标窗格上即互换）":
+    "Drag to swap panes — drop on a target pane to exchange positions",
 };
 
 /** 翻译：zh 原样返回；en 查词典、未收录回落中文；params 替换 {x} 占位符 */

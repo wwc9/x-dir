@@ -39,6 +39,7 @@ import {
   Filter,
   Folder,
   FolderOpen,
+  GripHorizontal,
   HardDrive,
   Trash2,
   LayoutGrid,
@@ -1316,7 +1317,8 @@ export function Pane({ pane }: { pane: PaneNode }) {
           // 同隐喻；仅空白处，双击标签无语义）
           if (e.target === e.currentTarget) useUi.getState().toggleZoomPane(pane.id);
         }}
-      >        {pane.tabs.map((tab, i) => {
+      >
+        {pane.tabs.map((tab, i) => {
           const isActive = i === pane.activeTab;
           // 真实图标优先（realIcons 开启且非此电脑）；未到位渲染预留空位防
           // 跳动（文件行 RowFileIcon 同口径），关闭/此电脑走 Lucide 语义兜底
@@ -1406,6 +1408,20 @@ export function Pane({ pane }: { pane: PaneNode }) {
           data-kbd="Ctrl+T"
           onClick={() => useLayout.getState().newTab(pane.id)}
         />
+        {/* 窗格拖拽把手（2026-12-08 用户反馈「顶栏没有空白处可拖拽」）：常显
+            GripHorizontal，贴标签条右端（margin-left auto 吸右缘）——拖到目标
+            窗格上松手即互换两窗格位置；标签条空白处拖拽入口保留 */}
+        <span
+          className="np-pane-grip"
+          data-tip={t("拖动交换窗格位置（松手落在目标窗格上即互换）")}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            paneDragRef.current = { paneId: pane.id, x: e.clientX, y: e.clientY, moved: false };
+          }}
+        >
+          <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />
+        </span>
       </div>
 
       {/* 视图过滤条（Ctrl+Shift+F）：就地收窄当前目录（Rust 端 nameFilter，不递归）；

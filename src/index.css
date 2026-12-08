@@ -2348,6 +2348,20 @@ body.np-col-resizing .np-menued-grip::after {
 .np-pane.np-pane-drag-over {
   box-shadow: inset 0 0 0 2px var(--np-accent);
 }
+/* 窗格拖拽把手（2026-12-08 用户反馈「顶栏没有空白处可拖拽」）：常显
+   GripHorizontal 贴标签条右缘，grab 光标承载可拖语义 */
+.np-pane-grip {
+  margin-left: auto;
+  height: var(--np-tab-h);
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+  color: var(--np-muted);
+  cursor: grab;
+}
+.np-pane-grip:hover {
+  color: var(--np-fg);
+}
 
 /* 全局置顶行标记（2026-12-08 用户反馈「放到文件名左侧 + 修错位」）：
    行级 flex 子元素（不是名称内联文本流——svg 基线对齐会把字形顶到行盒上方），
