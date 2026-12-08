@@ -10664,7 +10664,10 @@ button.np-cal-hday:hover {
   border-bottom: 1px solid var(--np-hairline);
 }
 .np-cal-monthblock .np-cal-grid {
-  grid-auto-rows: 84px;
+  /* 行高自适应（2026-12-08 用户需求「行高根据这一行任务数量的最大值决定」）：
+     minmax 保底 84px、随内容撑高——旧固定 84px 会截断多任务格（本规则在
+     .np-cal-grid 基础规则之后，曾把 auto 档覆盖回定值） */
+  grid-auto-rows: minmax(84px, auto);
 }
 /* 星期行吸顶（2026-11-14 用户定案）：紧贴月份标题下方（top = 标题定高 28px），
    不透明 surface 底盖住滚过的格子；z 低于标题（衔接处标题压边） */
