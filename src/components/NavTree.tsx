@@ -8,6 +8,7 @@ import {
   HardDrive,
   RefreshCw,
   Trash2,
+  X,
 } from "lucide-react";
 
 import { RECYCLE_BIN, THIS_PC } from "../lib/ipc";
@@ -193,13 +194,27 @@ export function NavTree() {
     <aside className="np-navtree" style={{ width: dragW ?? width }}>
       <div className="np-side-h">
         <span>{t("导航树")}</span>
-        <button
-          className="np-side-add"
-          data-tip={t("刷新（重新读取已展开的目录）")}
-          onClick={() => useNavTree.getState().refresh()}
-        >
-          <AppIcon icon={RefreshCw} size={DENSITY.iconSm} />
-        </button>
+        <div className="np-side-actions">
+          <button
+            className="np-side-add"
+            data-tip={t("刷新（重新读取已展开的目录）")}
+            onClick={() => useNavTree.getState().refresh()}
+          >
+            <AppIcon icon={RefreshCw} size={DENSITY.iconSm} />
+          </button>
+          {/* 关闭钮（2026-12-08 用户需求「与收藏夹/暂存卡同一关闭语言」）：
+              点击整树隐藏，顶栏「面板显示」开关开回 */}
+          <button
+            className="np-side-add"
+            aria-label={t("关闭导航树")}
+            data-tip={t("关闭导航树（顶栏「面板显示」开关可再开启）")}
+            onClick={() =>
+              useSettings.getState().update({ navTreeVisible: false })
+            }
+          >
+            <AppIcon icon={X} size={DENSITY.iconSm} />
+          </button>
+        </div>
       </div>
 
       <div className="np-tree-rows" ref={scrollRef}>

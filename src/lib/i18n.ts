@@ -2207,6 +2207,9 @@ export const EN: Record<string, string> = {
   "显示/隐藏暂存区": "Show/hide staging",
   "关闭收藏夹": "Close favorites",
   "关闭暂存区": "Close staging",
+  "关闭导航树": "Close nav tree",
+  "关闭导航树（顶栏「面板显示」开关可再开启）":
+    "Close nav tree (reopen from the toolbar Panels switch)",
   "关闭收藏夹（顶栏「收藏夹」开关可再开启）":
     "Close favorites (reopen from the toolbar switch)",
   "关闭暂存区（顶栏「暂存区」开关可再开启）":
