@@ -921,7 +921,8 @@ export function CalendarPage() {
               small
               leftElement={ic(Search)}
               className="np-cal-search"
-              placeholder={t("搜索工作记录（拼音首字母亦可）")}
+              placeholder={t("搜索工作记录")}
+              data-tip={t("支持拼音首字母检索（如输入 dh 命中「电话会议」）")}
               value={query}
               spellCheck={false}
               onChange={(e) => setQuery(e.currentTarget.value)}
