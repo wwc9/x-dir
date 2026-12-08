@@ -470,8 +470,18 @@ function Shelf({ folded }: { folded: boolean }) {
  *  C1 卡内过滤（>10 条出现过滤钮，名称/路径即时收窄）；
  *  C2 折叠态飞出面板（点击标题弹出，跳转不展开不挤占另一卡）；
  *  D1 颜色标记联动（colorTags 同源）；
- *  拖入收藏/类型图标/真图标/点击分流/悬停移除（前批既有能力保留） */
-function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
+ *  拖入收藏/类型图标/真图标/点击分流/悬停移除（前批既有能力保留）；
+ *  fullHeight = 暂存卡折叠时收藏卡占满侧栏剩余全部高度（2026-12-08 用户
+ *  需求「只有其中一个开启时占全部高度」，不再受 0.2–0.8 比例上限） */
+function FavoritesCard({
+  ratio,
+  folded,
+  fullHeight,
+}: {
+  ratio: number;
+  folded: boolean;
+  fullHeight: boolean;
+}) {
   const t = useT();
   const favorites = useSettings((s) => s.favorites);
   const favSort = useSettings((s) => s.favSort);
@@ -770,7 +780,9 @@ function FavoritesCard({ ratio, folded }: { ratio: number; folded: boolean }) {
       style={
         folded
           ? { flex: "0 0 auto" }
-          : { flex: `0 1 ${ratio * 100}%`, minHeight: 96 }
+          : fullHeight
+            ? { flex: "1 1 auto", minHeight: 96 }
+            : { flex: `0 1 ${ratio * 100}%`, minHeight: 96 }
       }
       data-favcard
     >
@@ -1141,7 +1153,12 @@ export function Sidebar() {
 
   return (
     <aside ref={asideRef} className="np-sidebar" style={{ flexBasis: width }}>
-      <FavoritesCard ratio={favFolded ? 0 : ratio} folded={favFolded} />
+      {/* 只剩一张卡展开时占满侧栏全部高度（折叠卡为固定标题行） */}
+      <FavoritesCard
+        ratio={favFolded ? 0 : ratio}
+        folded={favFolded}
+        fullHeight={shelfFolded}
+      />
 
       {/* 任一卡折叠时上下分割把手隐藏（折叠卡 flex 已退化为固定标题行，比例失义） */}
       {!favFolded && !shelfFolded && (
