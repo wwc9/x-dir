@@ -1210,6 +1210,36 @@ body > .np-rfloat {
 .np-rfloat-remove {
   border-color: color-mix(in srgb, var(--np-danger) 45%, transparent);
 }
+/* 端部插槽幽灵（2026-12-09 跨组拖入动效优化，引擎 lib/reorderAnim.ts 命中
+   末尾插槽——组头 append / 末行下半 / 空组——时挂入目标容器尾部）：与胶囊
+   同视觉语言（accent 虚线 + 淡 accent 底），尺寸 = 源行（引擎行内定宽高）；
+   浮影落位飞抵矩形与幽灵实矩形同源。仅纵轴容器；块拖（reflow:false）无单
+   插槽语义不出现。np-rslot-in 入场动画跨容器移动（DOM 重插）自动重放 */
+.np-rslot {
+  flex: none;
+  border: 1.5px dashed var(--np-accent-border);
+  border-radius: var(--np-radius);
+  background: color-mix(in srgb, var(--np-accent) 6%, transparent);
+  opacity: 0.75;
+  pointer-events: none;
+  box-sizing: border-box;
+  animation: np-rslot-in 120ms ease-out;
+}
+@keyframes np-rslot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-rslot {
+    animation: none;
+  }
+}
 /* InputGroup 左侧自定义元素槽（leftElement → .bp6-input-left-container）：
    Blueprint 的 margin/居中规则只认 .bp6-icon 包裹，ic() 渲染的裸 SVG 需自行对齐；
    InputGroup 会测量容器宽并给输入框加 padding-left，故内边距写在这里 */

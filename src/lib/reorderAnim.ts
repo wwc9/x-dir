@@ -226,6 +226,34 @@ export function startReorder(opts: {
   /** 各行当前让位位移（视觉几何命中的基准：布局位 + 位移 = 指针所见行位） */
   const shifts = new Map<HTMLElement, number>();
 
+  // ── 端部插槽幽灵（2026-12-09 跨组拖入动效优化）：命中 = 末尾插槽（组头
+  //  悬停 append / 末行下半 / 空组）时，目标容器尾部现出与源行同尺寸的
+  //  虚线幽灵槽——跨组拖入不再「零反馈」；浮影落位飞抵矩形与幽灵同源。
+  //  仅纵轴容器（横向条带的 append 有条带整体高亮）；reflow:false（块拖）
+  //  无单插槽语义，不出现 ──
+  const ghost = document.createElement("div");
+  ghost.className = "np-rslot";
+  ghost.style.width = `${srcRect.width}px`;
+  ghost.style.height = `${srcRect.height}px`;
+  let ghostParent: HTMLElement | null = null;
+  const syncGhost = () => {
+    let target: HTMLElement | null = null;
+    if (reflowOn && hit && hit.index != null) {
+      const c = ctxs.find((x) => x.el === hit!.el);
+      if (c && c.axis === "y") {
+        const others = c.rows.filter((r) => r.el !== srcEl && !isHidden(r.el));
+        if (hit.index >= others.length) target = c.el;
+      }
+    }
+    if (target && ghostParent !== target) {
+      target.appendChild(ghost); // 跨容器移动 = DOM 重插，np-rslot 入场动画重放
+      ghostParent = target;
+    } else if (!target && ghostParent) {
+      ghost.remove();
+      ghostParent = null;
+    }
+  };
+
   const applyReflow = () => {
     if (!reflowOn) return;
     for (const c of ctxs) {
@@ -241,6 +269,7 @@ export function startReorder(opts: {
         K.rowShift(r.el, shift);
       });
     }
+    syncGhost();
   };
 
   const hitAt = (p: { clientX: number; clientY: number }): ReorderHit | null => {
@@ -348,14 +377,25 @@ export function startReorder(opts: {
           const t = hit.index;
           const prev = t > 0 ? others[t - 1] : null;
           const next = t < others.length ? others[t] : null;
-          // 插槽矩形取视觉位（布局位 + 让位 − 滚动增量）：与屏幕上可见的槽逐像素一致
+          // 插槽矩形取视觉位（布局位 + 让位 − 滚动增量）：与屏幕上可见的槽
+          // 逐像素一致；槽顶含前置行距 gap0（旧漏加导致飞抵位置贴住上一行，
+          // 日历 4px 行距下偏 4px）；末尾插槽优先取幽灵槽实矩形（组头 append
+          // / 空组的槽位只由幽灵呈现，与其逐像素同源）
           const visMain = (r: RowSnap) =>
             K.mainOf(rectNow) + r.main - scrollDelta + (shifts.get(r.el) ?? 0);
-          const slotMain = prev
-            ? visMain(prev) + prev.size
-            : next
-              ? visMain(next) - c.slot
-              : K.mainOf(rectNow);
+          const gap0 = Math.max(0, c.slot - K.sizeOf(srcRect));
+          const isEnd = t >= others.length;
+          const slotMain = isEnd
+            ? ghostParent === c.el
+              ? K.mainOf(ghost.getBoundingClientRect())
+              : prev
+                ? visMain(prev) + prev.size + gap0
+                : K.mainOf(rectNow)
+            : prev
+              ? visMain(prev) + prev.size + gap0
+              : next
+                ? visMain(next) - c.slot
+                : K.mainOf(rectNow);
           const ref = (prev ?? next) as RowSnap | null;
           const slotCross = K.crossOf(rectNow) + (ref ? ref.cross : 0);
           if (c.axis === "y") {
@@ -385,11 +425,13 @@ export function startReorder(opts: {
           el.style.transition = "none";
           el.style.opacity = "";
         });
-        newSrc.style.transition = "none";
-        newSrc.style.transform = "";
-        newSrc.style.opacity = "0";
-        void newSrc.offsetWidth;
-        float.remove();
+          newSrc.style.transition = "none";
+          newSrc.style.transform = "";
+          newSrc.style.opacity = "0";
+          void newSrc.offsetWidth;
+          float.remove();
+          ghost.remove();
+          ghostParent = null;
         newSrc.style.transition = `opacity ${DUR}ms ${EASE}`;
         newSrc.style.opacity = "";
         window.setTimeout(() => {
@@ -411,6 +453,8 @@ export function startReorder(opts: {
       done = true;
       float.style.transition = `transform ${FLY}ms ${EASE}`;
       float.style.transform = "translate(0, 0) scale(0.96)";
+      ghost.remove();
+      ghostParent = null;
       window.setTimeout(() => {
         float.remove();
         uncollapse(srcEl);
