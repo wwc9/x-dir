@@ -1918,7 +1918,6 @@ export const EN: Record<string, string> = {
   "按月度 / 年度 / 自定义日期范围导出工作 Markdown": "Export work notes as Markdown by month / year / custom date range",
   "休": "Off",
   "班": "Work",
-  "＋": "+",
   "添加一条工作": "Add a work entry",
   "星期一": "Monday",
   "星期二": "Tuesday",

@@ -10226,29 +10226,6 @@ body.np-col-resizing * {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.np-cal-qa {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 18px;
-  height: 18px;
-  display: none;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--np-radius-pill);
-  background: var(--np-sel);
-  color: var(--np-accent);
-  font-size: var(--np-font-ui);
-  line-height: 1;
-}
-.np-cal-cell:hover .np-cal-qa {
-  display: grid;
-}
-.np-cal-qa:hover {
-  background: var(--np-accent);
-  color: var(--np-accent-fg);
-}
 
 /* 详情卡（右栏） */
 .np-cal-detail {

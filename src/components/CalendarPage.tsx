@@ -1334,10 +1334,6 @@ export function CalendarPage() {
                         onClick={(e) => {
                           const k = (e.currentTarget as HTMLElement).dataset.calKey;
                           if (!k) return;
-                          if ((e.target as HTMLElement).closest(".np-cal-qa")) {
-                            addEntry(k);
-                            return;
-                          }
                           setSel(k);
                         }}
                         onDoubleClick={(e) => {
@@ -1398,17 +1394,6 @@ export function CalendarPage() {
                             </button>
                           </div>
                         ))}
-                        {cell.inMonth && (
-                          <button
-                            className="np-cal-qa"
-                            aria-label={t("添加一条工作")}
-                            data-tip={t("添加一条工作")}
-                            data-kbd="Enter"
-                            tabIndex={-1}
-                          >
-                            {t("＋")}
-                          </button>
-                        )}
                       </div>
                     );
                   })}
