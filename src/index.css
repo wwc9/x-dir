@@ -10137,8 +10137,9 @@ body.np-col-resizing * {
 .np-cal-cell.is-dim {
   opacity: 0.35;
 }
+/* 选中态（2026-12-09 用户需求「单击选中时只需要蓝色边框就行，不需要蓝色
+   背景」）：只留 inset accent 描边，sel 底染退役 */
 .np-cal-cell.is-sel {
-  background: var(--np-sel);
   box-shadow: inset 0 0 0 1px var(--np-accent);
 }
 /* 今天标记（2026-12-09 用户需求「今天单元格不需要整体加蓝色边框和蓝色
