@@ -44,7 +44,17 @@ function show(target: Element) {
   if (!text) return;
   el = document.createElement("div");
   el.className = "np-tip";
-  el.textContent = text;
+  // 首行 = 主行；\n 后续行 = np-tip-sub 次行（辅助 11px muted，如更新徽标
+  // tip 的「点击查看更新内容」）——无 \n 的既有 tip 行为不变
+  const [main, ...subs] = text.split("\n");
+  el.textContent = main;
+  for (const sub of subs) {
+    if (!sub) continue;
+    const subEl = document.createElement("div");
+    subEl.className = "np-tip-sub";
+    subEl.textContent = sub;
+    el.appendChild(subEl);
+  }
   const kbd = target.getAttribute("data-kbd");
   if (kbd) {
     const k = document.createElement("kbd");

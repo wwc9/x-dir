@@ -40,7 +40,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { AppIcon, ic } from "./AppIcon";
-import { AboutBadgeDot } from "./AboutDialog";
+import { AboutBadge } from "./AboutDialog";
 import { BrandLogo } from "./BrandLogo";
 import { IslandPill } from "./IslandPill";
 import { PresetPicker, PRESET_LIST } from "./Sidebar";
@@ -139,8 +139,8 @@ export function TitleBar() {
   // 更新检查结果（启动静默检查 / 关于浮窗写入）：有新版本时关于钮亮角标
   const updateCheck = useUi((s) => s.updateCheck);
   const hasNewVersion = isUpdateAvailable(updateCheck);
-  // 关于钮角标显示条件（与 AboutBadgeDot 内部判定同源）：children 必须在
-  // 不显示时传 false——传 <AboutBadgeDot/>（内部渲染 null）会被 Blueprint
+  // 关于钮徽标显示条件（与 AboutBadge 内部判定同源）：children 必须在
+  // 不显示时传 false——传 <AboutBadge/>（内部渲染 null）会被 Blueprint
   // 判定"有文字内容"，图标失去 icon-only 负边距补偿，关于钮两侧多出空白
   const aboutOpen = useUi((s) => s.aboutOpen);
   const dotVisible = !aboutOpen && hasNewVersion;
@@ -830,7 +830,8 @@ export function TitleBar() {
         }}
       />
 
-      {/* 关于 X-Dir：简介/开源地址/作者 + 更新检查；发现新版本时角标常亮提示 */}
+      {/* 关于 X-Dir：简介/开源地址/作者 + 更新检查；发现新版本时常驻「新」
+          字徽标（方案二，2026-12-09），悬浮 tip 两行 = 新旧版本 + 行动指引 */}
       <Button
         minimal
         size="small"
@@ -839,14 +840,15 @@ export function TitleBar() {
         aria-label={t("关于")}
         data-tip={
           hasNewVersion
-            ? t("关于 X-Dir（发现新版本 {v}）", {
+            ? t("发现新版本 {v}（当前 {cur}）\n点击查看更新内容", {
                 v: `v${updateCheck?.manifest?.version}`,
+                cur: `v${updateCheck?.current}`,
               })
             : t("关于 X-Dir")
         }
         onClick={() => useUi.getState().openAbout()}
       >
-        {dotVisible ? <AboutBadgeDot /> : false}
+        {dotVisible ? <AboutBadge /> : false}
       </Button>
 
       {/* 显示与外观快捷面板（2026-11-23 用户定案「三钮合一 + 悬浮直接设置」）：

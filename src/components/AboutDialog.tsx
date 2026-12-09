@@ -402,9 +402,10 @@ function AboutProp({ k, v, wrap }: { k: string; v: ReactNode; wrap?: boolean }) 
   );
 }
 
-/** 顶栏关于钮的角标提示：有新版本时常亮 accent 圆点 */
-export function AboutBadgeDot() {
+/** 顶栏关于钮的更新徽标（方案二定稿 2026-12-09）：有新版本时常驻
+ *  accent「新」字小徽标（比旧 6px 圆点语义明确，悬浮 tip 两行明细） */
+export function AboutBadge() {
   const hasNew = useUi((s) => s.aboutOpen === false && isUpdateAvailable(s.updateCheck));
   if (!hasNew) return null;
-  return <span className="np-about-dot" aria-hidden />;
+  return <span className="np-about-new">{t("新")}</span>;
 }

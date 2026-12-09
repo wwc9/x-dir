@@ -1005,6 +1005,13 @@ html.glasswin .np-winedge-top {
   opacity: 1;
   transform: scale(1);
 }
+/* data-tip 首行后的 \n 次行（lib/tooltip.ts 拆行渲染）：辅助 11px muted，
+   如顶栏更新徽标 tip 的「点击查看更新内容」 */
+.np-tip-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--np-muted);
+}
 .np-tip kbd {
   font-family: Consolas, "Cascadia Mono", monospace;
   font-style: normal;
@@ -5017,14 +5024,22 @@ body.np-col-resizing * {
 .np-about-btn {
   position: relative;
 }
-.np-about-dot {
+/* 更新徽标（方案二，2026-12-09 用户定稿）：旧 6px accent 圆点升级为
+   「新」字小徽标——常驻可见、语义明确；tip 两行明细走 data-tip \n 通道 */
+.np-about-new {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 6px;
-  height: 6px;
+  top: 0;
+  right: 0;
+  min-width: 15px;
+  height: 13px;
+  padding: 0 4px;
   border-radius: var(--np-radius-pill);
   background: var(--np-accent);
+  color: var(--np-accent-fg);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 13px;
+  text-align: center;
   pointer-events: none;
 }
 
