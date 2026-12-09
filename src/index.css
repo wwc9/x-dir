@@ -1435,7 +1435,8 @@ input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
 .np-list-empty,
 .np-pv-none,
 .np-menued-empty,
-.np-clip-empty {
+.np-clip-empty,
+.np-cfgbak-empty {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
 }
@@ -1450,7 +1451,9 @@ input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
 .np-pv-fallback-note,
 .np-menued-clabel,
 .np-job-pct,
-.np-bren-k {
+.np-bren-k,
+.np-cfgbak-time,
+.np-cfgbak-size {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
 }
@@ -1459,7 +1462,8 @@ input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
 .np-gsearch-chip,
 .np-gsearch-idx,
 .np-pv-sheet-chip,
-.np-menued-chip {
+.np-menued-chip,
+.np-cfgbak-kind {
   border-radius: var(--np-radius-pill);
   font-size: var(--np-font-sm);
 }
@@ -3381,6 +3385,50 @@ html.bp6-dark .np-accent-dot {
      回落继承字号——对齐辅助档同名同值 token --np-font-sm */
   font-size: var(--np-font-sm);
   color: var(--np-muted);
+}
+
+/* 配置备份清单（2026-12-09 设置 → 配置「配置备份」）：升级/手动/恢复前
+   三类混排（config_backup.rs，20 份轮换），行 = 类别 chip + 版本 + 时间 +
+   体积 + 恢复钮；容器 = surface-2 凹陷列表 + 内滚（§4.1 防压配方：
+   scrollbar-gutter: stable + 4px 右内距，滚动条浮出不压行尾钮） */
+.np-cfgbak {
+  margin: 4px 0 10px;
+  padding: 2px 4px 2px 8px;
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-lg);
+  max-height: 210px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.np-cfgbak-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--np-row-h);
+}
+.np-cfgbak-row + .np-cfgbak-row {
+  border-top: 1px solid var(--np-hairline);
+}
+.np-cfgbak-kind {
+  flex: none;
+  padding: 1px 8px;
+  background: var(--np-hover);
+  color: var(--np-muted);
+}
+.np-cfgbak-empty {
+  padding: 6px 0;
+}
+.np-cfgbak-ver {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-cfgbak-size {
+  /* 体积恒定宽对齐（tabular 数字，右缘不随值宽跳动） */
+  min-width: 56px;
+  text-align: right;
 }
 
 /* 更新历史页（2026-12-07 用户需求）：版本号 + 发布日期 + 更新内容清单。

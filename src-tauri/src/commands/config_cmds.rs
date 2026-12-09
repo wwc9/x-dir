@@ -699,3 +699,53 @@ pub fn import_config(app: tauri::AppHandle, path: String) -> Result<ImportSummar
     let _ = app.emit("config-imported", ());
     Ok(summary)
 }
+
+// ── 配置备份清单/手动备份/恢复（2026-12-09 用户需求「设置里面要支持手动
+// 备份配置文件……备份记录要支持在设置中查看备份清单，并选择其中一个恢复」；
+// 升级自动备份同日已在 config_backup.rs 落地，三者共用 backups/ 与 20 份轮换） ──
+
+use crate::config_backup::{self, BackupMeta};
+
+/// 备份清单（设置 → 配置页拉取）：按内嵌时间戳新到旧
+#[tauri::command]
+pub fn config_backup_list() -> Vec<BackupMeta> {
+    config_backup::list_backups(&config_root())
+}
+
+/// 手动备份一次（设置 → 配置「立即备份」）：整份快照 config/。目录复制
+/// 可能上百文件，blocking 线程执行防卡 UI
+#[tauri::command]
+pub async fn config_backup_create() -> Result<BackupMeta, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        config_backup::create_backup(
+            &config_root(),
+            config_backup::BackupKind::Manual,
+            None,
+            env!("CARGO_PKG_VERSION"),
+            config_backup::MAX_KEEP,
+        )
+    })
+    .await
+    .map_err(|e| format!("备份线程失败：{e}"))?
+}
+
+/// 恢复备份（设置 → 配置清单行「恢复」）：当前配置先自动快照一份
+/// prerestore 安全备份（恢复可逆）→ 备份回灌（同名覆盖、多余保留）→
+/// 置顶缓存刷新 + 广播 config-imported（主窗热重载设置、剪贴板浮窗跟随）
+#[tauri::command]
+pub async fn config_backup_restore(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    use tauri::Emitter;
+    tauri::async_runtime::spawn_blocking(move || {
+        config_backup::restore_backup(
+            &config_root(),
+            &name,
+            env!("CARGO_PKG_VERSION"),
+            config_backup::MAX_KEEP,
+        )?;
+        refresh_pinned_cache(&app);
+        let _ = app.emit("config-imported", ());
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("恢复线程失败：{e}"))?
+}

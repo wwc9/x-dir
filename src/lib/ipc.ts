@@ -65,6 +65,26 @@ export interface DirPage {
   entries: FileEntry[];
 }
 
+/** 配置备份条目（config_backup.rs::BackupMeta 镜像，2026-12-09 设置页备份清单） */
+export interface ConfigBackupInfo {
+  /** 备份目录名（恢复命令的定位键） */
+  name: string;
+  /** upgrade = 升级自动 / manual = 手动 / prerestore = 恢复前安全快照 */
+  kind: "upgrade" | "manual" | "prerestore";
+  /** 升级备份的旧版本（其余类别 null） */
+  fromVersion: string | null;
+  /** 备份时的新版本 / 当前版本 */
+  toVersion: string | null;
+  /** 内嵌时间戳原串 YYYYMMDD-HHMMSS（排序键） */
+  stamp: string;
+  /** 展示串 YYYY-MM-DD HH:MM:SS */
+  stampText: string;
+  /** 备份目录总字节数 */
+  bytes: number;
+  /** 备份内文件总数 */
+  files: number;
+}
+
 export interface SearchResult {
   entries: FileEntry[];
   truncated: boolean;
@@ -1104,6 +1124,12 @@ export const api = {
     cmd<{ workspaces: number; sourceSettingsPath: string }>("export_config", { path }),
   importConfig: (path: string) =>
     cmd<{ workspaces: number; importedSettings: boolean }>("import_config", { path }),
+  /** 配置备份清单（设置 → 配置页；按内嵌时间戳新到旧） */
+  configBackupList: () => cmd<ConfigBackupInfo[]>("config_backup_list"),
+  /** 手动备份一次：整份快照 config/ → backups/manual_<版本>_<时间戳> */
+  configBackupCreate: () => cmd<ConfigBackupInfo>("config_backup_create"),
+  /** 恢复备份：当前配置先自动快照 prerestore，再同名覆盖回灌（多余保留） */
+  configBackupRestore: (name: string) => cmd<void>("config_backup_restore", { name }),
   searchDir: (o: {
     path: string;
     query: string;

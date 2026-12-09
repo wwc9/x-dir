@@ -721,6 +721,25 @@ export const EN: Record<string, string> = {
   "导入配置文件": "Import config file",
   "导出…": "Export…",
   "导出配置文件": "Export config file",
+  "配置备份": "Config backups",
+  "升级版本时自动备份，最多保留 20 份；也可手动创建或从清单恢复":
+    "Config is backed up automatically on version upgrades (up to 20 kept); create one manually or restore from the list",
+  "立即备份": "Back up now",
+  "暂无备份——升级版本或点击「立即备份」后显示在此":
+    "No backups yet — they appear here after an upgrade or a manual backup",
+  "升级": "Upgrade",
+  "手动": "Manual",
+  "恢复前": "Pre-restore",
+  "恢复": "Restore",
+  "用这份备份覆盖当前配置（当前配置会先自动备份）":
+    "Overwrite the current config with this backup (the current config is backed up first)",
+  "恢复配置备份": "Restore config backup",
+  "将用 {time} 的备份覆盖当前设置与布局方案，当前配置会先自动备份一份，确定继续吗？":
+    "This will overwrite current settings and layouts with the backup from {time}. Your current config is backed up first. Continue?",
+  "已创建备份（{time}）": "Backup created ({time})",
+  "已恢复备份（{time}）": "Backup restored ({time})",
+  "备份失败：{e}": "Backup failed: {e}",
+  "恢复失败：{e}": "Restore failed: {e}",
   "导航树": "Nav tree",
   "工具栏": "Toolbar",
   "已加入收藏": "Added to favorites",

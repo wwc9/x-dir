@@ -74,6 +74,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "config", title: "打开配置保存位置" },
   { tab: "config", title: "导出配置文件" },
   { tab: "config", title: "导入配置文件" },
+  { tab: "config", title: "配置备份" },
   { tab: "config", title: "欢迎引导" },
   // ── 命令参数（2026-12-07 CLI v1.2，标题 = 参数名形，与 cliArgs.ts 逐字对齐）──
   { tab: "cli", title: "<路径> [路径]" },
