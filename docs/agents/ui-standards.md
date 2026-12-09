@@ -286,7 +286,11 @@ index.css `.np-rfloat` 段；新排序站点一律复用引擎，禁止再手写
   **末尾插槽**（组头 append / 末行下半 / 空组，2026-12-09 跨组拖入动效
   优化）时由 `np-rslot` 虚线幽灵槽在目标容器尾部呈现落位（与胶囊同语言、
   尺寸 = 源行，浮影飞抵矩形与幽灵实矩形同源；横向条带 append 仍用条带
-  整体高亮，块拖 reflow:false 不出现）。
+  整体高亮，块拖 reflow:false 不出现）。组头拖拽高亮 = 悬停染
+  （`.np-fav-grouprow.drag-over` / `.np-cal-tghead.is-dragover`；指针捕获
+  压掉 :hover 故需类补染底），**accent 插入线在单行拖拽流程全部退役**
+  （2026-12-09 用户反馈「蓝色线条与胶囊动效不统一」）；收藏夹块拖（无
+  引擎插槽）落点行插入线保留为唯一位置指示。
 - **落定**：胶囊飞入插槽 140ms，落位瞬间清让位、换出源行淡入
   （`land(commit, resolveSrc)`，commit 在飞抵后 flushSync 渲染）；松手
   无落点 = 胶囊飞回源位（restore）。

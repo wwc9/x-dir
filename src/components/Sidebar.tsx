@@ -1355,7 +1355,7 @@ function FavoritesCard({
               <div
                 key={f.path}
                 data-fav-path={f.path}
-                className={`np-fav-item${dragOver?.kind === "row" && dragOver.key === f.path.toLowerCase() && !selFavs.has(f.path) ? " drag-over" : ""}${isMissing ? " is-missing" : ""}${selFavs.has(f.path) ? " is-sel" : ""}`}
+                className={`np-fav-item${dragOver?.kind === "row" && dragOver.key === f.path.toLowerCase() && !selFavs.has(f.path) && dragSessionRef.current?.mode === "block" ? " drag-over" : ""}${isMissing ? " is-missing" : ""}${selFavs.has(f.path) ? " is-sel" : ""}`}
                 data-tip={isMissing ? `${f.path}（${t("路径已不存在")}）` : f.path}
                 onClick={(e) => {
                   if (Date.now() < swallowClickRef.current || renaming) return;
