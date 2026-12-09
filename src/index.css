@@ -10538,12 +10538,11 @@ body.np-col-resizing * {
 }
 /* 修改 / 删除悬停钮（共享基形，语义色不同）：绝对定位悬浮于行尾，不占
    布局空间（2026-12-09 用户定案「右侧按钮不要占用空间，鼠标悬停时才显示」），
-   默认 display:none、行悬停显示（同 .np-fav-del 口径）。两钮 18px 相邻拼满
-   行尾 36px 区，实底 surface 芯片脸完全遮住钻到钮下的长文本（2026-12-09
-   用户两轮反馈「图标看不清」终案：模糊 veil 在深色下压不住亮白文字糊后
-   残影，纯渐变退让区在选中行呈白楔——均退役；实底芯片 = 文字遮住而非糊
-   掉，深浅主题同观感）；np-tip 同款发丝环勾形（深色透明），glasswin 半透
-   surface 下补 blur 防文字透芯 */
+   默认 display:none、行悬停显示（同 .np-fav-del 口径）；图标无底色裸脸
+   （2026-12-09 用户定案「右侧图标参考 zcode 的效果」三轮终案：实底芯片/
+   模糊 veil 均退役）——可读性交给行尾文本渐隐：悬停时任务文本自身经
+   mask 渐变在钮区（行尾 ~50px）淡出到透明（下规则），图标浮在渐隐区上，
+   深浅主题/普通与选中行同一机制主题无关 */
 .np-cal-edel,
 .np-cal-tmod {
   position: absolute;
@@ -10557,13 +10556,18 @@ body.np-col-resizing * {
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: var(--np-radius-pill);
-  background: var(--np-surface);
-  box-shadow: 0 0 0 1px var(--np-pop-ring);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: none;
   color: var(--np-muted);
   cursor: pointer;
+}
+/* 行尾文本渐隐（zcode 同款）：mask 作用在文本元素自身，行尾 50px 起淡出、
+   38px 处全透——渐隐带略宽于两钮占位（39/21px from right），钮下文字恒
+   全透；display 与 span 同盒的行内编辑 input 同规则（编辑态悬停钮同样
+   浮于其上） */
+.np-cal-trow:hover .np-cal-ttext,
+.np-cal-trow:hover .np-cal-tedit {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 50px), transparent calc(100% - 38px));
+  mask-image: linear-gradient(to right, #000 calc(100% - 50px), transparent calc(100% - 38px));
 }
 .np-cal-tmod {
   right: 21px;
