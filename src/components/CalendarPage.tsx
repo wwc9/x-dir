@@ -1308,7 +1308,9 @@ export function CalendarPage() {
                       "np-cal-cell",
                       cell.inMonth ? "" : "is-dim",
                       key === sel ? "is-sel" : "",
-                      key === TODAY_KEY ? "is-today" : "",
+                      // 今天态只由日期数字圆标承担（2026-12-09 整格描边/底染退役），
+                      // is-today 挂在 .np-cal-dnum 上（index.css 周末白字规则经
+                      // .np-cal-cell.is-wkend 后代选择器命中）
                       wkend ? "is-wkend" : "",
                       navcol ? "is-navcol" : "",
                       dropKey === key ? "is-drop" : "",
