@@ -148,6 +148,7 @@
 - **地址栏 Enter 接受键盘高亮补全**（↑↓ 选中后 Enter 直达候选，此前仅 Tab 接受）；回收站伪页地址栏显示「回收站」占位（此前完全空白）。
 - **错误态逃生口加「返回上一级」**（np-list-error-actions 首位，parentPath 有值才显示）。
 - **标签溢出横向滚动**：.np-tabbar overflow-x + tab min-width 88px（此前 min-width:0 多标签压缩到 0 宽）+ 滚轮横滚（wheel 监听）。
+- **标签文本禁选**（2026-12-09 用户需求「标签的文本不需要支持选中文字」）：`.np-tab` user-select:none——裸拖划过标签浏览器反白选中文字干扰观感（同收藏条目/节头豁免口径）；标签内无行内输入框，无豁免回补。
 
 **标签拖拽指针化（2026-11-27 重写）**：HTML5 dnd 在主窗被 tauri 原生拖放接收接管（dragDropEnabled 是 Explorer 文件拖入的依赖不能关，与侧栏 workspaceOrder 同病灶），`draggable/onDragStart/onDrop` 全部是永不触发的死代码——标签拖拽管线整体失效（静态审查发现）。改指针事件会话（同侧栏模式）：down 记起点 → move 超 4px 入拖拽态（源标签半透明）→ elementsFromPoint 命中 `[data-tab-pane]`（同窗格重排，目标上缘 accent 指示线）/ `[data-pane-id]` 列表区（跨窗格 append，目标标签条底部 accent 线）→ up 落位吞补发 click。新增 `layoutTree.reorderTab`（窗格内重排纯函数：拔出插入 + 活动标签跟随落位/偏移修正防焦点漂移，配 5 组单测）+ `layout.reorderTab`。tabbar 的 HTML5 onDrop 接收与 DND_MIME 常量同删。
 

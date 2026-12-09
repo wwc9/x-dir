@@ -4275,6 +4275,9 @@ html.bp6-dark .np-accent-dot {
   color: var(--np-muted);
   cursor: default;
   font-size: var(--np-font-sm);
+  /* 标签文本不需要选中能力（2026-12-09 用户需求）：裸拖划过标签浏览器反白
+     选中文字干扰观感，拖拽重排会话也不消费原生选区 */
+  user-select: none;
 }
 .np-tab:hover {
   background: var(--np-hover);
