@@ -579,7 +579,9 @@ export function CalendarPage() {
   //    排序规范统一）：行上按下 ≥4px 起拖（源行塌缩淡出 + 虚线胶囊跟随，
   //    各分组其余行让位开槽，无插入线）；目标 = 任务行插槽（calMoveEntry row
   //    语义，随落位行分类）或分组头（整条移入该分类，cat 语义，分组头保留
-  //    悬停高亮）；松手浮影飞入插槽落位 + 300ms 吞点击 ──
+  //    悬停高亮）；编辑态不武装（EntryRow 行内输入时 onRowMouseDown 不调，
+  //    2026-12-09 用户需求「任务在修改状态下，不要支持拖拽」）；松手浮影
+  //    飞入插槽落位 + 300ms 吞点击 ──
   const [catOver, setCatOver] = useState<string | null>(null);
   const catOverRef = useRef<string | null>(null);
   catOverRef.current = catOver;
@@ -1748,7 +1750,8 @@ function offsetKey(key: string, days: number): string {
  *  点文字即改（行内输入，Enter·失焦提交，清空 = 删除）/ 悬停删除 / 右键
  *  迁移与分类菜单；分类以行尾色点标识（常驻下拉 2026-12-08 移除——占横向
  *  空间，指派入口收编右键「分类」）；文字多行完整展示；支持拖拽排序
- *  （dragging 半透明 / drag-over 上缘 accent 插入线）；已完成划线淡化、
+ *  （dragging 半透明 / drag-over 上缘 accent 插入线；编辑态除外——行内
+ *  输入不武装拖拽，2026-12-09 用户需求）；已完成划线淡化、
  *  过期标红、单击选中供 Delete */
 function EntryRow({
   index,
@@ -1801,7 +1804,9 @@ function EntryRow({
       data-trow-idx={index}
       onMouseDown={(e) => {
         onSelect();
-        onRowMouseDown(e);
+        // 编辑态不武装拖拽（2026-12-09 用户需求「任务在修改状态下，不要支持
+        // 拖拽」）：行内输入按下仍走文本默认拖选，≥4px 不再起排序会话
+        if (!editing) onRowMouseDown(e);
       }}
       onContextMenu={onContextMenu}
     >
