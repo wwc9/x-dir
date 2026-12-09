@@ -16,6 +16,10 @@
   --np-surface: #ffffff;
   --np-surface-2: #f0f2f5;
   --np-border: #d6dbe2;
+  /* 浮层发丝环（菜单/Popover/Dialog/tooltip/悬浮面板的 box-shadow ring）：
+     浅色 = 边界发丝线；深色透明（2026-12-09 用户定案「深色二级界面不需要
+     灰色边框」，层级纯靠明度差 + 投影，对齐 zcode 无边框语言） */
+  --np-pop-ring: var(--np-border);
   --np-hairline: rgba(16, 24, 40, 0.06);
   --np-fg: #171d26;
   --np-muted: #66707e;
@@ -175,6 +179,9 @@ html.bp6-dark {
   --np-surface: #2b2b2b;
   --np-surface-2: #3a3a3a;
   --np-border: #454545;
+  /* 浮层环深色退役（2026-12-09 用户定案「深色二级界面不需要灰色边框」）：
+     深色透明只留投影，边界靠浮起面板与画布的明度差 */
+  --np-pop-ring: transparent;
   --np-fg: #d4d4d4;
   --np-muted: #8f8f8f;
   --np-switch-track-off: #4d545e;
@@ -300,7 +307,7 @@ body {
   min-width: 0;
   /* 发丝线 ring + 投影：白底浮层叠在白底卡片上时仅靠投影边界不清（2026-10-17） */
   box-shadow:
-    0 0 0 1px var(--np-border),
+    0 0 0 1px var(--np-pop-ring),
     var(--np-shadow);
   /* 高度封顶：长菜单（浏览记录/收藏夹等）不得超出主界面高度，超出内部滚动
      （2026-10-17；顶栏弹层起点 ≈ 顶栏 40 + 画布边距，底部再留安全距离，
@@ -399,7 +406,7 @@ body {
     background: var(--np-surface);
     border: none;
     box-shadow:
-      0 0 0 1px var(--np-border),
+      0 0 0 1px var(--np-pop-ring),
       var(--np-shadow);
   }
 }
@@ -413,7 +420,7 @@ body {
   backdrop-filter: none;
   border: none;
   box-shadow:
-    0 0 0 1px var(--np-border),
+    0 0 0 1px var(--np-pop-ring),
     var(--np-shadow);
 }
 .nofx-glass .np-cal-monthtitle {
@@ -989,9 +996,11 @@ html.glasswin .np-winedge-top {
    与 .bp6-menu 同款 surface 卡片 + 大圆角 + np 阴影，深浅主题随 token 自适应 */
 .bp6-popover {
   border-radius: var(--np-radius-lg);
-  /* 同上：ring 描边强化浮层边界，圆角完美跟随不占布局 */
+  /* ring 描边强化浮层边界，圆角完美跟随不占布局；环色 = --np-pop-ring
+     （浅色发丝线 / 深色透明——2026-12-09 用户定案深色二级界面无灰框，
+     glasswin 霜面容器同口径） */
   box-shadow:
-    0 0 0 1px var(--np-border),
+    0 0 0 1px var(--np-pop-ring),
     var(--np-shadow);
 }
 .bp6-popover .bp6-popover-content {
@@ -1033,7 +1042,7 @@ html.glasswin .np-winedge-top {
   color: var(--np-fg);
   font-size: var(--np-font-sm);
   line-height: 1.5;
-  box-shadow: var(--np-shadow), 0 0 0 1px var(--np-border);
+  box-shadow: var(--np-shadow), 0 0 0 1px var(--np-pop-ring);
   opacity: 0;
   transform: scale(0.96);
   transition: opacity 0.14s ease-out, transform 0.14s ease-out;
@@ -1072,7 +1081,7 @@ html.glasswin .np-winedge-top {
   border-radius: var(--np-radius-pane);
   /* 同上：ring 描边统一浮层边界质感 */
   box-shadow:
-    0 0 0 1px var(--np-border),
+    0 0 0 1px var(--np-pop-ring),
     var(--np-shadow);
   overflow: hidden;
 }
@@ -7807,7 +7816,7 @@ body.np-col-resizing * {
   background: var(--np-surface);
   border-radius: var(--np-radius-lg);
   box-shadow:
-    0 0 0 1px var(--np-border),
+    0 0 0 1px var(--np-pop-ring),
     var(--np-shadow);
 }
 .np-rs-ck {
