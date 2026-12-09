@@ -10,6 +10,7 @@ import {
   FolderInput,
   Inbox,
   Layers,
+  Pencil,
   Search,
   Trash2,
   X,
@@ -1457,11 +1458,34 @@ function FavoritesCard({
                     </span>
                   )}
                 </span>
+                {/* 条目行悬停钮与日历任务行同款（2026-12-09 用户需求「收藏夹的
+                    条目修改和删除与任务条目的按钮保持一致」）：修改 = 裸铅笔
+                    （重命名显示名，复用 B2 行内重命名）/ 删除 = 裸 ×；样式与
+                    行尾几何共用 .np-cal-tmod/.np-cal-edel 规则（index.css） */}
+                {renaming !== f.path && (
+                  <button
+                    className="np-fav-mod"
+                    aria-label={t("重命名收藏")}
+                    data-tip={t("重命名收藏")}
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (Date.now() < swallowClickRef.current) return;
+                      setRenameText(f.name);
+                      setRenaming(f.path);
+                    }}
+                  >
+                    <AppIcon icon={Pencil} size={DENSITY.iconXs} />
+                  </button>
+                )}
                 <button
                   className="np-fav-del"
+                  aria-label={t("移除收藏")}
                   data-tip={t("移除收藏")}
+                  tabIndex={-1}
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (Date.now() < swallowClickRef.current) return;
                     useSettings.getState().removeFavorite(f.path);
                   }}
                 >

@@ -2692,6 +2692,27 @@ body.np-col-resizing .np-menued-grip::after {
   color: var(--np-fg);
   background: var(--np-hover);
 }
+/* 条目行两悬停钮（.np-fav-mod 修改 / .np-fav-del 删除）与日历任务行同款
+   （2026-12-09 用户需求「收藏夹的条目修改和删除与任务条目的按钮保持一致」）：
+   基形/语义色（修改 accent / 删除 danger）/行尾几何共用 index.css 后部
+   .np-cal-tmod/.np-cal-edel 块（此处仅补收藏行偏移与显形，right 21/3 与
+   任务行一致）；可读性同任务行走行尾 mask 渐隐——np-fav-name 为省略号
+   截断，文本尾端会钻入钮区，行悬停时行尾 50px 起淡出、38px 全透（渐隐
+   机制主题/选中态无关；行内重命名 .np-rename 为实底字段框，图标压框缘
+   自有对比，不入 mask） */
+.np-fav-item .np-fav-mod {
+  right: 21px;
+}
+.np-fav-item .np-fav-del {
+  right: 3px;
+}
+.np-fav-item:hover .np-fav-mod {
+  display: flex;
+}
+.np-fav-item:hover .np-fav-name {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 50px), transparent calc(100% - 38px));
+  mask-image: linear-gradient(to right, #000 calc(100% - 50px), transparent calc(100% - 38px));
+}
 .np-fav-empty {
   flex: 1;
   min-height: 0;
@@ -10545,9 +10566,14 @@ body.np-col-resizing * {
    （2026-12-09 用户定案「右侧图标参考 zcode 的效果」三轮终案：实底芯片/
    模糊 veil 均退役）——可读性交给行尾文本渐隐：悬停时任务文本自身经
    mask 渐变在钮区（行尾 ~50px）淡出到透明（下规则），图标浮在渐隐区上，
-   深浅主题/普通与选中行同一机制主题无关 */
+   深浅主题/普通与选中行同一机制主题无关。收藏条目行同款两钮（2026-12-09
+   用户需求「收藏夹的条目修改和删除与任务条目的按钮保持一致」）经
+   .np-fav-item 作用域选择器共用本规则（特异性覆盖上方 .np-fav-del 旧基形；
+   过滤行清除钮 .np-fav-filter .np-fav-del 不在作用域，保留旧观感） */
 .np-cal-edel,
-.np-cal-tmod {
+.np-cal-tmod,
+.np-fav-item .np-fav-mod,
+.np-fav-item .np-fav-del {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -10582,10 +10608,12 @@ body.np-col-resizing * {
 .np-cal-trow:hover .np-cal-tmod {
   display: flex;
 }
-.np-cal-edel:hover {
+.np-cal-edel:hover,
+.np-fav-item .np-fav-del:hover {
   color: var(--np-danger);
 }
-.np-cal-tmod:hover {
+.np-cal-tmod:hover,
+.np-fav-item .np-fav-mod:hover {
   color: var(--np-accent);
 }
 .np-cal-tedit {
