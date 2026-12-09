@@ -10538,35 +10538,12 @@ body.np-col-resizing * {
 }
 /* 修改 / 删除悬停钮（共享基形，语义色不同）：绝对定位悬浮于行尾，不占
    布局空间（2026-12-09 用户定案「右侧按钮不要占用空间，鼠标悬停时才显示」），
-   默认 display:none、行悬停显示（同 .np-fav-del 口径）；行悬停时右缘渐变
-   退让底（::after）垫在钮下保证长文本上按钮可读，钮 z-index 浮于其上。
-   退让底 = 渐变 + backdrop 模糊 + mask 羽化（2026-12-09 用户需求「悬浮的
-   图标底部加个模糊效果，避免文字看不清」）：纯渐变时长文本仍从按钮旁透出
-   成残影、选中蓝行上白渐变成硬楔——blur(5px) 把钮下文字糊成柔影，mask
-   左向羽化消模糊区左缘硬切线，渐变降为 65% 半透避免选中行白楔 */
-.np-cal-trow::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 44px;
-  background: linear-gradient(
-    to right,
-    transparent,
-    color-mix(in srgb, var(--np-surface) 65%, transparent) 65%
-  );
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 55%);
-  mask-image: linear-gradient(to right, transparent, #000 55%);
-  border-radius: 0 var(--np-radius) var(--np-radius) 0;
-  opacity: 0;
-  pointer-events: none;
-}
-.np-cal-trow:hover::after {
-  opacity: 1;
-}
+   默认 display:none、行悬停显示（同 .np-fav-del 口径）。两钮 18px 相邻拼满
+   行尾 36px 区，实底 surface 芯片脸完全遮住钻到钮下的长文本（2026-12-09
+   用户两轮反馈「图标看不清」终案：模糊 veil 在深色下压不住亮白文字糊后
+   残影，纯渐变退让区在选中行呈白楔——均退役；实底芯片 = 文字遮住而非糊
+   掉，深浅主题同观感）；np-tip 同款发丝环勾形（深色透明），glasswin 半透
+   surface 下补 blur 防文字透芯 */
 .np-cal-edel,
 .np-cal-tmod {
   position: absolute;
@@ -10580,7 +10557,11 @@ body.np-col-resizing * {
   height: 18px;
   padding: 0;
   border: 0;
-  background: none;
+  border-radius: var(--np-radius-pill);
+  background: var(--np-surface);
+  box-shadow: 0 0 0 1px var(--np-pop-ring);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   color: var(--np-muted);
   cursor: pointer;
 }
