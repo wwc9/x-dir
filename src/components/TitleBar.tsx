@@ -540,8 +540,11 @@ export function TitleBar() {
           ≤960 工作日历收罄档） */}
       <span className="np-tb-sep" aria-hidden data-tb="tb-sep-sess" />
 
-      {/* 工作日历（2026-11-13）：与系统热键同入口的开/关整页；按钮不受
-          calendarEnabled 门控（热键可关，手动入口常开），键帽只在热键启用时展示 */}
+      {/* 工作日历（2026-11-13）：与系统热键同入口；2026-12-09 用户需求「点击
+          这个就要回到日历的今天单元格」——点击语义统一为「打开并回到今天」
+          （已开时不再关闭整页而是 snap 回今天，openCalendar 自增请求计数），
+          关闭只走 Esc / 返回主界面；按钮不受 calendarEnabled 门控（热键可关，
+          手动入口常开），键帽只在热键启用时展示 */}
       <Button
         minimal
         size="small"
@@ -549,11 +552,8 @@ export function TitleBar() {
         data-tb="tb-calendar"
         active={calendarOpen}
         aria-label={t("工作日历")}
-        data-tip={t("工作日历")} data-kbd={calendarEnabled ? calendarHotkey : undefined}
-        onClick={() => {
-          if (calendarOpen) useUi.getState().closeCalendar();
-          else useUi.getState().openCalendar();
-        }}
+        data-tip={calendarOpen ? t("回到今天") : t("工作日历")} data-kbd={calendarEnabled ? calendarHotkey : undefined}
+        onClick={() => useUi.getState().openCalendar()}
       />
 
       {/* 定制（右键菜单与工具栏编辑入口，会话工具组末位） */}
@@ -742,8 +742,8 @@ export function TitleBar() {
                   text={t("工作日历")}
                   onClick={() => {
                     setMoreOpen(false);
-                    if (calendarOpen) useUi.getState().closeCalendar();
-                    else useUi.getState().openCalendar();
+                    // 与顶栏钮同语义（2026-12-09）：打开并回到今天，已开时 snap 不关闭
+                    useUi.getState().openCalendar();
                   }}
                 />
               )}

@@ -499,6 +499,16 @@ export function CalendarPage() {
     if (el && block) el.scrollTop += block.getBoundingClientRect().top - el.getBoundingClientRect().top - 6;
   }, [ensureMonth]);
 
+  // 「回到今天」外部请求（2026-12-09 用户需求「点击顶栏工作日历按钮 = 回到
+  // 日历的今天单元格」）：openCalendar 每次自增 calendarTodayReq，这里订阅
+  // 执行同源 gotoToday——已开时再点顶栏钮/再按系统热键 = snap 回今天（不关闭
+  // 整页）；挂载即非零 = 打开直接落位今天。gotoToday 依赖恒定（ensureMonth
+  // 稳定），计数为唯一触发源
+  const calendarTodayReq = useUi((s) => s.calendarTodayReq);
+  useEffect(() => {
+    if (calendarTodayReq > 0) gotoToday();
+  }, [calendarTodayReq, gotoToday]);
+
   const jumpToDate = useCallback((key: string) => {
     const p = key.split("-").map(Number);
     setView("month");

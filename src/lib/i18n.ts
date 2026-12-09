@@ -1960,6 +1960,7 @@ export const EN: Record<string, string> = {
   "例如：项目A / 学习 / 客户沟通": "e.g. Project A / Study / Client comms",
   "分类已添加": "Category added",
   "回到今天所在月份": "Jump to the month containing today",
+  "回到今天": "Back to today",
   "搜索工作记录": "Search work entries",
   "支持拼音首字母检索（如输入 dh 命中「电话会议」）": "Pinyin-initial search is supported — type dh to hit 电话会议",
   "无匹配结果": "No matches",

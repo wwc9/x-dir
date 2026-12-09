@@ -198,6 +198,11 @@ interface UiStore {
   menuPage: boolean;
   /** 工作日历整页（系统热键/顶栏按钮唤起，Esc 返回；2026-11-13 新功能） */
   calendarOpen: boolean;
+  /** 工作日历「回到今天」请求计数（2026-12-09 用户需求「点击顶栏工作日历
+   *  按钮 = 回到日历的今天单元格」）：openCalendar 每次自增，CalendarPage
+   *  订阅变化执行 gotoToday——已开时再点顶栏钮/再按热键 = snap 回今天，
+   *  不再关闭整页（关闭只走 Esc / 返回主界面） */
+  calendarTodayReq: number;
   /** 工具使用统计整页（顶栏「更多」菜单唤起，Esc 返回；2026-12-03 新功能） */
   statsOpen: boolean;
   /** 关于浮窗（Dialog）：工具简介/开源地址/作者 + 更新检查（顶栏信息钮与启动检查共用） */
@@ -283,6 +288,7 @@ export const useUi = create<UiStore>()((set, get) => ({
   settingsTab: null,
   menuPage: false,
   calendarOpen: false,
+  calendarTodayReq: 0,
   statsOpen: false,
 
 
@@ -394,8 +400,15 @@ export const useUi = create<UiStore>()((set, get) => ({
   },
 
   openCalendar() {
-    // 整页互斥：打开工作日历即退出全盘搜索/定制页
-    set({ calendarOpen: true, globalSearch: false, menuPage: false, statsOpen: false });
+    // 整页互斥：打开工作日历即退出全盘搜索/定制页；回到今天请求计数自增——
+    // 打开落位与已开时 snap 共用同一通道（2026-12-09 用户定案「打开并回到今天」）
+    set({
+      calendarOpen: true,
+      globalSearch: false,
+      menuPage: false,
+      statsOpen: false,
+      calendarTodayReq: get().calendarTodayReq + 1,
+    });
   },
 
   closeCalendar() {
