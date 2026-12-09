@@ -2427,6 +2427,11 @@ body.np-col-resizing .np-menued-grip::after {
 .np-fav-grouprow.drag-over {
   box-shadow: inset 0 2px 0 var(--np-accent);
 }
+/* 分组下条目缩进一级（2026-12-09 用户需求「稍微加一点缩进」，同日历任务
+   行 470d62b 口径 12px）：仅分组模式（有组头）时生效，未开分组平铺不缩进 */
+.np-fav-sec.has-head .np-fav-item {
+  margin-left: 12px;
+}
 /* 折叠钮与条目文件图标列对齐（2026-12-08 用户需求「折叠分组按钮和文件图标
    对齐」）：22px 卡头钮档在节头内收窄到图标槽位宽 var(--np-realicon)，
    chevron 居中其中——图标列（8px padding + 18px 槽）与名称列（+7px gap）

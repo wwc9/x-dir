@@ -1312,7 +1312,11 @@ function FavoritesCard({
             const gName = sec.group as string;
             const foldedThis = foldedGroups.has(sec.group);
             return (
-              <div key={sec.group ?? "__ungrouped__"} data-fav-sec={sec.group ?? "__ungrouped__"}>
+              <div
+                key={sec.group ?? "__ungrouped__"}
+                data-fav-sec={sec.group ?? "__ungrouped__"}
+                className={"np-fav-sec" + (showHead ? " has-head" : "")}
+              >
                 {showHead && (
                   <div
                     className={`np-fav-grouprow${dragOver?.kind === "group" && dragOver.key === (sec.group ?? "") ? " drag-over" : ""}`}
