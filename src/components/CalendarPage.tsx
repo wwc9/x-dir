@@ -924,7 +924,6 @@ export function CalendarPage() {
   const selParts = sel.split("-").map(Number);
   const selDt = new Date(selParts[0], selParts[1] - 1, selParts[2]);
   const selEntries = worklog[sel] ?? [];
-  const selOverdue = sel < TODAY_KEY;
   const monthPrefix = `${selParts[0]}-${String(selParts[1]).padStart(2, "0")}`;
   let monthDays = 0;
   let monthDone = 0;
@@ -1513,7 +1512,6 @@ export function CalendarPage() {
                           key={idx}
                           index={idx}
                           entry={e}
-                          overdue={selOverdue && e.status !== "done"}
                           selected={selEntry === idx}
                           swallowRef={rowSwallowRef}
                           onSelect={() => setSelEntry(idx)}
@@ -1742,7 +1740,6 @@ function offsetKey(key: string, days: number): string {
 function EntryRow({
   index,
   entry,
-  overdue,
   selected,
   swallowRef,
   onSelect,
@@ -1754,7 +1751,6 @@ function EntryRow({
 }: {
   index: number;
   entry: WorkEntry;
-  overdue: boolean;
   selected: boolean;
   swallowRef: RefObject<number>;
   onSelect(): void;
@@ -1782,7 +1778,6 @@ function EntryRow({
   const cls = [
     "np-cal-trow",
     done ? "is-done" : "",
-    overdue ? "is-overdue" : "",
     selected ? "is-sel" : "",
   ]
     .filter(Boolean)

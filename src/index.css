@@ -10335,6 +10335,7 @@ body.np-col-resizing * {
    头已带色点，行尾标记冗余）、指派入口在右键「分类」子菜单；支持拖拽
    排序/跨组拖入（dragging/drag-over） */
 .np-cal-trow {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -10357,9 +10358,8 @@ body.np-col-resizing * {
   color: var(--np-muted);
   text-decoration: line-through;
 }
-.np-cal-trow.is-overdue .np-cal-ttext {
-  color: var(--np-danger);
-}
+/* 逾期不再标注（2026-12-09 用户定案「不需要标注任务已过期」）：danger 红字
+   与「已过期」chip 均退役，逾期任务与普通任务同观感 */
 .np-cal-tcheck {
   position: relative;
   flex: 0 0 auto;
@@ -10397,27 +10397,50 @@ body.np-col-resizing * {
   line-height: 20px;
   word-break: break-word;
 }
-/* 修改 / 删除悬停钮（共享基形，语义色不同）：默认隐藏、行悬停显形
-   （opacity 1，同 .np-fav-del 显形口径） */
+/* 修改 / 删除悬停钮（共享基形，语义色不同）：绝对定位悬浮于行尾，不占
+   布局空间（2026-12-09 用户定案「右侧按钮不要占用空间，鼠标悬停时才显示」），
+   默认 display:none、行悬停显示（同 .np-fav-del 口径）；行悬停时右缘渐变
+   退让底（::after）垫在钮下保证长文本上按钮可读，钮 z-index 浮于其上 */
+.np-cal-trow::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  background: linear-gradient(to right, transparent, var(--np-surface));
+  opacity: 0;
+  pointer-events: none;
+}
+.np-cal-trow:hover::after {
+  opacity: 1;
+}
 .np-cal-edel,
 .np-cal-tmod {
-  display: grid;
-  place-items: center;
-  padding: 0 3px;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--np-muted);
-  opacity: 0;
   cursor: pointer;
+}
+.np-cal-tmod {
+  right: 21px;
+}
+.np-cal-edel {
+  right: 3px;
 }
 .np-cal-trow:hover .np-cal-edel,
 .np-cal-trow:hover .np-cal-tmod {
-  opacity: 1;
-}
-.np-cal-trow .np-cal-edel,
-.np-cal-trow .np-cal-tmod {
-  margin-left: 0;
-  height: 14px; /* 与勾选框同高：随行盒垂直居中，无需 margin 补偿 */
+  display: flex;
 }
 .np-cal-edel:hover {
   color: var(--np-danger);
