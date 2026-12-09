@@ -16,6 +16,19 @@ export interface UpdateHistoryEntry {
 /** 全部已发布版本，新版本在前 */
 export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
+    version: "v0.6.1",
+    date: "2026-12-09",
+    notes: [
+      { zh: "✨ 新增 配置备份管理 Config Backup & Restore —— 设置 → 配置新增「配置备份」：一键手动备份整份配置（设置、布局方案、工作日志）；备份清单按时间列出升级 / 手动 / 恢复前三类备份（含版本、时间、体积），选择任一份即可恢复，恢复前会自动快照当前配置、随时可反悔；备份保留数量可在设置中调整（1–100，默认 20），超限自动淘汰最旧", en: "✨ Added Config Backup & Restore — Config backups land in Settings → Config: back up the whole config manually with one click, browse the backup list (upgrade / manual / pre-restore, with version, time and size) and restore any of them — the current config is auto-snapshotted before each restore; retention is adjustable in Settings (1–100, default 20) with the oldest pruned automatically" },
+      { zh: "⚡ 改进 顶栏日历直达 Calendar from Title Bar —— 点击顶栏「工作日历」图标：未打开则打开并直接定位到今天；已打开时再点一键回到今天（原来再点一次是关闭整页，容易误触）", en: "⚡ Improved Calendar from Title Bar — Clicking the work-calendar icon in the title bar opens the calendar straight to today — and jumps back to today when it is already open (previously a second click closed the whole page)" },
+      { zh: "⚡ 改进 日历格子视觉减负 Calendar Cell Declutter —— 今天格只保留日期数字的蓝色圆圈（去整格描边与底染）；单击选中只留细蓝描边（去蓝色填充）；格内右下角「＋」钮移除，快速添加统一走右栏添加卡（双击格子 / Enter / 右键菜单入口保留）", en: "⚡ Improved Calendar Cell Declutter — Calendar cells get decluttered: today is marked only by a blue circle around the date number, selection shows just a thin blue outline, and the floating \"+\" button in each cell is gone — quick add lives in the right-hand card (double-click / Enter / context-menu still work)" },
+      { zh: "⚡ 改进 任务行悬停按钮渐隐 Hover Text Fade —— 日历右栏任务行的悬停「修改 / 删除」图标改为无底色裸图标，行尾文字在图标区自然渐隐（参考 zcode 会话列表），深浅主题下同样清爽", en: "⚡ Improved Hover Text Fade — Hover edit/delete icons on calendar task rows are now bare glyphs while the trailing text fades out gracefully beneath them (à la zcode), staying crisp in both themes" },
+      { zh: "🐛 修复 深色二级界面灰框 Dark Popup Borders —— 深色模式下菜单、下拉、弹窗等二级浮层的粗灰边框彻底移除：除七处浮层环退役外，还覆写了 Blueprint 自带的深色描边与内高光（根因修复），层级回归纯明度差", en: "🐛 Fixed Dark Popup Borders — The thick gray borders around dark-mode menus, dropdowns and dialogs are completely gone — including a root-cause override of Blueprint's built-in dark outline and highlights — leaving depth to brightness alone" },
+      { zh: "🐛 修复 部分机器 CLI 查询无响应 CLI Pipe Compatibility —— 修复部分机器上管道被安全软件拦截导致 `--get-cwd` 等查询类命令恒报「未在运行」的问题：服务端自动降级管道参数，查询与打开类命令一并恢复", en: "🐛 Fixed CLI Pipe Compatibility — On machines where security software blocks named pipes, query commands like `--get-cwd` always reported \"not running\" — the server now falls back automatically, restoring queries and open commands alike" },
+      { zh: "🐛 修复 最近文件夹含虚拟位置 Virtual Locations in Recent Folders —— `--get-recent-folders` 输出不再混入「此电脑」等非文件系统位置，启动器直接可用", en: "🐛 Fixed Virtual Locations in Recent Folders — `--get-recent-folders` no longer lists virtual locations such as \"This PC\", so launchers can consume the output directly" },
+    ],
+  },
+  {
     version: "v0.6.0",
     date: "2026-12-09",
     notes: [
