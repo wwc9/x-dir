@@ -3053,6 +3053,18 @@ html.nofx-anim .np-pane.np-pane-exit {
   white-space: nowrap;
   flex: none;
 }
+/* 「工作日历」页头标题 = 可点按钮（2026-12-09 用户需求「点击工作日历，
+   直接回到今天」，与「今天」钮 / T 键同效）：观感与 np-menupage-title
+   一致（muted 13px），悬停 accent 提示可点，data-tip 键帽 T 同镜像钮 */
+button.np-menupage-title.np-cal-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+button.np-menupage-title.np-cal-title:hover {
+  color: var(--np-accent);
+}
 .np-menupage-body {
   flex: 1;
   min-height: 0;

@@ -1034,7 +1034,16 @@ export function CalendarPage() {
         >
           {t("今天")}
         </Button>
-        <span className="np-menupage-title">{t("工作日历")}</span>
+        {/* 「工作日历」标题可点击 = 回到今天（2026-12-09 用户需求「点击工作日历，
+            直接回到今天」）：与「今天」钮 / T 键同效，镜像同款提示与键帽 */}
+        <button
+          className="np-menupage-title np-cal-title"
+          data-tip={t("回到今天所在月份")}
+          data-kbd="T"
+          onClick={gotoToday}
+        >
+          {t("工作日历")}
+        </button>
         <span className="np-cal-hint">
           {t("方向键移格 · Enter 新增 · T 今天 · Ctrl-C/V 跨日复制 · 拖拽条目改期")}
         </span>
