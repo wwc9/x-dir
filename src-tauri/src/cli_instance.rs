@@ -883,7 +883,9 @@ fn user_only_pipe_security() -> Option<PipeSecurity> {
 }
 
 fn pipe_server_loop(app: tauri::AppHandle) {
-    use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE};
+    use windows::Win32::Foundation::{
+        ERROR_INVALID_PARAMETER, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE,
+    };
     use windows::Win32::Security::SECURITY_ATTRIBUTES;
     use windows::Win32::Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, PIPE_ACCESS_DUPLEX};
     use windows::Win32::System::Pipes::{
@@ -896,7 +898,12 @@ fn pipe_server_loop(app: tauri::AppHandle) {
     let mut name = base.clone();
     // PIPE_REJECT_REMOTE_CLIENTS 实际属于 dwOpenMode（windows-rs 类型口径归
     // NAMED_PIPE_MODE），拒绝远程主机的管道连接
-    let open_mode = FILE_FLAGS_AND_ATTRIBUTES(PIPE_ACCESS_DUPLEX.0 | PIPE_REJECT_REMOTE_CLIENTS.0);
+    // 2026-12-09 实机排查（用户 v0.6.0 装⟶查询恒报「未在运行」）：个别机器上凡带
+    // 此标志的 CreateNamedPipeW 恒报 ERROR_INVALID_PARAMETER（过滤驱动对建管参数
+    // 校验过严，0xB 失败 0x3 正常；独立进程树复现，非代码缺陷）→ 端点永不落盘。
+    // 首次因本标志失败即一次性去标志重试：远程拒绝由用户 DACL 兜底（远程会话
+    // 拿不到本用户 SID），打开/查询功能恢复
+    let mut reject_remote = true;
     // 端点档案落盘时机 = 首个管道句柄创建成功（监听就绪）：客户端按端点/预期名
     // 发现实例，永不会连上未就绪的管道名
     let mut listening = false;
@@ -904,6 +911,11 @@ fn pipe_server_loop(app: tauri::AppHandle) {
     // 名——客户端按端点发现最终名，绝不到达 base 上的陌生管道
     let mut base_failures = 0u32;
     loop {
+        let open_mode = if reject_remote {
+            FILE_FLAGS_AND_ATTRIBUTES(PIPE_ACCESS_DUPLEX.0 | PIPE_REJECT_REMOTE_CLIENTS.0)
+        } else {
+            FILE_FLAGS_AND_ATTRIBUTES(PIPE_ACCESS_DUPLEX.0)
+        };
         // 返回 HANDLE 本体（非 Result），INVALID_HANDLE_VALUE = 失败
         let h = unsafe {
             CreateNamedPipeW(
@@ -920,6 +932,17 @@ fn pipe_server_loop(app: tauri::AppHandle) {
             )
         };
         if h == INVALID_HANDLE_VALUE {
+            // 标志被机器拦截：一次性降级，不计入建名失败（降级后走原有建名路径）
+            if reject_remote
+                && std::io::Error::last_os_error().raw_os_error()
+                    == Some(ERROR_INVALID_PARAMETER.0 as i32)
+            {
+                reject_remote = false;
+                log::warn!(
+                    "CLI 管道：PIPE_REJECT_REMOTE_CLIENTS 被本机拦截（err 87），已去标志重建（远程拒绝由用户 DACL 兜底）"
+                );
+                continue;
+            }
             if !listening && name == base && base_failures < 2 {
                 base_failures += 1;
                 std::thread::sleep(Duration::from_millis(800));
