@@ -2428,9 +2428,10 @@ body.np-col-resizing .np-menued-grip::after {
      反馈「蓝色线条与胶囊动效不统一」）——挂类条件见 Sidebar.tsx 块拖守卫 */
   box-shadow: inset 0 2px 0 var(--np-accent);
 }
-.np-fav-item.is-missing {
-  opacity: 0.45;
-}
+/* 失效收藏不再整行淡化（2026-12-09 用户反馈「收藏夹文字颜色太浅，要和窗格
+   文件列表一致」——is-missing opacity .45 曾把文字压到半透明，全失效时整卡
+   观感发灰；失效信号由「清除失效收藏（N 项）」入口 + 悬停 tooltip
+   （路径已不存在）+ 点击进入错误页承担，is-missing 类保留作语义标记） */
 .np-fav-item.is-sel {
   background: var(--np-sel);
 }
