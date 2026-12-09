@@ -5,6 +5,7 @@ mod clip;
 mod cliphist;
 mod commands;
 mod config;
+mod config_backup;
 mod fs;
 mod icons;
 mod img;
@@ -116,6 +117,16 @@ pub fn run() {
             }
         },
     }
+    // 升级配置备份（2026-12-09 用户需求「安装新版本不要覆盖掉原有用户的已有
+    // 设置……安装新版本之前给旧版本的配置文件保留一个备份，最多保留 20 份」）：
+    // 版本变更首启 = 升级落位后、任何配置写入前（此刻磁盘配置与安装前逐字节
+    // 一致），整份快照 config/ 到 config/backups/ 自动轮换；必须先于下方一切
+    // 初始化（任何组件首写配置之前完成快照）。best-effort，失败不阻断启动
+    config_backup::run_on_startup(
+        &config::config_root(),
+        env!("CARGO_PKG_VERSION"),
+        config_backup::MAX_KEEP,
+    );
     // 便携化：WebView2 用户数据目录指向程序本地（必须先于 WebView2 环境创建，§6.9）
     if let Some(dir) = std::env::current_exe()
         .ok()
