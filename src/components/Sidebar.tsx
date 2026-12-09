@@ -1402,6 +1402,14 @@ function FavoritesCard({
                       const u = iconMap[f.path] ?? extMap[extOf(f.name)] ?? undefined;
                       return u ? (
                         <FadeInIcon src={u} />
+                      ) : isMissing ? (
+                        /* 失效条目的路径提取必败（负缓存）且目录类无扩展名共享
+                           兜底——直接回落 Lucide 语义图标，不留空占位槽 */
+                        <AppIcon
+                          icon={spec.icon}
+                          size={DENSITY.iconMd}
+                          colorVar={spec.colorVar}
+                        />
                       ) : (
                         <span className="np-icon-slot" />
                       );

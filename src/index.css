@@ -2429,9 +2429,15 @@ body.np-col-resizing .np-menued-grip::after {
   box-shadow: inset 0 2px 0 var(--np-accent);
 }
 /* 失效收藏不再整行淡化（2026-12-09 用户反馈「收藏夹文字颜色太浅，要和窗格
-   文件列表一致」——is-missing opacity .45 曾把文字压到半透明，全失效时整卡
-   观感发灰；失效信号由「清除失效收藏（N 项）」入口 + 悬停 tooltip
-   （路径已不存在）+ 点击进入错误页承担，is-missing 类保留作语义标记） */
+   文件列表一致」——is-missing opacity .45 曾把名称压到半透明，全失效时整卡
+   观感发灰）；失效信号改由名称删除线 + danger 红（2026-12-09 同日用户定案
+   「失效时增加删除线效果并且标红」）+「清除失效收藏（N 项）」入口 + 悬停
+   tooltip（路径已不存在）+ 点击进入错误页承担；图标回落 Lucide 语义档
+   （Sidebar.tsx，真实图标对失效路径提取必败且目录类无扩展名兜底） */
+.np-fav-item.is-missing .np-fav-name {
+  text-decoration: line-through;
+  color: var(--np-danger);
+}
 .np-fav-item.is-sel {
   background: var(--np-sel);
 }
