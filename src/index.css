@@ -698,7 +698,6 @@ html.glasswin.bp6-dark .np-schemestrip {
    双重霜。弹窗已升级染色极光玻璃（下方独立规则），不再共用本段。
    ⚠ 家族成员资格由 frostFamily.test.ts 锁定（新浮层必须入族） */
 html.glasswin .bp6-menu,
-html.glasswin .bp6-popover:not(.np-ctx-pop) .bp6-popover-content,
 html.glasswin .np-tip,
 html.glasswin .np-sugg,
 html.glasswin .np-cal-jump,
@@ -722,13 +721,48 @@ html.glasswin .np-bench-fps {
   -webkit-backdrop-filter: blur(max(calc(var(--np-glass-pop-blur, 20px) * 0.55), 8px)) saturate(1.4);
   backdrop-filter: blur(max(calc(var(--np-glass-pop-blur, 20px) * 0.55), 8px)) saturate(1.4);
 }
-/* PopoverNext + Menu 组合去双霜（2026-11-23 用户反馈「下拉菜单还是没有磨玻璃
-   效果」）：外壳 .bp6-popover-content 与内里 .bp6-menu 各挂一层 0.5 白霜，
-   叠加有效白 ~0.75 → 下拉呈实底白看不出磨玻璃。菜单体在强霜外壳内转透明，
-   单层外壳霜即成——菜单项悬停/选中态自带底色不受影响；.np-ctx-pop（右键
-   子菜单透明壳）经上方 :not 排除，自持霜面不变 */
+/* ⚠ Blueprint Popover 霜面载体 = transition 容器（2026-12-09 用户报告日历快速
+   添加分类下拉无磨玻璃）：popper 定位 transform 内联在 .bp6-popover-transition-
+   container 上——transform 祖先 = 组隔离，挂在内部 .bp6-popover-content 上的
+   backdrop-filter 采样全程失效（只剩 0.5 白 tint 叠实底 = 实底白假象；平滑渐变
+   画布上不易察觉，锐利内容上即穿透病）。同元素 transform+blur 采样正常（弹窗
+   translateZ(0) 合成层提升同模式已验证），故强霜面（浓度 token + 弹层模糊参数）
+   整体移交容器、内容面退场全透明；:has 排除 np-ctx-pop 右键子菜单（2026-11-23
+   定案外壳透明、菜单本体自持霜面——容器只补 blur(22) 让原霜设计真正生效）。
+   家族成员资格由 frostFamily.test.ts 锁定 */
+html.glasswin .bp6-popover-transition-container:not(:has(.np-ctx-pop)) {
+  background: var(--np-surface-glass-strong);
+  border-color: var(--np-glass-ring);
+  box-shadow: var(--np-glass-shadow);
+  border-radius: var(--np-radius-lg);
+  -webkit-backdrop-filter: blur(max(calc(var(--np-glass-pop-blur, 20px) * 0.55), 8px)) saturate(1.4);
+  backdrop-filter: blur(max(calc(var(--np-glass-pop-blur, 20px) * 0.55), 8px)) saturate(1.4);
+}
+/* ctx 子菜单容器只挂 blur（22 = .np-ctx 霜方案同值）：菜单本体自带 --np-glass
+   面，容器不叠底色防双霜 */
+html.glasswin .bp6-popover-transition-container:has(.np-ctx-pop) {
+  border-radius: var(--np-radius-lg);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  backdrop-filter: blur(22px) saturate(1.4);
+}
+/* 内容面退场（霜面已移交容器）：基础 surface 底与家族 blur 一并退役，防叠
+   tint/叠模糊 */
+html.glasswin .bp6-popover:not(.np-ctx-pop) .bp6-popover-content {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* 菜单体在容器霜面内全退场（tint 与 blur 都交容器：菜单本体自挂 blur 会以容器
+   已模糊输出为输入二次模糊 + saturate 叠乘）；右键子菜单本体面保留（ctx 霜方案
+   脸色），仅 blur 交容器 */
 html.glasswin .bp6-popover:not(.np-ctx-pop) .bp6-popover-content .bp6-menu {
   background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html.glasswin .np-ctx-pop .bp6-menu {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* 弹窗染色极光玻璃（2026-11-18 用户定案 = 方案 C，design/dialog-glass-proposal-c-tinted.html）：
    background = --np-dialog-glass 主题化极光染色渐变；顶缘受光内高光补边界

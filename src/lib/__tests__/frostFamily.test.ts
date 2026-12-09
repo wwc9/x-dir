@@ -32,7 +32,10 @@ const familyRules = rules.filter(
 /** 必须入族的浮层（浮离画布之上的面板/下拉；新成员必须注释理由） */
 const REQUIRED_MEMBERS: [string, string][] = [
   [".bp6-menu", "右键/顶栏菜单"],
-  [".bp6-popover-content", "Popover 自定义内容弹层（布局预设等）"],
+  [
+    ".bp6-popover-transition-container",
+    "PopoverNext 弹层载体（NpSelect 下拉/布局预设等全部 Blueprint Popover）——popper 定位 transform 内联在容器上，霜面挂内部 .bp6-popover-content 会被 transform 祖先组隔离打碎 backdrop-filter 采样呈实底白（2026-12-09 用户报告日历快速添加分类下拉无磨玻璃），霜面移交容器同元素采样正常",
+  ],
   [".np-tip", "悬浮提示"],
   [".np-sugg", "地址补全下拉"],
   [".np-cal-jump", "日历年月跳转下拉"],
