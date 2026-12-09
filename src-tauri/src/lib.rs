@@ -125,7 +125,7 @@ pub fn run() {
     config_backup::run_on_startup(
         &config::config_root(),
         env!("CARGO_PKG_VERSION"),
-        config_backup::MAX_KEEP,
+        config_backup::max_keep_pref(),
     );
     // 便携化：WebView2 用户数据目录指向程序本地（必须先于 WebView2 环境创建，§6.9）
     if let Some(dir) = std::env::current_exe()

@@ -722,8 +722,15 @@ export const EN: Record<string, string> = {
   "导出…": "Export…",
   "导出配置文件": "Export config file",
   "配置备份": "Config backups",
-  "升级版本时自动备份，最多保留 20 份；也可手动创建或从清单恢复":
-    "Config is backed up automatically on version upgrades (up to 20 kept); create one manually or restore from the list",
+  "升级版本时自动备份；也可手动创建或从清单恢复":
+    "Config is backed up automatically on version upgrades; create one manually or restore from the list",
+  "备份保留上限": "Backup retention limit",
+  "备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20":
+    "When backups exceed this number the oldest are removed (1–100, default 20); empty or invalid input falls back to 20",
+  "备份保留上限（份）": "Backup retention limit (count)",
+  "输入 1–100 的保留份数，回车或失焦生效；留空回落 20":
+    "Enter 1–100 backups to keep, effective on Enter or blur; empty falls back to 20",
+  "份": "backups",
   "立即备份": "Back up now",
   "暂无备份——升级版本或点击「立即备份」后显示在此":
     "No backups yet — they appear here after an upgrade or a manual backup",

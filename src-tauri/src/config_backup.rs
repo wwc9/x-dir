@@ -30,12 +30,37 @@ use serde_json::Value;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// 备份保留上限（用户定案：最多 20 份）
+/// 备份保留上限默认值（用户定案：默认 20 份；2026-12-09 同日扩展「可以在
+/// 设置中修改」——`settings.json` 的 `backupMaxKeep` 字段）
 pub const MAX_KEEP: usize = 20;
+/// 可配置上限的钳制区间（1 下限 = 至少保留当前份；100 上限 = 防误填天文
+/// 数字把 backups/ 撑爆）
+pub const MAX_KEEP_LIMITS: (usize, usize) = (1, 100);
 /// 版本标记文件名（记录上次运行的版本号，与用户数据分离）
 const MARKER: &str = "app-version.txt";
 /// 备份根目录名（config/ 下）
 const BACKUPS: &str = "backups";
+
+/// 备份保留上限偏好（纯函数行为由 cargo test 锁定）：读 settings.json 的
+/// `backupMaxKeep`（u64 数字），钳制 1–100；缺档/损坏/非数字/超界回落
+/// 默认 20（超界钳到边界而非回落——用户填 5 份/50 份是合法选择）
+pub fn max_keep_pref_at(root: &Path) -> usize {
+    let v = crate::config::load_settings_doc_at(root).unwrap_or(serde_json::Value::Null);
+    max_keep_from_value(&v)
+}
+
+pub fn max_keep_pref() -> usize {
+    max_keep_pref_at(&crate::config::config_root())
+}
+
+/// max_keep_pref 的纯逻辑核（root 注入不可测的部分剥出）
+fn max_keep_from_value(v: &serde_json::Value) -> usize {
+    let raw = v
+        .get("backupMaxKeep")
+        .and_then(|x| x.as_u64())
+        .unwrap_or(MAX_KEEP as u64);
+    (raw as usize).clamp(MAX_KEEP_LIMITS.0, MAX_KEEP_LIMITS.1)
+}
 
 /// 备份类别（目录名前缀 + 设置页清单的 kind 标签来源）
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -546,6 +571,39 @@ mod tests {
     #[test]
     fn default_cap_is_twenty() {
         assert_eq!(MAX_KEEP, 20);
+    }
+
+    #[test]
+    fn max_keep_pref_clamps_and_falls_back() {
+        // 缺键 / 坏档 / 非数字 = 默认 20
+        assert_eq!(max_keep_from_value(&serde_json::json!({})), 20);
+        assert_eq!(
+            max_keep_from_value(&serde_json::json!({"backupMaxKeep": "ten"})),
+            20
+        );
+        assert_eq!(
+            max_keep_from_value(&serde_json::json!({"backupMaxKeep": -3})),
+            20
+        );
+        // 合法区间内取原值
+        assert_eq!(
+            max_keep_from_value(&serde_json::json!({"backupMaxKeep": 5})),
+            5
+        );
+        assert_eq!(
+            max_keep_from_value(&serde_json::json!({"backupMaxKeep": 50})),
+            50
+        );
+        // 超界钳到边界（不回落默认：5 份 / 50 份是用户合法选择）
+        assert_eq!(
+            max_keep_from_value(&serde_json::json!({"backupMaxKeep": 0})),
+            1
+        );
+        assert_eq!(
+            max_keep_from_value(&serde_json::json!({"backupMaxKeep": 999})),
+            100
+        );
+        assert_eq!(MAX_KEEP_LIMITS, (1, 100));
     }
 
     // ── 手动备份 / 清单 / 恢复（2026-12-09 设置页扩展） ──

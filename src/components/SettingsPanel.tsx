@@ -54,7 +54,7 @@ import { PERF_TABLE, detectTier, type PerfTier } from "../lib/perf";
 import { ACCENT_PRESETS } from "../lib/accent";
 import { searchSettings } from "../lib/settingsSearch";
 import { NpSelect } from "./NpSelect";
-import { GLASS_BGS, FONT_UI, TAG_COLORS } from "../stores/settings";
+import { GLASS_BGS, FONT_UI, TAG_COLORS, BACKUP_KEEP } from "../stores/settings";
 
 const VIEW_LABELS: Record<ViewMode, string> = {
   list: "列表",
@@ -183,6 +183,8 @@ export function SettingsPanel() {
   const [quickRule, setQuickRule] = useState("");
   /** 字体大小输入缓冲（外观页，2026-12-08）：聚焦回显当前值，失焦/回车提交钳制 */
   const [fontText, setFontText] = useState("");
+  /** 备份保留上限输入缓冲（配置页，2026-12-09）：同字体大小输入模式 */
+  const [bkKeepText, setBkKeepText] = useState("");
   /** 清理历史条目的天数输入（设置 → 剪贴板，2026-11-12 用户需求；0 = 全部） */
   const [clipClearDays, setClipClearDays] = useState(3);
   /** 设置搜索（2026-11-25）：非空时左栏导航切换为跨分类命中清单 */
@@ -1251,10 +1253,43 @@ export function SettingsPanel() {
                 {t("导入…")}
               </Button>
             </SetRow>
-            <SetRow label={t("配置备份")} desc={t("升级版本时自动备份，最多保留 20 份；也可手动创建或从清单恢复")}>
+            <SetRow label={t("配置备份")} desc={t("升级版本时自动备份；也可手动创建或从清单恢复")}>
               <Button minimal size="small" onClick={() => void onBackupCreate(refreshBackups)}>
                 {t("立即备份")}
               </Button>
+            </SetRow>
+            {/* 保留上限（2026-12-09 用户需求「默认 20 份，可以在设置中修改」）：
+                存 settings.json backupMaxKeep，Rust 端备份发生时读档同口径钳制 */}
+            <SetRow label={t("备份保留上限")} desc={t("备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20")}>
+              <div className="np-fontsz">
+                <input
+                  className="bp6-input np-fontsz-input"
+                  inputMode="numeric"
+                  value={bkKeepText}
+                  placeholder={String(s.backupMaxKeep)}
+                  aria-label={t("备份保留上限（份）")}
+                  data-tip={t("输入 1–100 的保留份数，回车或失焦生效；留空回落 20")}
+                  onChange={(e) => setBkKeepText(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                  onFocus={(e) => {
+                    setBkKeepText(String(s.backupMaxKeep));
+                    e.target.select();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  }}
+                  onBlur={(e) => {
+                    const v = Number.parseInt(e.target.value, 10);
+                    s.update({
+                      backupMaxKeep:
+                        Number.isFinite(v) && v >= BACKUP_KEEP.min && v <= BACKUP_KEEP.max
+                          ? v
+                          : BACKUP_KEEP.def,
+                    });
+                    setBkKeepText("");
+                  }}
+                />
+                <span className="np-fontsz-unit">{t("份")}</span>
+              </div>
             </SetRow>
             {cfgBackups && (
               <div className="np-cfgbak">

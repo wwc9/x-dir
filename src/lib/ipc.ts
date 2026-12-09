@@ -474,6 +474,9 @@ export interface Settings {
   /** 开机自启（2026-11-15）：单一事实源在 settings.json，注册表 Run 键为派生态
    *  （Rust 启动回放 apply_autostart_pref；切换经 api.autostartSet 刷注册表） */
   autostart: boolean;
+  /** 配置备份保留上限（2026-12-09 用户需求「默认 20 份，可以在设置中修改」；
+   *  Rust 端在备份发生时读档钳制 1–100，超限淘汰最旧） */
+  backupMaxKeep: number;
   favorites: { name: string; path: string; group?: string }[];
   /** 自定义右键命令模板（设置 → 右键菜单 → 命令模板；由菜单条目引用） */
   customCommands: CustomCommand[];
@@ -760,6 +763,8 @@ export const DEFAULT_SETTINGS: Settings = {
   restoreLastSession: true,
   // 开机自启默认关（2026-11-15）：自启属显式选择，不替用户决定
   autostart: false,
+  // 配置备份保留上限（2026-12-09 用户定案默认 20 份）
+  backupMaxKeep: 20,
   favorites: [],
   customCommands: [],
   // 出厂布局由 settings.load 的迁移填充（defaultMenuEntries，含旧命令条目化）

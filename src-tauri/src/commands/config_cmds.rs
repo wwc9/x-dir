@@ -712,8 +712,9 @@ pub fn config_backup_list() -> Vec<BackupMeta> {
     config_backup::list_backups(&config_root())
 }
 
-/// 手动备份一次（设置 → 配置「立即备份」）：整份快照 config/。目录复制
-/// 可能上百文件，blocking 线程执行防卡 UI
+/// 手动备份一次（设置 → 配置「立即备份」）：整份快照 config/。保留上限读
+/// settings.json `backupMaxKeep`（钳制 1–100，默认 20）。目录复制可能上百
+/// 文件，blocking 线程执行防卡 UI
 #[tauri::command]
 pub async fn config_backup_create() -> Result<BackupMeta, String> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -722,7 +723,7 @@ pub async fn config_backup_create() -> Result<BackupMeta, String> {
             config_backup::BackupKind::Manual,
             None,
             env!("CARGO_PKG_VERSION"),
-            config_backup::MAX_KEEP,
+            config_backup::max_keep_pref(),
         )
     })
     .await
@@ -740,7 +741,7 @@ pub async fn config_backup_restore(app: tauri::AppHandle, name: String) -> Resul
             &config_root(),
             &name,
             env!("CARGO_PKG_VERSION"),
-            config_backup::MAX_KEEP,
+            config_backup::max_keep_pref(),
         )?;
         refresh_pinned_cache(&app);
         let _ = app.emit("config-imported", ());

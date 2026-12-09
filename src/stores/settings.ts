@@ -107,6 +107,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     glassPopBlur: s.glassPopBlur,
     glassPopFrost: s.glassPopFrost,
     autostart: s.autostart,
+    backupMaxKeep: s.backupMaxKeep,
     toolbarEntries: s.toolbarEntries,
     restoreLastSession: s.restoreLastSession,
     favorites: s.favorites,
@@ -419,6 +420,11 @@ export function applyMetrics(radius: number, gap: number) {
  *  自定义输入的合法域与默认值；DEFAULT/13 与 index.css --np-font-ui 基准
  *  calc 系数同源，改默认必须两处同改 */
 export const FONT_UI = { min: 11, max: 18, def: 13 } as const;
+
+/** 配置备份保留上限档（2026-12-09 用户需求「默认 20 份，可以在设置中修改」）：
+ *  设置 → 配置「备份保留上限」自定义输入的合法域与默认值；Rust 端
+ *  config_backup::max_keep_pref 读档钳制 1–100 同口径，改边界必须两处同改 */
+export const BACKUP_KEEP = { min: 1, max: 100, def: 20 } as const;
 
 /** 字号下发（只放大字体，不放大窗口）：--np-font-scale = 值/13，index.css
  *  的 --np-font-ui/--np-font-sm 两档字号 token 经 calc 联动，行高/控件高等
@@ -759,6 +765,8 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     // 另有 50–10000 钳制，前端存值不再携带脏档）
     merged.cliphistCapacity = clampNum(merged.cliphistCapacity, 50, 10000, DEFAULT_SETTINGS.cliphistCapacity, true);
     merged.cliphistKeepDays = clampNum(merged.cliphistKeepDays, 0, 3650, DEFAULT_SETTINGS.cliphistKeepDays, true);
+    // 配置备份保留上限（2026-12-09）：整数钳制 1–100（Rust 端备份时同口径读档钳制）
+    merged.backupMaxKeep = clampNum(merged.backupMaxKeep, BACKUP_KEEP.min, BACKUP_KEEP.max, BACKUP_KEEP.def, true);
     // 旧档迁移：folderSizePlaceholder（横线占位开关）→ showFolderSize 同布尔折算
     const legacySaved = saved as { folderSizePlaceholder?: unknown } | null;
     if (saved?.showFolderSize === undefined && legacySaved?.folderSizePlaceholder !== undefined) {
