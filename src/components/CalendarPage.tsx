@@ -1495,7 +1495,7 @@ export function CalendarPage() {
                             onClick={() => toggleSec(sec.cat)}
                           >
                             <span className={"np-cal-tgchev" + (collapsed ? "" : " is-open")}>
-                              <AppIcon icon={ChevronRight} size={DENSITY.iconSm} />
+                              <AppIcon icon={ChevronRight} size={DENSITY.iconXs} />
                             </span>
                             {sec.color && (
                               <i
@@ -1844,7 +1844,6 @@ function EntryRow({
           <AppIcon icon={Pencil} size={DENSITY.iconXs} />
         </button>
       )}
-      {overdue && <span className="np-cal-chip is-off is-small">{t("已过期")}</span>}
       <button
         className="np-cal-edel"
         aria-label={t("删除这条工作")}

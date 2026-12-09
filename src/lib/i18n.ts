@@ -1936,7 +1936,6 @@ export const EN: Record<string, string> = {
   "支持「今天 / 明天 / 后天 / 大后天 / M月D日」前缀指定日期": "Prefix with today/tomorrow/day-after/M月D日 (a date) to schedule",
   "待办": "To do",
   "已完成": "Done",
-  "已过期": "Overdue",
   "删除这条工作": "Delete this entry",
   "{a} 条 · {b} 字": "{a} entries · {b} chars",
   "已保存 {t}": "Saved {t}",

@@ -10207,9 +10207,6 @@ body.np-col-resizing * {
   background: var(--np-sel);
   color: var(--np-accent);
 }
-.np-cal-chip.is-small {
-  padding: 1px 7px;
-}
 .np-cal-elist {
   flex: 1;
   min-height: 0;
@@ -10242,7 +10239,7 @@ body.np-col-resizing * {
    ring（同填充输入语言） */
 .np-cal-quick {
   flex: 0 0 auto;
-  padding: 5px 6px 6px;
+  padding: 5px 8px 6px;
   border: 1px solid var(--np-hairline);
   border-radius: var(--np-radius);
   background: var(--np-surface);
@@ -10285,13 +10282,14 @@ body.np-col-resizing * {
 /* 分组头（右栏任务清单按分类分组，2026-12-08）：折叠箭头 + 分类名 + 计数；
    字号与任务文本一致（2026-12-08 用户需求，层级靠 muted 色区分）；整行点击
    折叠/展开（持久化 settings.calendarCollapsedCats）；跨组拖拽落点 = 悬停
-   淡染 + 上缘 accent 插入线 */
+   淡染（插入线已退役）+ 组尾 np-rslot 幽灵槽。规格与收藏夹组头统一
+   （2026-12-09 用户定案「全做」）：24px 高 / 0 8px / chevron 18px 槽 */
 .np-cal-tghead {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
-  padding: 0 6px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: var(--np-radius);
   font-size: var(--np-font-ui);
   color: var(--np-muted);
@@ -10306,21 +10304,19 @@ body.np-col-resizing * {
      幽灵槽，同 .np-fav-grouprow.drag-over 口径 */
   background: var(--np-hover);
 }
-/* 折叠箭头（同导航树语言：ChevronRight 常驻，展开旋转 90°） */
+/* 折叠箭头（同导航树语言：ChevronRight 常驻，展开旋转 90°）；槽宽对齐
+   收藏夹组头折叠钮（np-side-add = var(--np-realicon)），两列表组头解剖
+   结构同规格 */
 .np-cal-tgchev {
   display: flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
+  width: var(--np-realicon);
   color: var(--np-muted);
 }
 .np-cal-tgchev.is-open svg {
   transform: rotate(90deg);
-}
-/* 组头色点居中：8px 圆点的 margin-top 6px 是任务行首行对齐口径，组头
-   align-items:center 下归零才与 13px 文字同轴 */
-.np-cal-tghead .np-cal-tdot {
-  margin-top: 0;
 }
 /* 分组下任务条目缩进一级（2026-12-08 用户需求「稍微加一点缩进」）：仅多组
    （有组头）时生效，单节平铺不缩进 */
@@ -10340,19 +10336,22 @@ body.np-col-resizing * {
    排序/跨组拖入（dragging/drag-over） */
 .np-cal-trow {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 6px;
-  /* 下内边距 +2px：中文字形（微软雅黑）在行盒内重心天然偏下，此补偿让
-     文字视觉垂直居中（2026-12-08 用户反馈「非编辑状态文本上下间距不一致」）；
-     首行行盒 20px，居中参考线 = 3 + 10 = 13px（勾选框 mt3 / 色点 mt6 /
-     修改·删除钮 mt3 均按此线对齐） */
-  padding: 3px 6px 5px;
+  /* 行高归档 28px 档（--np-row-h，同收藏夹/FileQueue 列表行），透明行 +
+     hover 染 + sel 填充染——统一全应用列表行语言（2026-12-09 用户定案「全做」）。
+     旧 surface-2 填充行 + 3/6/13px 中文重心手工对齐系统一并退役：行盒垂直
+     居中天然解决，勾选框/悬停钮/色点不再逐个 margin-top 补偿 */
+  min-height: var(--np-row-h);
+  padding: 4px 8px;
   border-radius: var(--np-radius);
-  background: var(--np-surface-2);
-  min-height: 26px;
+}
+.np-cal-trow:hover {
+  background: var(--np-hover);
 }
 .np-cal-trow.is-sel {
-  box-shadow: inset 0 0 0 1px var(--np-accent-border);
+  /* 选中/编辑态 = accent 12% 填充染（同 .np-fav-item.is-sel），描边语言退役 */
+  background: var(--np-sel);
 }
 .np-cal-trow.is-done .np-cal-ttext {
   color: var(--np-muted);
@@ -10362,10 +10361,10 @@ body.np-col-resizing * {
   color: var(--np-danger);
 }
 .np-cal-tcheck {
+  position: relative;
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
-  margin-top: 3px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -10373,6 +10372,14 @@ body.np-col-resizing * {
   border-radius: var(--np-radius-pill);
   background: transparent;
   color: transparent;
+  cursor: pointer;
+}
+.np-cal-tcheck::after {
+  /* 点击热区外扩 3px（14px 视觉 → ~20px 热区），观感不变 */
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: var(--np-radius-pill);
 }
 .np-cal-tcheck:hover {
   border-color: var(--np-accent);
@@ -10390,7 +10397,8 @@ body.np-col-resizing * {
   line-height: 20px;
   word-break: break-word;
 }
-/* 修改 / 删除悬停钮（共享基形，语义色不同）：默认隐藏、行悬停显形 */
+/* 修改 / 删除悬停钮（共享基形，语义色不同）：默认隐藏、行悬停显形
+   （opacity 1，同 .np-fav-del 显形口径） */
 .np-cal-edel,
 .np-cal-tmod {
   display: grid;
@@ -10404,13 +10412,12 @@ body.np-col-resizing * {
 }
 .np-cal-trow:hover .np-cal-edel,
 .np-cal-trow:hover .np-cal-tmod {
-  opacity: 0.8;
+  opacity: 1;
 }
 .np-cal-trow .np-cal-edel,
 .np-cal-trow .np-cal-tmod {
   margin-left: 0;
-  margin-top: 3px;
-  height: 14px; /* 与勾选框同高：图标中心 = 首行居中线 13px */
+  height: 14px; /* 与勾选框同高：随行盒垂直居中，无需 margin 补偿 */
 }
 .np-cal-edel:hover {
   color: var(--np-danger);
@@ -10445,29 +10452,9 @@ body.np-col-resizing * {
   flex: 0 0 auto;
   width: 8px;
   height: 8px;
-  margin-top: 6px;
   border-radius: var(--np-radius-pill);
 }
-.np-cal-trow .np-cal-chip {
-  margin-top: 2px;
-}
-/* 拖拽排序（2026-12-08）：源行半透明、目标行上缘 accent 插入线（同收藏夹语言） */
-.np-cal-edel {
-  display: grid;
-  place-items: center;
-  padding: 0 3px;
-  border: 0;
-  background: none;
-  color: var(--np-muted);
-  opacity: 0;
-  cursor: pointer;
-}
-.np-cal-trow:hover .np-cal-edel {
-  opacity: 0.8;
-}
-.np-cal-edel:hover {
-  color: var(--np-danger);
-}
+/* 拖拽排序 = 幽灵胶囊引擎（lib/reorderAnim.ts，2026-12-08 全局标准） */
 .np-cal-dfoot {
   display: flex;
   justify-content: space-between;
