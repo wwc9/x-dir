@@ -1100,14 +1100,17 @@ export function PdfWatermarkDialog({
 
           <span className="np-bren-k">{t2("不透明度（0–10）")}</span>
           <div className="np-wm-ctl">
-            <Slider
-              min={0}
-              max={10}
-              stepSize={1}
-              labelValues={[0, 5, 10]}
-              value={transparency}
-              onChange={(v) => setTransparency(Array.isArray(v) ? v[0] : v)}
-            />
+            <div className="np-set-slider np-form-slider">
+              <Slider
+                min={0}
+                max={10}
+                stepSize={1}
+                labelValues={[]}
+                value={transparency}
+                onChange={(v) => setTransparency(Array.isArray(v) ? v[0] : v)}
+              />
+              <span className="np-set-slider-val">{transparency}</span>
+            </div>
           </div>
 
           <span className="np-bren-k">{t2("位置")}</span>

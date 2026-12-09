@@ -478,14 +478,17 @@ export function WatermarkDialog({
             <PosGrid value={pos} onChange={setPos} disabled={tile} />
           </FormRow>
           <FormRow k={t2("不透明度（0–10）")}>
-            <Slider
-              min={0}
-              max={10}
-              stepSize={1}
-              labelValues={[0, 5, 10]}
-              value={opacity10}
-              onChange={(v) => setOpacity10(Array.isArray(v) ? v[0] : v)}
-            />
+            <div className="np-set-slider np-form-slider">
+              <Slider
+                min={0}
+                max={10}
+                stepSize={1}
+                labelValues={[]}
+                value={opacity10}
+                onChange={(v) => setOpacity10(Array.isArray(v) ? v[0] : v)}
+              />
+              <span className="np-set-slider-val">{opacity10}</span>
+            </div>
           </FormRow>
           <FormRow k={t2("大小")}>
             <Seg

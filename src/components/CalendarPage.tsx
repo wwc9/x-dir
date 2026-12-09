@@ -949,9 +949,11 @@ export function CalendarPage() {
   // ── 周末列动态宽度（2026-12-08 用户需求「周六/周日没有工作任务收至最窄，
   //    有任务适当拉宽」）：逐月独立计算两列有无条目（含邻月灰格——它们同样
   //    在本月网格内渲染占据列宽），无任务列收窄至仅容 日期数 + 班休角标，
-  //    有任务列保持 0.75fr；模板逐月缓存，随滚动窗口/数据变化重算 ──
+  //    有任务列保持 0.75fr；模板逐月缓存，随滚动窗口/数据变化重算。
+  //    nav = 收窄列的星期几集合（6=周六 0=周日），格子挂 is-navcol 藏农历
+  //    副标签——52px 下截断成「初..」不如不显（2026-12-09 深色体检顺带）──
   const colTpl = useMemo(() => {
-    const m = new Map<string, string>();
+    const m = new Map<string, { tpl: string; nav: Set<number> }>();
     const col = (has: boolean) => (has ? "0.75fr" : "52px");
     for (const [my, mm] of months) {
       let sat = false;
@@ -964,7 +966,10 @@ export function CalendarPage() {
         if (dow === 6) sat = true;
         else sun = true;
       }
-      m.set(`${my}-${mm}`, `repeat(5, 1.25fr) ${col(sat)} ${col(sun)}`);
+      const nav = new Set<number>();
+      if (!sat) nav.add(6);
+      if (!sun) nav.add(0);
+      m.set(`${my}-${mm}`, { tpl: `repeat(5, 1.25fr) ${col(sat)} ${col(sun)}`, nav });
     }
     return m;
   }, [months, worklog]);
@@ -1262,7 +1267,7 @@ export function CalendarPage() {
                     </div>
                     <div
                       className="np-cal-week"
-                      style={{ gridTemplateColumns: colTpl.get(`${my}-${mm}`) }}
+                      style={{ gridTemplateColumns: colTpl.get(`${my}-${mm}`)?.tpl }}
                     >
                   {["一", "二", "三", "四", "五", "六", "日"].map((w) => (
                     <span key={w}>{w}</span>
@@ -1270,7 +1275,7 @@ export function CalendarPage() {
                 </div>
                 <div
                   className="np-cal-grid"
-                  style={{ gridTemplateColumns: colTpl.get(`${my}-${mm}`) }}
+                  style={{ gridTemplateColumns: colTpl.get(`${my}-${mm}`)?.tpl }}
                 >
                   {monthMatrix(my, mm).map((cell, i) => {
                     const { ry, rm, rd, key } = realDate(cell);
@@ -1279,12 +1284,14 @@ export function CalendarPage() {
                     const list = worklog[key] ?? [];
                     const dt = new Date(ry, rm - 1, rd);
                     const wkend = dt.getDay() === 0 || dt.getDay() === 6;
+                    const navcol = colTpl.get(`${my}-${mm}`)?.nav.has(dt.getDay()) ?? false;
                     const cls = [
                       "np-cal-cell",
                       cell.inMonth ? "" : "is-dim",
                       key === sel ? "is-sel" : "",
                       key === TODAY_KEY ? "is-today" : "",
                       wkend ? "is-wkend" : "",
+                      navcol ? "is-navcol" : "",
                       dropKey === key ? "is-drop" : "",
                     ]
                       .filter(Boolean)

@@ -8,6 +8,9 @@
    规则：组件内禁止硬编码颜色/字号/间距/行高/圆角，一律引用本文件变量。
    ══════════════════════════════════════════════════════════════ */
 :root {
+  /* 原生控件 UA 深浅适配（2026-12-09 深色体检 P1）：checkbox/range/number
+     步进等 UA 绘制面随声明走，未勾选原生 checkbox 在深色面板上不再呈亮灰白盒 */
+  color-scheme: light;
   /* —— 色板（浅色，中性冷灰 + 单一强调色）—— */
   --np-bg: #e9ecf1;
   --np-surface: #ffffff;
@@ -162,6 +165,7 @@
 
 .dark,
 html.bp6-dark {
+  color-scheme: dark;
   /* —— 色板（深色，2026-11-11 中性灰阶参考 zcode 深色方案取样定值：画布
      #161616 / 浮起面板 #2B2B2B / 填充输入 #3a3a3a / 正文 #D4D4D4 /
      muted #8f8f8f——zcode 无边框语言，层级纯靠明度差，border 仅为
@@ -3021,6 +3025,9 @@ html.nofx-anim .np-pane.np-pane-exit {
   display: inline-flex;
   align-items: center;
   gap: var(--np-gutter);
+  /* 文字禁折行（2026-12-09 实测 150% 搜索页「返回主界/面」竖排；§4.7 按钮文字
+     一律不折行同口径）——收窄由头部收纳梯度与说明条 truncate 承担 */
+  white-space: nowrap;
   height: 28px;
   padding: 0 12px;
   border: 0;
@@ -3517,6 +3524,16 @@ html.bp6-dark .np-accent-dot {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
   font-variant-numeric: tabular-nums;
+}
+/* 参数对话框滑条（2026-12-09 深色体检 P2）：水印不透明度/图片盖章不透明度
+   原为裸 Blueprint Slider——fill 是组件默认 intent-primary 的硬编码 #2D72D2
+   （非 token）、旋钮方块亮色、拖动值徽标深色下刺眼，同 §4.1 np-set-slider
+   立皮肤时的既述教训。复用 np-set-slider 全套皮肤选择器，仅覆写布局档：
+   320px 定宽（承接原 .np-wm-ctl > .bp6-slider 的宽度口径）行尾回显当前值。
+   新增对话框滑条一律挂 np-set-slider np-form-slider 双类，禁止裸用 Blueprint */
+.np-form-slider {
+  width: 360px;
+  max-width: 100%;
 }
 /* 着色规则编辑区：surface-2 凹陷面板（§4.7 内嵌列表层级） */
 .np-set-rules {
@@ -5110,6 +5127,9 @@ body.np-col-resizing * {
   height: var(--np-nav-h);
   padding: 0 12px;
   border-bottom: 1px solid var(--np-hairline);
+  /* 头部收纳梯度容器（2026-12-09 补齐：此前仅 np-menupage-head 声明，搜索页
+     头部 @container 梯度从不命中——返回按钮 ≤1000px 收成图标档缺失） */
+  container-type: inline-size;
 }
 .np-gsearchpage-head .np-gsearch-input {
   flex: 0 1 auto;
@@ -6846,6 +6866,9 @@ body.np-col-resizing * {
   align-items: center;
   height: var(--np-ctl-h);
   margin: 0;
+  /* 文字禁折行（2026-12-09 实测窄面板下 label「只展示未启用的功」被 24px 盒裁切
+     ——开关盒定高，文字折行即裁；窄时整体随 flex-wrap 换行而非盒内竖排） */
+  white-space: nowrap;
 }
 .np-menued-libhead .bp6-switch .bp6-control-indicator {
   margin-top: 0;
@@ -8140,8 +8163,7 @@ body.np-col-resizing * {
 .np-wm-ctl > .bp6-input-group {
   width: 120px;
 }
-.np-wm-ctl > .np-wm-fill,
-.np-wm-ctl > .bp6-slider {
+.np-wm-ctl > .np-wm-fill {
   width: 320px;
   max-width: 100%;
 }
@@ -9888,6 +9910,11 @@ body.np-col-resizing * {
   .np-menupage-head .np-menupage-back span {
     display: none;
   }
+  /* 全盘搜索页头部同档收纳（2026-12-09 实测漏配：搜索页头部无 container-type
+     故此梯度从不命中——150% 下返回按钮文字被挤成逐字竖排） */
+  .np-gsearchpage-head .np-menupage-back span {
+    display: none;
+  }
 }
 @container (max-width: 860px) {
   /* ⚠ 须带 .np-menupage-head 前缀压过文件后部基础规则（同特异性后者胜） */
@@ -10035,6 +10062,11 @@ body.np-col-resizing * {
 }
 .np-cal-sub.is-solarfest {
   color: var(--np-muted);
+}
+/* 周末窄列（2026-12-08 收至最窄 52px）藏农历副标签：截断成「初..」不如不显，
+   窄列口径由 CalendarPage colTpl 的 nav 集合下发 is-navcol（2026-12-09） */
+.np-cal-cell.is-navcol .np-cal-sub {
+  display: none;
 }
 .np-cal-badge {
   flex: 0 0 auto;

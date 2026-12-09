@@ -17,9 +17,9 @@
   - 例外 1：布局语义类 Tailwind 工具类（`flex` / `min-w-0` / `truncate` 等）不受限
   - 例外 2：JS 逻辑需要的密度数字集中在 `src/lib/tokens.ts`（`DENSITY`），与 `--np-*` 有对应的必须同名同值（如 `rowH: 28` ↔ `--np-row-h: 28px`），改一处必须改另一处；纯 JS 启发式（如右键菜单定位钳制）也集中在 DENSITY 并注释说明
   - 例外 3：index.css 组件类内的间距微调（gap/padding 的 1–10px 级布局值）允许裸值，但同一语义必须取值一致
-- 色板为中性灰 + 单一强调色（浅 `#3574f0` / 深 `#5C9DFF`），强调色只用于激活态与主操作；调整主题只改 `index.css` 的 `:root` / `.dark` 两段。**深色主题灰阶（2026-11-11 定案）参考 zcode 深色方案截图取样定值**：画布 `#161616` / 浮起面板 `#2B2B2B` / 填充输入 `#3a3a3a` / 正文 `#D4D4D4` / muted `#8f8f8f` / 成功绿 `#46BF72`——zcode 为无边框语言、层级纯靠明度差，`--np-border` 仅为 popover ring 等线场景保留中性一档（`#454545`）；强调色仍为蓝（单一强调色决策不变）。原生窗口底色（`stores/settings.ts` 的 setBackgroundColor/syncBorderColor `#161616`）与 `--np-bg` 同值，改画布色必须两处同改
+- 色板为中性灰 + 单一强调色（浅 `#3574f0` / 深 `#5C9DFF`），强调色只用于激活态与主操作；调整主题只改 `index.css` 的 `:root` / `.dark` 两段。**深色主题灰阶（2026-11-11 定案）参考 zcode 深色方案截图取样定值**：画布 `#161616` / 浮起面板 `#2B2B2B` / 填充输入 `#3a3a3a` / 正文 `#D4D4D4` / muted `#8f8f8f` / 成功绿 `#46BF72`——zcode 为无边框语言、层级纯靠明度差，`--np-border` 仅为 popover ring 等线场景保留中性一档（`#454545`）；强调色仍为蓝（单一强调色决策不变）。原生窗口底色（`stores/settings.ts` 的 setBackgroundColor/syncBorderColor `#161616`）与 `--np-bg` 同值，改画布色必须两处同改。**原生控件 UA 深浅（2026-12-09 深色体检定案）**：`:root` 声明 `color-scheme: light`、`.dark`/`html.bp6-dark` 声明 `color-scheme: dark`——未勾选原生 checkbox、number 步进箭头、原生 range 等UA 绘制面随声明走（缺声明时深色面板上未勾选 checkbox 呈 UA 亮灰白盒）；新增原生控件无需另行适配
 - Blueprint 控件的对齐覆盖集中在 `index.css` 的"Blueprint 对齐覆盖"段（只动圆角/底色/描边）
-- **设置行滑块皮肤（2026-11-18 简洁现代定案，单源 index.css `.np-set-slider` 段）**：细 4px 全圆角轨道（surface-2）+ accent 填充 + 圆形 hairline 描边拇指（无阴影）+ 隐藏拖动值徽标（当前值行尾回显不重复）。教训：Blueprint Slider 默认填充是自家蓝 `#2D72D2` 未走 `--np-accent`（裸色值偏差）、方角拇指 + 常驻深色值徽标均偏离本规范语言——新滑块一律复用 `.np-set-slider` 包裹层，禁止裸用 Blueprint Slider 默认脸
+- **设置行滑块皮肤（2026-11-18 简洁现代定案，单源 index.css `.np-set-slider` 段）**：细 4px 全圆角轨道（surface-2）+ accent 填充 + 圆形 hairline 描边拇指（无阴影）+ 隐藏拖动值徽标（当前值行尾回显不重复）。教训：Blueprint Slider 默认填充是自家蓝 `#2D72D2` 未走 `--np-accent`（裸色值偏差）、方角拇指 + 常驻深色值徽标均偏离本规范语言——新滑块一律复用 `.np-set-slider` 包裹层，禁止裸用 Blueprint Slider 默认脸。**对话框滑条同口径（2026-12-09 深色体检定案）**：参数对话框内滑条挂 `np-set-slider np-form-slider` 双类（后者为对话框布局档：360px 定宽 + 行尾 `.np-set-slider-val` 数值回显、轴刻度 labelValues 清空），水印/图片盖章不透明度滑条已迁——裸 Slider 的 `#2D72D2` fill 与亮色方块旋钮在深色对话框上尤其突兀
 
 ### 4.2 组件选用优先级
 
