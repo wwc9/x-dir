@@ -253,7 +253,13 @@ async function answerQuery(req: CliQueryRequest): Promise<void> {
     data.recentFiles = useSettings.getState().recentFiles.slice(0, req.recentFiles);
   }
   if (typeof req.recentFolders === "number") {
-    data.recentFolders = useSettings.getState().recentFolders.slice(0, req.recentFolders);
+    // 虚拟位置（此电脑）非文件系统目录，先剔除再截断——启动器场景拿去 cd/打开
+    // 无意义（2026-12-09 用户实测反馈「::{ThisPC} 不算是文件夹」）；顶栏弹层
+    // 仍保留此电脑入口（人类可点，UI 侧不在本口径内）
+    data.recentFolders = useSettings
+      .getState()
+      .recentFolders.filter((p) => p !== THIS_PC)
+      .slice(0, req.recentFolders);
   }
   if (req.openDirs) {
     const { tree } = useLayout.getState();

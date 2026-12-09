@@ -52,6 +52,7 @@ vi.stubGlobal("window", {
 });
 
 import { applyCliOpen, initCliBridge } from "../cliBridge";
+import { THIS_PC } from "../ipc";
 import { dfsPanes, mkPane, mkSplit } from "../layoutTree";
 import { registerList } from "../listRegistry";
 import { useLayout } from "../../stores/layout";
@@ -283,6 +284,20 @@ describe("cli-query 应答（§3.4 查询面）", () => {
     expect(data.selection).toEqual(["D:\\A\\1.txt", "D:\\A\\2.txt"]);
     expect(data.cwd).toBe("D:\\A");
     expect(data.recentFiles).toEqual(["E:\\1", "E:\\2"]);
+    un();
+  });
+
+  it("recentFolders：虚拟位置（此电脑）先剔除再截断（2026-12-09 用户实测反馈）", async () => {
+    initLayout(["D:\\A"]);
+    // 哨兵占头部：截断必须在过滤之后，N 条配额不被虚拟位置挤占
+    useSettings.setState({
+      recentFolders: [THIS_PC, "E:\\Job\\省投材料", "E:\\Job", "E:\\xdir-demo", "E:\\"],
+    });
+    const un = await initCliBridge();
+    handlers.get("cli-query")!({ payload: qreq({ recentFolders: 3 }) } as never);
+    await vi.waitFor(() => expect(apiFns.cliQueryReply).toHaveBeenCalledTimes(1));
+    const data = apiFns.cliQueryReply.mock.calls[0][1] as CliQueryReplyData;
+    expect(data.recentFolders).toEqual(["E:\\Job\\省投材料", "E:\\Job", "E:\\xdir-demo"]);
     un();
   });
 });
