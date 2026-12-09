@@ -1,10 +1,10 @@
 {
     "version":  "0.6.1",
     "notes":  "见 Release 说明",
-    "pub_date":  "2026-12-09T08:52:05Z",
+    "pub_date":  "2026-12-09T15:55:03Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRa0NJNWIrWTdXWW1Cd2hQRkt1K3A2dW95QWhmNTh4Nlp2ak9PNUhtbFQwVkVxcVpDR0M1MjlTbjBuL0NHVFBicTlKSVpqcWk4OFVZdzl5cFRxd0ZhOEx2ZlFINHhGQ0FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODA2MzI0CWZpbGU6WC1EaXJfMC42LjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNi4xCk1FVGtqNmx2eGZIT3Jmb2lROFpOWmVxU09NSEtjRGxvZSt4a0VaV2VRYWJrdGl5clRDN1daOGFVeFdReDJPTUNmWlBNTTQ2WkhtQ0wwenBZdGMzaUFBPT0K",
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRa0NJNWIrWTdXWXR2NkhYdjBjRDJZWTBQUkRTZi8zRVRXOFQ3ZFpTWXBLekVBLzVpandNa2RZaktFT2dxZng3K0pGVVltT3VpeWlVR2N3eC9lS0ZwNlFaQ0FSZU5oU2dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODMxNzAyCWZpbGU6WC1EaXJfMC42LjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNi4xCnJ2bkxTTXE5ZlBFS1MwdXFrSG5ac3RlN2xsUTBVZmdoOWRITWZscENIaVQwdVVQNXovdE05Njc3RmYrNUNXZ2dNKzRiTGJ1bmYyMFE0WGdkS2svK0RRPT0K",
                                              "url":  "https://gitee.com/wwc9/x-dir/releases/download/v0.6.1/X-Dir_0.6.1_x64-setup.exe"
                                          }
                   }
