@@ -316,6 +316,11 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Blueprint 深色自带脸对抗（同 popover 段）：.bp6-dark .bp6-menu（0-2-0）的
+   #2f343c 蓝灰底压过上方 0-1-0 surface 覆写——回 np surface */
+.bp6-dark .bp6-menu {
+  background: var(--np-surface);
+}
 .bp6-menu-item {
   border-radius: var(--np-radius);
 }
@@ -1007,6 +1012,23 @@ html.glasswin .np-winedge-top {
   background: var(--np-surface);
   border-radius: var(--np-radius-lg);
 }
+/* Blueprint 深色自带脸对抗（2026-12-09 用户复报「深色模式下二级界面还是有
+   粗的灰色边框」实病灶）：Blueprint 以 .bp6-dark 前缀的深色规则（0-2-0/0-3-0）
+   特异性压过上方 0-1-0 项目覆写——深色 popover 残留 Blueprint 自带的
+   `0 0 0 1px hsl(215,3%,38%)` 灰环 + `inset 0 0 0 1px 白 20%` 高光叠成粗灰
+   边框、内容面残留 #2f343c 蓝灰底。此处同特异性覆写回（index.css 加载在后
+   同特异性胜出），环色 = --np-pop-ring（深色 = transparent）只留 np 投影；
+   glasswin 下霜面在 transition 容器（html.glasswin 前缀特异性更高），本段
+   不干扰强霜脸 */
+.bp6-popover.bp6-dark,
+.bp6-dark .bp6-popover {
+  box-shadow:
+    0 0 0 1px var(--np-pop-ring),
+    var(--np-shadow);
+}
+.bp6-dark .bp6-popover .bp6-popover-content {
+  background: var(--np-surface);
+}
 /* 遮罩统一（2026-10-13 定案）：所有 Dialog/Overlay backdrop 走 --np-overlay 全局唯一浓度，
    覆写 Blueprint 默认 rgba(17,20,24,0.7)；快速预览不再单独覆写 */
 .bp6-overlay-backdrop {
@@ -1087,6 +1109,11 @@ html.glasswin .np-winedge-top {
 }
 .bp6-dark .bp6-dialog {
   background: var(--np-surface);
+  /* 同「Blueprint 深色自带脸对抗」：深色 dialog 残留 Blueprint 的 inset 白 20%
+     环 + 自带投影——回 pop-ring + np 投影（环深色透明只留投影） */
+  box-shadow:
+    0 0 0 1px var(--np-pop-ring),
+    var(--np-shadow);
 }
 .bp6-dialog-header {
   background: transparent;
