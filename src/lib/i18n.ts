@@ -2177,6 +2177,17 @@ export const EN: Record<string, string> = {
   "每个版本发布的更新内容，新版本在最上": "What each release shipped, newest first",
   "Gitee 开源地址": "Gitee repository",
   "GitHub 开源地址": "GitHub repository",
+  // ── 顶栏问题反馈入口（2026-12-10 用户需求）：反馈钮 + 悬停引导面板 ──
+  "反馈": "Feedback",
+  "反馈与需求": "Feedback & requests",
+  "遇到问题或有新想法？欢迎到提问区提 Issue，你的建议会直接帮助 X-Dir 变得更好":
+    "Found an issue or have an idea? Open an issue in the discussion area — your feedback directly helps X-Dir get better",
+  "Gitee 提问区": "Gitee Issues",
+  "国内访问更快": "Faster access in mainland China",
+  "GitHub 提问区": "GitHub Issues",
+  "国际网络推荐": "Recommended for international users",
+  "提 Issue 时附上复现步骤与截图，定位更快":
+    "Attach repro steps and screenshots to your issue for a quicker fix",
   // ── 设置「外观」语言行（2026-12-07）：语言设置入口进设置页（与标题栏快捷
   // 浮窗并存），「语言」词条已存在（标题栏快捷设置行） ──
   "界面显示语言，切换即时生效": "Display language for the UI; applies immediately",

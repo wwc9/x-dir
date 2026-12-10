@@ -1711,6 +1711,8 @@ body:has(
    ≤1120 收使用统计（「更多」钮出现 = 首个收纳档）；
    ≤1040 收定制；≤960 收工作日历 + 捕获|会话组界线（tb-sep-sess）；
    ≤880 收剪贴板历史；≤800 收截图 + 弹层|捕获组界线（tb-sep-cap）；
+   ≤880 收反馈钮（右段 .np-fb-btn，icon+文字较宽先于 tb-sys 收，不入更多
+   菜单——关于/显示与外观同前例，Issue 入口关于浮窗可达）；
    ≤720 收面板显示；≤640 收布局预设；≤560 收浏览记录 + 段首线（tb-sep-lead）；
    ≤640 收关于钮；≤780 收显示与外观（tb-sys，原 np-pop-trigger 组收档平移）；
    ≤1000 撤中段灵动岛（路径/选中信息在状态条与面包屑均有冗余）+ 右轨转 auto；
@@ -1734,6 +1736,10 @@ body:has(
 }
 @container np-tb (max-width: 880px) {
   .np-titlebar [data-tb="tb-clipboard"] {
+    display: none;
+  }
+  /* 右段反馈钮（icon + 文字较宽）：同档随剪贴板历史收，不入更多菜单 */
+  .np-titlebar .np-fb-btn {
     display: none;
   }
 }
@@ -2070,6 +2076,77 @@ body:has(
 }
 .np-qs-hint {
   margin: 2px 8px 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--np-hairline);
+  font-size: var(--np-font-sm);
+  line-height: 1.5;
+  color: var(--np-muted);
+}
+/* 顶栏问题反馈面板（2026-12-10 用户需求）：反馈钮（accent 图标 + 「反馈」
+   文字）悬停展开的引导面板——引导文案 + Gitee/GitHub 提问区两跳转项 +
+   提示行；视觉沿用 np-qs-panel 弹层语言（PopoverNext 容器承载强霜面，
+   本体只给宽度与内距） */
+.np-fb-panel {
+  width: 272px;
+  padding: 10px;
+}
+.np-fb-guide {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 2px 8px;
+}
+.np-fb-guide-t {
+  flex: 1;
+  min-width: 0;
+}
+.np-fb-title {
+  font-size: var(--np-font-ui);
+  font-weight: 600;
+  color: var(--np-fg);
+}
+.np-fb-desc {
+  margin-top: 3px;
+  font-size: var(--np-font-sm);
+  line-height: 1.5;
+  color: var(--np-muted);
+}
+.np-fb-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.np-fb-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--np-border);
+  border-radius: var(--np-radius);
+  background: var(--np-surface-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.np-fb-item:hover {
+  border-color: color-mix(in srgb, var(--np-accent) 45%, transparent);
+  background: var(--np-hover);
+}
+.np-fb-item-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+}
+.np-fb-item-d {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
+.np-fb-hint {
+  margin-top: 8px;
   padding-top: 6px;
   border-top: 1px solid var(--np-hairline);
   font-size: var(--np-font-sm);

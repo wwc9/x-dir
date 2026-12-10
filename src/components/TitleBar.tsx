@@ -25,6 +25,7 @@ import {
   Inbox,
   Languages,
   LayoutTemplate,
+  MessageSquarePlus,
   Minus,
   Moon,
   PanelsLeftBottom,
@@ -39,14 +40,15 @@ import {
   X,
   ZoomIn,
 } from "lucide-react";
-import { AppIcon, ic } from "./AppIcon";
+import { AppIcon, GiteeIcon, GithubIcon, ic } from "./AppIcon";
 import { AboutBadge } from "./AboutDialog";
 import { BrandLogo } from "./BrandLogo";
 import { IslandPill } from "./IslandPill";
 import { PresetPicker, PRESET_LIST } from "./Sidebar";
 import { Seg } from "./ImgDialogs";
 import { DENSITY } from "../lib/tokens";
-import { isUpdateAvailable } from "../lib/update";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { ISSUE_URLS, isUpdateAvailable } from "../lib/update";
 import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 import { setThemeWithFx, useSettings } from "../stores/settings";
@@ -147,6 +149,8 @@ export function TitleBar() {
   const [histOpen, setHistOpen] = useState(false);
   // 显示与外观快捷面板（2026-11-23 三钮合一）：缩放/主题/语言/毛玻璃悬浮直设
   const [qsOpen, setQsOpen] = useState(false);
+  // 问题反馈面板（2026-12-10 用户需求）：反馈钮悬停展开引导面板
+  const [fbOpen, setFbOpen] = useState(false);
   const glassOn = useSettings((s) => s.windowGlass === "on");
   // 更多钮（左段收纳聚合入口）：开合态 + 顶栏实际宽驱动档位。按钮显隐由
   // TSX 条件渲染（菜单项并入档位也靠它），CSS 容器查询只管各功能钮本体
@@ -215,6 +219,7 @@ export function TitleBar() {
     setMoreOpen(false);
     setQsOpen(false);
     setPanelOpen(false);
+    setFbOpen(false);
     on();
   };
   /** 离开触发钮/弹层：宽限后关闭（期间进入任一悬浮面即取消） */
@@ -850,6 +855,80 @@ export function TitleBar() {
       >
         {dotVisible ? <AboutBadge /> : false}
       </Button>
+
+      {/* 问题反馈入口（2026-12-10 用户需求「顶栏右侧增加反馈图标，图标颜色
+          用主题蓝，旁边两个字『反馈』，悬停展示反馈面板，引导用户到 Gitee/
+          GitHub 提问区提 Issue」）：accent MessageSquarePlus 图标 + 文字；
+          悬停即开（弹层组悬浮约定），面板 = 引导文案 + 双提问区跳转项 +
+          提示行。收纳档 ≤880（.np-fb-btn，右段 CSS 口径同关于钮 ≤640，
+          不入更多菜单——关于/显示与外观同前例，Issue 入口关于浮窗可达） */}
+      <PopoverNext
+        isOpen={fbOpen}
+        onClose={() => setFbOpen(false)}
+        placement="bottom-end"
+        arrow={false}
+        content={
+          <div {...hoverProps(() => setFbOpen(false))}>
+            <div className="np-fb-panel">
+              <div className="np-fb-guide">
+                <AppIcon icon={MessageSquarePlus} size={DENSITY.iconLg} colorVar="--np-accent" />
+                <div className="np-fb-guide-t">
+                  <div className="np-fb-title">{t("反馈与需求")}</div>
+                  <div className="np-fb-desc">
+                    {t("遇到问题或有新想法？欢迎到提问区提 Issue，你的建议会直接帮助 X-Dir 变得更好")}
+                  </div>
+                </div>
+              </div>
+              <div className="np-fb-actions">
+                <button
+                  className="np-fb-item"
+                  onClick={() => void openUrl(ISSUE_URLS.gitee).catch(() => undefined)}
+                >
+                  <GiteeIcon size={DENSITY.iconLg} />
+                  <span className="np-fb-item-t">
+                    {t("Gitee 提问区")}
+                    <span className="np-fb-item-d">{t("国内访问更快")}</span>
+                  </span>
+                </button>
+                <button
+                  className="np-fb-item"
+                  onClick={() => void openUrl(ISSUE_URLS.github).catch(() => undefined)}
+                >
+                  <GithubIcon size={DENSITY.iconLg} />
+                  <span className="np-fb-item-t">
+                    {t("GitHub 提问区")}
+                    <span className="np-fb-item-d">{t("国际网络推荐")}</span>
+                  </span>
+                </button>
+              </div>
+              <div className="np-fb-hint">
+                {t("提 Issue 时附上复现步骤与截图，定位更快")}
+              </div>
+            </div>
+          </div>
+        }
+      >
+        <Button
+          minimal
+          size="small"
+          className="np-fb-btn"
+          active={fbOpen}
+          icon={<AppIcon icon={MessageSquarePlus} size={DENSITY.iconSm} colorVar="--np-accent" />}
+          aria-label={t("反馈")}
+          data-tip={t("反馈与需求")}
+          onMouseEnter={hoverEnter(() => setFbOpen(true))}
+          onMouseLeave={hoverLeave(() => setFbOpen(false))}
+          onClick={() => {
+            setFbOpen((o) => !o);
+            setHistOpen(false);
+            setPresetOpen(false);
+            setMoreOpen(false);
+            setQsOpen(false);
+          }}
+        >
+          {t("反馈")}
+        </Button>
+      </PopoverNext>
 
       {/* 显示与外观快捷面板（2026-11-23 用户定案「三钮合一 + 悬浮直接设置」）：
           缩放/主题/语言/窗口毛玻璃四项收纳进单一功能钮（用户选定面具图标

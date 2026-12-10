@@ -18,6 +18,12 @@ export const RELEASE_URLS = {
   github: `${REPO_URLS.github}/releases`,
 } as const;
 
+/** 提问区（Issue 反馈入口，2026-12-10 顶栏「反馈」面板消费）：仓库 Issues 页 */
+export const ISSUE_URLS = {
+  gitee: `${REPO_URLS.gitee}/issues`,
+  github: `${REPO_URLS.github}/issues`,
+} as const;
+
 /** 启动发现新版本后自动弹「关于」浮窗的延迟：让会话恢复/首帧先落地，不打断启动 */
 export const UPDATE_PROMPT_DELAY_MS = 2000;
 
