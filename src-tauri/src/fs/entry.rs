@@ -12,6 +12,7 @@ pub const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 pub const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 pub const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+pub const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
 #[allow(dead_code)] // 备查：传统 HSM 离线占位
 pub const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
 pub const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x4_0000;
@@ -29,17 +30,17 @@ pub enum CloudState {
     Local,
 }
 
-/// 属性位 → 占位状态。CloudOnly = 任一 RECALL/HSM 位（真机实绩：OneDrive 云
-/// 占位文件 = Archive|Sparse|ReparsePoint|Offline|RecallOnDataAccess 0x401420）；
-/// Local = 占位已水合（ReparsePoint 在、RECALL 全清，真机实绩 ReadOnly|
-/// Archive|ReparsePoint 0x421）。目录恒 None——云文件夹属性语义不可靠
-/// （真机云/本地文件夹都是 Directory+ReparsePoint，Explorer 状态列对文件夹
-/// 亦留空）。云同步根之外的普通 reparse（junction/符号链接文件）也会得 Local，
-/// 展示层只在云根目录内渲染状态列，误判不出窗
+/// 属性位 → 占位状态。文件：CloudOnly = 任一 RECALL/HSM 位（真机实绩：OneDrive
+/// 云占位文件 = Archive|Sparse|ReparsePoint|Offline|RecallOnDataAccess
+/// 0x401420）；Local = 占位已水合（ReparsePoint 在、RECALL 全清，真机实绩
+/// ReadOnly|Archive|ReparsePoint 0x421）。
+/// 目录（2026-12-10 二轮补，Explorer 状态列对云文件夹同样标云）：cfapi 占位
+/// 目录恒带 ReparsePoint——无 Archive = 云占位目录（真机 Apps/Pictures/附件/
+/// 文档 = Directory|ReparsePoint，Explorer 标云），带 Archive = 已落地目录
+/// （真机 谢娟 = ReadOnly|Directory|Archive|ReparsePoint，Explorer 标本地绿
+/// 勾）；无 reparse 的普通本地文件夹不受影响恒 None。junction/符号链接目录
+/// 会被计入占位态，展示层只在云根目录内渲染状态列，误判不出窗
 pub fn cloud_state_of(raw: u32, is_dir: bool) -> Option<CloudState> {
-    if is_dir {
-        return None;
-    }
     if raw
         & (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
             | FILE_ATTRIBUTE_RECALL_ON_OPEN
@@ -48,10 +49,17 @@ pub fn cloud_state_of(raw: u32, is_dir: bool) -> Option<CloudState> {
     {
         return Some(CloudState::CloudOnly);
     }
-    if raw & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-        return Some(CloudState::Local);
+    if raw & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+        return None;
     }
-    None
+    if is_dir {
+        return if raw & FILE_ATTRIBUTE_ARCHIVE != 0 {
+            Some(CloudState::Local)
+        } else {
+            Some(CloudState::CloudOnly)
+        };
+    }
+    Some(CloudState::Local)
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -60,7 +68,7 @@ pub struct FileAttrs {
     pub hidden: bool,
     pub system: bool,
     pub readonly: bool,
-    /// 云文件占位状态（仅文件；普通文件/目录 = None）
+    /// 云文件占位状态（普通文件/无 reparse 目录 = None）
     pub cloud_state: Option<CloudState>,
 }
 
@@ -201,8 +209,16 @@ mod tests {
         assert_eq!(cloud_state_of(0x421, false), Some(CloudState::Local));
         // 普通文件（仅 Archive）无状态
         assert_eq!(cloud_state_of(0x20, false), None);
-        // 目录恒 None（云文件夹语义不可靠）
-        assert_eq!(cloud_state_of(0x401410, true), None);
+        // 云占位文件夹 = Directory|ReparsePoint（真机 Apps/Pictures/附件/文档，
+        // Explorer 标云）
+        assert_eq!(cloud_state_of(0x410, true), Some(CloudState::CloudOnly));
+        // 已落地文件夹 = +Archive（真机 谢娟 = ReadOnly|Directory|Archive|
+        // ReparsePoint，Explorer 标本地绿勾）
+        assert_eq!(cloud_state_of(0x431, true), Some(CloudState::Local));
+        // 带 RECALL 位的目录按位优先命中 CloudOnly
+        assert_eq!(cloud_state_of(0x401410, true), Some(CloudState::CloudOnly));
+        // 无 reparse 的普通本地文件夹恒 None
+        assert_eq!(cloud_state_of(0x30, true), None);
         // 传统 HSM 离线占位 = Offline 单独命中 CloudOnly
         assert_eq!(cloud_state_of(0x1000, false), Some(CloudState::CloudOnly));
         // 旧版 RECALL_ON_OPEN 同样命中
