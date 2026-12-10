@@ -34,12 +34,15 @@ pub enum CloudState {
 /// 云占位文件 = Archive|Sparse|ReparsePoint|Offline|RecallOnDataAccess
 /// 0x401420）；Local = 占位已水合（ReparsePoint 在、RECALL 全清，真机实绩
 /// ReadOnly|Archive|ReparsePoint 0x421）。
-/// 目录（2026-12-10 二轮补，Explorer 状态列对云文件夹同样标云）：cfapi 占位
-/// 目录恒带 ReparsePoint——无 Archive = 云占位目录（真机 Apps/Pictures/附件/
-/// 文档 = Directory|ReparsePoint，Explorer 标云），带 Archive = 已落地目录
-/// （真机 谢娟 = ReadOnly|Directory|Archive|ReparsePoint，Explorer 标本地绿
-/// 勾）；无 reparse 的普通本地文件夹不受影响恒 None。junction/符号链接目录
-/// 会被计入占位态，展示层只在云根目录内渲染状态列，误判不出窗
+/// 目录（2026-12-10 二轮补，Explorer 对云根内文件夹同样标云）：**std 的属性
+/// 视图会剥离 reparse/sparse/pinned 等扩展位**（真机实测：powershell.exe 内
+/// P/Invoke 同 API 能看到占位文件夹 0x410，本进程只见 0x10——驱动按进程呈现，
+/// 机制未明但全天稳定），但 **Archive 位幸存且判别力成立**：云占位目录无
+/// Archive（真机 Apps/Pictures/附件/文档 = 0x10，Explorer 标云）、已落地目录
+/// 带 Archive（真机 谢娟 = 0x31 ReadOnly|Directory|Archive，Explorer 标本地
+/// 绿勾）→ 目录按 Archive 判别：有 = Local、无 = CloudOnly。普通 NTFS 目录
+/// 默认无 Archive，同样得 CloudOnly——展示层只在云根目录内渲染状态列，
+/// 云根外的误判不出窗（junction 目录同理）
 pub fn cloud_state_of(raw: u32, is_dir: bool) -> Option<CloudState> {
     if raw
         & (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
@@ -49,15 +52,15 @@ pub fn cloud_state_of(raw: u32, is_dir: bool) -> Option<CloudState> {
     {
         return Some(CloudState::CloudOnly);
     }
-    if raw & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
-        return None;
-    }
     if is_dir {
         return if raw & FILE_ATTRIBUTE_ARCHIVE != 0 {
             Some(CloudState::Local)
         } else {
             Some(CloudState::CloudOnly)
         };
+    }
+    if raw & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+        return None;
     }
     Some(CloudState::Local)
 }
@@ -68,7 +71,7 @@ pub struct FileAttrs {
     pub hidden: bool,
     pub system: bool,
     pub readonly: bool,
-    /// 云文件占位状态（普通文件/无 reparse 目录 = None）
+    /// 云文件占位状态（普通文件 = None；目录按 Archive 判别，见上）
     pub cloud_state: Option<CloudState>,
 }
 
@@ -95,6 +98,11 @@ pub fn systemtime_to_unix_ms(t: SystemTime) -> u64 {
         .unwrap_or(0)
 }
 
+/// UTF-8 → NUL 结尾 UTF-16（Win32 路径参数）
+fn pwstr(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
 pub fn path_exists(path: &str) -> bool {
     Path::new(&to_extended(path)).exists()
 }
@@ -115,15 +123,71 @@ pub fn name_exists_ci(dir: &str, name: &str) -> bool {
 }
 
 /// 扫描目录（单层，不递归）。单个条目失败时跳过，不中断整体（§6.10）。
+/// Win32 FindFirstFileW 直读（2026-12-10 实测修复）：std `DirEntry::metadata`
+/// 会**剥离扩展属性位**——真机 OneDrive 占位文件夹经其只剩 DIRECTORY 0x10
+/// （reparse/archive 全丢）、占位文件只剩 Archive|RecallOnDataAccess 0x400020
+/// （sparse/offline/pinned 全丢），云占位状态因此对文件夹恒空；FindData.
+/// dwFileAttributes 是完整原始位（与 Explorer/attrib 同源），且枚举本身零
+/// 额外系统调用（原 per-entry metadata 同样来自 FindData，无回退）
 pub fn scan_dir(dir: &str) -> std::io::Result<Vec<FileEntry>> {
-    let mut out = Vec::new();
-    for entry in std::fs::read_dir(to_extended(dir))? {
-        let Ok(entry) = entry else { continue };
-        if let Some(e) = dir_entry_to_file(dir, &entry) {
-            out.push(e);
+    #[cfg(windows)]
+    {
+        use windows::Win32::Storage::FileSystem::{
+            FindFirstFileW, FindNextFileW, WIN32_FIND_DATAW,
+        };
+        use windows::core::PCWSTR;
+
+        let pattern = format!("{}\\*", to_extended(dir).display());
+        let wide = pwstr(&pattern);
+        let mut data = WIN32_FIND_DATAW::default();
+        let handle = unsafe { FindFirstFileW(PCWSTR::from_raw(wide.as_ptr()), &mut data) }
+            .map_err(|e| {
+                let hr = e.code().0 as u32;
+                std::io::Error::from_raw_os_error((hr & 0xFFFF) as i32)
+            })?;
+        let mut out = Vec::new();
+        loop {
+            // cFileName 定长 [u16; 260]，截到首个 NUL；. / .. 非真实条目
+            let end = data.cFileName.iter().position(|&c| c == 0).unwrap_or(260);
+            let name = String::from_utf16_lossy(&data.cFileName[..end]);
+            if name != "." && name != ".." && !name.is_empty() {
+                let raw = data.dwFileAttributes;
+                let is_dir = raw & FILE_ATTRIBUTE_DIRECTORY != 0;
+                let to_ms = |t: windows::Win32::Foundation::FILETIME| {
+                    let ticks = ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
+                    (ticks / 10_000).saturating_sub(11_644_473_600_000)
+                };
+                out.push(entry_from_parts(
+                    join_name(dir, &name),
+                    name,
+                    is_dir,
+                    if is_dir {
+                        0
+                    } else {
+                        ((data.nFileSizeHigh as u64) << 32) | data.nFileSizeLow as u64
+                    },
+                    to_ms(data.ftLastWriteTime),
+                    to_ms(data.ftCreationTime),
+                    raw,
+                ));
+            }
+            if unsafe { FindNextFileW(handle, &mut data) }.is_err() {
+                break;
+            }
         }
+        Ok(out)
     }
-    Ok(out)
+    #[cfg(not(windows))]
+    {
+        let mut out = Vec::new();
+        for entry in std::fs::read_dir(to_extended(dir))? {
+            let Ok(entry) = entry else { continue };
+            if let Some(e) = dir_entry_to_file(dir, &entry) {
+                out.push(e);
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// metadata → FileEntry（dir_entry_to_file 与 path_to_entry 共用构建器：
@@ -144,6 +208,29 @@ fn meta_to_file(path: String, name: String, meta: &std::fs::Metadata) -> FileEnt
     let raw = std::os::windows::fs::MetadataExt::file_attributes(meta);
     #[cfg(not(windows))]
     let raw = 0u32;
+    entry_from_parts(
+        path,
+        name,
+        is_dir,
+        if is_dir { 0 } else { meta.len() },
+        systemtime_to_unix_ms(meta.modified().unwrap_or(UNIX_EPOCH)),
+        systemtime_to_unix_ms(meta.created().unwrap_or(UNIX_EPOCH)),
+        raw,
+    )
+}
+
+/// FileEntry 共用构建器（meta_to_file / find_data_to_file 单源口径：py 变体、
+/// 属性位、云占位状态、目录 size 恒 0）
+fn entry_from_parts(
+    path: String,
+    name: String,
+    is_dir: bool,
+    size: u64,
+    mtime_ms: u64,
+    ctime_ms: u64,
+    #[cfg(windows)] raw: u32,
+    #[cfg(not(windows))] raw: u32,
+) -> FileEntry {
     // 定位 py 串只覆盖主名（2026-11-05 用户定案：不对扩展名定位）——文件夹
     // 整名即主名（"2.收子公司附件" 的点不是扩展名分隔）；首点文件
     // （".gitignore"）无扩展名不剥
@@ -164,9 +251,9 @@ fn meta_to_file(path: String, name: String, meta: &std::fs::Metadata) -> FileEnt
         path,
         name,
         is_dir,
-        size: if is_dir { 0 } else { meta.len() },
-        mtime_ms: systemtime_to_unix_ms(meta.modified().unwrap_or(UNIX_EPOCH)),
-        ctime_ms: systemtime_to_unix_ms(meta.created().unwrap_or(UNIX_EPOCH)),
+        size,
+        mtime_ms,
+        ctime_ms,
         attrs: FileAttrs {
             hidden: raw & FILE_ATTRIBUTE_HIDDEN != 0,
             system: raw & FILE_ATTRIBUTE_SYSTEM != 0,
@@ -202,23 +289,27 @@ mod tests {
 
     #[test]
     fn cloud_state_bits_match_real_machine() {
-        // 真机实绩（OneDrive 个人版 C:\Users\PRIME\OneDrive 采样）：
-        // 云占位文件 = Archive|SparseFile|ReparsePoint|Offline|RecallOnDataAccess
+        // 真机实绩（OneDrive 个人版 C:\Users\PRIME\OneDrive 采样，std 剥离视图）：
+        // 云占位文件（剥后）= Archive|RecallOnDataAccess
+        assert_eq!(cloud_state_of(0x400020, false), Some(CloudState::CloudOnly));
+        // 完整视图口径（attrib/PowerShell 同源）= Archive|Sparse|ReparsePoint|
+        // Offline|RecallOnDataAccess
         assert_eq!(cloud_state_of(0x401420, false), Some(CloudState::CloudOnly));
         // 已水合占位 = ReadOnly|Archive|ReparsePoint（RECALL 全清）
         assert_eq!(cloud_state_of(0x421, false), Some(CloudState::Local));
         // 普通文件（仅 Archive）无状态
         assert_eq!(cloud_state_of(0x20, false), None);
-        // 云占位文件夹 = Directory|ReparsePoint（真机 Apps/Pictures/附件/文档，
-        // Explorer 标云）
+        // 云占位文件夹（剥后）= Directory|ReparsePoint 剥成 0x10（真机 Apps/
+        // Pictures/附件/文档，Explorer 标云）
+        assert_eq!(cloud_state_of(0x10, true), Some(CloudState::CloudOnly));
+        // 已落地文件夹（剥后）= ReadOnly|Directory|Archive 0x31（真机 谢娟，
+        // Explorer 标本地绿勾）
+        assert_eq!(cloud_state_of(0x31, true), Some(CloudState::Local));
+        // 完整视图口径的文件夹两态（驱动按进程呈现，两种视图都要正确）
         assert_eq!(cloud_state_of(0x410, true), Some(CloudState::CloudOnly));
-        // 已落地文件夹 = +Archive（真机 谢娟 = ReadOnly|Directory|Archive|
-        // ReparsePoint，Explorer 标本地绿勾）
         assert_eq!(cloud_state_of(0x431, true), Some(CloudState::Local));
         // 带 RECALL 位的目录按位优先命中 CloudOnly
         assert_eq!(cloud_state_of(0x401410, true), Some(CloudState::CloudOnly));
-        // 无 reparse 的普通本地文件夹恒 None
-        assert_eq!(cloud_state_of(0x30, true), None);
         // 传统 HSM 离线占位 = Offline 单独命中 CloudOnly
         assert_eq!(cloud_state_of(0x1000, false), Some(CloudState::CloudOnly));
         // 旧版 RECALL_ON_OPEN 同样命中
