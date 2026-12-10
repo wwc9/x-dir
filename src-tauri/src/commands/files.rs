@@ -100,11 +100,11 @@ pub async fn list_dir(
                 offset,
                 limit,
             );
-            // 云根目录内：shell 属性存储批量补全文件占位状态（本地可用等
-            // 剥离视图不可见的状态，2026-12-10；每页 ≤500 次 COM 级查询，
-            // spawn_blocking 内执行）
-            if crate::commands::drives::path_in_cloud_root(&path) {
-                crate::fs::cloud::enrich_file_cloud_states(&mut page.entries);
+            // 云根目录内：shell 属性存储批量补全占位状态（本地可用等
+            // 剥离视图不可见的状态，2026-12-10；坚果云文件夹两态判别同日
+            // 四轮补；每页 ≤500 次 COM 级查询，spawn_blocking 内执行）
+            if let Some(provider) = crate::commands::drives::cloud_provider_of(&path) {
+                crate::fs::cloud::enrich_cloud_states(provider, &mut page.entries);
             }
             page
         }))

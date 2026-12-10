@@ -319,12 +319,6 @@ fn account_keys(accounts: HKEY) -> Vec<String> {
     out
 }
 
-/// 路径是否位于任一云同步根之内（含根本身与子目录；小写折叠前缀匹配）。
-/// 云占位状态分页补全（fs::cloud）的开关判定
-pub fn path_in_cloud_root(path: &str) -> bool {
-    cloud_provider_of(path).is_some()
-}
-
 /// 云根来源明细：(提供商, 可选显示名兜底, 同步根路径)。provider =
 /// "onedrive" | "nutstore"（真实图标提取按提供商定位客户端 exe）
 pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, String)> {
