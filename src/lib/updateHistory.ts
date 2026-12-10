@@ -16,6 +16,26 @@ export interface UpdateHistoryEntry {
 /** 全部已发布版本，新版本在前 */
 export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
+    version: "v0.7.0",
+    date: "2026-12-10",
+    notes: [
+      { zh: "✨ 新增 OneDrive 适配 OneDrive Support（感谢@戴小蝉） —— 此电脑页与导航树新增 OneDrive 同步根，个人与企业多账号全收，云端文件和本地磁盘一样直接浏览", en: "✨ Added OneDrive Support (Thanks @戴小蝉) — OneDrive sync roots — personal and business — now appear in This PC and the sidebar, browsable just like local drives" },
+      { zh: "✨ 新增 坚果云适配 Jianguoyun Support（感谢@小老头） —— 适配坚果云 7.x 云桥模式与自选同步文件夹，坚果云根出现在此电脑页与导航树，云端文件开箱即用", en: "✨ Added Jianguoyun Support (Thanks @小老头) — Jianguoyun 7.x cloud-bridge mode and custom sync folders are now supported, with Nutstore roots listed in This PC and the sidebar" },
+      { zh: "✨ 新增 云文件状态列 Cloud Status Column —— OneDrive / 坚果云（含自选同步文件夹）目录内新增「状态」列，仅联机 / 本地可用 / 始终保留三态与 Explorer 完全一致；默认只显示图标，状态文字可在设置中打开", en: "✨ Added Cloud Status Column — A new Status column in cloud folders mirrors Explorer's Online-only / Locally available / Always keep states; icons by default, text optional in Settings" },
+      { zh: "✨ 新增 离线保存与释放空间 Save Offline & Free Up Space —— 云占位文件右键即可「离线保存」（下载并常驻本地）或「释放空间」（内容回收云端留占位），文件夹整树递归生效", en: "✨ Added Save Offline & Free Up Space — Right-click cloud placeholders to save offline (downloaded and kept locally) or free up space (reclaimed to cloud, placeholder kept); folders apply recursively" },
+      { zh: "✨ 新增 单击文件名重命名 Rename by Clicking the Name（感谢@小老头） —— Windows 同款的第二改名手势：先选中条目，再单击文件名即进入行内重命名；双击打开互不干扰", en: "✨ Added Rename by Clicking the Name (Thanks @小老头) — Explorer-style renaming: select an item, then click its name to rename inline — double-click still opens, no interference" },
+      { zh: "✨ 新增 顶栏反馈入口 Feedback Hub —— 顶栏新增「反馈」按钮，悬停展开引导面板，一键直达 Gitee / GitHub 提问区提需求报问题，附 Star 温馨引导", en: "✨ Added Feedback Hub — A Feedback button in the title bar opens a hover panel linking straight to the Gitee/GitHub issue trackers, with a friendly Star nudge" },
+      { zh: "✨ 新增 灵动岛红色警示 Red-Alert Receipts —— 删除完成、操作失败、文件占用等异常回执改为红色警示展示，一眼分辨好坏消息", en: "✨ Added Red-Alert Receipts — Unusual receipts — deletions, failures, file-in-use — now show in red so problems stand out at a glance" },
+      { zh: "✨ 新增 界面动效整体升级 Motion Overhaul —— 列表切换淡入、弹层与菜单落定、日历跳月平滑滚动、统计数字滚动、侧栏折叠平滑等一整套统一动效，系统「减少动态效果」开启时自动停用", en: "✨ Added Motion Overhaul — A unified motion system across the app: eased list and menu transitions, smooth calendar month scrolling, counting stats and a collapsible sidebar — all auto-disabled under reduced motion" },
+      { zh: "⚡ 改进 云盘真身图标 True Cloud Icons —— OneDrive 蓝云与坚果云松果真身图标取代通用黄色文件夹，此电脑页 / 导航树 / 列表 / 标签页全链路生效", en: "⚡ Improved True Cloud Icons — Real OneDrive and Jianguoyun client icons replace the generic folder glyph across the app" },
+      { zh: "⚡ 改进 云根层级对齐磁盘 Cloud Roots Act Like Drives —— 进入 OneDrive / 坚果云根后「返回上一级」直达此电脑页，与磁盘根一致；自选同步文件夹内则照常回到物理上级目录", en: "⚡ Improved Cloud Roots Act Like Drives — Going up from a cloud root lands on This PC like a drive root; custom sync folders still step to their physical parent" },
+      { zh: "⚡ 改进 剪切条目变淡 Dimmed Cut Items（感谢@许培铉） —— 剪切后的条目图标与名称变淡（Explorer 同款），粘贴、取消或刷新列表后恢复常色，刷新顺带取消剪切态", en: "⚡ Improved Dimmed Cut Items (Thanks @许培铉) — Cut items now dim their icons and names Explorer-style, restoring after paste or cancel; refreshing the list also clears the cut state" },
+      { zh: "⚡ 改进 云桥根内快捷方式直达 In-App Shortcut Navigation —— 坚果云云桥根内的文件夹快捷方式双击后直接在应用内进入目标目录，不再唤起资源管理器；自选同步文件夹也不再在此电脑页与导航树顶层重复占位", en: "⚡ Improved In-App Shortcut Navigation — Folder shortcuts (.lnk) inside the Nutstore bridge root now navigate in-app instead of launching Explorer, and custom sync folders no longer clutter top-level views" },
+      { zh: "⚡ 改进 日历与收藏编辑优化 Editing Comfort —— 日历任务与收藏条目行内编辑时输入框随内容自动换行增高，长文本不再挤一行；日历条目拖拽改期不再误选文字", en: "⚡ Improved Editing Comfort — Inline editors for calendar tasks and favorites grow with multi-line text, and dragging calendar pills no longer selects stray text" },
+      { zh: "🐛 修复 进程残留致无法启动 Zombie Process Fix（感谢@冰菓） —— 关闭主窗口后进程与后台服务彻底退出：此前隐藏伴生窗口让进程滞留成无头僵尸，命令行打开与再次启动全部失灵", en: "🐛 Fixed Zombie Process Fix (Thanks @冰菓) — Closing the main window now exits the whole process; hidden companion windows used to leave a headless zombie that broke relaunch and CLI opens" },
+    ],
+  },
+  {
     version: "v0.6.1",
     date: "2026-12-09",
     notes: [
