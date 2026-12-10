@@ -2826,7 +2826,7 @@ export function FileList({
                               <span className="np-cell-muted np-col-status">
                                 {entry.attrs.cloudState === "cloudOnly" ? (
                                   <>
-                                    /* Cloud 字形撑格率高于 CircleCheck，降到 xs 档对齐三态视觉高度 */
+                                    {/* Cloud 字形撑格率高于 CircleCheck，降到 xs 档对齐三态视觉高度 */}
                                     <AppIcon icon={Cloud} size={DENSITY.iconXs} colorVar="--np-icon-drive" />
                                     {statusTextVisible && t("仅联机")}
                                   </>
