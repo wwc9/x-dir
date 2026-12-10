@@ -389,8 +389,21 @@ pub fn cloud_roots() -> Vec<CloudRootInfo> {
     let mut seen: Vec<String> = Vec::new();
     // provider 不入 IPC 结构（CloudRootInfo 仅 name/path）；内部归属判定
     // 走 cloud_provider_of（同源来源链）
-    for (_provider, display, folder) in cloud_roots_with_provider() {
+    for (provider, display, folder) in cloud_roots_with_provider() {
         if !Path::new(&folder).is_dir() {
+            continue;
+        }
+        // 坚果云：显示名是权威名（同步根目录名是账号 ID "1" 无意义，
+        // 不走 OneDrive 的目录名优先规则），直用 display
+        if provider == "nutstore" {
+            let key = folder.to_lowercase();
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            if let Some(name) = display {
+                out.push(CloudRootInfo { name, path: folder });
+            }
             continue;
         }
         push_unique(&mut out, &mut seen, display.as_deref(), &folder);
