@@ -1806,6 +1806,20 @@ body:has(
 .np-island.is-clickable.is-live:hover {
   color: var(--np-accent);
 }
+/* 特殊回执红染（2026-12-10 用户需求「删除、文件占用等特殊提示在刘海展示
+   为红色更明显」）：fail = 失败/占用等错误回执；alert = 删除完成等需注视
+   的特殊成功——danger 染字（图标随 currentColor 同红）+ 危险色微染底，
+   hover 加深一档，比中性灰底显著；展笺指示条同步见 sheet 段 */
+.np-island.is-fail,
+.np-island.is-alert {
+  color: var(--np-danger);
+  background: color-mix(in srgb, var(--np-danger) 10%, var(--np-surface-2));
+}
+.np-island.is-fail.is-clickable:hover,
+.np-island.is-alert.is-clickable:hover {
+  color: var(--np-danger);
+  background: color-mix(in srgb, var(--np-danger) 18%, var(--np-surface-2));
+}
 /* 迷你进度条（岛任务通道）：track = hover 底、fill = accent；
    确定态宽度 = 百分比（width 过渡让进度事件间平滑滑动）；
    不确定态（排队/无总量）来回扫动 + 降透明，避免静置死条 */
@@ -1952,6 +1966,9 @@ body:has(
 }
 .np-island-sheet.is-ok .np-island-sheet-line {
   background: var(--np-success);
+}
+.np-island-sheet.is-alert .np-island-sheet-line {
+  background: var(--np-danger);
 }
 .np-winbtn {
   display: flex;

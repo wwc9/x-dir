@@ -37,6 +37,7 @@
 - 任务迷你态在 pill（迷你进度条 + 标签/计数/百分比，不确定态降透明示意），点击展开任务面板：逐条进度条 + 暂停/继续（仅 copy/move）+ 取消；完成/失败经灵动岛回执（原左下角 JobCenter 已移除）。
 - **原生文件操作引擎 `nativeFileOps` 出厂默认 false**：原生 IFileOperation 的进度/冲突交系统 UI，与灵动岛实时进度相悖；改为可选开启（需系统冲突框场景），已存档 true 的用户在设置 → 文件操作手动切换。
 - **僵尸条目防护**：极快任务的 done 事件先于 register 到达时，register 落袋即除（任务已终态，补发成功回执），不再滞留列表。
+- **特殊回执红染（2026-12-10 用户需求「特殊的提示，比如删除、文件占用等，在刘海中展示为红色，更明显」）**：回执 tone 增 **alert 档**（`IslandReceipt.tone: "ok" | "fail" | "info" | "alert"`）+ fail 档同步红染——**岛胶囊 danger 染字（图标随 currentColor 同红）+ 危险色 10% 微染底，hover 18% 加深一档**，展笺指示条/图标同步；tone→图标/色单源 `IslandPill.TONE_ICONS`（ok=Check 绿 / fail=CircleX 红 / alert=TriangleAlert 红 / info=Info 中性，pill 内图标随文字色、展笺内图标显式 colorVar）。档位分配：**删除完成回执 = alert（jobs.ts `jobDoneReceipt` 统一出口，主路径与 late-done 补漏路径共用，驻留 6s 与错误同窗，「删除完成 · N 项 · 撤销」动作钮保留）**；操作失败/文件占用回执（「{n} 项操作失败」及 error toast→fail 档）= fail 红染；普通成功（复制/移动完成等）与取消/恢复播报维持 ok/info 中性灰底。展笺阈值/仲裁/prune 测试不受影响（island.test 既有断言全绿）。
 
 ### 1.5 按钮与输入
 

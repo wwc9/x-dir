@@ -80,10 +80,13 @@ export function summarizeJobs(
   };
 }
 
-/** 事件回执：完成/失败/取消/恢复等一次性播报，到期由 store 剪枝 */
+/** 事件回执：完成/失败/取消/恢复等一次性播报，到期由 store 剪枝。
+ *  tone 档位（2026-12-10 用户需求「删除、文件占用等特殊提示在刘海展示为
+ *  红色更明显」）：ok = 普通成功（中性灰底）；fail = 失败/占用等错误（红染）；
+ *  alert = 需注视的特殊成功（删除完成等，红染 + 6s 驻留）；info = 中性播报 */
 export interface IslandReceipt {
   id: string;
-  tone: "ok" | "fail" | "info";
+  tone: "ok" | "fail" | "info" | "alert";
   text: string;
   /** 到期时间戳（resolve 时过期即丢弃；pinned 回执除外） */
   until: number;

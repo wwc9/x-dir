@@ -17,12 +17,13 @@ import {
   PinOff,
   Scissors,
   Search,
+  TriangleAlert,
   X,
 } from "lucide-react";
 
 import { THIS_PC } from "../lib/ipc";
 import { fileNameOf } from "../lib/path";
-import { shouldExpandReceipt } from "../lib/island";
+import { shouldExpandReceipt, type IslandReceipt } from "../lib/island";
 import { DENSITY } from "../lib/tokens";
 import {
   resolveIsland,
@@ -35,8 +36,21 @@ import { useJobs } from "../stores/jobs";
 import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 import { useUi } from "../stores/ui";
-import { AppIcon } from "./AppIcon";
+import { AppIcon, type IconComponent } from "./AppIcon";
 import { JobList } from "./JobList";
+
+/** 回执 tone → 图标/色单源（岛胶囊与展笺共用）。alert = 删除完成等需注视的
+ *  特殊成功（2026-12-10 用户需求「删除、文件占用等特殊提示展示为红色更明
+ *  显」）：红染与 fail 同源（CSS），图标用警示三角与失败叉区分 */
+const TONE_ICONS: Record<
+  IslandReceipt["tone"],
+  { icon: IconComponent; colorVar?: string }
+> = {
+  ok: { icon: Check, colorVar: "--np-success" },
+  fail: { icon: CircleX, colorVar: "--np-danger" },
+  alert: { icon: TriangleAlert, colorVar: "--np-danger" },
+  info: { icon: Info },
+};
 
 export function IslandPill({ path }: { path: string }) {
   const order = useJobs((s) => s.order);
@@ -164,11 +178,11 @@ export function IslandPill({ path }: { path: string }) {
           </>
         );
       case "receipt": {
-        const Icon =
-          view.receipt.tone === "ok" ? Check : view.receipt.tone === "fail" ? CircleX : Info;
         return (
           <>
-            <AppIcon icon={Icon} size={DENSITY.iconXs} />
+            {/* 胶囊内图标不显式染 colorVar：随胶囊文字色（fail/alert 红染见
+                index.css .np-island.is-fail / .is-alert） */}
+            <AppIcon icon={TONE_ICONS[view.receipt.tone].icon} size={DENSITY.iconXs} />
             <span className="np-ellipsis">{view.receipt.text}</span>
             {longReceipt && <AppIcon icon={ChevronDown} size={DENSITY.iconXs} />}
             {view.receipt.action && (
@@ -236,21 +250,9 @@ export function IslandPill({ path }: { path: string }) {
         >
           <div className="np-island-sheet-body">
             <AppIcon
-              icon={
-                view.receipt.tone === "ok"
-                  ? Check
-                  : view.receipt.tone === "fail"
-                    ? CircleX
-                    : Info
-              }
+              icon={TONE_ICONS[view.receipt.tone].icon}
               size={DENSITY.iconSm}
-              colorVar={
-                view.receipt.tone === "fail"
-                  ? "--np-danger"
-                  : view.receipt.tone === "ok"
-                    ? "--np-success"
-                    : undefined
-              }
+              colorVar={TONE_ICONS[view.receipt.tone].colorVar}
             />
             <span>{view.receipt.text}</span>
           </div>

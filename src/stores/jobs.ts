@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import { api, type FailReason } from "../lib/ipc";
 import { t } from "../lib/i18n";
-import { JOB_LABELS } from "../lib/island";
+import { JOB_LABELS, type IslandReceipt } from "../lib/island";
 import { bumpTool, JOB_MODE_KEYS } from "../lib/toolStats";
 import { useIsland } from "./island";
 import { usePanes } from "./panes";
@@ -250,8 +250,8 @@ export const useJobs = create<JobsStore>()((set, get) => ({
       } else if (info) {
         // 成功回执：灵动岛轻播报；解压/压缩附「打开」目标目录动作与附注，
         // 回收站删除附「撤销」动作（2026-11-25 用户需求）
-        const label = `${t(JOB_LABELS[info.mode] ?? "任务")}${t("完成")}${d.note ? ` · ${d.note}` : ""}`;
-        useIsland.getState().pushReceipt("ok", label, doneReceiptAction(info));
+        const r = jobDoneReceipt(info, d.note);
+        useIsland.getState().pushReceipt(r.tone, r.text, r.opts);
       }
       // 极快完成的任务：done 事件可能先于 invoke 返回的 jobId（register 尚未执行）。
       // 暂存等待 register；超时仍未等到（高负载下 invoke 可远超原 120ms 窗口）
@@ -339,11 +339,8 @@ export const useJobs = create<JobsStore>()((set, get) => ({
         }
         // 失败/取消回执已在 job-done 监听器播过；这里只补漏掉的成功回执
         if (!d.cancelled && !d.failed?.length) {
-          useIsland.getState().pushReceipt(
-            "ok",
-            `${t(JOB_LABELS[info.mode] ?? "任务")}${t("完成")}${d.note ? ` · ${d.note}` : ""}`,
-            doneReceiptAction(info),
-          );
+          const r = jobDoneReceipt(info, d.note);
+          useIsland.getState().pushReceipt(r.tone, r.text, r.opts);
         }
       }
     }
@@ -461,6 +458,25 @@ export const useJobs = create<JobsStore>()((set, get) => ({
     api.resumeJob(jobId).catch(() => undefined);
   },
 }));
+
+/** 任务成功回执统一出口（tone/文本/附加动作单源，主路径与 late-done 补漏
+ *  路径共用）：删除完成 = **alert 红色警示档**（2026-12-10 用户需求「删除、
+ *  文件占用等特殊提示在刘海展示为红色更明显」，驻留 6s 与错误同窗——删除
+ *  与占用的结果值得多看两眼）；其余任务 = ok 普通档（默认驻留） */
+function jobDoneReceipt(
+  info: JobInfo,
+  note?: string,
+): {
+  tone: IslandReceipt["tone"];
+  text: string;
+  opts?: { dwellMs?: number; action?: IslandReceipt["action"] };
+} {
+  const label = `${t(JOB_LABELS[info.mode] ?? "任务")}${t("完成")}${note ? ` · ${note}` : ""}`;
+  const act = doneReceiptAction(info);
+  if (info.mode === "delete")
+    return { tone: "alert", text: label, opts: { dwellMs: 6_000, ...(act ?? {}) } };
+  return { tone: "ok", text: label, opts: act };
+}
 
 /** 任务成功回执的动作钮（2026-11-25 扩展）：解压/压缩 = 「打开」目标目录；
  *  回收站删除 = 「撤销」——按原路径精确还原（restore_trash 按原路径匹配回收
