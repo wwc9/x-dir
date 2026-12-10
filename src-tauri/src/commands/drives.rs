@@ -375,6 +375,19 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
         };
         out.push(("nutstore", Some(name), folder.clone()));
     }
+    // 自选同步文件夹（2026-12-10 用户反馈「我选择文件夹在坚果云同步，但是
+    // xdir 没有展示同步状态」）：OS 同步根枚举补齐 UsersMap 云桥根覆盖不到
+    // 的任意路径同步单元；嵌在云桥根内的（云桥模式 sandbox）已覆盖 → 丢弃。
+    // 显示名 = 「坚果云 - <目录名>」（此电脑云同步根列表可直达；同时是前端
+    // cloudDir 状态列门控与 enrich 前缀门控的数据源，缺它整链不生效）
+    let bridge: Vec<String> = nutstore.iter().map(|(_, f)| f.clone()).collect();
+    for p in merge_nutstore_sandbox_roots(&bridge, nutstore_sandbox_roots()) {
+        let name = Path::new(&p)
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| p.clone());
+        out.push(("nutstore", Some(format!("坚果云 - {name}")), p));
+    }
     out
 }
 
@@ -606,6 +619,97 @@ fn nutstore_roots_from_json(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// 坚果云自选同步文件夹（2026-12-10 用户反馈「我选择文件夹在坚果云同步，
+/// 但是 xdir 没有展示同步状态」）：7.x 自选同步每个同步单元（sandbox，如
+/// E:\Tools\tc key）独立注册为 OS 级 cfapi 同步根（Explorer 同源），可落
+/// 任意本地路径——不在 UsersMap.json 云桥根前缀内，云根前缀门控下状态列/
+/// 右键离线保存整链不生效。此处经 StorageProviderSyncRootManager 枚举
+/// OS 同步根补齐：Id 含 "nutstore"（大小写不敏感，OneDrive 自家根天然排除）
+/// 且目录在盘者取路径。注册表无镜像、客户端私有 SQLite（db1/nutstore.db
+/// sndconfig*.sandbox_name.localAbsPath）不值得为其引 SQLite 依赖——OS 同步
+/// 根注册表才是 Explorer 同源的权威单源。
+///
+/// 进程内 10s TTL 缓存：同步根注册只在客户端增删同步文件夹时变化（低频），
+/// 而本清单随 cloud_roots_with_provider 挂在每分页的 cloud_provider_of 门控
+/// 上，避免每分页一次 COM 枚举往返。枚举失败/环境不支持 = 空表（回落
+/// UsersMap 云桥根，旧客户端/无自选文件夹/CI 常态）
+#[cfg(windows)]
+fn nutstore_sandbox_roots() -> Vec<String> {
+    static CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<String>)>> =
+        std::sync::Mutex::new(None);
+    let mut slot = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, v)) = slot.as_ref()
+        && at.elapsed() < std::time::Duration::from_secs(10)
+    {
+        return v.clone();
+    }
+    let v = nutstore_sandbox_roots_uncached();
+    *slot = Some((std::time::Instant::now(), v.clone()));
+    v
+}
+
+#[cfg(windows)]
+fn nutstore_sandbox_roots_uncached() -> Vec<String> {
+    use windows::Storage::Provider::StorageProviderSyncRootManager;
+    let Ok(roots) = StorageProviderSyncRootManager::GetCurrentSyncRoots() else {
+        return Vec::new();
+    };
+    let Ok(n) = roots.Size() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for i in 0..n {
+        let Ok(info) = roots.GetAt(i) else { continue };
+        // Id 形态（2026-12-10 真机实测）= "<提供商标记>!<SID>!<账号>"：
+        // Nutstore-mirror-root!SID!b64账号（云桥根）/ Nutstore-tc
+        // key-1D96F98!SID!b64账号（自选文件夹，标记里带目录名）/
+        // OneDrive!SID!Personal|... —— contains "nutstore" 恰好全收坚果云、
+        // 天然排除 OneDrive，第三方提供商不误收
+        let is_nutstore = info
+            .Id()
+            .map(|id| id.to_string().to_lowercase().contains("nutstore"))
+            .unwrap_or(false);
+        if !is_nutstore {
+            continue;
+        }
+        // 同步根路径经 IStorageFolder.Path（IStorageItem 属性）；Path 未注册
+        // / 目录已删 = 跳过
+        let path = info
+            .Path()
+            .ok()
+            .and_then(|f| f.Path().ok())
+            .map(|p| p.to_string())
+            .unwrap_or_default();
+        if !path.is_empty() && Path::new(&path).is_dir() {
+            out.push(path);
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[cfg(not(windows))]
+fn nutstore_sandbox_roots() -> Vec<String> {
+    Vec::new()
+}
+
+/// 合并 UsersMap 云桥根与 OS 枚举的自选同步根（纯函数配测试）：嵌在云桥根
+/// 内/与之相等的自选根已在前者前缀覆盖 → 丢弃（云桥模式下每个 sandbox 都
+/// 是独立同步根，但均在 cachePath\账号ID 之内）；其余保持枚举序
+fn merge_nutstore_sandbox_roots(bridge_roots: &[String], sandboxes: Vec<String>) -> Vec<String> {
+    sandboxes
+        .into_iter()
+        .filter(|p| {
+            let pl = p.to_lowercase();
+            !bridge_roots.iter().any(|r| {
+                let rl = r.to_lowercase();
+                pl == rl || pl.starts_with(&format!("{rl}\\"))
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod nutstore_tests {
     use super::*;
@@ -634,6 +738,80 @@ mod nutstore_tests {
         assert!(nutstore_roots_from_json("{}").is_empty());
         assert!(nutstore_roots_from_json("not json").is_empty());
         assert!(nutstore_roots_from_json(r#"{"cachePath":"C:\\ns"}"#).is_empty());
+    }
+
+    #[test]
+    fn sandbox_merge_drops_nested_into_bridge_root() {
+        // 云桥模式 sandbox（我的坚果云等）均嵌在云桥根内 → 已覆盖丢弃；
+        // 自选同步文件夹在任意路径（真机 E:\Tools\tc key 形态）→ 保留
+        let bridge = vec![r"C:\Users\PRIME\Nutstore\1".to_string()];
+        let merged = merge_nutstore_sandbox_roots(
+            &bridge,
+            vec![
+                r"C:\Users\PRIME\Nutstore\1\我的坚果云".to_string(),
+                r"E:\Tools\tc key".to_string(),
+            ],
+        );
+        assert_eq!(merged, vec![r"E:\Tools\tc key".to_string()]);
+    }
+
+    #[test]
+    fn sandbox_merge_equal_and_case_fold() {
+        // 恰好等于云桥根（小写折叠）= 已覆盖；大小写不同也命中
+        let bridge = vec![r"C:\ns\1".to_string()];
+        assert!(merge_nutstore_sandbox_roots(&bridge, vec![r"C:\ns\1".to_string()]).is_empty());
+        assert!(merge_nutstore_sandbox_roots(&bridge, vec![r"c:\NS\1".to_string()]).is_empty());
+        // 云桥根本身为空（UsersMap 失效）= 自选根全保留
+        assert_eq!(
+            merge_nutstore_sandbox_roots(&[], vec![r"E:\a".to_string()]),
+            vec![r"E:\a".to_string()]
+        );
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn sandbox_roots_covered_by_provider_gate() {
+        // 实机校验（CI/未装 cfapi 客户端 = 枚举空表自然跳过）：枚举到的每个
+        // 自选同步根必须命中云提供商前缀门控（状态列/enrich 的数据链入口）；
+        // --nocapture 打印真实同步根 Id/Path 供 Id 过滤器校准
+        use windows::Storage::Provider::StorageProviderSyncRootManager;
+        if let Ok(roots) = StorageProviderSyncRootManager::GetCurrentSyncRoots()
+            && let Ok(n) = roots.Size()
+        {
+            eprintln!("== total sync roots: {n}");
+            for i in 0..n {
+                if let Ok(info) = roots.GetAt(i) {
+                    let id = info.Id().map(|s| s.to_string()).unwrap_or_default();
+                    let path = info
+                        .Path()
+                        .ok()
+                        .and_then(|f| f.Path().ok())
+                        .map(|p| p.to_string())
+                        .unwrap_or_default();
+                    eprintln!("   [{i}] id={id} path={path}");
+                }
+            }
+        }
+        let all = nutstore_sandbox_roots_uncached();
+        eprintln!("== nutstore sandboxes: {all:?}");
+        for p in &all {
+            assert!(
+                cloud_provider_of(p).is_some(),
+                "sandbox root {p} not covered by cloud_provider_of"
+            );
+        }
+        // 嵌套去重后接入 cloud_roots_with_provider 的合并结果同样全覆盖
+        let merged = {
+            let bridge: Vec<String> = nutstore_roots().into_iter().map(|(_, f)| f).collect();
+            merge_nutstore_sandbox_roots(&bridge, all)
+        };
+        for p in &merged {
+            assert!(cloud_provider_of(p).is_some());
+            assert!(
+                cloud_roots().iter().any(|r| r.path.eq_ignore_ascii_case(p)),
+                "sandbox root {p} missing from get_cloud_roots"
+            );
+        }
     }
 }
 

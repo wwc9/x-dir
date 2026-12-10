@@ -98,50 +98,6 @@ fn pw(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn placeholder_status_maps_three_states() {
-        // 真机定案值（2026-12-10）：文件 0x08 = 云占位、0x0E = 内容在盘、
-        // 0x06 = 非占位
-        assert_eq!(
-            cloud_state_from_status(0x08, false, "onedrive"),
-            Some(CloudState::CloudOnly)
-        );
-        assert_eq!(
-            cloud_state_from_status(0x0E, false, "nutstore"),
-            Some(CloudState::Local)
-        );
-        // 0x0F = 已水合且用户固定（离线保存，真机 7a16d85b 实测）= 始终保留
-        assert_eq!(
-            cloud_state_from_status(0x0F, false, "nutstore"),
-            Some(CloudState::Pinned)
-        );
-        assert_eq!(cloud_state_from_status(0x06, false, "nutstore"), None);
-        // 未知值保守回落 None（保留 scan 启发式）
-        assert_eq!(cloud_state_from_status(0x02, false, "onedrive"), None);
-        assert_eq!(cloud_state_from_status(0, false, "onedrive"), None);
-    }
-
-    #[test]
-    fn nutstore_folder_status_discriminates() {
-        // 坚果云文件夹两态可判别（真机 keepass 已下载并固定 0x0F / 占位 0x0E）
-        assert_eq!(
-            cloud_state_from_status(0x0F, true, "nutstore"),
-            Some(CloudState::Pinned)
-        );
-        assert_eq!(
-            cloud_state_from_status(0x0E, true, "nutstore"),
-            Some(CloudState::CloudOnly)
-        );
-        // OneDrive 文件夹两态同为 0x0E 无判别力 → None（保留 ReadOnly 启发式）
-        assert_eq!(cloud_state_from_status(0x0E, true, "onedrive"), None);
-        assert_eq!(cloud_state_from_status(0x0F, true, "onedrive"), None);
-    }
-}
-
 /// 云占位项 pin 状态设置（2026-12-10 用户需求「右键文件进行离线保存或者
 /// 释放空间」）：`pinned = true` 离线保存（PINNED——客户端立即开始下载并
 /// 常驻本地）、`false` 释放空间（UNPINNED——客户端将内容回收云端留占位）。
@@ -192,4 +148,48 @@ pub fn set_pin_state(path: &str, pinned: bool, recurse: bool) -> Result<(), Stri
 #[cfg(not(windows))]
 pub fn set_pin_state(_path: &str, _pinned: bool, _recurse: bool) -> Result<(), String> {
     Err("not supported".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placeholder_status_maps_three_states() {
+        // 真机定案值（2026-12-10）：文件 0x08 = 云占位、0x0E = 内容在盘、
+        // 0x06 = 非占位
+        assert_eq!(
+            cloud_state_from_status(0x08, false, "onedrive"),
+            Some(CloudState::CloudOnly)
+        );
+        assert_eq!(
+            cloud_state_from_status(0x0E, false, "nutstore"),
+            Some(CloudState::Local)
+        );
+        // 0x0F = 已水合且用户固定（离线保存，真机 7a16d85b 实测）= 始终保留
+        assert_eq!(
+            cloud_state_from_status(0x0F, false, "nutstore"),
+            Some(CloudState::Pinned)
+        );
+        assert_eq!(cloud_state_from_status(0x06, false, "nutstore"), None);
+        // 未知值保守回落 None（保留 scan 启发式）
+        assert_eq!(cloud_state_from_status(0x02, false, "onedrive"), None);
+        assert_eq!(cloud_state_from_status(0, false, "onedrive"), None);
+    }
+
+    #[test]
+    fn nutstore_folder_status_discriminates() {
+        // 坚果云文件夹两态可判别（真机 keepass 已下载并固定 0x0F / 占位 0x0E）
+        assert_eq!(
+            cloud_state_from_status(0x0F, true, "nutstore"),
+            Some(CloudState::Pinned)
+        );
+        assert_eq!(
+            cloud_state_from_status(0x0E, true, "nutstore"),
+            Some(CloudState::CloudOnly)
+        );
+        // OneDrive 文件夹两态同为 0x0E 无判别力 → None（保留 ReadOnly 启发式）
+        assert_eq!(cloud_state_from_status(0x0E, true, "onedrive"), None);
+        assert_eq!(cloud_state_from_status(0x0F, true, "onedrive"), None);
+    }
 }

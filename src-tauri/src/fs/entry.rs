@@ -329,7 +329,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     #[ignore]
     fn nut_raw_probe() {
         let es = crate::fs::entry::scan_dir(r"C:\Users\PRIME\Nutstore\1").unwrap();
@@ -345,6 +344,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn junction_lists_as_directory() {
         // junction（reparse 目录）在列表中必须是文件夹身份（2026-11-27 审查
         // 修复：std is_dir() 对 reparse 恒 false，曾被渲染成「文件 0 B」且
