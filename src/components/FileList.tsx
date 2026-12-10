@@ -101,7 +101,18 @@ import {
 } from "../lib/columns";
 import { AppIcon } from "./AppIcon";
 import { useDragCtrl } from "./DropBadge";
-import { Cloud, Copy, CornerLeftUp, CircleCheck, HardDrive, Monitor, Move, Pin, Trash2 } from "lucide-react";
+import {
+  Check,
+  Cloud,
+  Copy,
+  CornerLeftUp,
+  CircleCheck,
+  HardDrive,
+  Monitor,
+  Move,
+  Pin,
+  Trash2,
+} from "lucide-react";
 import { ColGrip, colDragClickGuard, type ColResizeCtl } from "./ColGrip";
 import { useDrives } from "../stores/drives";
 const freeCache = new Map<string, number>();
@@ -2805,7 +2816,10 @@ export function FileList({
                                   </>
                                 ) : entry.attrs.cloudState === "pinned" ? (
                                   <>
-                                    <AppIcon icon={Pin} size={DENSITY.iconSm} colorVar="--np-success" />
+                                    {/* 始终保留徽章：绿色实心圆底白勾（对齐 Explorer 实心绿勾） */}
+                                    <span className="np-pin-badge">
+                                      <AppIcon icon={Check} size={DENSITY.iconXs} colorVar="--np-success-fg" />
+                                    </span>
                                     {t("始终保留")}
                                   </>
                                 ) : null}

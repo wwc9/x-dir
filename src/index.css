@@ -41,6 +41,8 @@
   --np-danger-fg: #ffffff;
   /* 成功/新增高亮（滚动截图预览新拼接段闪烁，浅色对齐 SHOT_PALETTE 绿） */
   --np-success: #46a758;
+  /* 成功底上的前景（云占位「始终保留」徽章白勾，浅深恒白） */
+  --np-success-fg: #ffffff;
   /* 规则分类色（批量重命名分类面板四大类，2026-11-08）：添加/替换/删除复用
      语义 token 同值，转换为紫（对齐 --np-icon-exe 紫，无新色板） */
   --np-cat-add: #46a758;
@@ -194,6 +196,7 @@ html.bp6-dark {
   --np-danger: #f27073;
   --np-danger-fg: #161616;
   --np-success: #46bf72;
+  --np-success-fg: #ffffff;
   --np-cat-add: #46bf72;
   --np-cat-replace: #5c9dff;
   --np-cat-remove: #f27073;
@@ -4611,6 +4614,19 @@ body.np-col-resizing * {
   align-items: center;
   gap: 5px;
   font-size: var(--np-font-sm);
+}
+/* 云占位「始终保留」徽章（2026-12-10，对齐 Explorer 实心绿底白勾）：
+   圆形 success 底 + 白色勾线，与「本地可用」空心绿圈区分 */
+.np-pin-badge {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border-radius: var(--np-radius-pill);
+  background: var(--np-success);
+  color: var(--np-success-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .np-list-error {
   display: flex;
