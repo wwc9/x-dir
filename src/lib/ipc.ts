@@ -325,6 +325,14 @@ export interface DriveInfo {
   reachable: boolean;
 }
 
+/** 云同步根（OneDrive）（Rust commands/drives.rs CloudRootInfo 镜像）：
+ *  name = 客户端显示名（Explorer 同款，如 "OneDrive - Personal"），
+ *  path = 本地同步根全路径（真实目录，浏览/导航全链路可用） */
+export interface CloudRootInfo {
+  name: string;
+  path: string;
+}
+
 export interface ConflictInfo {
   sourceName: string;
   existingIsDir: boolean;
@@ -1329,6 +1337,8 @@ export const api = {
   openTerminal: (path: string, shell: "powershell" | "cmd") =>
     cmd<void>("open_terminal", { path, shell }),
   getDrives: () => cmd<DriveInfo[]>("get_drives"),
+  /** 云同步根清单（2026-12-10 OneDrive 适配）：非逻辑盘，注册表账号枚举 */
+  getCloudRoots: () => cmd<CloudRootInfo[]>("get_cloud_roots"),
   getVolume: (path: string) =>
     cmd<{ freeBytes: number; totalBytes: number }>("get_volume", { path }),
   getKnownFolder: (id: string) => cmd<string>("get_known_folder", { id }),

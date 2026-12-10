@@ -3,16 +3,22 @@
 //! windows 0.62 说明：GetDriveTypeW 返回原始 u32（DRIVE_FIXED=3/REMOVABLE=2/CDROM=5），
 //! 缓冲区参数为 `Option<&mut [u16]>`，详见各调用处。
 
+use std::path::Path;
+
 use serde::Serialize;
 use windows::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDriveStringsW, GetVolumeInformationW,
 };
 use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegEnumKeyExW,
+    RegOpenKeyExW, RegQueryValueExW,
+};
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
-    FOLDERID_Videos, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath,
+    FOLDERID_SkyDrive, FOLDERID_Videos, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath,
 };
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, PWSTR};
 
 use super::files::AppError;
 
@@ -173,4 +179,233 @@ pub fn get_known_folder(id: String) -> Result<String, AppError> {
     let s = unsafe { p.to_string() }.unwrap_or_default();
     unsafe { CoTaskMemFree(Some(p.as_ptr().cast())) };
     Ok(s)
+}
+
+/// 云同步根（OneDrive 同步文件夹）：name = 显示名（Explorer 侧边栏同款口径
+/// = 同步根目录名，个人 "OneDrive"、企业 "OneDrive - 公司名"），path = 本地
+/// 同步根全路径
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudRootInfo {
+    pub name: String,
+    pub path: String,
+}
+
+/// 云同步根清单（2026-12-10 用户需求「OneDrive 适配」）：OneDrive 不是逻辑盘，
+/// GetLogicalDriveStringsW 天然不含——客户端把每个账号的同步根写在
+/// HKCU\Software\Microsoft\OneDrive\Accounts\<账号>\UserFolder（Personal +
+/// 多个 Business 并存；非账号键如 FileCoAuth 无 UserFolder 自然被剔除）。
+/// 来源链：账号注册表 → 旧版 SkyDrive 键 → FOLDERID_SkyDrive 已知文件夹；
+/// 目录不存在的条目剔除，路径小写去重。注册表读取微秒级 + 本地目录存在性
+/// 检查，同步直返
+#[tauri::command]
+pub fn get_cloud_roots() -> Vec<CloudRootInfo> {
+    cloud_roots()
+}
+
+/// 显示名：同步根目录名（Explorer 同款，含 "OneDrive" 品牌前缀且天然消歧
+/// 多账号）优先；目录段缺失（盘根级罕见路径）时回落账号 DisplayName（客户端
+/// 写入），再回落整路径。独立纯函数配测试
+fn friendly_cloud_name(display: Option<&str>, folder: &str) -> String {
+    if let Some(name) = Path::new(folder).file_name() {
+        let trimmed = name.to_string_lossy().trim().to_string();
+        if !trimmed.is_empty() {
+            return trimmed;
+        }
+    }
+    match display.map(str::trim) {
+        Some(d) if !d.is_empty() => d.to_string(),
+        _ => folder.to_string(),
+    }
+}
+
+/// 收录一个云同步根：剪尾反斜杠、目录必须存在、路径小写去重
+fn push_unique(
+    out: &mut Vec<CloudRootInfo>,
+    seen: &mut Vec<String>,
+    display: Option<&str>,
+    folder: &str,
+) {
+    let folder = folder.trim().trim_end_matches('\\');
+    if folder.is_empty() || !Path::new(folder).is_dir() {
+        return;
+    }
+    let key = folder.to_lowercase();
+    if seen.contains(&key) {
+        return;
+    }
+    seen.push(key);
+    out.push(CloudRootInfo {
+        name: friendly_cloud_name(display, folder),
+        path: folder.to_string(),
+    });
+}
+
+/// HKCU 下打开子键（只读），失败 None
+fn open_key(subkey: &str) -> Option<HKEY> {
+    let sub = pwstr(subkey);
+    let mut hkey = HKEY::default();
+    if unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(sub.as_ptr()),
+            None,
+            KEY_READ,
+            &mut hkey,
+        )
+    }
+    .is_ok()
+    {
+        Some(hkey)
+    } else {
+        None
+    }
+}
+
+/// REG_SZ 字符串值读取；不存在/非 REG_SZ/读失败 = None
+fn reg_string_value(hkey: HKEY, name: &str) -> Option<String> {
+    let val = pwstr(name);
+    let pc = PCWSTR::from_raw(val.as_ptr());
+    let mut ty = REG_VALUE_TYPE(0);
+    let mut len = 0u32;
+    if !unsafe { RegQueryValueExW(hkey, pc, None, Some(&mut ty), None, Some(&mut len)) }.is_ok()
+        || ty != REG_SZ
+        || len == 0
+    {
+        return None;
+    }
+    let mut buf = vec![0u8; len as usize];
+    if !unsafe { RegQueryValueExW(hkey, pc, None, None, Some(buf.as_mut_ptr()), Some(&mut len)) }
+        .is_ok()
+    {
+        return None;
+    }
+    let units: Vec<u16> = buf[..len as usize]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|&c| c != 0)
+        .collect();
+    Some(String::from_utf16_lossy(&units))
+}
+
+/// 账号子键名枚举（注册表键名字符上限 255，256 单元缓冲必容；
+/// 非成功码 = 枚举到尾）
+fn account_keys(accounts: HKEY) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut idx = 0u32;
+    loop {
+        let mut buf = [0u16; 256];
+        let mut len = buf.len() as u32;
+        let status = unsafe {
+            RegEnumKeyExW(
+                accounts,
+                idx,
+                Some(PWSTR(buf.as_mut_ptr())),
+                &mut len,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        if !status.is_ok() || len == 0 {
+            break;
+        }
+        out.push(from_wide(&buf[..len as usize]));
+        idx += 1;
+    }
+    out
+}
+
+pub fn cloud_roots() -> Vec<CloudRootInfo> {
+    let mut out: Vec<CloudRootInfo> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    // 现役客户端：每账号一键，Personal 排前（Explorer 同序），其余保持枚举序
+    if let Some(accounts) = open_key("Software\\Microsoft\\OneDrive\\Accounts") {
+        let mut keys = account_keys(accounts);
+        keys.sort_by_key(|k| if k == "Personal" { 0u8 } else { 1u8 });
+        for key in keys {
+            if let Some(h) = open_key(&format!("Software\\Microsoft\\OneDrive\\Accounts\\{key}")) {
+                let folder = reg_string_value(h, "UserFolder");
+                let display = reg_string_value(h, "DisplayName");
+                let _ = unsafe { RegCloseKey(h) };
+                if let Some(folder) = folder {
+                    push_unique(&mut out, &mut seen, display.as_deref(), &folder);
+                }
+            }
+        }
+        let _ = unsafe { RegCloseKey(accounts) };
+    }
+    // 旧版客户端兜底：SkyDrive 键（UserFolder 单值，无 DisplayName）
+    if out.is_empty()
+        && let Some(h) = open_key("Software\\Microsoft\\Windows\\CurrentVersion\\SkyDrive")
+    {
+        let folder = reg_string_value(h, "UserFolder");
+        let _ = unsafe { RegCloseKey(h) };
+        if let Some(folder) = folder {
+            push_unique(&mut out, &mut seen, None, &folder);
+        }
+    }
+    // 终兜底：SkyDrive 已知文件夹（注册表布局再变也有正确落点）
+    if out.is_empty()
+        && let Ok(p) =
+            unsafe { SHGetKnownFolderPath(&FOLDERID_SkyDrive, KNOWN_FOLDER_FLAG(0), None) }
+    {
+        let s = unsafe { p.to_string() }.unwrap_or_default();
+        unsafe { CoTaskMemFree(Some(p.as_ptr().cast())) };
+        if !s.is_empty() {
+            push_unique(&mut out, &mut seen, None, &s);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_name_is_explorer_parity_label() {
+        // 个人账号无 DisplayName：目录名 OneDrive
+        assert_eq!(
+            friendly_cloud_name(None, "C:\\Users\\u\\OneDrive"),
+            "OneDrive"
+        );
+        // 企业账号 DisplayName 与目录名并存：目录名优先（Explorer 同款，
+        // 含 OneDrive 品牌前缀；实测 DisplayName 只到公司名会丢品牌）
+        assert_eq!(
+            friendly_cloud_name(
+                Some("Swire Coca-Cola Limited - CM"),
+                "E:\\od\\OneDrive - Swire Coca-Cola Limited - CM"
+            ),
+            "OneDrive - Swire Coca-Cola Limited - CM"
+        );
+    }
+
+    #[test]
+    fn blank_dir_segment_falls_back_to_display_name() {
+        assert_eq!(
+            friendly_cloud_name(Some("OneDrive - Contoso"), "C:"),
+            "OneDrive - Contoso"
+        );
+    }
+
+    #[test]
+    fn final_fallback_uses_raw_folder() {
+        assert_eq!(friendly_cloud_name(Some("  "), "C:"), "C:");
+        assert_eq!(friendly_cloud_name(None, "C:"), "C:");
+    }
+
+    #[test]
+    fn personal_sorts_first_stable_for_rest() {
+        let mut keys = vec![
+            "Business1".to_string(),
+            "Personal".to_string(),
+            "Business2".to_string(),
+        ];
+        keys.sort_by_key(|k| if k == "Personal" { 0u8 } else { 1u8 });
+        assert_eq!(keys, ["Personal", "Business1", "Business2"]);
+    }
 }

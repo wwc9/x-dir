@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ChevronRight,
+  Cloud,
   Computer,
   Folder,
   FolderOpen,
@@ -29,7 +30,7 @@ interface FlatNode {
   name: string;
   depth: number;
   open: boolean;
-  kind: "pc" | "bin" | "drive" | "dir";
+  kind: "pc" | "bin" | "cloud" | "drive" | "dir";
 }
 
 const ROW_H = DENSITY.rowH;
@@ -51,6 +52,7 @@ export function NavTree() {
   const located = useNavTree((s) => s.located);
   const children = useNavTree((s) => s.children);
   const drives = useDrives((s) => s.drives);
+  const clouds = useDrives((s) => s.clouds);
   const [dragW, setDragW] = useState<number | null>(null);
   const dragWRef = useRef<number | null>(null);
   const scrolledRef = useRef<string | null>(null);
@@ -92,8 +94,15 @@ export function NavTree() {
       });
       if (open) pushKids(p, 1);
     }
+    // 云同步根（OneDrive 等，2026-12-10）：顶层节点排在盘符之后；真实路径
+    // （非哨兵），展开/懒加载/定位全走既有 list_dirs 链路
+    for (const c of clouds) {
+      const open = expanded.has(c.path);
+      out.push({ key: c.path, path: c.path, name: c.name, depth: 0, open, kind: "cloud" });
+      if (open) pushKids(c.path, 1);
+    }
     return out;
-  }, [expanded, children, drives]);
+  }, [expanded, children, drives, clouds]);
 
   const virt = useVirtualizer({
     count: flat.length,
@@ -273,6 +282,8 @@ export function NavTree() {
                     <AppIcon icon={Trash2} size={DENSITY.iconSm} colorVar="--np-muted" />
                   ) : n.kind === "drive" ? (
                     <AppIcon icon={HardDrive} size={DENSITY.iconSm} colorVar="--np-icon-drive" />
+                  ) : n.kind === "cloud" ? (
+                    <AppIcon icon={Cloud} size={DENSITY.iconSm} colorVar="--np-icon-drive" />
                   ) : n.open && n.kind === "dir" ? (
                     <AppIcon icon={FolderOpen} size={DENSITY.iconSm} colorVar="--np-icon-folder" />
                   ) : (

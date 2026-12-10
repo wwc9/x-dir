@@ -8,6 +8,7 @@ import {
   RECYCLE_BIN,
   THIS_PC,
   type CmdError,
+  type CloudRootInfo,
   type DriveInfo,
   type FileEntry,
   type RecycleEntry,
@@ -100,7 +101,7 @@ import {
 } from "../lib/columns";
 import { AppIcon } from "./AppIcon";
 import { useDragCtrl } from "./DropBadge";
-import { Copy, CornerLeftUp, HardDrive, Monitor, Move, Pin, Trash2 } from "lucide-react";
+import { Cloud, Copy, CornerLeftUp, HardDrive, Monitor, Move, Pin, Trash2 } from "lucide-react";
 import { ColGrip, colDragClickGuard, type ColResizeCtl } from "./ColGrip";
 const freeCache = new Map<string, number>();
 /** 磁盘可用空间缓存上限：长会话不无界增长（LRU 淘汰，Map 保持插入序） */
@@ -133,6 +134,21 @@ function driveEntries(drives: DriveInfo[]): FileEntry[] {
     path: `${d.letter}\\`,
     isDir: true,
     size: d.totalBytes,
+    mtimeMs: 0,
+    ctimeMs: 0,
+    attrs: { hidden: false, system: false, readonly: false },
+    py: null,
+  }));
+}
+
+/** 此电脑页云同步根行（OneDrive 等，2026-12-10）：真实路径直导航；
+ *  无卷信息（总大小留空、可用空间「—」，OneDrive 配额 ≠ 宿主盘余量不误显） */
+function cloudEntries(clouds: CloudRootInfo[]): FileEntry[] {
+  return clouds.map((c) => ({
+    name: c.name,
+    path: c.path,
+    isDir: true,
+    size: 0,
     mtimeMs: 0,
     ctimeMs: 0,
     attrs: { hidden: false, system: false, readonly: false },
@@ -243,12 +259,16 @@ export function FadeInIcon({ src }: { src: string }) {
 function RowFileIcon({
   entry,
   isThisPc,
+  isCloud,
   realIcons,
   iconMap,
   exts,
 }: {
   entry: FileEntry;
   isThisPc: boolean;
+  /** 此电脑页云同步根行（OneDrive 等）：Lucide 兜底用 Cloud，真图标开启时
+   *  仍走路径表现提（同步根目录带客户端定制图标） */
+  isCloud?: boolean;
   realIcons: boolean;
   iconMap: Record<string, string>;
   exts: Record<string, string>;
@@ -275,6 +295,7 @@ function RowFileIcon({
     if (u) return <FadeInIcon src={u} />;
     return <span className="np-icon-slot" />;
   }
+  if (isCloud) return <AppIcon icon={Cloud} size={DENSITY.iconMd} colorVar="--np-icon-drive" />;
   const spec = fileIcon(entry.name, entry.isDir, true);
   return <AppIcon icon={spec.icon} size={DENSITY.iconMd} colorVar={spec.colorVar} />;
 }
@@ -369,6 +390,7 @@ export function FileList({
   const searchActive = searching && !!search?.trim();
   const [pages, setPages] = useState(new Map<number, FileEntry[]>());
   const [drives, setDrives] = useState<DriveInfo[] | null>(null);
+  const [clouds, setClouds] = useState<CloudRootInfo[] | null>(null);
   const [rbItems, setRbItems] = useState<RecycleEntry[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<CmdError | null>(null);
@@ -427,14 +449,14 @@ export function FileList({
 
   const baseEntries: FileEntry[] = useMemo(() => {
     if (searchActive) return searchRes?.entries ?? [];
-    if (isThisPc) return [recycleBinRow(), ...driveEntries(drives ?? [])];
+    if (isThisPc) return [recycleBinRow(), ...driveEntries(drives ?? []), ...cloudEntries(clouds ?? [])];
     if (isRecycleBin) return recycleEntries(rbItems ?? []);
     const flat: FileEntry[] = [];
     // 按页号升序拼装：补页按滚动顺序到达（快速 PageDown / 跳滚会让后页先于
     // 前页入表），插入序拼装会让路径索引与视觉顺序错位（范围选/定位落错行）
     for (const pi of [...pages.keys()].sort((a, b) => a - b)) flat.push(...pages.get(pi)!);
     return flat;
-  }, [pages, drives, isThisPc, isRecycleBin, rbItems, searchActive, searchRes]);
+  }, [pages, drives, clouds, isThisPc, isRecycleBin, rbItems, searchActive, searchRes]);
 
   // 乐观插入（2026-11-11 Explorer 式新建文件夹）：createDir 在途时合成行追加
   // 在清单尾立即上屏（点击到出现零延迟）；软刷新带回真实条目（同 path）后
@@ -447,7 +469,7 @@ export function FileList({
   );
   const count =
     isThisPc
-      ? (drives?.length ?? 0) + 1
+      ? (drives?.length ?? 0) + (clouds?.length ?? 0) + 1
       : isRecycleBin
         ? (rbItems?.length ?? 0)
         : searchActive
@@ -485,6 +507,12 @@ export function FileList({
     for (const d of drives ?? []) m.set(`${d.letter}\\`, d.driveType);
     return m;
   }, [drives]);
+
+  // 云同步根路径集（2026-12-10）：此电脑页类型列「云同步」/可用空间「—」/图标分支的依据
+  const cloudPaths = useMemo(
+    () => new Set((clouds ?? []).map((c) => c.path)),
+    [clouds],
+  );
 
   // 回收站 $R 路径 → 原条目（原位置列 + 还原/删除动作按行取元数据）
   const rbMeta = useMemo(() => {
@@ -657,6 +685,19 @@ export function FileList({
           if (loadGenRef.current !== gen) return;
           setError(e);
           setLoaded(true);
+        });
+      // 云同步根（OneDrive 等）并行拉取：失败 = 空清单（未装客户端常态），
+      // 不拖垮盘符行的 loaded 门闸
+      api
+        .getCloudRoots()
+        .then((cs) => {
+          if (loadGenRef.current !== gen) return;
+          setClouds(cs);
+          prefetchIcons(cloudEntries(cs));
+        })
+        .catch(() => {
+          if (loadGenRef.current !== gen) return;
+          setClouds([]);
         });
       return;
     }
@@ -2614,6 +2655,7 @@ export function FileList({
                         <RowFileIcon
                           entry={entry}
                           isThisPc={isThisPc}
+                          isCloud={cloudPaths.has(entry.path)}
                           realIcons={realIcons}
                           iconMap={iconMap}
                           exts={extMap}
@@ -2667,13 +2709,15 @@ export function FileList({
                             <span className="np-cell-muted np-col-type">
                               {entry.path === RECYCLE_BIN
                                 ? t("系统文件夹")
-                                : t(drivesType.get(entry.path) === "remote" ? "网络磁盘" : "本地磁盘")}
+                                : cloudPaths.has(entry.path)
+                                  ? t("云同步")
+                                  : t(drivesType.get(entry.path) === "remote" ? "网络磁盘" : "本地磁盘")}
                             </span>
                             <span className="np-cell-muted np-col-size">
                               {sizeTextOf(entry)}
                             </span>
                             <span className="np-cell-muted np-col-size">
-                              {entry.path === RECYCLE_BIN
+                              {entry.path === RECYCLE_BIN || cloudPaths.has(entry.path)
                                 ? "—"
                                 : !drivesReachable.get(entry.path)
                                   ? t("不可用")

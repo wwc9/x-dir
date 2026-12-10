@@ -804,6 +804,7 @@ export const EN: Record<string, string> = {
   "未选择": "None selected",
   "本会话内不再询问（后续冲突直接套用该策略）": "Don't ask again this session (apply this strategy to later conflicts)",
   "本地磁盘": "Local disk",
+  "云同步": "Cloud sync",
   "查找": "Find",
   "查找…": "Find…",
   "查询语法速查": "Query syntax cheat sheet",

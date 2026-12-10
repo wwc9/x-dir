@@ -364,6 +364,7 @@ pub fn run() {
             commands::drives::get_drives,
             commands::drives::get_volume,
             commands::drives::get_known_folder,
+            commands::drives::get_cloud_roots,
             commands::img_cmds::img_compress,
             commands::img_cmds::img_watermark,
             commands::img_cmds::img_convert,

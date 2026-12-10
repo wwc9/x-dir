@@ -244,6 +244,16 @@ DragFileList 无边缘自动滚动、ETA 含暂停时长、rename 错误码 E_IN
 npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / 过滤逐级退出 /
 类型排序分组 / 大小写改名），verify-out/audit-80~89.png。
 
+### 2.10 云同步根（OneDrive，2026-12-10 用户需求「xdir 还没有适配 onedrive，没看下 onedrive 的盘或者文件夹」）
+
+**现状**：OneDrive 不是逻辑盘，`GetLogicalDriveStringsW` 天然不含——此前导航树与此电脑页均无入口，仅 getKnownFolder 对桌面重定向正确。
+
+**后端**：`commands/drives.rs` 新命令 `get_cloud_roots` → `Vec<CloudRootInfo{ name, path }>`（serde camelCase，ipc.ts 手工镜像 + `api.getCloudRoots`）。来源链三级兜底：① `HKCU\Software\Microsoft\OneDrive\Accounts\<账号>\UserFolder`（现役客户端，Personal + 多 Business 并存，非账号键如 FileCoAuth 无 UserFolder 自然剔除，Personal 稳定排前）→ ② 旧版 `HKCU\...\CurrentVersion\SkyDrive\UserFolder` → ③ `FOLDERID_SkyDrive` 已知文件夹。收录门槛 = 目录真实存在（`Path::is_dir`）+ 路径小写去重 + 剪尾反斜杠；未装客户端 = 空清单常态。**显示名 = 同步根目录名（Explorer 侧边栏同款口径，真机定案：个人账号无 DisplayName、企业 DisplayName 只到公司名丢 "OneDrive" 品牌，目录名 "OneDrive - 公司名" 天然消歧多账号）**，目录段缺失才回落 DisplayName；`friendly_cloud_name` 纯函数配 cargo test。注册表读取微秒级，同步直返不入 spawn_blocking。
+
+**前端两入口**：① 此电脑页——盘符行后追加云根行（`cloudEntries`），类型列「云同步」（EN "Cloud sync"，i18n 收录）、可用空间列恒「—」（OneDrive 配额 ≠ 宿主盘余量，`get_volume` 不下发不误显）、Lucide 兜底图标 Cloud（`--np-icon-drive` 蓝，无新 token；realIcons 开启时云根是真实路径走既有路径表现提，同步根带客户端定制图标自动现真身）；双击直导航（真实目录浏览/复制/删除全链路 std fs 可用），Delete/F2/右键删除等沿用此电脑页哨兵守卫（isThisPc 页内整页禁改）。② 导航树——盘符之后追加顶层节点（kind "cloud"，Cloud 图标同色族），真实路径非哨兵：展开/懒加载/树定位全走既有 list_dirs 链路，`stores/drives.ts` 增 `clouds` 字段与盘符同通道（清单重拉 + drives-changed 事件 + 失败回落空清单不拖垮盘符）。此电脑页云根并行拉取（loadGen 代数守卫 + 独立 catch），不挡盘符行 loaded 门闸。
+
+**口径**：全盘搜索根列表（fixed_drive_roots）不并入云根（与网络盘同口径——按需同步的海量占位文件全扫无收益）；云根不放 TitleBar DriveLite / 面包屑盘符下拉（入口收敛两处）；文件夹体积计算（showFolderSize）在云根内浏览照常 best-effort（20 万文件上限护栏既有）。
+
 ## 3. 右键菜单与定制
 
 ### 3.1 右键菜单（数据驱动）

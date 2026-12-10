@@ -6,10 +6,13 @@
 import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 
-import { api, type DriveInfo } from "../lib/ipc";
+import { api, type CloudRootInfo, type DriveInfo } from "../lib/ipc";
 
 interface DrivesStore {
   drives: DriveInfo[];
+  /** 云同步根（OneDrive 等，2026-12-10）：非逻辑盘，注册表账号枚举；
+   *  与盘符同一刷新通道（清单重拉 + drives-changed 事件） */
+  clouds: CloudRootInfo[];
   ready: boolean;
   refresh(): void;
   init(): Promise<() => void>;
@@ -17,12 +20,16 @@ interface DrivesStore {
 
 export const useDrives = create<DrivesStore>()((set, get) => ({
   drives: [],
+  clouds: [],
   ready: false,
 
   refresh() {
-    api
-      .getDrives()
-      .then((drives) => set({ drives, ready: true }))
+    Promise.all([
+      api.getDrives(),
+      // 云根读取失败不拖垮盘符清单（未装 OneDrive = 空清单常态）
+      api.getCloudRoots().catch(() => [] as CloudRootInfo[]),
+    ])
+      .then(([drives, clouds]) => set({ drives, clouds, ready: true }))
       .catch(() => undefined);
   },
 
