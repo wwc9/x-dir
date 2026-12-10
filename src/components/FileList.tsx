@@ -1302,7 +1302,9 @@ export function FileList({
     const uiNow = usePanes.getState().tabs[tabId];
     const inSel = !!uiNow?.selected.includes(entry.path);
     if (!inSel || e.ctrlKey || e.shiftKey) clickSelect(e, entry);
-    armRowDrag(e, entry);
+    // inSel = 按下前选中态，先于 clickSelect 捕获——单击改名前提「先选中
+    // 再单击」（三轮用户口径）：改选那一次按下永远不算「已选项裸按」
+    armRowDrag(e, entry, inSel);
   }
 
   /** V3 原生拖拽：左键按下位移 ≥5px 触发 OLE DoDragDrop（拖出窗口/窗格间同管线）。
@@ -1311,8 +1313,11 @@ export function FileList({
    *  整组带走，原地松开（未成拖）才收敛为单选；松开裁决加单击改名（2026-12-10
    *  用户需求，features.md §2.11）：命中名称区且非双击第二下 = 起延迟计时器，
    *  双击窗（RENAME_DELAY_MS）无后续按下才进编辑态（Win32 ListView 同款，
-   *  双击永远优先开项——二轮用户反馈「双击文件夹会失败」修正）。 */
-  function armRowDrag(e: React.MouseEvent, entry: FileEntry) {
+   *  双击永远优先开项——二轮用户反馈「双击文件夹会失败」修正）。
+   *  wasSelected = 按下前选中态（三轮用户口径「单击改名的前提是需要先选中
+   *  这个文件，再单击」）：pendingClick 只认按下前已选项，未选项的首击（那
+   *  一次改选按下）永不触发改名。 */
+  function armRowDrag(e: React.MouseEvent, entry: FileEntry, wasSelected: boolean) {
     if (e.button !== 0) return;
     // 哨兵行不可拖出（盘符/回收站 $R 记录）：startDrag 会把 "C:\" /
     // "::{…}" 发给后端拖放引擎，拖回任何窗格都是「源不存在」失败回执
@@ -1320,13 +1325,11 @@ export function FileList({
     if (isThisPc || isRecycleBin) return;
     const startX = e.clientX;
     const startY = e.clientY;
-    const pendingClick =
-      !e.ctrlKey &&
-      !e.shiftKey &&
-      !!usePanes.getState().tabs[tabId]?.selected.includes(entry.path);
-    // 单击改名手势（Explorer 同款）：已选项裸按名称区松开 = 行内编辑态。
-    // e.detail>1 = 系统双击阈值内的第二下按下（未选项快速双击名区）——不改名，
-    // 交回 dblclick 打开；双击节奏语义归浏览器判定，不自造计时器
+    const pendingClick = !e.ctrlKey && !e.shiftKey && wasSelected;
+    // 单击改名手势（Explorer 同款）：按下前已选项裸按名称区松开 = 行内编辑态。
+    // e.detail>1 = 系统双击阈值内的第二下按下（首击选中后的快速第二击此时也是
+    // 「已选项」）——不改名，交回 dblclick 打开；双击节奏语义归浏览器判定，
+    // 不自造计时器
     const onNameArea = !!(e.target as HTMLElement).closest(".np-namearea");
     const clickSeq = e.detail;
     let started = false;
