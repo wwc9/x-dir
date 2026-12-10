@@ -62,6 +62,7 @@ describe("sanitizeColWidths", () => {
     expect(
       sanitizeColWidths({ name: 300, mtime: 160, type: 9999, size: 3, loc: 200 }),
     ).toEqual({
+      ...COL_DEFAULTS,
       name: 300,
       mtime: 160,
       type: COL_MAX,
@@ -146,6 +147,17 @@ describe("visibleColWidths / detailsContentWidth（详情视图自然宽）", ()
     expect(visibleColWidths(299, c, "normal")).toEqual([c.name]);
   });
 
+  it("云根目录列组（OneDrive 同步状态）：名称后插状态列，<300 与 size 同档隐藏", () => {
+    const c = COL_DEFAULTS;
+    expect(visibleColWidths(600, c, "cloud")).toEqual([
+      c.name, c.status, c.mtime, c.type, c.size,
+    ]);
+    // <380：mtime 隐藏，状态列仍在（云根目录主角）
+    expect(visibleColWidths(379, c, "cloud")).toEqual([c.name, c.status, c.size]);
+    // <300：状态列与 size 同档隐藏
+    expect(visibleColWidths(299, c, "cloud")).toEqual([c.name]);
+  });
+
   it("搜索模式第二列为位置列，此电脑模式 size 计双列", () => {
     const c = COL_DEFAULTS;
     expect(visibleColWidths(600, c, "search")).toEqual([c.name, c.loc, c.type, c.size]);
@@ -179,9 +191,18 @@ describe("visibleColWidths / detailsContentWidth（详情视图自然宽）", ()
   it("全盘搜索默认列宽自然宽落在弹窗内容宽内（默认不出横滚）", () => {
     // 720 - 弹窗内边距 32 - 列表侧距 8 - 滚动条槽 10 = 内容可用宽 670；
     // 无预览面板 = 670 ≥ 660，mtime 显示；开预览面板 ~647，mtime 隐藏
-    const withMtime = detailsContentWidth(670, GS_COL_DEFAULTS, "gsearch");
+    // status 键为文件列表「状态」列宽，gsearch 列组不消费（补齐 ColWidths 形状）
+    const withMtime = detailsContentWidth(
+      670,
+      { status: COL_DEFAULTS.status, ...GS_COL_DEFAULTS },
+      "gsearch",
+    );
     expect(withMtime).toBeLessThanOrEqual(670);
-    const noMtime = detailsContentWidth(647, GS_COL_DEFAULTS, "gsearch");
+    const noMtime = detailsContentWidth(
+      647,
+      { status: COL_DEFAULTS.status, ...GS_COL_DEFAULTS },
+      "gsearch",
+    );
     expect(noMtime).toBeLessThanOrEqual(647);
   });
 });

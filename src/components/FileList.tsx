@@ -101,8 +101,9 @@ import {
 } from "../lib/columns";
 import { AppIcon } from "./AppIcon";
 import { useDragCtrl } from "./DropBadge";
-import { Cloud, Copy, CornerLeftUp, HardDrive, Monitor, Move, Pin, Trash2 } from "lucide-react";
+import { Cloud, Copy, CornerLeftUp, CircleCheck, HardDrive, Monitor, Move, Pin, Trash2 } from "lucide-react";
 import { ColGrip, colDragClickGuard, type ColResizeCtl } from "./ColGrip";
+import { useDrives } from "../stores/drives";
 const freeCache = new Map<string, number>();
 /** 磁盘可用空间缓存上限：长会话不无界增长（LRU 淘汰，Map 保持插入序） */
 const FREE_CACHE_MAX = 200;
@@ -380,6 +381,16 @@ export function FileList({
   const isThisPc = path === THIS_PC;
   // 回收站虚拟页（2026-11-25）：$I 元数据清单直读，不走 list_dir
   const isRecycleBin = path === RECYCLE_BIN;
+  // 云同步根目录（2026-12-10 OneDrive 同步状态列）：当前路径在任一云根
+  // （含子目录）内 → cloud 列组（名称后插「状态」列，Explorer 同位）
+  const cloudRoots = useDrives((s) => s.clouds);
+  const cloudDir = useMemo(() => {
+    const cp = path.toLowerCase();
+    return cloudRoots.some((c) => {
+      const p = c.path.toLowerCase();
+      return cp === p || cp.startsWith(p.endsWith("\\") ? p : p + "\\");
+    });
+  }, [cloudRoots, path]);
   // 窗格序号（状态条左端标志）：本窗格在布局树 DFS 序中的位次（1 起），
   // 分裂/关闭窗格后按新树重排
   const paneNo = useLayout((s) =>
@@ -913,7 +924,13 @@ export function FileList({
   // 内容层与表头共用该 minWidth；仅当真正放不下时 .np-rows 才开横向滚动。
   // 浅搜结果全部在当前目录（位置列恒 "."，无意义）→ 用常规列组（2026-11-01）
   const searchCols = searchActive && searchDeep;
-  const colGroup: ColGroup = isThisPc ? "thispc" : searchCols ? "search" : "normal";
+  const colGroup: ColGroup = isThisPc
+    ? "thispc"
+    : searchCols
+      ? "search"
+      : cloudDir
+        ? "cloud"
+        : "normal";
   const contentW = viewMode === "details" ? detailsContentWidth(width, colw, colGroup) : 0;
   const innerMinW = viewMode === "details" ? Math.max(width, contentW) : undefined;
 
@@ -2330,6 +2347,7 @@ export function FileList({
       style={
         {
           "--np-colw-name": `${colw.name}px`,
+          "--np-colw-status": `${colw.status}px`,
           "--np-colw-mtime": `${colw.mtime}px`,
           "--np-colw-type": `${colw.type}px`,
           "--np-colw-size": `${colw.size}px`,
@@ -2390,6 +2408,29 @@ export function FileList({
               <span className="np-col-size">
                 {t("大小")}<ColGrip col="size" ctl={paneCtl} />
               </span>
+            </>
+          ) : cloudDir ? (
+            <>
+              <button className="np-head-c np-col-name" onClick={() => toggleSort("name")}>
+                {t("名称")}{sortArrow("name")}
+                <ColGrip col="name" ctl={paneCtl} />
+              </button>
+              {/* 状态列（Explorer 同位：名称 | 状态 | 修改时间）不参与排序 */}
+              <span className="np-col-status">
+                {t("状态")}<ColGrip col="status" ctl={paneCtl} />
+              </span>
+              <button className="np-head-c np-col-mtime" onClick={() => toggleSort("mtime")}>
+                {t("修改时间")}{sortArrow("mtime")}
+                <ColGrip col="mtime" ctl={paneCtl} />
+              </button>
+              <button className="np-head-c np-col-type" onClick={() => toggleSort("type")}>
+                {t("类型")}{sortArrow("type")}
+                <ColGrip col="type" ctl={paneCtl} />
+              </button>
+              <button className="np-head-c np-col-size" onClick={() => toggleSort("size")}>
+                {t("大小")}{sortArrow("size")}
+                <ColGrip col="size" ctl={paneCtl} />
+              </button>
             </>
           ) : (
             <>
@@ -2692,6 +2733,21 @@ export function FileList({
                           </>
                         ) : !isThisPc ? (
                           <>
+                            {cloudDir && (
+                              <span className="np-cell-muted np-col-status">
+                                {entry.attrs.cloudState === "cloudOnly" ? (
+                                  <>
+                                    <AppIcon icon={Cloud} size={DENSITY.iconSm} colorVar="--np-icon-drive" />
+                                    {t("仅联机")}
+                                  </>
+                                ) : entry.attrs.cloudState === "local" ? (
+                                  <>
+                                    <AppIcon icon={CircleCheck} size={DENSITY.iconSm} colorVar="--np-success" />
+                                    {t("本地可用")}
+                                  </>
+                                ) : null}
+                              </span>
+                            )}
                             <span className="np-cell-muted np-col-mtime">
                               {formatTime(entry.mtimeMs)}
                             </span>

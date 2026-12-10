@@ -12,6 +12,47 @@ pub const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 pub const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 pub const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+#[allow(dead_code)] // 备查：传统 HSM 离线占位
+pub const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
+pub const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x4_0000;
+pub const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
+
+/// 云文件占位状态（2026-12-10 OneDrive 同步状态）：云文件 API（cfapi）占位
+/// 由属性位判定——DirEntry::metadata 复用 FindData 即得，零额外系统调用、
+/// 绝不触发按需水合
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CloudState {
+    /// 仅在线（云占位）：打开/读取时才水合
+    CloudOnly,
+    /// 本地可用：占位已水合（本机全部内容在盘）
+    Local,
+}
+
+/// 属性位 → 占位状态。CloudOnly = 任一 RECALL/HSM 位（真机实绩：OneDrive 云
+/// 占位文件 = Archive|Sparse|ReparsePoint|Offline|RecallOnDataAccess 0x401420）；
+/// Local = 占位已水合（ReparsePoint 在、RECALL 全清，真机实绩 ReadOnly|
+/// Archive|ReparsePoint 0x421）。目录恒 None——云文件夹属性语义不可靠
+/// （真机云/本地文件夹都是 Directory+ReparsePoint，Explorer 状态列对文件夹
+/// 亦留空）。云同步根之外的普通 reparse（junction/符号链接文件）也会得 Local，
+/// 展示层只在云根目录内渲染状态列，误判不出窗
+pub fn cloud_state_of(raw: u32, is_dir: bool) -> Option<CloudState> {
+    if is_dir {
+        return None;
+    }
+    if raw
+        & (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+            | FILE_ATTRIBUTE_RECALL_ON_OPEN
+            | FILE_ATTRIBUTE_OFFLINE)
+        != 0
+    {
+        return Some(CloudState::CloudOnly);
+    }
+    if raw & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Some(CloudState::Local);
+    }
+    None
+}
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +60,8 @@ pub struct FileAttrs {
     pub hidden: bool,
     pub system: bool,
     pub readonly: bool,
+    /// 云文件占位状态（仅文件；普通文件/目录 = None）
+    pub cloud_state: Option<CloudState>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -105,6 +148,10 @@ fn meta_to_file(path: String, name: String, meta: &std::fs::Metadata) -> FileEnt
         }
     };
     let py = super::search::pinyin_initial_variants(stem, 32);
+    #[cfg(windows)]
+    let cloud_state = cloud_state_of(raw, is_dir);
+    #[cfg(not(windows))]
+    let cloud_state = None;
     FileEntry {
         path,
         name,
@@ -116,6 +163,7 @@ fn meta_to_file(path: String, name: String, meta: &std::fs::Metadata) -> FileEnt
             hidden: raw & FILE_ATTRIBUTE_HIDDEN != 0,
             system: raw & FILE_ATTRIBUTE_SYSTEM != 0,
             readonly: raw & FILE_ATTRIBUTE_READONLY != 0,
+            cloud_state,
         },
         py,
     }
@@ -143,6 +191,25 @@ pub fn path_to_entry(path: &str) -> Option<FileEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cloud_state_bits_match_real_machine() {
+        // 真机实绩（OneDrive 个人版 C:\Users\PRIME\OneDrive 采样）：
+        // 云占位文件 = Archive|SparseFile|ReparsePoint|Offline|RecallOnDataAccess
+        assert_eq!(cloud_state_of(0x401420, false), Some(CloudState::CloudOnly));
+        // 已水合占位 = ReadOnly|Archive|ReparsePoint（RECALL 全清）
+        assert_eq!(cloud_state_of(0x421, false), Some(CloudState::Local));
+        // 普通文件（仅 Archive）无状态
+        assert_eq!(cloud_state_of(0x20, false), None);
+        // 目录恒 None（云文件夹语义不可靠）
+        assert_eq!(cloud_state_of(0x401410, true), None);
+        // 传统 HSM 离线占位 = Offline 单独命中 CloudOnly
+        assert_eq!(cloud_state_of(0x1000, false), Some(CloudState::CloudOnly));
+        // 旧版 RECALL_ON_OPEN 同样命中
+        assert_eq!(cloud_state_of(0x40020, false), Some(CloudState::CloudOnly));
+        // junction/符号链接文件（reparse 无 RECALL）= 本地可用（展示层限云根目录内渲染）
+        assert_eq!(cloud_state_of(0x420, false), Some(CloudState::Local));
+    }
 
     #[test]
     fn junction_lists_as_directory() {

@@ -428,7 +428,8 @@ pub fn launch_elevated_daemon() -> Result<(), String> {
 /// 结果元数据补全（GetFileAttributesExW；仅对最终 ≤maxResults 条调用）
 pub(crate) mod meta {
     use crate::fs::entry::{
-        FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM, FileAttrs, FileEntry,
+        FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM, FileAttrs,
+        FileEntry, cloud_state_of,
     };
     use windows::Win32::Storage::FileSystem::{
         GetFileAttributesExW, GetFileExInfoStandard, WIN32_FILE_ATTRIBUTE_DATA,
@@ -476,6 +477,7 @@ pub(crate) mod meta {
                 hidden: data.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN != 0,
                 system: data.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM != 0,
                 readonly: data.dwFileAttributes & FILE_ATTRIBUTE_READONLY != 0,
+                cloud_state: cloud_state_of(data.dwFileAttributes, is_dir),
             },
             py,
         })

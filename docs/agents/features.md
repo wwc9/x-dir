@@ -254,6 +254,8 @@ npm build 全绿；CDP 动态回归（Tab 跳转完整闭环 / 哨兵守卫 / �
 
 **口径**：全盘搜索根列表（fixed_drive_roots）不并入云根（与网络盘同口径——按需同步的海量占位文件全扫无收益）；云根不放 TitleBar DriveLite / 面包屑盘符下拉（入口收敛两处）；文件夹体积计算（showFolderSize）在云根内浏览照常 best-effort（20 万文件上限护栏既有）。
 
+**同步状态列（2026-12-10 用户追问「onedrive 的同步状态能实现吗」附 Explorer 状态列截图驱动）**：Rust `fs/entry.rs` 增 `CloudState`（cloudOnly/local，serde camelCase）+ `cloud_state_of(raw, is_dir)` 纯函数（配 cargo test，向量 = 真机采样）：`FileAttrs.cloudState` 仅文件携带，扫描期属性位判定零额外系统调用、绝不触发按需水合——CloudOnly = RECALL_ON_DATA_ACCESS(0x400000)/RECALL_ON_OPEN(0x40000)/OFFLINE(0x1000) 任一置位（真机实绩云占位 = Archive|Sparse|ReparsePoint|Offline|RecallOnDataAccess 0x401420）；Local = 占位已水合（ReparsePoint 在、RECALL 全清，真机 0x421）；目录恒 None（真机云/本地文件夹都是 Directory+ReparsePoint 语义不可靠，Explorer 状态列对文件夹亦留空）。三条生产路径全覆盖（entry.rs meta_to_file / listing.rs attrs_of / index meta file_entry_from_path，构造夹具补 None）。**前端列组范式**：`ColGroup` 增 `"cloud"`（FileList 按当前路径 ∈ 云根前缀判定，useDrives.clouds 前缀匹配大小写折叠）——云根目录（含子目录）才渲染「状态」列（名称 | 状态 | 修改时间 | 类型 | 大小，Explorer 同位；状态列不参与排序仅可拖宽 `np-col-status` 默认 88px），普通目录零干扰；`ColWidths.status` 入列宽体系（每窗格持久化/clamp/sanitize 自动随 ColKey 生效）。单元格 = cloudOnly → Cloud 图标（--np-icon-drive 蓝）+「仅联机」、local → CircleCheck（--np-success 绿）+「本地可用」、null 留空（i18n 三词条收录，EN 用 Explorer 口径 Online-only/Locally available）。逐级隐藏档：状态列与 size 同档 <299px 隐藏（云根目录主角最后收，CSS `@container` 与 visibleColWidths 双源镜像）。栅格视图/搜索结果/回收站不显示状态列（列组各自独立）；云根外的 junction/符号链接文件在 Rust 层也会得 Local，但状态列只在云根目录内渲染，误判不出窗。
+
 ## 3. 右键菜单与定制
 
 ### 3.1 右键菜单（数据驱动）

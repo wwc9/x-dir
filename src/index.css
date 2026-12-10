@@ -4421,7 +4421,8 @@ body.np-col-resizing * {
   }
 }
 @container (max-width: 299px) {
-  .np-pane .np-col-size {
+  .np-pane .np-col-size,
+  .np-pane .np-col-status {
     display: none;
   }
 }
@@ -4574,6 +4575,7 @@ body.np-col-resizing * {
 .np-rows .np-col-type,
 .np-rows .np-col-size,
 .np-rows .np-col-loc,
+.np-rows .np-col-status,
 .np-gsearch-list .np-col-loc,
 .np-gsearch-list .np-col-size,
 .np-gsearch-list .np-col-type {
@@ -4599,6 +4601,16 @@ body.np-col-resizing * {
 .np-col-size {
   width: var(--np-colw-size, 80px);
   flex: 0 0 auto;
+}
+/* 云根目录「状态」列（2026-12-10 OneDrive 同步状态，仅 cloud 列组渲染）：
+   图标 + 仅联机/本地可用 辅助 11px；普通目录列组不含此列零干扰 */
+.np-col-status {
+  width: var(--np-colw-status, 88px);
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--np-font-sm);
 }
 .np-list-error {
   display: flex;

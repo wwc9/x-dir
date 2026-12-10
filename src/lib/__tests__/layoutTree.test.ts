@@ -439,7 +439,7 @@ describe("setPaneColWidths（窗格级列宽）", () => {
   it("只改目标窗格，其余窗格保持无 colWidths（独立不联动）", () => {
     const tree = applyPreset(mkPane("C:\\"), "1x2");
     const [a] = dfsPanes(tree);
-    const cols = { name: 300, mtime: 140, type: 120, size: 90, loc: 180 };
+    const cols = { name: 300, status: 1, mtime: 140, type: 120, size: 90, loc: 180 };
     const next = setPaneColWidths(tree, a.id, cols);
     const [na, nb] = dfsPanes(next);
     expect(na.colWidths).toEqual(cols);
@@ -449,7 +449,9 @@ describe("setPaneColWidths（窗格级列宽）", () => {
 
   it("窗格不存在时原引用返回", () => {
     const tree = mkPane("C:\\");
-    expect(setPaneColWidths(tree, "nope", { name: 1, mtime: 1, type: 1, size: 1, loc: 1 })).toBe(tree);
+    expect(
+      setPaneColWidths(tree, "nope", { name: 1, status: 1, mtime: 1, type: 1, size: 1, loc: 1 }),
+    ).toBe(tree);
   });
 });
 

@@ -40,10 +40,16 @@ export type Policy = "overwrite" | "skip" | "rename";
 /** V2 颜色标记键（与 index.css --np-tag-* token 一一对应） */
 export type TagColor = "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 
+/** 云文件占位状态（Rust fs/entry.rs CloudState 镜像，2026-12-10 OneDrive
+ *  同步状态列）：cloudOnly = 仅在线云占位（读取才水合）；local = 占位已
+ *  水合本地可用。仅文件携带，普通文件/目录 = null */
+export type CloudFileState = "cloudOnly" | "local";
+
 export interface FileAttrs {
   hidden: boolean;
   system: boolean;
   readonly: boolean;
+  cloudState?: CloudFileState | null;
 }
 
 export interface FileEntry {

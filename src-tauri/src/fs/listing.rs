@@ -8,7 +8,7 @@ use std::time::UNIX_EPOCH;
 
 use super::entry::{
     FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM, FileAttrs,
-    systemtime_to_unix_ms,
+    cloud_state_of, systemtime_to_unix_ms,
 };
 use super::path::{file_name_of, is_valid_name, to_extended};
 
@@ -51,7 +51,7 @@ pub struct ListingRow {
     pub attrs: FileAttrs,
 }
 
-fn attrs_of(meta: &std::fs::Metadata) -> FileAttrs {
+fn attrs_of(meta: &std::fs::Metadata, is_dir: bool) -> FileAttrs {
     #[cfg(windows)]
     let raw = std::os::windows::fs::MetadataExt::file_attributes(meta);
     #[cfg(not(windows))]
@@ -60,6 +60,7 @@ fn attrs_of(meta: &std::fs::Metadata) -> FileAttrs {
         hidden: raw & FILE_ATTRIBUTE_HIDDEN != 0,
         system: raw & FILE_ATTRIBUTE_SYSTEM != 0,
         readonly: raw & FILE_ATTRIBUTE_READONLY != 0,
+        cloud_state: cloud_state_of(raw, is_dir),
     }
 }
 
@@ -96,7 +97,7 @@ pub fn collect_selected(
             size: if meta.is_dir() { 0 } else { meta.len() },
             mtime_ms: systemtime_to_unix_ms(meta.modified().unwrap_or(UNIX_EPOCH)),
             ctime_ms: systemtime_to_unix_ms(meta.created().unwrap_or(UNIX_EPOCH)),
-            attrs: attrs_of(&meta),
+            attrs: attrs_of(&meta, meta.is_dir()),
         });
         if recursive && meta.is_dir() {
             // 子树 rel 前缀 = 文件夹名；行自身体积由 walk_dir 回填口径一致——
@@ -158,7 +159,7 @@ fn walk_dir(
             size: if is_dir { 0 } else { meta.len() },
             mtime_ms: systemtime_to_unix_ms(meta.modified().unwrap_or(UNIX_EPOCH)),
             ctime_ms: systemtime_to_unix_ms(meta.created().unwrap_or(UNIX_EPOCH)),
-            attrs: attrs_of(&meta),
+            attrs: attrs_of(&meta, is_dir),
             name,
             rel,
         };
@@ -473,6 +474,7 @@ mod tests {
                 hidden: hid,
                 system: false,
                 readonly: ro,
+                cloud_state: None,
             },
         }
     }

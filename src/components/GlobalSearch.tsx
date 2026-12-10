@@ -32,6 +32,7 @@ import {
   clampGsPreviewW,
   detailsContentWidth,
   gsMtimeVisible,
+  COL_DEFAULTS,
   type GsColKey,
 } from "../lib/columns";
 import { parentPath } from "../lib/path";
@@ -620,7 +621,12 @@ export function GlobalSearchPage() {
     setPanelW(el.clientWidth);
     return () => ro.disconnect();
   }, []);
-  const contentW = detailsContentWidth(panelW, gsColw, "gsearch");
+  // status 键为文件列表「状态」列宽，gsearch 列组不消费（补齐 ColWidths 形状）
+  const contentW = detailsContentWidth(
+    panelW,
+    { status: COL_DEFAULTS.status, ...gsColw },
+    "gsearch",
+  );
   const innerMinW = Math.max(panelW, contentW);
 
   // 表头横滚同步：列表横向滚动时平移表头（transform 不触发回流）

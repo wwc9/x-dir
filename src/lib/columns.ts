@@ -2,6 +2,7 @@
 
 export interface ColWidths {
   name: number;
+  status: number;
   mtime: number;
   type: number;
   size: number;
@@ -10,9 +11,11 @@ export interface ColWidths {
 
 export type ColKey = keyof ColWidths;
 
-/** 默认列宽（px）：沿用 .np-col-* 的历史 CSS 值 */
+/** 默认列宽（px）：沿用 .np-col-* 的历史 CSS 值。status = 云根目录「状态」列
+ *  （图标 + 「仅联机/本地可用」辅助 11px 四字） */
 export const COL_DEFAULTS: ColWidths = {
   name: 240,
+  status: 88,
   mtime: 130,
   type: 110,
   size: 80,
@@ -34,7 +37,7 @@ export const COL_MAX = 1200;
 
 export const COL_LAYOUT = { insetL: 14, icon: 16, gap: 7, insetR: 24 } as const;
 
-export type ColGroup = "normal" | "search" | "thispc" | "gsearch";
+export type ColGroup = "normal" | "cloud" | "search" | "thispc" | "gsearch";
 
 /** 可见列宽（按窗格宽逐级隐藏；阈值镜像 index.css 窄窗格容器查询 479/379/299，
  *  两处必须同改）。列序与表头渲染序一致，隐藏只影响求和 */
@@ -49,7 +52,12 @@ export function visibleColWidths(w: number, c: ColWidths, group: ColGroup): numb
   }
   const wide = w >= 480; // type 与搜索"位置"列 <480 隐藏
   if (group === "search" && wide) cols.push(c.loc);
-  if (group === "normal" && w >= 380) cols.push(c.mtime);
+  if (group === "normal" || group === "cloud") {
+    // cloud = 云同步根目录（2026-12-10 OneDrive 同步状态）：名称后插「状态」列，
+    // Explorer 同位；<300 与 size 同档隐藏（云根目录里状态列是主角，最后收）
+    if (group === "cloud" && w >= 300) cols.push(c.status);
+    if (w >= 380) cols.push(c.mtime);
+  }
   if (wide) cols.push(c.type);
   if (group === "thispc") {
     // 此电脑：总大小 / 可用空间两列共用同一 size 宽

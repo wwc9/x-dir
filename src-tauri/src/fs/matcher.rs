@@ -691,6 +691,7 @@ mod tests {
                 hidden: false,
                 system: false,
                 readonly: false,
+                cloud_state: None,
             },
             py: None,
         }
