@@ -303,9 +303,25 @@ pub fn run() {
             // run 回调的 ExitRequested 兜底
             if let Some(w) = _app.get_webview_window("main") {
                 let ws_app = _app.handle().clone();
+                // 主窗销毁 = 整进程退出（2026-12-10 用户需求「主窗口关闭之后，
+                // 其他的截图、剪贴板进程也要一起关闭，不能有残留」）：截图覆盖
+                // 窗/伴生会话窗/剪贴板浮窗全是同进程常驻隐藏窗，主窗关闭后
+                // Tauri「全窗关净才退」的默认语义永远不满足——进程带着管道
+                // 服务与单实例互斥量变成无头实例，后续 CLI 打开类参数转发到
+                // 僵尸实例有去无回（冷启动正常、关窗后再调失败，用户实机报告）。
+                // exit(0) 销毁全部窗口与线程，互斥量/端点文件随进程消亡，下次
+                // 启动自然成为全新实例。更新链路不受影响（插件安装器路径走
+                // std::process::exit(0)，不经窗口事件）；ExitRequested 兜底
+                // 仍会再跑一次几何保存（幂等）
+                static MAIN_GONE_EXIT: std::sync::atomic::AtomicBool =
+                    std::sync::atomic::AtomicBool::new(false);
                 w.on_window_event(move |e| {
                     if matches!(e, tauri::WindowEvent::CloseRequested { .. }) {
                         winstate::save_current(&ws_app);
+                    } else if matches!(e, tauri::WindowEvent::Destroyed)
+                        && !MAIN_GONE_EXIT.swap(true, std::sync::atomic::Ordering::SeqCst)
+                    {
+                        ws_app.exit(0);
                     }
                 });
             }
