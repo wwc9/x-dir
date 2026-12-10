@@ -15,6 +15,11 @@ const ALLOWLIST = new Set<string>([
   // （TB_HIDE_AT / data-tb=tb-*）取代后无样式规则；类保留 = 顶栏 mousedown
   // 外点关弹层的查询豁免钩子（按在触发钮上交给按钮自身 toggle，TitleBar.tsx）
   "np-pop-trigger",
+  // np-namearea（2026-12-10）：JS 查询钩子（FileList 单击文件名进入重命名的
+  // 命中区标记——armRowDrag closest 判定已选项裸按是否落在名称文本上，松开
+  // 裁决进编辑态），详情/网格/图标三视图共用 nameEl 挂类，置顶图钉与名称列
+  // 空白不在命中区；不参与样式
+  "np-namearea",
 ]);
 
 function walk(dir: string, out: string[] = []): string[] {

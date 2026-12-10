@@ -1271,7 +1271,8 @@ export function FileList({
   /** V3 原生拖拽：左键按下位移 ≥5px 触发 OLE DoDragDrop（拖出窗口/窗格间同管线）。
    *  路径在触发时刻解析：拖已选集合或该行。Explorer 惯例（2026-11-01 修复多选
    *  拖动丢选中）：裸按在已选项上 = 「待定单击」——mousedown 不改选中，成拖则
-   *  整组带走，原地松开（未成拖）才收敛为单选。 */
+   *  整组带走，原地松开（未成拖）才收敛为单选；松开裁决加单击改名（2026-12-10
+   *  用户需求，features.md §2.11）：命中名称区且非双击第二下 = 进编辑态。 */
   function armRowDrag(e: React.MouseEvent, entry: FileEntry) {
     if (e.button !== 0) return;
     // 哨兵行不可拖出（盘符/回收站 $R 记录）：startDrag 会把 "C:\" /
@@ -1284,6 +1285,11 @@ export function FileList({
       !e.ctrlKey &&
       !e.shiftKey &&
       !!usePanes.getState().tabs[tabId]?.selected.includes(entry.path);
+    // 单击改名手势（Explorer 同款）：已选项裸按名称区松开 = 行内编辑态。
+    // e.detail>1 = 系统双击阈值内的第二下按下（未选项快速双击名区）——不改名，
+    // 交回 dblclick 打开；双击节奏语义归浏览器判定，不自造计时器
+    const onNameArea = !!(e.target as HTMLElement).closest(".np-namearea");
+    const clickSeq = e.detail;
     let started = false;
     const onMove = (ev: MouseEvent) => {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
@@ -1301,7 +1307,13 @@ export function FileList({
     };
     const onUp = () => {
       cleanup();
-      if (!started && pendingClick) clickSelect(e, entry);
+      if (!started && pendingClick) {
+        clickSelect(e, entry);
+        // 按住拖出（≥5px）已在 started 分支走 OLE 拖拽不进改名；原地松开才到
+        // 这——按住未松期间编辑态不启动（用户口径「鼠标按住就不进入重命名」），
+        // 松开且名区命中才进
+        if (onNameArea && clickSeq <= 1) usePanes.getState().setEditing(tabId, entry.path);
+      }
     };
     const cleanup = () => {
       window.removeEventListener("mousemove", onMove);
@@ -2184,12 +2196,16 @@ export function FileList({
    *  竞态关掉（2026-11-28 二轮回归修复——setEditing(null) 移到 await 后与
    *  Tab 分支的 setEditing(next) 形成先后倒置） */
   async function commitRename(entry: FileEntry, newName: string): Promise<boolean> {
+    // 编辑态归属守卫：收框前核对本条目仍是编辑目标——单击改名链路的失焦提交
+    // 是异步的（A 名区改名中点已选 B 名区：blur 提交 A 与 mouseup setEditing(B)
+    // 竞态），无守卫会把 B 的新编辑框关掉（2026-12-10，features.md §2.11）
+    const stillEditing = () => usePanes.getState().tabs[tabId]?.editing === entry.path;
     // 失败保编辑（2026-11-27 审查修复）：非法名 / 后端失败不再关闭输入框——
     // 用户留在编辑态改错（Explorer 惯例），而不是 toast 后重打全名。
     // 空值 / 未变化 = 视为放弃（失焦提交原名），收编辑框并解除新建登记
     if (!newName || newName === entry.name) {
       commitNewEntry(entry.path);
-      usePanes.getState().setEditing(tabId, null);
+      if (stillEditing()) usePanes.getState().setEditing(tabId, null);
       return true;
     }
     if (!isValidName(newName)) {
@@ -2199,7 +2215,7 @@ export function FileList({
     try {
       await api.renameItem(entry.path, newName);
       commitNewEntry(entry.path);
-      usePanes.getState().setEditing(tabId, null);
+      if (stillEditing()) usePanes.getState().setEditing(tabId, null);
       // 重命名可逆：撤销 = 改回原名（Ctrl+Z；单条也走批量结构）
       const parent = parentPath(entry.path);
       if (parent) {
@@ -2739,8 +2755,11 @@ export function FileList({
                       }}
                     />
                   ) : (
+                    // np-namearea = 单击改名命中区标记（JS 查询钩子，cssClasses
+                    // 白名单）：已选项裸按名称文本松开进编辑态的判定锚点——
+                    // 详情视图图钉 / 名称列空白在其外，不算名称区
                     <span
-                      className="np-ellipsis"
+                      className="np-ellipsis np-namearea"
                       style={tag ? { color: `var(--np-tag-${tag})` } : undefined}
                     >
                       {tag && <span className="np-tagdot" style={{ background: `var(--np-tag-${tag})` }} />}
@@ -2775,8 +2794,14 @@ export function FileList({
                         style={{ width: "fit-content" }}
                         onMouseDown={(e) => rowMouseDown(e, entry)}
                         onDoubleClick={(e) => {
-                          // 框内双击 = 选词，不冒泡成「打开该项」
-                          if (!(e.target as HTMLElement).closest(".np-rename")) openEntry(entry);
+                          // 框内双击 = 选词，不冒泡成「打开该项」；单击名区已进
+                          // 编辑态时输入框替换了名称渲染，双击事件落到行的公共
+                          // 祖先——同守卫不开项（防改名起手后误打开）
+                          if (
+                            !(e.target as HTMLElement).closest(".np-rename") &&
+                            !editingThis
+                          )
+                            openEntry(entry);
                         }}
                         onContextMenu={(e) => openRowMenu(e, entry)}
                       >
@@ -2894,8 +2919,14 @@ export function FileList({
                         style={{ width: cellW, flex: "0 0 auto" }}
                         onMouseDown={(e) => rowMouseDown(e, entry)}
                         onDoubleClick={(e) => {
-                          // 框内双击 = 选词，不冒泡成「打开该项」
-                          if (!(e.target as HTMLElement).closest(".np-rename")) openEntry(entry);
+                          // 框内双击 = 选词，不冒泡成「打开该项」；单击名区已进
+                          // 编辑态时输入框替换了名称渲染，双击事件落到行的公共
+                          // 祖先——同守卫不开项（防改名起手后误打开）
+                          if (
+                            !(e.target as HTMLElement).closest(".np-rename") &&
+                            !editingThis
+                          )
+                            openEntry(entry);
                         }}
                         onContextMenu={(e) => openRowMenu(e, entry)}
                       >
@@ -2934,8 +2965,14 @@ export function FileList({
                       style={{ width: cellW, flex: "0 0 auto" }}
                       onMouseDown={(e) => rowMouseDown(e, entry)}
                       onDoubleClick={(e) => {
-                        // 框内双击 = 选词，不冒泡成「打开该项」
-                        if (!(e.target as HTMLElement).closest(".np-rename")) openEntry(entry);
+                        // 框内双击 = 选词，不冒泡成「打开该项」；单击名区已进
+                        // 编辑态时输入框替换了名称渲染，双击事件落到行的公共
+                        // 祖先——同守卫不开项（防改名起手后误打开）
+                        if (
+                          !(e.target as HTMLElement).closest(".np-rename") &&
+                          !editingThis
+                        )
+                          openEntry(entry);
                       }}
                       onContextMenu={(e) => openRowMenu(e, entry)}
                     >
