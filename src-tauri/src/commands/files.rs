@@ -209,6 +209,43 @@ pub async fn stat_paths(paths: Vec<String>) -> Result<Vec<FileEntry>, AppError> 
     .map_err(|e| AppError::new("E_IO", format!("读取文件信息线程失败：{e}")))?
 }
 
+/// 云占位项 pin 批量回执（serde camelCase，ipc.ts 手工镜像）
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudPinOutcome {
+    pub pinned: bool,
+    pub ok: usize,
+    pub failed: Vec<String>,
+}
+
+/// 云占位项 pin 状态批量设置（2026-12-10 用户需求「右键文件进行离线保存
+/// 或者释放空间」）：`pinned = true` 离线保存（PINNED，客户端立即开始下载
+/// 并常驻本地）、`false` 释放空间（UNPINNED，内容回收云端留占位）。走 cfapi
+/// `CfSetPinState`（OneDrive/坚果云云桥等 Cloud Files 提供商通用）；目录项
+/// 递归整树（Explorer 对文件夹的语义）。逐路径独立执行，失败路径回执不中断；
+/// spawn_blocking：COM/句柄级操作不占 tokio worker
+#[tauri::command]
+pub async fn cloud_set_pin(paths: Vec<String>, pinned: bool) -> Result<CloudPinOutcome, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut ok = 0usize;
+        let mut failed: Vec<String> = Vec::new();
+        for p in &paths {
+            // 目录项递归整树（Explorer 对文件夹的 pin 语义）；用 path_to_entry
+            // 的完整属性视角判定目录身份（std is_dir 对 reparse 目录恒 false）
+            let is_dir = crate::fs::entry::path_to_entry(p)
+                .map(|e| e.is_dir)
+                .unwrap_or(false);
+            match crate::fs::cloud::set_pin_state(p, pinned, is_dir) {
+                Ok(()) => ok += 1,
+                Err(e) => failed.push(format!("{}：{}", crate::fs::path::file_name_of(p), e)),
+            }
+        }
+        Ok(CloudPinOutcome { pinned, ok, failed })
+    })
+    .await
+    .map_err(|e| AppError::new("E_IO", format!("云占位状态设置线程失败：{e}")))?
+}
+
 /// 单项改名共享体：校验/冲突语义见 rename_item；成功返回落点全路径
 fn rename_one(path: &str, new_name: &str) -> Result<String, String> {
     if !is_valid_name(new_name) {

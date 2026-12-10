@@ -339,6 +339,14 @@ export interface CloudRootInfo {
   path: string;
 }
 
+/** 云占位项 pin 批量回执（Rust commands/files.rs CloudPinOutcome 镜像）：
+ *  pinned = 本次设置方向；ok = 成功数；failed = 失败项「文件名：原因」 */
+export interface CloudPinOutcome {
+  pinned: boolean;
+  ok: number;
+  failed: string[];
+}
+
 export interface ConflictInfo {
   sourceName: string;
   existingIsDir: boolean;
@@ -1345,6 +1353,11 @@ export const api = {
   getDrives: () => cmd<DriveInfo[]>("get_drives"),
   /** 云同步根清单（2026-12-10 OneDrive 适配）：非逻辑盘，注册表账号枚举 */
   getCloudRoots: () => cmd<CloudRootInfo[]>("get_cloud_roots"),
+  /** 云占位项 pin 批量设置（2026-12-10 右键「离线保存/释放空间」）：
+   *  pinned=true 离线保存（PINNED，客户端下载并常驻）、false 释放空间
+   *  （UNPINNED，内容回收云端留占位）；目录项递归整树 */
+  cloudSetPin: (paths: string[], pinned: boolean) =>
+    cmd<CloudPinOutcome>("cloud_set_pin", { paths, pinned }),
   getVolume: (path: string) =>
     cmd<{ freeBytes: number; totalBytes: number }>("get_volume", { path }),
   getKnownFolder: (id: string) => cmd<string>("get_known_folder", { id }),

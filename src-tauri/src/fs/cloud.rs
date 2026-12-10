@@ -132,3 +132,55 @@ mod tests {
         assert_eq!(cloud_state_from_status(0x0F, true, "onedrive"), None);
     }
 }
+
+/// 云占位项 pin 状态设置（2026-12-10 用户需求「右键文件进行离线保存或者
+/// 释放空间」）：`pinned = true` 离线保存（PINNED——客户端立即开始下载并
+/// 常驻本地）、`false` 释放空间（UNPINNED——客户端将内容回收云端留占位）。
+/// 走 cfapi `CfSetPinState`（OneDrive/坚果云云桥等所有 Cloud Files 提供商
+/// 通用；客户端异步完成实际下载/回收，状态随下次刷新跟进）。句柄以
+/// FILE_READ_ATTRIBUTES 打开（不带 OPEN_REPARSE_POINT，cfapi 合同）——纯
+/// 元数据操作，绝不触发按需水合。`recurse` 对文件夹递归整树生效
+#[cfg(windows)]
+pub fn set_pin_state(path: &str, pinned: bool, recurse: bool) -> Result<(), String> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Storage::CloudFilters::{
+        CF_PIN_STATE_PINNED, CF_PIN_STATE_UNPINNED, CF_SET_PIN_FLAG_NONE, CF_SET_PIN_FLAG_RECURSE,
+        CfSetPinState,
+    };
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    use windows::core::PCWSTR;
+    let w = pw(path);
+    let handle = unsafe {
+        CreateFileW(
+            PCWSTR::from_raw(w.as_ptr()),
+            FILE_READ_ATTRIBUTES.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            None,
+            windows::Win32::Storage::FileSystem::FILE_CREATION_DISPOSITION(3), // OPEN_EXISTING
+            FILE_FLAG_BACKUP_SEMANTICS,
+            None,
+        )
+    }
+    .map_err(|e| e.to_string())?;
+    let state = if pinned {
+        CF_PIN_STATE_PINNED
+    } else {
+        CF_PIN_STATE_UNPINNED
+    };
+    let flags = if recurse {
+        CF_SET_PIN_FLAG_RECURSE
+    } else {
+        CF_SET_PIN_FLAG_NONE
+    };
+    let r = unsafe { CfSetPinState(handle, state, flags, None) };
+    let _ = unsafe { CloseHandle(handle) };
+    r.map_err(|e| e.to_string())
+}
+
+#[cfg(not(windows))]
+pub fn set_pin_state(_path: &str, _pinned: bool, _recurse: bool) -> Result<(), String> {
+    Err("not supported".to_string())
+}

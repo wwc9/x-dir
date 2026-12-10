@@ -2041,7 +2041,55 @@ export function FileList({
     }
     const nowSel = usePanes.getState().tabs[tabId]?.selected ?? [];
     const sel = nowSel.includes(entry.path) ? selectedEntries() : [entry];
-    return specMenuItems("sel", sel);
+    const items = specMenuItems("sel", sel);
+    // 云同步根目录内（2026-12-10）：cfapi 占位项右键「离线保存/释放空间」——
+    // 仅联机项可离线保存（PINNED，客户端下载并常驻）、本地项可释放空间
+    // （UNPINNED，内容回收云端留占位）；属性存储无值（普通文件）不出项。
+    // 混选（两种状态并存）时两项都出、各自只作用于匹配子集
+    if (cloudDir && !searchActive) {
+      const cloudTargets = sel.filter((e) => e.attrs.cloudState != null);
+      if (cloudTargets.length) {
+        const onlyOf = (st: "cloudOnly" | "local") =>
+          cloudTargets.filter((e) => e.attrs.cloudState === st).map((e) => e.path);
+        const hasCloudOnly = cloudTargets.some((e) => e.attrs.cloudState === "cloudOnly");
+        const hasLocal = cloudTargets.some((e) => e.attrs.cloudState === "local");
+        items.push({ sep: true });
+        if (hasCloudOnly) {
+          items.push({
+            label: t("离线保存"),
+            action: () => void cloudSetPin(onlyOf("cloudOnly"), true),
+          });
+        }
+        if (hasLocal) {
+          items.push({
+            label: t("释放空间"),
+            action: () => void cloudSetPin(onlyOf("local"), false),
+          });
+        }
+      }
+    }
+    return items;
+  }
+
+  /** 云占位项 pin 批量设置：回执 toast（含失败首因）+ 刷新翻状态 */
+  function cloudSetPin(paths: string[], pinned: boolean) {
+    void api
+      .cloudSetPin(paths, pinned)
+      .then((r) => {
+        const fail = r.failed.length
+          ? t("· {n} 项失败：{first}", { n: r.failed.length, first: r.failed[0] })
+          : "";
+        useUi
+          .getState()
+          .toast(
+            (pinned
+              ? t("已离线保存 {n} 项，客户端下载中", { n: r.ok })
+              : t("已释放 {n} 项的空间", { n: r.ok })) + (fail ? ` ${fail}` : ""),
+            r.failed.length ? "error" : undefined,
+          );
+        usePanes.getState().bumpRefresh(tabId);
+      })
+      .catch((e) => useUi.getState().toast(String(e), "error"));
   }
 
   function blankMenuItems(): MenuItem[] {
