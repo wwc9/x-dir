@@ -43,6 +43,20 @@ fn cloud_state_from_status(v: u32, is_dir: bool, provider: &str) -> Option<Cloud
     }
 }
 
+/// 进程级 COM MTA 初始化（CoIncrementMTAUsage 一次性，cookie 不落盘）：
+/// 属性存储查询（enrich）与 .lnk 快捷方式解析（files::lnk_target）共用——
+/// 任意线程首次 COM 调用前调用，之后线程池全部线程可用 MTA
+pub(crate) fn com_mta() {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Com::{CO_MTA_USAGE_COOKIE, CoIncrementMTAUsage};
+        static MTA: std::sync::Once = std::sync::Once::new();
+        MTA.call_once(|| unsafe {
+            let _cookie: CO_MTA_USAGE_COOKIE = CoIncrementMTAUsage().unwrap_or_default();
+        });
+    }
+}
+
 /// 批量补全分页条目的占位状态（单条失败静默保留原值；COM 初始化进程级
 /// 一次性（CoIncrementMTAUsage，worker 线程池复用）。provider = 云提供商
 /// （"onedrive" | "nutstore"），文件夹判别规则按提供商分支
@@ -50,16 +64,11 @@ pub fn enrich_cloud_states(provider: &str, entries: &mut [FileEntry]) {
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::PROPERTYKEY;
-        use windows::Win32::System::Com::{CO_MTA_USAGE_COOKIE, CoIncrementMTAUsage};
         use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
         use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
         use windows::core::PCWSTR;
 
-        static MTA: std::sync::Once = std::sync::Once::new();
-        MTA.call_once(|| unsafe {
-            // 进程生命周期持有，cookie 不落盘
-            let _cookie: CO_MTA_USAGE_COOKIE = CoIncrementMTAUsage().unwrap_or_default();
-        });
+        com_mta();
 
         static KEY: std::sync::OnceLock<PROPERTYKEY> = std::sync::OnceLock::new();
         let key = *KEY.get_or_init(|| {

@@ -95,8 +95,11 @@ export function NavTree() {
       if (open) pushKids(p, 1);
     }
     // 云同步根（OneDrive 等，2026-12-10）：顶层节点排在盘符之后；真实路径
-    // （非哨兵），展开/懒加载/定位全走既有 list_dirs 链路
+    // （非哨兵），展开/懒加载/定位全走既有 list_dirs 链路。自选同步文件夹
+    // （custom，2026-12-10 用户反馈「根目录不需要出现自选同步文件夹」）不出
+    // 顶层节点——普通目录身份经物理路径（如 E:\Tools\tc key）天然可达
     for (const c of clouds) {
+      if (c.custom) continue;
       const open = expanded.has(c.path);
       out.push({ key: c.path, path: c.path, name: c.name, depth: 0, open, kind: "cloud" });
       if (open) pushKids(c.path, 1);

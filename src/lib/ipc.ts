@@ -1369,6 +1369,11 @@ export const api = {
    *  （UNPINNED，内容回收云端留占位）；目录项递归整树 */
   cloudSetPin: (paths: string[], pinned: boolean) =>
     cmd<CloudPinOutcome>("cloud_set_pin", { paths, pinned }),
+  /** 解析 .lnk 快捷方式的目录目标（Rust commands/files.rs lnk_target 镜像）：
+   *  仅目录目标返回路径（坚果云自选同步文件夹快捷方式应用内导航，2026-12-10
+   *  用户反馈「点击之后要能进入对应的文件夹，而不是调用资源管理器」）；
+   *  非 .lnk / 目标是文件 / 解析失败 = null（调用方回落默认程序打开） */
+  lnkTarget: (path: string) => cmd<string | null>("lnk_target", { path }),
   getVolume: (path: string) =>
     cmd<{ freeBytes: number; totalBytes: number }>("get_volume", { path }),
   getKnownFolder: (id: string) => cmd<string>("get_known_folder", { id }),

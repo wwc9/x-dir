@@ -157,9 +157,14 @@ function driveEntries(drives: DriveInfo[]): FileEntry[] {
 }
 
 /** 此电脑页云同步根行（OneDrive 等，2026-12-10）：真实路径直导航；
- *  无卷信息（总大小留空、可用空间「—」，OneDrive 配额 ≠ 宿主盘余量不误显） */
+ *  无卷信息（总大小留空、可用空间「—」，OneDrive 配额 ≠ 宿主盘余量不误显）。
+ *  自选同步文件夹（custom，2026-12-10 用户反馈「根目录不需要出现自选同步
+ *  文件夹」）不出行——它是磁盘上的普通目录，经物理路径（E:\Tools\tc key）
+ *  与云桥根内快捷方式即可访问；custom 仍留在 clouds 清单供状态列门控 */
 function cloudEntries(clouds: CloudRootInfo[]): FileEntry[] {
-  return clouds.map((c) => ({
+  return clouds
+    .filter((c) => !c.custom)
+    .map((c) => ({
     name: c.name,
     path: c.path,
     isDir: true,
@@ -1154,10 +1159,29 @@ export function FileList({
     if (isRecycleBin) return; // $R 数据体不可打开：动作只经右键还原/删除
     if (entry.isDir) {
       usePanes.getState().navigate(tabId, entry.path);
-    } else {
-      recordRecentFile(entry.path);
-      api.openItem(entry.path).catch((e) => useUi.getState().toast(String(e), "error"));
+      return;
     }
+    // 文件夹快捷方式（.lnk → 目录，2026-12-10 用户反馈「坚果云中的自选同步
+    // 文件夹快捷方式点击之后要能进入对应的文件夹，而不是调用资源管理器来
+    // 打开这个文件夹」——云桥根内客户端为自选同步文件夹生成 tc key.lnk）：
+    // 解析目标为目录 = 应用内导航（路径栏/历史/树定位全链路既有）；其余 .lnk
+    // 与普通文件照旧默认程序打开（解析失败同回落）
+    if (entry.name.toLowerCase().endsWith(".lnk")) {
+      const fallback = () => {
+        recordRecentFile(entry.path);
+        api.openItem(entry.path).catch((e) => useUi.getState().toast(String(e), "error"));
+      };
+      api
+        .lnkTarget(entry.path)
+        .then((target) => {
+          if (target) usePanes.getState().navigate(tabId, target);
+          else fallback();
+        })
+        .catch(fallback);
+      return;
+    }
+    recordRecentFile(entry.path);
+    api.openItem(entry.path).catch((e) => useUi.getState().toast(String(e), "error"));
   }
 
   function clickSelect(e: React.MouseEvent, entry: FileEntry) {

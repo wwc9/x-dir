@@ -246,6 +246,73 @@ pub async fn cloud_set_pin(paths: Vec<String>, pinned: bool) -> Result<CloudPinO
     .map_err(|e| AppError::new("E_IO", format!("云占位状态设置线程失败：{e}")))?
 }
 
+/// 解析 .lnk 快捷方式的**目录**目标（2026-12-10 用户反馈「坚果云中的自选
+/// 同步文件夹快捷方式点击之后要能进入对应的文件夹，而不是调用资源管理器
+/// 来打开这个文件夹」）：坚果云云桥根内客户端为每个自选同步文件夹生成
+/// tc key.lnk（目标 = 磁盘真实目录），双击应在应用内导航。IShellLinkW +
+/// IPersistFile（COM，Explorer 同源解析）。仅目录目标返回 Some（路径）；
+/// 非 .lnk / 目标是文件 / 目标不存在 / 解析失败 = None（前端回落默认程序
+/// 打开，行为与旧版一致）。spawn_blocking：COM 调用不占 tokio worker
+#[tauri::command]
+pub async fn lnk_target(path: String) -> Result<Option<String>, AppError> {
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || Ok(lnk_target_dir(&path)))
+            .await
+            .map_err(|e| AppError::new("E_IO", format!("快捷方式解析线程失败：{e}")))?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Ok(None)
+    }
+}
+
+#[cfg(windows)]
+fn lnk_target_dir(path: &str) -> Option<String> {
+    use windows::Win32::Storage::FileSystem::WIN32_FIND_DATAW;
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::core::{Interface, PCWSTR};
+
+    let lower = path.to_lowercase();
+    if !lower.ends_with(".lnk") {
+        return None;
+    }
+    crate::fs::cloud::com_mta();
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let pf: IPersistFile = link.cast().ok()?;
+        let w = pw16(path);
+        pf.Load(PCWSTR::from_raw(w.as_ptr()), STGM_READ).ok()?;
+        let mut buf = [0u16; 1024]; // 长路径兜底（GetPath 按缓冲截断）
+        let mut find = WIN32_FIND_DATAW::default();
+        link.GetPath(&mut buf, &mut find, 0).ok()?;
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        if len == 0 {
+            return None;
+        }
+        let target = String::from_utf16_lossy(&buf[..len]);
+        if target.is_empty() {
+            return None;
+        }
+        // 目录目标且在盘（死链/网络目标回落默认程序打开）；非目录 = None
+        // 走旧行为（openItem 经 ShellExecute 由系统处置，lnk 指文件/程序照旧）。
+        // 目标目录带 reparse 位（云桥自选根实测 0x80430）时 std is_dir 恒 false
+        // ——目录身份走 path_to_entry 的 FindData 完整属性视角（cloud_set_pin 同款）
+        let is_dir = crate::fs::entry::path_to_entry(&target)
+            .map(|e| e.is_dir)
+            .unwrap_or(false);
+        if is_dir { Some(target) } else { None }
+    }
+}
+
+fn pw16(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
 /// 单项改名共享体：校验/冲突语义见 rename_item；成功返回落点全路径
 fn rename_one(path: &str, new_name: &str) -> Result<String, String> {
     if !is_valid_name(new_name) {
@@ -712,6 +779,54 @@ mod tests {
         let dir = tempdir();
         assert!(create_dirs_blocking(dir.clone(), vec![]).is_err());
         assert!(create_dirs_blocking(join_name(&dir, "不存在"), vec!["a".into()]).is_err());
+    }
+
+    /// COM 建 .lnk（IShellLinkW.SetPath + IPersistFile.Save）供解析测试
+    #[cfg(windows)]
+    fn make_lnk(lnk_path: &str, target: &str) -> bool {
+        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile};
+        use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+        use windows::core::{Interface, PCWSTR};
+        crate::fs::cloud::com_mta();
+        unsafe {
+            let Ok(link): Result<IShellLinkW, _> =
+                CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)
+            else {
+                return false;
+            };
+            if link.SetPath(&windows::core::HSTRING::from(target)).is_err() {
+                return false;
+            }
+            let Ok(pf) = link.cast::<IPersistFile>() else {
+                return false;
+            };
+            let w = pw16(lnk_path);
+            pf.Save(PCWSTR::from_raw(w.as_ptr()), true).is_ok()
+        }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn lnk_target_resolves_directory_and_rejects_file() {
+        // 往返：目录目标 .lnk → Some(目标路径)（坚果云自选同步文件夹快捷方式
+        // 真机形态，目标常带 reparse 位，std is_dir 不可判）；文件目标 → None
+        // （前端回落默认程序打开）；非 .lnk / 不存在 → None
+        let dir = tempdir();
+        let sub = join_name(&dir, "目标目录");
+        std::fs::create_dir(&sub).unwrap();
+        let file = join_name(&dir, "f.txt");
+        std::fs::write(&file, b"x").unwrap();
+
+        let dir_lnk = join_name(&dir, "目录.lnk");
+        let file_lnk = join_name(&dir, "文件.lnk");
+        assert!(make_lnk(&dir_lnk, &sub), "建目录 lnk 失败");
+        assert!(make_lnk(&file_lnk, &file), "建文件 lnk 失败");
+
+        assert_eq!(lnk_target_dir(&dir_lnk).as_deref(), Some(sub.as_str()));
+        assert_eq!(lnk_target_dir(&file_lnk), None);
+        assert_eq!(lnk_target_dir(&join_name(&dir, "备注.txt")), None);
+        assert_eq!(lnk_target_dir(&join_name(&dir, "不存在.lnk")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 

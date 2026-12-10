@@ -363,6 +363,7 @@ pub fn run() {
             commands::files::check_conflicts,
             commands::files::stat_paths,
             commands::files::cloud_set_pin,
+            commands::files::lnk_target,
             commands::files::rename_item,
             commands::files::rename_items,
             commands::files::create_dir,
