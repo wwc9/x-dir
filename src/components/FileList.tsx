@@ -2436,6 +2436,12 @@ export function FileList({
         onTransferToPane: (move) => transferToPane(move),
         onRefresh: (force) => {
           if (force) forceRef.current = true;
+          // 刷新顺带取消剪切态（2026-12-10 用户需求「点击刷新/F5 后把剪切变淡
+          // 的条目恢复正常颜色」）：仅 cut 清（连系统剪贴板——不清则 Ctrl+V 仍
+          // 会暗移动，与已恢复常色的行自相矛盾）；copy 剪贴板不淡显、不受扰。
+          // 挂在 onRefresh 单漏斗 = 工具栏刷新钮 / F5 / 右键刷新同口径；
+          // watcher 自动软刷新走 bumpRefresh 不经此处，不打断用户剪切
+          useClipboard.getState().clearIfCut();
           usePanes.getState().bumpRefresh(tabId);
         },
         onNewFolder: () => void createFolderInline(path),

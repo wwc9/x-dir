@@ -14,6 +14,10 @@ interface ClipboardStore {
   set(mode: "copy" | "cut", paths: string[]): void;
   setInternal(clip: Clip | null): void;
   clear(): void;
+  /** 仅取消剪切态（刷新等视图重置手势用，2026-12-10 用户需求「刷新后把
+   *  剪切变淡的条目恢复正常颜色」）：cut 连系统剪贴板一并清（清后 Ctrl+V
+   *  不再暗移动，与行内变淡一致）；copy 剪贴板不淡显也不受扰 */
+  clearIfCut(): void;
   /** V2：内部无内容时从系统剪贴板同步（CF_HDROP，§3.2） */
   syncFromSystem(): Promise<void>;
 }
@@ -39,6 +43,10 @@ export const useClipboard = create<ClipboardStore>()((set, get) => ({
   clear() {
     set({ clip: null });
     api.clearClipboard().catch(() => undefined);
+  },
+
+  clearIfCut() {
+    if (get().clip?.mode === "cut") get().clear();
   },
 
   async syncFromSystem() {
