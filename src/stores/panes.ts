@@ -1,11 +1,23 @@
 import { create } from "zustand";
-import type { FileEntry, Sort, ViewMode } from "../lib/ipc";
+import { THIS_PC, type FileEntry, type Sort, type ViewMode } from "../lib/ipc";
 import { dfsPanes } from "../lib/layoutTree";
-import { parentPath } from "../lib/path";
+import { normKey, parentPath } from "../lib/path";
 import { useHistory } from "./history";
+import { useDrives } from "./drives";
 import { useLayout } from "./layout";
 import { useNavTree } from "./navtree";
 import { useSettings } from "./settings";
+
+/** 当前路径是否**恰好为**云同步根本身（OneDrive/坚果云，2026-12-10 用户定案
+ *  「类似磁盘的存在」）：是则「返回上一级」到此电脑页而非物理父目录
+ *  （C 盘用户目录等）。子目录不算——云根内的正常上级导航不受影响 */
+function cloudRootSelf(path: string): string | null {
+    const p = normKey(path);
+    for (const c of useDrives.getState().clouds) {
+        if (normKey(c.path) === p) return THIS_PC;
+    }
+    return null;
+}
 
 /** 导航树联动定位（树可见时把展开/高亮对齐到新路径）：统一从导航动作进入，
  *  不再跟随行点击——点文件行会把用户手动展开的树分支折叠掉（2026-11-27
@@ -246,7 +258,8 @@ export const usePanes = create<PanesStore>()((set, get) => ({
   up(tabId) {
     const cur = get().currentPathOf(tabId);
     if (!cur) return;
-    const parent = parentPath(cur);
+    // 云同步根本身的上一级 = 此电脑（层级语义同盘符根，2026-12-10 用户定案）
+    const parent = cloudRootSelf(cur) ?? parentPath(cur);
     if (!parent) return;
     // history 头不等于当前显示路径（会话恢复/方案应用后从未导航过 = 空栈，
     // 或同 id 档复用造成漂移）时先把当前路径补入栈再上行——否则 navigate

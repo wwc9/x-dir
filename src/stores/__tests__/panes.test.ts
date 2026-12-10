@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LayoutNode } from "../../lib/layoutTree";
+import { useDrives } from "../drives";
 import { useLayout } from "../layout";
 import { usePanes } from "../panes";
 import { useSettings } from "../settings";
@@ -191,6 +192,30 @@ describe("返回上一级与当前路径事实源（2026-11-17 用户反馈）",
     useLayout.getState().init(paneWith("t1", "::{ThisPC}"));
     usePanes.getState().up("t1");
     expect(useLayout.getState().tree).toMatchObject({ tabs: [{ path: "::{ThisPC}" }] });
+  });
+
+  it("云同步根本身的上一级 = 此电脑（2026-12-10 用户定案「类似磁盘的存在」）", () => {
+    useDrives.setState({
+      clouds: [
+        { name: "OneDrive", path: "C:\\Users\\u\\OneDrive" },
+        { name: "坚果云", path: "C:\\Users\\u\\Nutstore\\1" },
+      ],
+    });
+    usePanes.getState().ensure("t1", { viewMode: "details", sort: { key: "name", dir: "asc" } });
+    // OneDrive 根：返回上一级直达此电脑（而非物理父目录 C:\Users\u）
+    useLayout.getState().init(paneWith("t1", "C:\\Users\\u\\OneDrive"));
+    usePanes.getState().up("t1");
+    expect(useLayout.getState().tree).toMatchObject({ tabs: [{ path: "::{ThisPC}" }] });
+    // 坚果云根同口径
+    useLayout.getState().init(paneWith("t1", "C:\\Users\\u\\Nutstore\\1"));
+    usePanes.getState().up("t1");
+    expect(useLayout.getState().tree).toMatchObject({ tabs: [{ path: "::{ThisPC}" }] });
+    // 云根内的子目录仍回物理父目录（仅根本身特殊）
+    useLayout.getState().init(paneWith("t1", "C:\\Users\\u\\Nutstore\\1\\keepass"));
+    usePanes.getState().up("t1");
+    expect(useLayout.getState().tree).toMatchObject({
+      tabs: [{ path: "C:\\Users\\u\\Nutstore\\1" }],
+    });
   });
 });
 
