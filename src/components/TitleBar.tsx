@@ -35,6 +35,7 @@ import {
   Settings,
   Sparkles,
   Square,
+  Star,
   Trash2,
   VenetianMask,
   X,
@@ -48,7 +49,7 @@ import { PresetPicker, PRESET_LIST } from "./Sidebar";
 import { Seg } from "./ImgDialogs";
 import { DENSITY } from "../lib/tokens";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ISSUE_URLS, isUpdateAvailable } from "../lib/update";
+import { ISSUE_URLS, REPO_URLS, isUpdateAvailable } from "../lib/update";
 import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 import { setThemeWithFx, useSettings } from "../stores/settings";
@@ -871,6 +872,27 @@ export function TitleBar() {
               </div>
               <div className="np-fb-hint">
                 {t("提 Issue 时附上复现步骤与截图，定位更快")}
+              </div>
+              {/* Star 引导（2026-12-10 用户需求「温馨提示用户帮忙点一下 Star」）：
+                  提示行下方的友好求助行——accent Star 图标 + 文案 + 双仓库
+                  跳转小胶囊（accent 描边 pill，系统浏览器开仓库主页） */}
+              <div className="np-fb-star">
+                <AppIcon icon={Star} size={DENSITY.iconSm} colorVar="--np-accent" />
+                <span className="np-fb-star-t">
+                  {t("觉得好用的话，欢迎点一个 Star 支持作者")}
+                </span>
+                <span className="np-fb-star-links">
+                  <button
+                    onClick={() => void openUrl(REPO_URLS.gitee).catch(() => undefined)}
+                  >
+                    Gitee
+                  </button>
+                  <button
+                    onClick={() => void openUrl(REPO_URLS.github).catch(() => undefined)}
+                  >
+                    GitHub
+                  </button>
+                </span>
               </div>
             </div>
           </div>

@@ -2153,6 +2153,41 @@ body:has(
   line-height: 1.5;
   color: var(--np-muted);
 }
+/* Star 引导行（2026-12-10 用户需求「温馨提示用户帮忙点一下 Star」）：提示行
+   下方——accent Star 图标 + muted 文案 + 双仓库跳转小胶囊（accent 描边
+   pill，语言同灵动岛回执动作钮 np-island-act） */
+.np-fb-star {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.np-fb-star-t {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--np-font-sm);
+  line-height: 1.5;
+  color: var(--np-muted);
+}
+.np-fb-star-links {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+}
+.np-fb-star-links button {
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--np-accent) 45%, transparent);
+  border-radius: var(--np-radius-pill);
+  background: transparent;
+  color: var(--np-accent);
+  font-family: inherit;
+  font-size: var(--np-font-sm);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.np-fb-star-links button:hover {
+  background: color-mix(in srgb, var(--np-accent) 14%, transparent);
+}
 
 /* 左侧边栏（2026-10-17 卡片化）：透明沟槽容器，上下两张卡（布局方案 / 暂存区）
    靠沟槽分隔，中间把手可上下拖动调比例；右缘可拖拽调宽，可折叠成窄条 */

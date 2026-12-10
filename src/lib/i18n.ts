@@ -2188,6 +2188,8 @@ export const EN: Record<string, string> = {
   "国际网络推荐": "Recommended for international users",
   "提 Issue 时附上复现步骤与截图，定位更快":
     "Attach repro steps and screenshots to your issue for a quicker fix",
+  "觉得好用的话，欢迎点一个 Star 支持作者":
+    "Enjoying X-Dir? A Star would mean a lot to the author",
   // ── 设置「外观」语言行（2026-12-07）：语言设置入口进设置页（与标题栏快捷
   // 浮窗并存），「语言」词条已存在（标题栏快捷设置行） ──
   "界面显示语言，切换即时生效": "Display language for the UI; applies immediately",
