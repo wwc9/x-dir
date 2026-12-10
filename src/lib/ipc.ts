@@ -332,12 +332,17 @@ export interface DriveInfo {
   reachable: boolean;
 }
 
-/** 云同步根（OneDrive）（Rust commands/drives.rs CloudRootInfo 镜像）：
+/** 云同步根（OneDrive/坚果云）（Rust commands/drives.rs CloudRootInfo 镜像）：
  *  name = 客户端显示名（Explorer 同款，如 "OneDrive - Personal"），
- *  path = 本地同步根全路径（真实目录，浏览/导航全链路可用） */
+ *  path = 本地同步根全路径（真实目录，浏览/导航全链路可用）；
+ *  custom = 坚果云自选同步文件夹（OS 同步根枚举补齐的任意路径同步单元）——
+ *  磁盘上的普通目录，cloudRootSelf 跳过「上一级 = 此电脑」的类磁盘语义
+ *  走物理父目录（2026-12-10 用户反馈「这种自选的同步文件夹要能够返回文件
+ *  夹上一级」）；OneDrive 根与坚果云云桥根恒 false */
 export interface CloudRootInfo {
   name: string;
   path: string;
+  custom: boolean;
 }
 
 /** 云占位项 pin 批量回执（Rust commands/files.rs CloudPinOutcome 镜像）：

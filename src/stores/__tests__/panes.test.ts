@@ -197,8 +197,8 @@ describe("返回上一级与当前路径事实源（2026-11-17 用户反馈）",
   it("云同步根本身的上一级 = 此电脑（2026-12-10 用户定案「类似磁盘的存在」）", () => {
     useDrives.setState({
       clouds: [
-        { name: "OneDrive", path: "C:\\Users\\u\\OneDrive" },
-        { name: "坚果云", path: "C:\\Users\\u\\Nutstore\\1" },
+        { name: "OneDrive", path: "C:\\Users\\u\\OneDrive", custom: false },
+        { name: "坚果云", path: "C:\\Users\\u\\Nutstore\\1", custom: false },
       ],
     });
     usePanes.getState().ensure("t1", { viewMode: "details", sort: { key: "name", dir: "asc" } });
@@ -216,6 +216,25 @@ describe("返回上一级与当前路径事实源（2026-11-17 用户反馈）",
     expect(useLayout.getState().tree).toMatchObject({
       tabs: [{ path: "C:\\Users\\u\\Nutstore\\1" }],
     });
+  });
+
+  it("自选同步文件夹（custom 根）上一级 = 物理父目录（2026-12-10 用户反馈「这种自选的同步文件夹要能够返回文件夹上一级」）", () => {
+    // 自选同步文件夹本质是磁盘上的普通目录：不参与类磁盘层级语义，
+    // 返回上一级 = 物理父目录（E:\Tools），不跳此电脑
+    useDrives.setState({
+      clouds: [{ name: "坚果云 - tc key", path: "E:\\Tools\\tc key", custom: true }],
+    });
+    usePanes.getState().ensure("t1", { viewMode: "details", sort: { key: "name", dir: "asc" } });
+    useLayout.getState().init(paneWith("t1", "E:\\Tools\\tc key"));
+    usePanes.getState().up("t1");
+    expect(useLayout.getState().tree).toMatchObject({ tabs: [{ path: "E:\\Tools" }] });
+    // 同一路径若为非 custom 云根（假想）仍走类磁盘语义——标记决定行为
+    useDrives.setState({
+      clouds: [{ name: "坚果云", path: "E:\\Tools\\tc key", custom: false }],
+    });
+    useLayout.getState().init(paneWith("t1", "E:\\Tools\\tc key"));
+    usePanes.getState().up("t1");
+    expect(useLayout.getState().tree).toMatchObject({ tabs: [{ path: "::{ThisPC}" }] });
   });
 });
 

@@ -8,12 +8,16 @@ import { useLayout } from "./layout";
 import { useNavTree } from "./navtree";
 import { useSettings } from "./settings";
 
-/** 当前路径是否**恰好为**云同步根本身（OneDrive/坚果云，2026-12-10 用户定案
- *  「类似磁盘的存在」）：是则「返回上一级」到此电脑页而非物理父目录
- *  （C 盘用户目录等）。子目录不算——云根内的正常上级导航不受影响 */
+/** 当前路径是否**恰好为**云同步根本身（OneDrive/坚果云云桥根，2026-12-10
+ *  用户定案「类似磁盘的存在」）：是则「返回上一级」到此电脑页而非物理父
+ *  目录（C 盘用户目录等）。子目录不算——云根内的正常上级导航不受影响。
+ *  自选同步文件夹（CloudRootInfo.custom，坚果云任意路径同步单元）不算——
+ *  本质是磁盘上的普通目录，上一级 = 物理父目录（同日用户反馈「这种自选的
+ *  同步文件夹要能够返回文件夹上一级」） */
 function cloudRootSelf(path: string): string | null {
     const p = normKey(path);
     for (const c of useDrives.getState().clouds) {
+        if (c.custom) continue;
         if (normKey(c.path) === p) return THIS_PC;
     }
     return null;

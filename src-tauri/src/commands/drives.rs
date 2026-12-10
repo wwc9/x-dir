@@ -183,12 +183,16 @@ pub fn get_known_folder(id: String) -> Result<String, AppError> {
 
 /// 云同步根（OneDrive 同步文件夹）：name = 显示名（Explorer 侧边栏同款口径
 /// = 同步根目录名，个人 "OneDrive"、企业 "OneDrive - 公司名"），path = 本地
-/// 同步根全路径
+/// 同步根全路径；custom = 坚果云自选同步文件夹（OS 同步根枚举补齐的任意
+/// 路径同步单元，2026-12-10 用户反馈「这种自选的同步文件夹要能够返回文件
+/// 夹上一级」）——磁盘上的普通目录，前端 cloudRootSelf 跳过「上一级 = 此
+/// 电脑」的类磁盘语义走物理父目录；OneDrive 根与坚果云云桥根恒 false
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudRootInfo {
     pub name: String,
     pub path: String,
+    pub custom: bool,
 }
 
 /// 云同步根清单（2026-12-10 用户需求「OneDrive 适配」）：OneDrive 不是逻辑盘，
@@ -238,6 +242,7 @@ fn push_unique(
     out.push(CloudRootInfo {
         name: friendly_cloud_name(display, folder),
         path: folder.to_string(),
+        custom: false,
     });
 }
 
@@ -319,10 +324,15 @@ fn account_keys(accounts: HKEY) -> Vec<String> {
     out
 }
 
-/// 云根来源明细：(提供商, 可选显示名兜底, 同步根路径)。provider =
-/// "onedrive" | "nutstore"（真实图标提取按提供商定位客户端 exe）
-pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, String)> {
-    let mut out: Vec<(&'static str, Option<String>, String)> = Vec::new();
+/// 云根来源明细：(提供商, 可选显示名兜底, 同步根路径, 自选同步文件夹标记)。
+/// provider = "onedrive" | "nutstore"（真实图标提取按提供商定位客户端 exe）；
+/// custom = 坚果云自选同步文件夹（OS 同步根枚举补齐的任意路径同步单元，
+/// 2026-12-10 用户反馈「这种自选的同步文件夹要能够返回文件夹上一级」）——
+/// 本质是磁盘上的普通目录，不参与「云根 = 类磁盘、上一级 = 此电脑」的
+/// 命名空间层级语义（前端 panes.cloudRootSelf 据此跳过，走物理父目录）；
+/// OneDrive 根与坚果云云桥根仍为 false（类磁盘语义不变）
+pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, String, bool)> {
+    let mut out: Vec<(&'static str, Option<String>, String, bool)> = Vec::new();
     // 现役 OneDrive 客户端：每账号一键，Personal 排前（Explorer 同序），其余保持枚举序
     if let Some(accounts) = open_key("Software\\Microsoft\\OneDrive\\Accounts") {
         let mut keys = account_keys(accounts);
@@ -333,31 +343,31 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
                 let display = reg_string_value(h, "DisplayName");
                 let _ = unsafe { RegCloseKey(h) };
                 if let Some(folder) = folder {
-                    out.push(("onedrive", display, folder));
+                    out.push(("onedrive", display, folder, false));
                 }
             }
         }
         let _ = unsafe { RegCloseKey(accounts) };
     }
     // 旧版客户端兜底：SkyDrive 键（UserFolder 单值，无 DisplayName）
-    if !out.iter().any(|(p, _, _)| *p == "onedrive")
+    if !out.iter().any(|(p, _, _, _)| *p == "onedrive")
         && let Some(h) = open_key("Software\\Microsoft\\Windows\\CurrentVersion\\SkyDrive")
     {
         let folder = reg_string_value(h, "UserFolder");
         let _ = unsafe { RegCloseKey(h) };
         if let Some(folder) = folder {
-            out.push(("onedrive", None, folder));
+            out.push(("onedrive", None, folder, false));
         }
     }
     // 终兜底：SkyDrive 已知文件夹（注册表布局再变也有正确落点）
-    if !out.iter().any(|(p, _, _)| *p == "onedrive")
+    if !out.iter().any(|(p, _, _, _)| *p == "onedrive")
         && let Ok(p) =
             unsafe { SHGetKnownFolderPath(&FOLDERID_SkyDrive, KNOWN_FOLDER_FLAG(0), None) }
     {
         let s = unsafe { p.to_string() }.unwrap_or_default();
         unsafe { CoTaskMemFree(Some(p.as_ptr().cast())) };
         if !s.is_empty() {
-            out.push(("onedrive", None, s));
+            out.push(("onedrive", None, s, false));
         }
     }
     // 坚果云（2026-12-10 用户需求「再适配坚果云」）：云桥模式走同一 cldflt
@@ -373,7 +383,7 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
         } else {
             "坚果云".to_string()
         };
-        out.push(("nutstore", Some(name), folder.clone()));
+        out.push(("nutstore", Some(name), folder.clone(), false));
     }
     // 自选同步文件夹（2026-12-10 用户反馈「我选择文件夹在坚果云同步，但是
     // xdir 没有展示同步状态」）：OS 同步根枚举补齐 UsersMap 云桥根覆盖不到
@@ -386,7 +396,7 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| p.clone());
-        out.push(("nutstore", Some(format!("坚果云 - {name}")), p));
+        out.push(("nutstore", Some(format!("坚果云 - {name}")), p, true));
     }
     out
 }
@@ -394,9 +404,9 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
 pub fn cloud_roots() -> Vec<CloudRootInfo> {
     let mut out: Vec<CloudRootInfo> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    // provider 不入 IPC 结构（CloudRootInfo 仅 name/path）；内部归属判定
-    // 走 cloud_provider_of（同源来源链）
-    for (provider, display, folder) in cloud_roots_with_provider() {
+    // provider 不入 IPC 结构（CloudRootInfo = name/path/custom）；内部归属
+    // 判定走 cloud_provider_of（同源来源链）
+    for (provider, display, folder, custom) in cloud_roots_with_provider() {
         if !Path::new(&folder).is_dir() {
             continue;
         }
@@ -409,7 +419,11 @@ pub fn cloud_roots() -> Vec<CloudRootInfo> {
             }
             seen.push(key);
             if let Some(name) = display {
-                out.push(CloudRootInfo { name, path: folder });
+                out.push(CloudRootInfo {
+                    name,
+                    path: folder,
+                    custom,
+                });
             }
             continue;
         }
@@ -424,8 +438,8 @@ pub fn cloud_root_exact(path: &str) -> Option<&'static str> {
     let p = path.to_lowercase();
     cloud_roots_with_provider()
         .into_iter()
-        .find(|(_, _, root)| p == root.to_lowercase())
-        .map(|(provider, _, _)| provider)
+        .find(|(_, _, root, _)| p == root.to_lowercase())
+        .map(|(provider, _, _, _)| provider)
 }
 
 /// 路径所属云提供商（"onedrive" | "nutstore"），不在云根内 = None。
@@ -435,11 +449,11 @@ pub fn cloud_provider_of(path: &str) -> Option<&'static str> {
     cloud_roots_with_provider()
         .into_iter()
         .rev()
-        .find(|(_, _, root)| {
+        .find(|(_, _, root, _)| {
             let r = root.to_lowercase();
             p == r || p.starts_with(&format!("{r}\\"))
         })
-        .map(|(provider, _, _)| provider)
+        .map(|(provider, _, _, _)| provider)
 }
 
 /// 云客户端可执行文件路径（真实图标提取的图标源，2026-12-10 用户需求
