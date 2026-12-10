@@ -807,6 +807,7 @@ export const EN: Record<string, string> = {
   "云同步": "Cloud sync",
   "仅联机": "Online-only",
   "本地可用": "Locally available",
+  "始终保留": "Always keep on this device",
   "离线保存": "Save offline",
   "释放空间": "Free up space",
   "已离线保存 {n} 项，客户端下载中": "Saved offline for {n} items, client is downloading",

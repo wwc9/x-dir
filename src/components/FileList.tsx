@@ -2043,27 +2043,37 @@ export function FileList({
     const sel = nowSel.includes(entry.path) ? selectedEntries() : [entry];
     const items = specMenuItems("sel", sel);
     // 云同步根目录内（2026-12-10）：cfapi 占位项右键「离线保存/释放空间」——
-    // 仅联机项可离线保存（PINNED，客户端下载并常驻）、本地项可释放空间
-    // （UNPINNED，内容回收云端留占位）；属性存储无值（普通文件）不出项。
-    // 混选（两种状态并存）时两项都出、各自只作用于匹配子集
+    // 仅联机项可离线保存（PINNED，客户端下载并常驻=始终保留）、本地项与
+    // 已固定项可释放空间（UNPINNED，内容回收云端留占位）；属性存储无值
+    // （普通文件）不出项。混选时两项都出、各自只作用于匹配子集
     if (cloudDir && !searchActive) {
       const cloudTargets = sel.filter((e) => e.attrs.cloudState != null);
       if (cloudTargets.length) {
-        const onlyOf = (st: "cloudOnly" | "local") =>
-          cloudTargets.filter((e) => e.attrs.cloudState === st).map((e) => e.path);
+        const onlyOf = (sts: ("cloudOnly" | "local" | "pinned")[]) =>
+          cloudTargets
+            .filter((e) => sts.includes(e.attrs.cloudState as "cloudOnly" | "local" | "pinned"))
+            .map((e) => e.path);
         const hasCloudOnly = cloudTargets.some((e) => e.attrs.cloudState === "cloudOnly");
         const hasLocal = cloudTargets.some((e) => e.attrs.cloudState === "local");
+        const hasPinned = cloudTargets.some((e) => e.attrs.cloudState === "pinned");
         items.push({ sep: true });
         if (hasCloudOnly) {
           items.push({
             label: t("离线保存"),
-            action: () => void cloudSetPin(onlyOf("cloudOnly"), true),
+            action: () => void cloudSetPin(onlyOf(["cloudOnly"]), true),
           });
         }
         if (hasLocal) {
+          // 本地可用项同样可固定为始终保留（Explorer 同款双项语义）
+          items.push({
+            label: t("离线保存"),
+            action: () => void cloudSetPin(onlyOf(["local"]), true),
+          });
+        }
+        if (hasLocal || hasPinned) {
           items.push({
             label: t("释放空间"),
-            action: () => void cloudSetPin(onlyOf("local"), false),
+            action: () => void cloudSetPin(onlyOf(["local", "pinned"]), false),
           });
         }
       }
@@ -2792,6 +2802,11 @@ export function FileList({
                                   <>
                                     <AppIcon icon={CircleCheck} size={DENSITY.iconSm} colorVar="--np-success" />
                                     {t("本地可用")}
+                                  </>
+                                ) : entry.attrs.cloudState === "pinned" ? (
+                                  <>
+                                    <AppIcon icon={Pin} size={DENSITY.iconSm} colorVar="--np-success" />
+                                    {t("始终保留")}
                                   </>
                                 ) : null}
                               </span>

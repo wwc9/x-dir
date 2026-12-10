@@ -27,8 +27,12 @@ pub const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
 pub enum CloudState {
     /// 仅在线（云占位）：打开/读取时才水合
     CloudOnly,
-    /// 本地可用：占位已水合（本机全部内容在盘）
+    /// 本地可用：占位已水合（本机全部内容在盘），但未被固定——空间紧张时
+    /// 云客户端可将其转回仅联机
     Local,
+    /// 始终保留在此设备（用户主动离线保存/固定，PINNED）：空间紧张也不会被
+    /// 回收（Explorer 实心绿底白勾同语义）
+    Pinned,
 }
 
 /// 属性位 → 占位状态。文件：CloudOnly = 任一 RECALL/HSM 位（真机实绩：OneDrive

@@ -22,9 +22,10 @@ use super::entry::{CloudState, FileEntry};
 fn cloud_state_from_status(v: u32, is_dir: bool, provider: &str) -> Option<CloudState> {
     if is_dir {
         if provider == "nutstore" {
-            // 坚果云文件夹两态可判别（真机 keepass 已下载 0x0F / 占位 0x0E）
+            // 坚果云文件夹两态可判别（真机 keepass 已下载并固定 0x0F / 占位
+            // 0x0E）：0x0F = 始终保留（Explorer 实心绿勾）、0x0E = 仅联机
             return match v {
-                0x0F => Some(CloudState::Local),
+                0x0F => Some(CloudState::Pinned),
                 0x0E => Some(CloudState::CloudOnly),
                 _ => None,
             };
@@ -34,9 +35,10 @@ fn cloud_state_from_status(v: u32, is_dir: bool, provider: &str) -> Option<Cloud
     }
     match v {
         0x08 => Some(CloudState::CloudOnly),
-        // 0x0E = 已水合未固定、0x0F = 已水合且用户固定（离线保存，真机
-        // 7a16d85b 实测）——两者内容都在盘，同为本地可用
-        0x0E | 0x0F => Some(CloudState::Local),
+        // 0x0E = 已水合未固定（本地可用）、0x0F = 已水合且用户固定（离线
+        // 保存/始终保留，真机 7a16d85b 实测）——三态对齐 Explorer
+        0x0E => Some(CloudState::Local),
+        0x0F => Some(CloudState::Pinned),
         _ => None,
     }
 }
@@ -112,10 +114,10 @@ mod tests {
             cloud_state_from_status(0x0E, false, "nutstore"),
             Some(CloudState::Local)
         );
-        // 0x0F = 已水合且用户固定（离线保存，真机 7a16d85b 实测）同为本地可用
+        // 0x0F = 已水合且用户固定（离线保存，真机 7a16d85b 实测）= 始终保留
         assert_eq!(
             cloud_state_from_status(0x0F, false, "nutstore"),
-            Some(CloudState::Local)
+            Some(CloudState::Pinned)
         );
         assert_eq!(cloud_state_from_status(0x06, false, "nutstore"), None);
         // 未知值保守回落 None（保留 scan 启发式）
@@ -125,10 +127,10 @@ mod tests {
 
     #[test]
     fn nutstore_folder_status_discriminates() {
-        // 坚果云文件夹两态可判别（真机 keepass 已下载 0x0F / 占位 0x0E）
+        // 坚果云文件夹两态可判别（真机 keepass 已下载并固定 0x0F / 占位 0x0E）
         assert_eq!(
             cloud_state_from_status(0x0F, true, "nutstore"),
-            Some(CloudState::Local)
+            Some(CloudState::Pinned)
         );
         assert_eq!(
             cloud_state_from_status(0x0E, true, "nutstore"),

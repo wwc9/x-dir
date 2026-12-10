@@ -42,8 +42,9 @@ export type TagColor = "red" | "orange" | "yellow" | "green" | "blue" | "purple"
 
 /** 云文件占位状态（Rust fs/entry.rs CloudState 镜像，2026-12-10 OneDrive
  *  同步状态列）：cloudOnly = 仅在线云占位（读取才水合）；local = 占位已
- *  水合本地可用。仅文件携带，普通文件/目录 = null */
-export type CloudFileState = "cloudOnly" | "local";
+ *  水合本地可用；pinned = 始终保留在此设备（用户离线保存/固定）。普通
+ *  文件 = null */
+export type CloudFileState = "cloudOnly" | "local" | "pinned";
 
 export interface FileAttrs {
   hidden: boolean;
