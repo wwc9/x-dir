@@ -99,12 +99,13 @@ export interface StatusIconProps {
   className?: string;
 }
 
-/** 仅联机：lucide Cloud 原字形，viewBox 裁到含描边外沿（1,4 起 22×16）并
- *  preserveAspectRatio="none" 拉满方框（胖云，近 OneDrive 云形）；描边 1.55
- *  视框单位 ≈ 圈环 1.27px 同级观感 */
+/** 仅联机：lucide Cloud 原字形，viewBox 裁到含描边外沿（1,4 起 22×16），
+ *  preserveAspectRatio="none" 渲染为 宽 = 档位整值、高 = 边长 -2（iconSm 下
+ *  14×12，aspect 1.17 轻度拉伸——2026-12-10 用户反馈 1:1 满框「胖云有点奇怪，
+ *  可以矮一点」定案，回近自然云形）；描边 1.55 视框单位 ≈ 圈环 1.27px 同级观感 */
 export function StatusCloudIcon({ size = DENSITY.iconSm, colorVar, className }: StatusIconProps) {
   return (
-    <svg viewBox="1 4 22 16" preserveAspectRatio="none" width={size} height={size} className={className} aria-hidden>
+    <svg viewBox="1 4 22 16" preserveAspectRatio="none" width={size} height={size - 2} className={className} aria-hidden>
       <path
         d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"
         fill="none"
