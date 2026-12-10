@@ -168,7 +168,9 @@ export function IndexModeBar({ status }: { status: IndexStatus | null }) {
         arrow={false}
         content={
           <div className="np-gsearch-idx-pop">
-            <div className="np-gsearch-idx-title">
+            {/* key = phase（2026-12-10 动效整体优化 P3）：阶段切换标题重挂
+                即播 np-fade-in 淡入（index.css 动效统一段） */}
+            <div className="np-gsearch-idx-title" key={phase}>
               {phase === "ready"
                 ? t("索引已就绪（NTFS 秒搜生效中）")
                 : phase === "building" || phase === "starting"

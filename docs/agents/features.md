@@ -909,3 +909,24 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 
 **P2 验证**：vitest 889 / npm build 全绿（仅前端；settings.ts 增 fxMotionOk
 助手，零新增依赖）。
+
+**P3（锦上添花，2026-12-10）**：
+
+1. **低频 hover 平滑统一**：方案条带 chips/箭头/功能钮 + 侧栏树行/树
+   chev 钮/收藏行/暂存行/mini 钮，background/color/border-color 三属性
+   0.15s 过渡统一声明（动效统一段一处管理）；排序拖拽会话引擎行内接管
+   无冲突。
+2. **索引阶段标签淡入**：IndexMode 弹层标题按 phase key 重挂即播
+   `np-fade-in`（off/starting/building/ready/error/down 切换即播）。
+3. **日历任务药丸进场**：`.np-cal-log` 挂 `np-row-in`（fade +
+   translateY(4px→0)，0.18s）——月窗滚动挂载/翻月/新建写入同播（格子全量
+   渲染，挂载淡入在三种场景观感一致）；勾选改状态 key 稳定不重播，删除后
+   同格后继药丸索引移位重挂淡入 = 列表落定观感。
+
+**P3 验证**：vitest 889 / npm build 全绿（仅前端，零新增依赖）。
+
+**四轮收官合计**：P0 六项 + P1 七项 + P2 七项（一项评估放弃留档）+ P3 三项；
+motion token 基建（三档时长两档缓动）+ JS 侧 fxMotionOk 闸 + 动效统一段
+（index.css 尾部集中管理全部新增 keyframes 与双守卫）；规范沉淀 ui-standards
+§4.12（含 glasswin 采样口径与四条明令禁止）。全程零新增依赖、功能指示
+（扫光/呼吸点/spin/进度条）不在守卫之列口径不变。

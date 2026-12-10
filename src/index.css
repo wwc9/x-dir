@@ -12147,3 +12147,61 @@ html.nofx-anim .np-sidebar {
     transition: none;
   }
 }
+
+/* ── P3 锦上添花（2026-12-10 动效整体优化）：低频 hover 平滑 + 数据点进场 ── */
+/* 方案条带 chips/箭头/功能钮、侧栏树行/树 chev 钮/收藏行/暂存行/mini 钮
+   hover 平滑（背景/文字/描边三属性统一；排序拖拽会话引擎行内接管无冲突） */
+.np-scheme-chip,
+.np-schemestrip-arrow,
+.np-schemestrip-btn,
+.np-tree-row,
+.np-tree-chev,
+.np-fav-item,
+.np-shelf-row,
+.np-side-mini {
+  transition:
+    background-color var(--np-dur-fast) ease,
+    color var(--np-dur-fast) ease,
+    border-color var(--np-dur-fast) ease;
+}
+/* 索引阶段标签切换淡入（IndexMode 标题按 phase key 重挂即播；pop 内容
+   面板本体过渡由 Blueprint 自带） */
+.np-gsearch-idx-title {
+  animation: np-fade-in var(--np-dur-fast) ease-out;
+}
+/* 日历任务药丸进场（月窗滚动挂载/新建写入同播；改状态/勾选 key 稳定
+   不重播；删除后同格后继药丸索引移位重挂淡入 = 列表落定观感） */
+.np-cal-log {
+  animation: np-row-in var(--np-dur-med) var(--np-ease-out);
+}
+/* ── P3 守卫：性能模式与系统减弱动效一律禁用 ── */
+html.nofx-anim .np-scheme-chip,
+html.nofx-anim .np-schemestrip-arrow,
+html.nofx-anim .np-schemestrip-btn,
+html.nofx-anim .np-tree-row,
+html.nofx-anim .np-tree-chev,
+html.nofx-anim .np-fav-item,
+html.nofx-anim .np-shelf-row,
+html.nofx-anim .np-side-mini {
+  transition: none;
+}
+html.nofx-anim .np-gsearch-idx-title,
+html.nofx-anim .np-cal-log {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-scheme-chip,
+  .np-schemestrip-arrow,
+  .np-schemestrip-btn,
+  .np-tree-row,
+  .np-tree-chev,
+  .np-fav-item,
+  .np-shelf-row,
+  .np-side-mini {
+    transition: none;
+  }
+  .np-gsearch-idx-title,
+  .np-cal-log {
+    animation: none !important;
+  }
+}
