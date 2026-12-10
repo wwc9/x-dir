@@ -10,7 +10,7 @@
 // np-menupage 壳（与定制页/日历页同构，整页互斥）。数据 = settings.json
 // toolStats（Rust 端独有写权）：挂载 api.statsGet 拉取；页头管理区 = 开关 /
 // 保留天数（普通设置字段）+ 清空（stats_reset，二次确认）。
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Button, Switch } from "@blueprintjs/core";
 import {
@@ -33,7 +33,7 @@ import {
 } from "recharts";
 
 import { api, type ToolStats } from "../lib/ipc";
-import { settlePendingSave, useSettings } from "../stores/settings";
+import { settlePendingSave, useSettings, fxMotionOk } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
 import { t, useT } from "../lib/i18n";
 import {
@@ -72,6 +72,35 @@ const KEEP_OPTIONS = [90, 180, 365, 0];
 const RANGE_OPTIONS = [30, 90, 180, 0];
 
 const TOP_N = 8;
+
+/** 数字上卷（2026-12-10 动效整体优化 P2）：挂载后 ~600ms rAF 计数到目标值
+ *  （ease-out cubic），中断/目标变化时从当前显示值续滚；fxMotionOk 不满足
+ *  （性能模式/系统减弱动效）恒显终值。统计页大数卡与处理成果 KPI 消费 */
+function CountUp({ value }: { value: number }) {
+  const [shown, setShown] = useState(() => (fxMotionOk() ? 0 : value));
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  useEffect(() => {
+    if (!fxMotionOk()) {
+      setShown(value);
+      return;
+    }
+    const from = shownRef.current;
+    if (from === value) return;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 600);
+      const v = Math.round(from + (value - from) * (1 - Math.pow(1 - k, 3)));
+      shownRef.current = v;
+      setShown(v);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{shown.toLocaleString()}</>;
+}
 
 /** 图表 tooltip 计数格式（labelFormatter 已出日期，系列名留空）。
  *  item.payload 可取条目附加字段（Top 排行附最近使用相对日） */
@@ -198,6 +227,16 @@ export function StatsPage() {
     </div>
   );
 
+  // Top 排行条生长（2026-12-10 动效整体优化 P2）：挂载下一帧再落目标宽度，
+  // width 过渡（0.5s ease-out，index.css .np-glow-fill）从 0 长出；fxMotionOk
+  // 不满足直接以终宽挂载（grown 初始 true），切换统计范围时宽度变化同享过渡
+  const [grown, setGrown] = useState(!fxMotionOk());
+  useEffect(() => {
+    if (grown) return;
+    const id = requestAnimationFrame(() => setGrown(true));
+    return () => cancelAnimationFrame(id);
+  }, [grown]);
+
   return (
     <section className="np-menupage">
       <header className="np-menupage-head">
@@ -281,7 +320,7 @@ export function StatsPage() {
                     </span>
                     <span className="np-stats-card-text">
                       <span className="np-stats-card-num">
-                        {c.value.toLocaleString()}
+                        <CountUp value={c.value} />
                         <span className="np-stats-card-unit">{c.unit}</span>
                       </span>
                       <span className="np-stats-card-label">{c.label}</span>
@@ -400,7 +439,7 @@ export function StatsPage() {
                       <span className="np-glow-track">
                         <span
                           className="np-glow-fill"
-                          style={{ width: `${Math.max(4, (r.c / maxTop) * 100)}%` }}
+                          style={{ width: grown ? `${Math.max(4, (r.c / maxTop) * 100)}%` : "0%" }}
                         />
                       </span>
                       <span className="np-glow-val">{r.c.toLocaleString()}</span>
@@ -415,7 +454,7 @@ export function StatsPage() {
                 {secTitle(t2("处理成果"))}
                 <div className="np-outcome-head">
                   <div className="np-outcome-kpi">
-                    <span className="np-stats-card-num">{outcome.files.toLocaleString()}</span>
+                    <span className="np-stats-card-num"><CountUp value={outcome.files} /></span>
                     <span className="np-stats-card-label">{t2("处理文件数")}</span>
                   </div>
                   <div className="np-outcome-kpi">

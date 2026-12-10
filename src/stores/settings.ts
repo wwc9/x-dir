@@ -319,6 +319,18 @@ export function applyPerfFx(fxGlass: boolean, fxAnim: boolean) {
   document.documentElement.classList.toggle("nofx-anim", !fxAnim);
 }
 
+/** JS 侧装饰性动效闸（2026-12-10 动效整体优化 P2，ui-standards §4.12）：
+ *  fxAnim 总闸 + 系统减弱动效同口径——与 CSS 双守卫（html.nofx-anim /
+ *  prefers-reduced-motion）等价的 JS 问询，JS 驱动的动画（日历跳月伺服/
+ *  统计计数上卷）开跑前统一调用，false = 直取终值不走动画 */
+export function fxMotionOk(): boolean {
+  if (!useSettings.getState().fxAnim) return false;
+  return !(
+    typeof matchMedia === "function" &&
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 /** 窗口毛玻璃（2026-11-17 外观 tab 定案 = 渐变底 + 窗格霜玻璃，纯 CSS）：
  *  根类 glasswin 下画布换柔和渐变、面板卡片换「霜」玻璃半透明底并挂
  *  backdrop-filter 实时模糊渐变底——模糊在 WebView 内完成（backdrop-filter

@@ -410,7 +410,10 @@ export function SettingsPanel() {
           ))
         )}
       </nav>
-      <div className="np-settings-page">
+      {/* key = tab（2026-12-10 动效整体优化 P2）：切分类整页重挂即播 np-page-in
+          进场（页内状态都在本组件层级，重挂无状态丢失；页内容本就随 tab 条件
+          渲染全量换血，重挂只是给了进场动画一个触发点） */}
+      <div className="np-settings-page" key={tab}>
         {tab === "appearance" && (
           <>
             <SetRow label={t("主题")} desc={t("跟随 Windows 深浅色自动切换，或固定浅色 / 深色")}>

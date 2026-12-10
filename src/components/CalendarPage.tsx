@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 
-import { TAG_COLORS, useSettings } from "../stores/settings";
+import { TAG_COLORS, useSettings, fxMotionOk } from "../stores/settings";
 import { useUi, type MenuItem } from "../stores/ui";
 import { t, useT } from "../lib/i18n";
 import { api, type TagColor, type WorkEntry, type WorklogHit } from "../lib/ipc";
@@ -143,6 +143,12 @@ export function CalendarPage() {
   const prevFirstRef = useRef<string | null>(null);
   const headCutRef = useRef(0);
   const growGuardRef = useRef(0);
+  // 跳月平滑伺服在飞标记（2026-12-10 动效整体优化 P2）：rAF 循环每帧查证，
+  // null = 已完成/被打断；滚轮/触摸即断，卸载清空（循环自灭）
+  const smoothJumpRef = useRef<{ block: HTMLElement } | null>(null);
+  useEffect(() => () => {
+    smoothJumpRef.current = null;
+  }, []);
   // ── 跨格拖拽改期（2026-11-13；2026-12-08 用户实测「没有效果」重构）：
   //    旧实现走 HTML5 DnD（draggable/onDragOver/onDrop），Tauri 在 Windows
   //    上注册的原生文件拖放监听会吞掉 WebView2 的 HTML5 拖放事件，功能实际
@@ -857,7 +863,39 @@ export function CalendarPage() {
       if (idx >= 2 && arr.length - idx >= 3 && el) {
         pendingScrollRef.current = key;
         const block = el.querySelector(`[data-month="${key}"]`) as HTMLElement | null;
-        if (block) el.scrollTop += block.getBoundingClientRect().top - el.getBoundingClientRect().top - 6;
+        // 跳月平滑滚动（2026-12-10 动效整体优化 P2）：仅「目标月在窗且余量
+        // 充足」分支启用（飞行中不会触发扩窗裁剪的窗口内跳转）。闭环 rAF
+        // 伺服——每帧重测目标块现位再趋近（即使后续滚动引发扩窗/裁剪补偿
+        // 也自校正到同一锚点），滚轮/触摸即断（用户意图优先）；fxMotionOk
+        // 不满足（性能模式/系统减弱动效）维持瞬时落位。窗口重置分支内容
+        // 瞬换无平滑语义，保持原口径
+        if (block && fxMotionOk()) {
+          smoothJumpRef.current = { block };
+          const t0 = performance.now();
+          const stop = () => {
+            window.removeEventListener("wheel", stop);
+            window.removeEventListener("touchstart", stop);
+            smoothJumpRef.current = null;
+          };
+          window.addEventListener("wheel", stop, { passive: true });
+          window.addEventListener("touchstart", stop, { passive: true });
+          const step = () => {
+            const s = smoothJumpRef.current;
+            if (!s || s.block !== block) return;
+            const delta =
+              block.getBoundingClientRect().top - el.getBoundingClientRect().top - 6;
+            if (Math.abs(delta) < 0.5 || performance.now() - t0 > 400) {
+              el.scrollTop += delta;
+              stop();
+              return;
+            }
+            el.scrollTop += delta * 0.3;
+            requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        } else if (block) {
+          el.scrollTop += block.getBoundingClientRect().top - el.getBoundingClientRect().top - 6;
+        }
       } else {
         const arr2: Array<[number, number]> = [];
         const base = new Date(yy, mm - 4, 1);

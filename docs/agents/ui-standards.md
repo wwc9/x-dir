@@ -366,3 +366,10 @@ index.css `.np-rfloat` 段；新排序站点一律复用引擎，禁止再手写
   元素（展笺 translateX 居中/徽标 translate(-50%,-50%) 居中）keyframes 必须
   合成基位移；「重挂即播」模式 = 条件渲染/key 变化触发挂载动画，无退场
   维护成本，浮层类新动效一律优先此模式。
+- **P2 落地清单（2026-12-10 同日）**：设置内容页/整页壳进场 `np-page-in`
+  （key 重挂即播）、日历跳月闭环 rAF 伺服平滑滚动（仅窗口内跳转，滚轮/
+  触摸即断，JS 侧走 `fxMotionOk()` 闸）、统计页 `CountUp` 数字上卷 + 排行
+  条 width 生长、侧边栏折叠 flex-basis 过渡（内容瞬时替换不参与）；
+  `fxMotionOk()`（settings.ts）= JS 驱动动画的统一问询口。**工具对话框
+  网格内模式切换不加动画**（display:contents 字段无盒不可动画，包裹容器
+  破 §4.9 网格对齐——定案放弃，features.md §13.7 留档）。

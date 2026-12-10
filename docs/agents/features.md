@@ -875,3 +875,37 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
    同时生效。cssClasses 白名单收 `np-fade-in`（keyframe 名非 DOM 类）。
 
 **验证**：vitest 889 / npm build 全绿（本轮仅前端；新增 keyframes 七组，零新增依赖）。
+
+**P2（二级页面与数据展示，2026-12-10）**：
+
+1. **JS 侧动效闸**：settings.ts 新增 `fxMotionOk()`（fxAnim 总闸 + 系统
+   prefers-reduced-motion 同口径问询，与 CSS 双守卫等价）——JS 驱动动画
+   （跳月伺服/计数上卷）开跑前统一调用，false = 直取终值。
+2. **设置内容页切换**：`.np-settings-page` 容器按 tab **key 重挂即播**
+   `np-page-in`（fade + translateY(4px→0)，0.18s）——页内状态都在面板组件
+   层级，重挂无状态丢失（页内容本就随 tab 条件渲染全量换血）。
+3. **整页壳进场**：`np-menupage`（定制/日历/统计共用壳）与 `np-gsearchpage`
+   （全盘搜索）挂 `np-page-in`——整页互斥条件渲染，进入即播，只做进场
+   不做退场（切换节奏优先）。
+4. **日历跳月平滑滚动**：仅「目标月在窗且两侧余量充足」分支启用**闭环
+   rAF 伺服**——每帧重测目标块现位再以 30% 步长趋近（飞行中若发生扩窗/
+   裁剪补偿，重测自校正到同一锚点；400ms 上限 + 0.5px 收敛落定），滚轮/
+   触摸即断（用户意图优先），fxMotionOk 不满足维持瞬时落位；窗口重置分支
+   （远月跳转，内容瞬换）保持原瞬时口径无平滑语义。
+5. **统计页数字上卷**：`CountUp` 组件（挂载 600ms rAF 计数，ease-out
+   cubic，中断/范围切换从当前显示值续滚；fxMotionOk 恒显终值）——大数卡
+   四枚 + 处理成果「处理文件数」消费；字节格式串（单位随值变）不上卷。
+6. **Top 排行条生长**：`.np-glow-fill` width 0.5s ease-out 过渡 + StatsPage
+   `grown` 态（挂载下一帧落目标宽，从 0 长出；范围切换宽度变化同享过渡）。
+7. **侧边栏折叠平滑**：`.np-sidebar` flex-basis/padding/background-color
+   0.2s 过渡（156px 卡片组 ↔ 52px mini 条）；卡片组↔mini 内容随状态瞬时
+   替换不参与过渡（窄宽中间态文字回流跳动防避）。
+8. **工具对话框模式切换淡入（评估后放弃，定案留档）**：三处模式分支
+   （水印 文字/贴图、批量新建 多行/模板、哈希 busy）全部位于
+   `np-bren-form.is-cols` / `np-pdfmform.np-two-col` 网格内且 FormRow 为
+   display:contents（无盒不可动画）——包 FadeSwap 容器会破坏 §4.9 七轮
+   迭代的网格对齐（标签列轨随内容定轨），收益不抵回归风险；key 整体重挂
+   DialogBody 则有焦点丢失/滚动归零副作用。模式切换维持直切。
+
+**P2 验证**：vitest 889 / npm build 全绿（仅前端；settings.ts 增 fxMotionOk
+助手，零新增依赖）。
