@@ -10452,6 +10452,11 @@ body.np-col-resizing * {
   color: var(--np-fg);
   line-height: 1.5;
   min-width: 0;
+  /* 条目文本禁选（2026-12-10 用户反馈「拖动条目到其他单元格时也会选中
+     文字，有点干扰」）：药丸即跨格拖拽改期的按下起点，user-select:none
+     使拖拽按下不成选区（同标签/收藏条目禁选口径）；格内条目无行内输入框，
+     无豁免回补 */
+  user-select: none;
 }
 .np-cal-log.is-done {
   background: color-mix(in srgb, var(--np-success) 16%, var(--np-surface));
