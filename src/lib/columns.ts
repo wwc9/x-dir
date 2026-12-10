@@ -11,11 +11,16 @@ export interface ColWidths {
 
 export type ColKey = keyof ColWidths;
 
-/** 默认列宽（px）：沿用 .np-col-* 的历史 CSS 值。status = 云根目录「状态」列
- *  （图标 + 「仅联机/本地可用」辅助 11px 四字） */
+/** 云根目录「状态」列双默认宽（2026-12-10 用户需求「状态列收窄」）：文字
+ *  隐藏（默认）= 仅图标 32px；设置开启状态文字后 88px（图标 + 四字文案）。
+ *  FileList 按开关动态切换（用户显式拖过的宽度优先于动态默认） */
+export const STATUS_W_ICON = 32;
+export const STATUS_W_TEXT = 88;
+
+/** 默认列宽（px）：沿用 .np-col-* 的历史 CSS 值。status = 云根目录「状态」列 */
 export const COL_DEFAULTS: ColWidths = {
   name: 240,
-  status: 88,
+  status: STATUS_W_ICON,
   mtime: 130,
   type: 110,
   size: 80,

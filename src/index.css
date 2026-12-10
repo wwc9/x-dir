@@ -4608,7 +4608,7 @@ body.np-col-resizing * {
 /* 云根目录「状态」列（2026-12-10 OneDrive 同步状态，仅 cloud 列组渲染）：
    图标 + 仅联机/本地可用 辅助 11px；普通目录列组不含此列零干扰 */
 .np-col-status {
-  width: var(--np-colw-status, 88px);
+  width: var(--np-colw-status, 32px);
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -4616,10 +4616,11 @@ body.np-col-resizing * {
   font-size: var(--np-font-sm);
 }
 /* 云占位「始终保留」徽章（2026-12-10，对齐 Explorer 实心绿底白勾）：
-   圆形 success 底 + 白色勾线，与「本地可用」空心绿圈区分 */
+   圆形 success 底 + 白色勾线，与「本地可用」空心绿圈区分；14px 圆与
+   状态图标（iconSm/iconXs）视觉高度统一 */
 .np-pin-badge {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   flex: 0 0 auto;
   border-radius: var(--np-radius-pill);
   background: var(--np-success);

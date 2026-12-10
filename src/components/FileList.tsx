@@ -95,6 +95,8 @@ import {
   clampColWidth,
   detailsContentWidth,
   sanitizeColWidths,
+  STATUS_W_ICON,
+  STATUS_W_TEXT,
   type ColGroup,
   type ColKey,
   type ColWidths,
@@ -356,15 +358,30 @@ export function FileList({
   const paneNode = useLayout((s) =>
     s.tree ? dfsPanes(s.tree).find((p) => p.id === paneId) : undefined,
   );
+  // 云状态列双默认宽（2026-12-10「状态列收窄」）：文字隐藏 = 仅图标 32px，
+  // 设置开启状态文字 = 88px；用户显式拖过的持久化宽度优先（仅当当前值恰为
+  // 另一态默认时才切换，不覆盖手动宽度）
+  const withStatusDefault = (c: ColWidths): ColWidths => {
+    const other = statusTextVisible ? STATUS_W_ICON : STATUS_W_TEXT;
+    if (c.status === other) {
+      return { ...c, status: statusTextVisible ? STATUS_W_TEXT : STATUS_W_ICON };
+    }
+    return c;
+  };
   const colw = useMemo<ColWidths>(
-    () => sanitizeColWidths({ ...useSettings.getState().colWidths, ...paneNode?.colWidths }),
-    [paneNode],
+    () =>
+      withStatusDefault(
+        sanitizeColWidths({ ...useSettings.getState().colWidths, ...paneNode?.colWidths }),
+      ),
+    [paneNode, statusTextVisible],
   );
   // 读当前有效列宽（store 实时取，避免拖拽长会话中的闭包过期）
   const paneColsNow = (): ColWidths => {
     const t = useLayout.getState().tree;
     const p = t ? dfsPanes(t).find((x) => x.id === paneId) : undefined;
-    return sanitizeColWidths({ ...useSettings.getState().colWidths, ...p?.colWidths });
+    return withStatusDefault(
+      sanitizeColWidths({ ...useSettings.getState().colWidths, ...p?.colWidths }),
+    );
   };
   const paneCtl: ColResizeCtl<ColKey> = {
     getW: (k) => paneColsNow()[k],
@@ -2809,7 +2826,8 @@ export function FileList({
                               <span className="np-cell-muted np-col-status">
                                 {entry.attrs.cloudState === "cloudOnly" ? (
                                   <>
-                                    <AppIcon icon={Cloud} size={DENSITY.iconSm} colorVar="--np-icon-drive" />
+                                    /* Cloud 字形撑格率高于 CircleCheck，降到 xs 档对齐三态视觉高度 */
+                                    <AppIcon icon={Cloud} size={DENSITY.iconXs} colorVar="--np-icon-drive" />
                                     {statusTextVisible && t("仅联机")}
                                   </>
                                 ) : entry.attrs.cloudState === "local" ? (
