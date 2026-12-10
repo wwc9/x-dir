@@ -357,4 +357,12 @@ index.css `.np-rfloat` 段；新排序站点一律复用引擎，禁止再手写
 - **P0 落地清单（2026-12-10）**：按钮/菜单项 hover 平滑 + 按压 scale(0.96)、
   文件行 hover/选中过渡、目录硬切换进场 `np-list-in`（FileList 硬切换分支
   行内重播，挂载/软刷新不重播）、窗格标签 hover/关闭钮过渡、树 chevron
-  旋转、右键菜单入场 `np-ctx-in`；P1/P2/P3 批次落地后补记于此。
+  旋转、右键菜单入场 `np-ctx-in`。
+- **P1 落地清单（2026-12-10 同日）**：灵动岛通道切换 `np-island-in`（岛按钮
+  按通道 key 重挂即播）、展笺 `np-sheet-in`、任务面板/命令面板
+  `np-drop-panel-in`、任务卡 `np-row-in`、拖放徽标 `np-badge-in`、行内重命名
+  微浮现、预览条目切换 `np-fade-in`（PreviewBody 行内重播，首挂不播）——
+  keyframes 与统一守卫集中 index.css 尾部「动效统一段」管理；带基位位移的
+  元素（展笺 translateX 居中/徽标 translate(-50%,-50%) 居中）keyframes 必须
+  合成基位移；「重挂即播」模式 = 条件渲染/key 变化触发挂载动画，无退场
+  维护成本，浮层类新动效一律优先此模式。

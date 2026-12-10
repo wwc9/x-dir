@@ -24,6 +24,10 @@ const ALLOWLIST = new Set<string>([
   // 动效，行内 animation 字符串引用 index.css @keyframes np-list-in；挂载类
   // 仍是既有 .np-rows，无新类）；不参与样式
   "np-list-in",
+  // np-fade-in（2026-12-10）：keyframe 名非 DOM 类（PreviewBody 预览条目切换
+  // 淡入，行内 animation 字符串引用 index.css @keyframes np-fade-in；挂载类
+  // 仍是既有 .np-pv-body，无新类）；不参与样式
+  "np-fade-in",
 ]);
 
 function walk(dir: string, out: string[] = []): string[] {

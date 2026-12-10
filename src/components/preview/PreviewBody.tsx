@@ -106,6 +106,25 @@ export function PreviewBody({
   const reqRef = useRef(0);
   const tiffReq = useRef(0);
 
+  // 条目切换淡入（2026-12-10 动效整体优化 P1）：path 变化时预览主体轻淡入
+  // 示意内容已换（快速预览上一个/下一个与全盘搜索点选结果共用）；首挂不播
+  // （开预览的进场由宿主 Dialog 承载）。重播用行内样式 none→reflow→复位
+  // （同 FileList np-list-in 口径），html.nofx-anim 与系统减弱动效在 CSS 侧
+  // 以 !important 禁用（index.css 动效统一段）
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const seenPathRef = useRef<string | null>(null);
+  useEffect(() => {
+    const p = entry?.path ?? null;
+    const prev = seenPathRef.current;
+    seenPathRef.current = p;
+    if (prev === null || p === null || p === prev) return;
+    const el = bodyRef.current;
+    if (!el) return;
+    el.style.animation = "none";
+    void el.offsetWidth;
+    el.style.animation = "np-fade-in var(--np-dur-fast) ease-out";
+  }, [entry?.path]);
+
   // onMeta 经 ref 中转：宿主回传 setState 会导致回调身份每渲染必变，进 deps 死循环
   const metaRef = useRef(onMeta);
   metaRef.current = onMeta;
@@ -385,5 +404,5 @@ export function PreviewBody({
     }
   };
 
-  return <div className="np-pv-body">{body()}</div>;
+  return <div ref={bodyRef} className="np-pv-body">{body()}</div>;
 }

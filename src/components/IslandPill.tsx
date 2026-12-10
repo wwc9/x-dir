@@ -132,6 +132,10 @@ export function IslandPill({ path }: { path: string }) {
   ]
     .filter(Boolean)
     .join(" ");
+  // 通道身份 key（2026-12-10 动效整体优化 P1）：回执带 id 级粒度，其余按通道
+  // ——key 变化即重挂按钮，重播 np-island-in 进场（进度百分比重渲染 key 不变
+  // 不重播）；同键续渲染（同一条回执过期心跳）不重挂
+  const channelKey = view.kind === "receipt" ? `receipt:${view.receipt.id}` : view.kind;
 
   const inner = (() => {
     switch (view.kind) {
@@ -234,6 +238,7 @@ export function IslandPill({ path }: { path: string }) {
     >
       <button
         type="button"
+        key={channelKey}
         className={cls}
         onClick={onClick}
         data-tip={longReceipt ? "" : islandTitle(view)}

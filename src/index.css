@@ -11971,3 +11971,124 @@ button.np-cal-ym:hover {
   color: var(--np-muted);
   padding: 2px 4px 0;
 }
+
+/* ══════════════════════════════════════════════════════════════
+   动效统一段（2026-12-10 动效整体优化，ui-standards §4.12）
+   进场类动效集中声明：全部引用 :root motion token，统一双守卫
+   （html.nofx-anim + prefers-reduced-motion，!important 同时压过
+   行内重播样式）。均为挂载一次性动画（条件渲染即挂即播），无退场
+   维护成本；功能性指示（扫光/呼吸点/spin）不在守卫之列。
+   ══════════════════════════════════════════════════════════════ */
+/* 灵动岛：通道内容切换（按钮按通道 key 重挂即播，回执 id 级粒度——
+   进度百分比重渲染不重播） */
+@keyframes np-island-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.np-island {
+  animation: np-island-in var(--np-dur-med) var(--np-ease-out);
+}
+/* 灵动岛展笺：悬停向下展开（基规则自带 translateX(-50%) 居中，动画须合成） */
+@keyframes np-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+.np-island-sheet {
+  animation: np-sheet-in var(--np-dur-fast) var(--np-ease-out);
+}
+/* 任务面板开合（岛下方锚定，自上而落入）+ 任务卡条目入场 */
+@keyframes np-drop-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes np-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.np-joblist {
+  animation: np-drop-panel-in var(--np-dur-fast) var(--np-ease-out);
+}
+.np-job-row {
+  animation: np-row-in var(--np-dur-med) var(--np-ease-out);
+}
+/* 命令面板（功能库共用壳）：自上轻落入 */
+.np-palette {
+  animation: np-drop-panel-in var(--np-dur-med) var(--np-ease-out);
+}
+/* 拖放落点徽标（窗格落点/交换徽标共用配方）：pop 浮现（基规则自带
+   translate(-50%,-50%) 居中，动画须合成） */
+@keyframes np-badge-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.np-drop-badge {
+  animation: np-badge-in var(--np-dur-fast) var(--np-ease-out);
+}
+/* 行内重命名框微浮现（文件行/收藏行共用 np-rename） */
+.np-rename {
+  animation: np-drop-panel-in var(--np-dur-fast) var(--np-ease-out);
+}
+/* 预览主体条目切换淡入（快速预览上一个/下一个 + 全盘搜索点选结果共用，
+   PreviewBody 行内重播，通用 keyframe 后续 P2 keyed 淡入复用） */
+@keyframes np-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* ── 上述进场动效统一守卫：性能模式与系统减弱动效一律禁用（!important
+   压过 PreviewBody 行内重播样式）── */
+html.nofx-anim .np-island,
+html.nofx-anim .np-island-sheet,
+html.nofx-anim .np-joblist,
+html.nofx-anim .np-job-row,
+html.nofx-anim .np-palette,
+html.nofx-anim .np-drop-badge,
+html.nofx-anim .np-rename,
+html.nofx-anim .np-pv-body {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-island,
+  .np-island-sheet,
+  .np-joblist,
+  .np-job-row,
+  .np-palette,
+  .np-drop-badge,
+  .np-rename,
+  .np-pv-body {
+    animation: none !important;
+  }
+}

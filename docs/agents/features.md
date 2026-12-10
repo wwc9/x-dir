@@ -845,5 +845,33 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
    采样正常，挂祖先 `.np-ctx` 即 glasswin 组隔离白雾陷阱（§4.12 glasswin
    口径，新增玻璃浮层入场照抄）。
 
-**验证**：vitest 889 / npm build 全绿（本轮仅前端 CSS+FileList 触发点；
+**P0 验证**：vitest 889 / npm build 全绿（仅前端 CSS+FileList 触发点；
 新增 motion token 五枚，零新增依赖）。
+
+**P1（浮层与反馈面，2026-12-10）**——新增动效集中收进 index.css 尾部
+「动效统一段」（keyframes + 统一双守卫一段管理，`!important` 同时压过行内
+重播样式）：
+
+1. **灵动岛通道切换进场**：岛按钮按**通道身份 key 重挂**（`channelKey` =
+   receipt 带 id 级粒度 / 其余按 kind）即播 `np-island-in`（opacity +
+   scale 0.94→1，0.18s ease-out）——进度百分比重渲染 key 不变不重播，同键
+   心跳续渲染不重挂；岛为常驻元素（回落态即路径），无退场动画维护成本。
+2. **回执展笺展开**：`np-sheet-in`（opacity + translateY(-4px→0)，0.15s）——
+   展笺基规则自带 `translateX(-50%)` 居中，keyframes 必须合成该位移。
+3. **任务面板开合 + 任务卡入场**：`.np-joblist` 开面板 `np-drop-panel-in`
+   （自上落入）；`.np-job-row` 新任务卡 `np-row-in`（fade + translateY(4px→0)，
+   0.18s）——进度刷新不重挂不重播，仅新任务出现播。
+4. **命令面板/功能库面板入场**：`.np-palette` 共用壳挂 `np-drop-panel-in`
+   （0.18s）；glasswin 下该壳自带 backdrop-filter，同元素 transform+opacity
+   采样正常（§4.12 口径）。
+5. **拖放落点徽标 pop**：`.np-drop-badge` 挂 `np-badge-in`（translate 合成
+   基规则居中位移 + scale 0.9→1，0.15s）——窗格落点徽标与交换徽标共用配方
+   同时受益。
+6. **行内重命名框微浮现**：`.np-rename` 挂 `np-drop-panel-in`（0.15s）——
+   文件行 input 与收藏行自动增高 textarea 共用类同享。
+7. **预览条目切换淡入**：PreviewBody `.np-pv-body` 行内重播 `np-fade-in`
+   （纯 opacity 0.15s；大图/PDF 内容切换不做位移）——path 变化播、首挂不播
+   （开预览进场由宿主 Dialog 承载）；快速预览与全盘搜索内嵌面板共用组件
+   同时生效。cssClasses 白名单收 `np-fade-in`（keyframe 名非 DOM 类）。
+
+**验证**：vitest 889 / npm build 全绿（本轮仅前端；新增 keyframes 七组，零新增依赖）。
