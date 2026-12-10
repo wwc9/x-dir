@@ -34,7 +34,9 @@ fn cloud_state_from_status(v: u32, is_dir: bool, provider: &str) -> Option<Cloud
     }
     match v {
         0x08 => Some(CloudState::CloudOnly),
-        0x0E => Some(CloudState::Local),
+        // 0x0E = 已水合未固定、0x0F = 已水合且用户固定（离线保存，真机
+        // 7a16d85b 实测）——两者内容都在盘，同为本地可用
+        0x0E | 0x0F => Some(CloudState::Local),
         _ => None,
     }
 }
@@ -108,6 +110,11 @@ mod tests {
         );
         assert_eq!(
             cloud_state_from_status(0x0E, false, "nutstore"),
+            Some(CloudState::Local)
+        );
+        // 0x0F = 已水合且用户固定（离线保存，真机 7a16d85b 实测）同为本地可用
+        assert_eq!(
+            cloud_state_from_status(0x0F, false, "nutstore"),
             Some(CloudState::Local)
         );
         assert_eq!(cloud_state_from_status(0x06, false, "nutstore"), None);
