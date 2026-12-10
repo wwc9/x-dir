@@ -1779,6 +1779,16 @@ function EntryRow({
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(entry.text);
+  // 编辑框自动增高（2026-12-10 用户需求「修改只能是移动光标了，可以让文字
+  // 换行到第二行，方便修改」）：textarea 随内容换行长高到内容高，长任务
+  // 编辑与显示态同为多行观感；overflow hidden 防增高瞬间滚动条闪现
+  const editRef = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    const el = editRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft, editing]);
   const done = entry.status === "done";
   const swallowed = () => Date.now() < swallowRef.current;
   const commit = () => {
@@ -1824,15 +1834,22 @@ function EntryRow({
         <AppIcon icon={Check} size={DENSITY.iconXs} />
       </button>
       {editing ? (
-        <input
+        <textarea
+          ref={editRef}
           autoFocus
           className="np-cal-tedit"
+          rows={1}
           value={draft}
           spellCheck={false}
           onChange={(e) => setDraft(e.currentTarget.value)}
           onBlur={commit}
           onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
+            // Enter = 提交（任务文本是单段正文，换行不进数据——display span
+            // 白空格折叠）；Esc = 取消。textarea 内方向键/光标移动天然可用
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit();
+            }
             if (e.key === "Escape") setEditing(false);
           }}
         />
@@ -1842,33 +1859,36 @@ function EntryRow({
         </span>
       )}
       {!editing && (
-        <button
-          className="np-cal-tmod"
-          aria-label={t("修改")}
-          data-tip={t("修改")}
-          tabIndex={-1}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (swallowed()) return;
-            setDraft(entry.text);
-            setEditing(true);
-          }}
-        >
-          <AppIcon icon={Pencil} size={DENSITY.iconXs} />
-        </button>
+        <>
+          <button
+            className="np-cal-tmod"
+            aria-label={t("修改")}
+            data-tip={t("修改")}
+            tabIndex={-1}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (swallowed()) return;
+              setDraft(entry.text);
+              setEditing(true);
+            }}
+          >
+            <AppIcon icon={Pencil} size={DENSITY.iconXs} />
+          </button>
+          <button
+            className="np-cal-edel"
+            aria-label={t("删除这条工作")}
+            data-tip={t("删除这条工作")}
+            tabIndex={-1}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (swallowed()) return;
+              onRemove();
+            }}
+          >
+            <AppIcon icon={X} size={DENSITY.iconXs} />
+          </button>
+        </>
       )}
-      <button
-        className="np-cal-edel"
-        aria-label={t("删除这条工作")}
-        data-tip={t("删除这条工作")}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (swallowed()) return;
-          onRemove();
-        }}
-      >
-        <AppIcon icon={X} size={DENSITY.iconXs} />
-      </button>
     </div>
   );
 }

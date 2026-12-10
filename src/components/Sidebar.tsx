@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus,
   ChevronDown,
@@ -986,7 +986,7 @@ function FavoritesCard({
     const scRect = sc.getBoundingClientRect();
     if (e.clientX - scRect.left >= sc.clientWidth) return; // 竖向滚动条
     // 空白按下时若重命名进行中：主动失焦提交（preventDefault 拦掉默认焦点转移）
-    sc.querySelector<HTMLInputElement>(".np-rename")?.blur();
+    sc.querySelector<HTMLTextAreaElement>(".np-rename")?.blur();
     e.preventDefault();
     const additive = e.ctrlKey || e.metaKey;
     const base = additive ? new Set(selFavsRef.current) : new Set<string>();
@@ -1037,6 +1037,15 @@ function FavoritesCard({
   // ── B2 显示名重命名（只改显示名不动磁盘；行内输入框，Enter/Esc/失焦收束）──
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameText, setRenameText] = useState("");
+  // 重命名框自动增高（2026-12-10 用户需求「收藏夹的条目也是如此优化」，
+  // 同日历任务行编辑态）：textarea 随内容换行长高，长显示名编辑时整名可见
+  const renameRef = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    const el = renameRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [renameText, renaming]);
   const commitRename = () => {
     const path = renaming;
     setRenaming(null);
@@ -1423,9 +1432,11 @@ function FavoritesCard({
                     />
                   )}
                   {renaming === f.path ? (
-                    <input
+                    <textarea
+                      ref={renameRef}
                       autoFocus
                       className="np-rename"
+                      rows={1}
                       value={renameText}
                       onClick={(e) => e.stopPropagation()}
                       onDoubleClick={(e) => e.stopPropagation()}
@@ -1433,7 +1444,12 @@ function FavoritesCard({
                       onChange={(e) => setRenameText(e.target.value)}
                       onBlur={commitRename}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") commitRename();
+                        // Enter = 提交（显示名单段文本，换行不进数据）；Esc = 取消。
+                        // textarea 内方向键/光标移动天然可用
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitRename();
+                        }
                         if (e.key === "Escape") setRenaming(null);
                       }}
                       spellCheck={false}
@@ -1461,36 +1477,40 @@ function FavoritesCard({
                 {/* 条目行悬停钮与日历任务行同款（2026-12-09 用户需求「收藏夹的
                     条目修改和删除与任务条目的按钮保持一致」）：修改 = 裸铅笔
                     （重命名显示名，复用 B2 行内重命名）/ 删除 = 裸 ×；样式与
-                    行尾几何共用 .np-cal-tmod/.np-cal-edel 规则（index.css） */}
+                    行尾几何共用 .np-cal-tmod/.np-cal-edel 规则（index.css）。
+                    两钮仅在非编辑态渲染（2026-12-10 用户需求「修改状态下，
+                    不展示右侧两个图标」——编辑框换行长高后图标不再浮压文本） */}
                 {renaming !== f.path && (
-                  <button
-                    className="np-fav-mod"
-                    aria-label={t("重命名收藏")}
-                    data-tip={t("重命名收藏")}
-                    tabIndex={-1}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (Date.now() < swallowClickRef.current) return;
-                      setRenameText(f.name);
-                      setRenaming(f.path);
-                    }}
-                  >
-                    <AppIcon icon={Pencil} size={DENSITY.iconXs} />
-                  </button>
+                  <>
+                    <button
+                      className="np-fav-mod"
+                      aria-label={t("重命名收藏")}
+                      data-tip={t("重命名收藏")}
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (Date.now() < swallowClickRef.current) return;
+                        setRenameText(f.name);
+                        setRenaming(f.path);
+                      }}
+                    >
+                      <AppIcon icon={Pencil} size={DENSITY.iconXs} />
+                    </button>
+                    <button
+                      className="np-fav-del"
+                      aria-label={t("移除收藏")}
+                      data-tip={t("移除收藏")}
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (Date.now() < swallowClickRef.current) return;
+                        useSettings.getState().removeFavorite(f.path);
+                      }}
+                    >
+                      <AppIcon icon={X} size={DENSITY.iconXs} />
+                    </button>
+                  </>
                 )}
-                <button
-                  className="np-fav-del"
-                  aria-label={t("移除收藏")}
-                  data-tip={t("移除收藏")}
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (Date.now() < swallowClickRef.current) return;
-                    useSettings.getState().removeFavorite(f.path);
-                  }}
-                >
-                  <AppIcon icon={X} size={DENSITY.iconXs} />
-                </button>
               </div>
             );
                   })}

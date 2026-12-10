@@ -4750,6 +4750,22 @@ body.np-col-resizing * {
 .np-row:has(.np-rename) {
   overflow: visible;
 }
+/* 收藏夹行内重命名 = 自动增高 textarea（2026-12-10 用户需求「收藏夹的
+   条目也是如此优化」，同日历任务行编辑态口径）：覆盖 .np-rename 的定高
+   输入框盒型——高度随内容（组件 layout effect 写 style.height =
+   scrollHeight），单行时 28px 与旧观感同位（20px 行高 + 上下 4px padding）；
+   换行口径同显示态 span；两悬停钮编辑态不渲染（Sidebar.tsx 条件），换行
+   长文本不被图标浮压 */
+.np-fav-item .np-rename {
+  height: auto;
+  min-height: var(--np-ctl-h);
+  padding: 4px 6px;
+  line-height: 20px;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 
 /* 状态条（融入背景，无分隔线） */
 .np-pstatus {
@@ -10662,10 +10678,9 @@ body.np-col-resizing * {
 }
 /* 行尾文本渐隐（zcode 同款）：mask 作用在文本元素自身，行尾 50px 起淡出、
    38px 处全透——渐隐带略宽于两钮占位（39/21px from right），钮下文字恒
-   全透；display 与 span 同盒的行内编辑 input 同规则（编辑态悬停钮同样
-   浮于其上） */
-.np-cal-trow:hover .np-cal-ttext,
-.np-cal-trow:hover .np-cal-tedit {
+   全透。编辑态两钮不渲染（2026-12-10 用户需求「修改状态下，不展示右侧
+   两个图标」），行内编辑框不入本 mask（悬停编辑中文本尾端不再淡出） */
+.np-cal-trow:hover .np-cal-ttext {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 50px), transparent calc(100% - 38px));
   mask-image: linear-gradient(to right, #000 calc(100% - 50px), transparent calc(100% - 38px));
 }
@@ -10698,13 +10713,20 @@ body.np-col-resizing * {
   font-size: var(--np-font-ui);
   padding: 0;
   border-radius: 0;
-  /* 显示态/编辑态同一行盒（高 20px + 行高 20px，无外边距）：input 内文字
-     垂直居中与 span 行盒完全同位——旧 margin-top 2px 让切换时文本下跳
-     （2026-12-08 用户反馈「编辑状态文本往下偏移」）；压掉全局输入框聚焦
-     白底 + ring（反馈由行自身 is-sel 描边承担） */
+  /* 编辑框 = 自动增高 textarea（2026-12-10 用户需求「修改只能是移动光标
+     了，可以让文字换行到第二行，方便修改」）：行高/字号与显示态 span 同值
+     ——单行时文字与 span 行盒完全同位（无外边距；旧 margin-top 2px 让切换
+     时文本下跳，2026-12-08 修复保留），换行后行随内容长高（高度由组件
+     layout effect 写 style.height = scrollHeight，此处只给盒型：禁 resize
+     把手、overflow hidden 防增高瞬间滚动条闪现、换行口径同 .np-cal-ttext）；
+     压掉全局输入框聚焦白底 + ring（反馈由行自身 is-sel 描边承担） */
   box-shadow: none;
-  height: 20px;
+  min-height: 20px;
   line-height: 20px;
+  resize: none;
+  overflow: hidden;
+  word-break: break-word;
+  white-space: pre-wrap;
 }
 .np-cal-tedit:focus {
   background: transparent;
