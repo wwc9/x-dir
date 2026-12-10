@@ -786,6 +786,15 @@ export function SettingsPanel() {
               />
             </SetRow>
             <SetRow
+              label={t("云状态显示文字")}
+              desc={t("云同步目录状态列在图标旁显示「仅联机/本地可用/始终保留」文字，默认仅图标")}
+            >
+              <Switch
+                checked={s.statusTextVisible}
+                onChange={(e) => s.update({ statusTextVisible: e.currentTarget.checked })}
+              />
+            </SetRow>
+            <SetRow
               label={t("是否展示文件夹的大小")}
               desc={t("开启后文件夹行异步计算并显示递归体积（大文件夹稍后补齐，单文件夹上限 20 万文件）；关闭后大小列留空")}
             >

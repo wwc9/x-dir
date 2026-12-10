@@ -34,6 +34,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "browse", title: "新标签默认排序" },
   { tab: "browse", title: "「在终端打开」使用的 shell" },
   { tab: "browse", title: "显示隐藏文件" },
+  { tab: "browse", title: "云状态显示文字" },
   { tab: "browse", title: "是否展示文件夹的大小" },
   { tab: "browse", title: "记忆目录选中集" },
   { tab: "browse", title: "启动时恢复上次会话" },

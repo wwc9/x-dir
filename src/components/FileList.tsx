@@ -324,6 +324,9 @@ export function FileList({
   active: boolean;
 }) {
   const showHidden = useSettings((s) => s.showHidden);
+  // 云占位状态列显示文字（2026-12-10 用户定案「状态的中文语意默认不展示，
+  // 可以在设置中打开显示」）：默认仅图标，开启后附「仅联机/本地可用/始终保留」
+  const statusTextVisible = useSettings((s) => s.statusTextVisible);
   const confirmDelete = useSettings((s) => s.confirmDelete);
   const realIcons = useSettings((s) => s.realIcons);
   const showFolderSize = useSettings((s) => s.showFolderSize);
@@ -2807,12 +2810,12 @@ export function FileList({
                                 {entry.attrs.cloudState === "cloudOnly" ? (
                                   <>
                                     <AppIcon icon={Cloud} size={DENSITY.iconSm} colorVar="--np-icon-drive" />
-                                    {t("仅联机")}
+                                    {statusTextVisible && t("仅联机")}
                                   </>
                                 ) : entry.attrs.cloudState === "local" ? (
                                   <>
                                     <AppIcon icon={CircleCheck} size={DENSITY.iconSm} colorVar="--np-success" />
-                                    {t("本地可用")}
+                                    {statusTextVisible && t("本地可用")}
                                   </>
                                 ) : entry.attrs.cloudState === "pinned" ? (
                                   <>
@@ -2820,7 +2823,7 @@ export function FileList({
                                     <span className="np-pin-badge">
                                       <AppIcon icon={Check} size={DENSITY.iconXs} colorVar="--np-success-fg" />
                                     </span>
-                                    {t("始终保留")}
+                                    {statusTextVisible && t("始终保留")}
                                   </>
                                 ) : null}
                               </span>

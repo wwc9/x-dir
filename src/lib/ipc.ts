@@ -515,6 +515,8 @@ export interface Settings {
   menuedLeftWidth: number;
   /** V2：真实文件图标（SHGetFileInfo） */
   realIcons: boolean;
+  /** 云占位状态列显示文字（2026-12-10：默认仅图标，开启后附「仅联机/本地可用/始终保留」） */
+  statusTextVisible: boolean;
   /** V2：复制/移动走 IFileOperation 原生引擎（系统进度与冲突对话框） */
   nativeFileOps: boolean;
   /** V2：手动颜色标记（路径 → 色） */
@@ -796,6 +798,9 @@ export const DEFAULT_SETTINGS: Settings = {
   renameSchemes: [],
   // 定制页「启用菜单」栏默认宽（2026-11-09 用户反馈 300→520，上限 720）
   menuedLeftWidth: 520,
+  // 云占位状态列默认仅图标（2026-12-10 用户定案「状态的中文语意默认不展示，
+  // 可以在设置中打开显示」）
+  statusTextVisible: false,
   realIcons: true,
   // 2026-10-15 定案：默认走内置引擎（灵动岛字节级进度 + 应用内冲突框）；
   // 原生 IFileOperation 的进度/冲突交系统 UI 且快操作不弹窗，改为可选开启

@@ -117,6 +117,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     menuSeedV: s.menuSeedV,
     renameSchemes: s.renameSchemes,
     menuedLeftWidth: s.menuedLeftWidth,
+    statusTextVisible: s.statusTextVisible,
     realIcons: s.realIcons,
     nativeFileOps: s.nativeFileOps,
     colorTags: s.colorTags,

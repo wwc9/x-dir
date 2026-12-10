@@ -808,6 +808,8 @@ export const EN: Record<string, string> = {
   "仅联机": "Online-only",
   "本地可用": "Locally available",
   "始终保留": "Always keep on this device",
+  "云状态显示文字": "Show cloud status text",
+  "云同步目录状态列在图标旁显示「仅联机/本地可用/始终保留」文字，默认仅图标": "Show Online-only / Locally available / Always keep text next to the icon in the cloud status column; icons only by default",
   "离线保存": "Save offline",
   "释放空间": "Free up space",
   "已离线保存 {n} 项，客户端下载中": "Saved offline for {n} items, client is downloading",
