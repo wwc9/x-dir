@@ -37,6 +37,9 @@
      仍低于悬停色保持层级；深色主题白墨增量小一档（0.04）防与 surface-2 趋同 */
   --np-stripe: rgba(26, 33, 41, 0.05);
   --np-sel: color-mix(in srgb, var(--np-accent) 12%, transparent);
+  /* 剪切行变淡（2026-12-10 用户需求「剪切的时候增加一个图标变淡的效果」）：
+     Explorer 同款 50% 半透明语义，浅/深主题同值不分支 */
+  --np-cut-dim: 0.5;
   --np-danger: #d1434b;
   --np-danger-fg: #ffffff;
   /* 成功/新增高亮（滚动截图预览新拼接段闪烁，浅色对齐 SHOT_PALETTE 绿） */
@@ -4569,6 +4572,22 @@ body.np-col-resizing * {
 .np-row.is-drop {
   background-color: color-mix(in srgb, var(--np-accent) 16%, transparent);
   box-shadow: color-mix(in srgb, var(--np-accent) 70%, transparent) 0 0 0 1px inset;
+}
+/* 剪切行变淡（2026-12-10 用户需求，Explorer 同款）：剪贴板 cut 命中的条目，
+   行身份内容——真实图标槽 / Lucide 裸 svg / 名称（详情 .np-name 单元格、网格
+   与图标视图裸名称 span）/ 缩略图盒 / 置顶图钉——整体降透明度；选中底色与
+   右侧 muted 信息列不降，选中态与列信息保持可读。编辑态放行：行内重命名
+   输入框不随剪切变淡（同 .np-name:has(.np-rename) 放行裁剪口径） */
+.np-row.is-cut > .np-icon-slot,
+.np-row.is-cut > svg,
+.np-row.is-cut > .np-name,
+.np-row.is-cut > .np-ellipsis,
+.np-row.is-cut > .np-thumbbox,
+.np-row.is-cut > .np-pin-mark {
+  opacity: var(--np-cut-dim);
+}
+.np-row.is-cut > .np-name:has(.np-rename) {
+  opacity: 1;
 }
 /* 详情列宽：实际值由 stores/columns 经根节点 --np-colw-* 变量下发（表头拖拽可调），
    var 回退值 = 历史默认宽。省略/隐藏规则必须挂在 .np-rows 下（仅行内单元格）——

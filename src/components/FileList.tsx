@@ -406,6 +406,15 @@ export function FileList({
   // 视图内过滤（Ctrl+Shift+F）：null = 关闭；非空词经 Rust 端 nameFilter 就地收窄
   const filter = ui?.filter ?? null;
   const filterActive = filter !== null && !!filter.trim();
+  // 剪切行变淡（2026-12-10 用户需求，Explorer 同款）：剪贴板 cut 命中的条目
+  // 行挂 is-cut（is-sel/is-drop 同款行级状态类，样式见 index.css）。Set 化避免
+  // 逐行 O(n) includes（大剪切集 × 可见行）；copy 模式不挂，粘贴/清空后随
+  // store 更新自动复原
+  const clip = useClipboard((s) => s.clip);
+  const cutPaths = useMemo(
+    () => (clip?.mode === "cut" ? new Set(clip.paths) : null),
+    [clip],
+  );
 
   const isThisPc = path === THIS_PC;
   // 回收站虚拟页（2026-11-25）：$I 元数据清单直读，不走 list_dir
@@ -2706,6 +2715,7 @@ export function FileList({
                   const entry = entryAt(idx);
                   if (!entry) return <div key={col} className="flex-1" />;
                   const sel = selected.includes(entry.path);
+                  const cut = !!cutPaths?.has(entry.path);
                   const editingThis = editing === entry.path;
                   const tag = tagColorOf(entry);
                   const nameEl = editingThis ? (
@@ -2788,7 +2798,7 @@ export function FileList({
                         data-idx={idx}
                         data-path={entry.path}
                         data-dir={entry.isDir ? "1" : undefined}
-                        className={`np-row ${sel ? "is-sel" : ""} ${
+                        className={`np-row ${sel ? "is-sel" : ""} ${cut ? "is-cut" : ""} ${
                           entry.path === dropRowPath ? "is-drop" : ""
                         }`}
                         style={{ width: "fit-content" }}
@@ -2913,7 +2923,7 @@ export function FileList({
                         data-idx={idx}
                         data-path={entry.path}
                         data-dir={entry.isDir ? "1" : undefined}
-                        className={`np-row np-cell-grid ${sel ? "is-sel" : ""} ${
+                        className={`np-row np-cell-grid ${sel ? "is-sel" : ""} ${cut ? "is-cut" : ""} ${
                           entry.path === dropRowPath ? "is-drop" : ""
                         }`}
                         style={{ width: cellW, flex: "0 0 auto" }}
