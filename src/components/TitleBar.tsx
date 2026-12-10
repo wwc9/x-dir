@@ -25,13 +25,13 @@ import {
   Inbox,
   Languages,
   LayoutTemplate,
-  MessageSquarePlus,
   Minus,
   Moon,
   PanelsLeftBottom,
   PanelsTopLeft,
   WandSparkles,
   Search,
+  Send,
   Settings,
   Sparkles,
   Square,
@@ -97,7 +97,8 @@ const TB_FLOOR = 250; // 物理下限：更多钮自身隐藏
  *  布局方案栏四开关合并钮，2026-12-08〕）| 搜索与捕获组（全盘搜索/截图/
  *  剪贴板历史）| 会话工具组（工作日历/定制/使用统计）；中 = 灵动岛居中于
  *  左右按钮群之间的空白区（2026-11-24 用户定案，auto 1fr auto 三段网格，
- *  非窗口正中）；右 = 设置/关于 + 系统态（缩放/主题/语言）+ 窗口控制。
+ *  非窗口正中）；右 = 反馈（设置钮左侧，2026-12-10）+ 设置/关于 + 系统态
+ *  （缩放/主题/语言）+ 窗口控制。
  *  高缩放渐进收纳口径单源 index.css「顶栏渐进收纳」段：分组分隔线挂同名
  *  data-tb 随组同收（孤儿线防护），被收纳的左段图标并入「更多」聚合钮
  *  （菜单项档位见 TB_MORE_* 常量），深水档保三段 = logo | 更多钮 | 设置+
@@ -821,47 +822,14 @@ export function TitleBar() {
         data-tip={t("拖动窗口 · 双击最大化/还原")}
       />
 
-      <Button
-        minimal
-        size="small"
-        icon={ic(Settings)}
-        active={settingsTab !== null}
-        aria-label={t("设置")}
-        data-tip={t("设置")}
-        onClick={() => {
-          // 整页打开时先回主界面：设置浮窗作用于主界面观感
-          useUi.getState().exitPages();
-          useUi.getState().openSettings("appearance");
-        }}
-      />
-
-      {/* 关于 X-Dir：简介/开源地址/作者 + 更新检查；发现新版本时常驻「新」
-          字徽标（方案二，2026-12-09），悬浮 tip 两行 = 新旧版本 + 行动指引 */}
-      <Button
-        minimal
-        size="small"
-        className="np-about-btn"
-        icon={ic(Info)}
-        aria-label={t("关于")}
-        data-tip={
-          hasNewVersion
-            ? t("发现新版本 {v}（当前 {cur}）\n点击查看更新内容", {
-                v: `v${updateCheck?.manifest?.version}`,
-                cur: `v${updateCheck?.current}`,
-              })
-            : t("关于 X-Dir")
-        }
-        onClick={() => useUi.getState().openAbout()}
-      >
-        {dotVisible ? <AboutBadge /> : false}
-      </Button>
-
       {/* 问题反馈入口（2026-12-10 用户需求「顶栏右侧增加反馈图标，图标颜色
           用主题蓝，旁边两个字『反馈』，悬停展示反馈面板，引导用户到 Gitee/
-          GitHub 提问区提 Issue」）：accent MessageSquarePlus 图标 + 文字；
-          悬停即开（弹层组悬浮约定），面板 = 引导文案 + 双提问区跳转项 +
-          提示行。收纳档 ≤880（.np-fb-btn，右段 CSS 口径同关于钮 ≤640，
-          不入更多菜单——关于/显示与外观同前例，Issue 入口关于浮窗可达） */}
+          GitHub 提问区提 Issue」；同日二轮：图标换 lucide Send 纸飞机——
+          三案（对话气泡/灯泡/纸飞机）比选用户选定，并移动到设置钮左侧）：
+          accent 图标 + 文字；悬停即开（弹层组悬浮约定），面板 = 引导文案 +
+          双提问区跳转项 + 提示行。收纳档 ≤880（.np-fb-btn，右段 CSS 口径同
+          关于钮 ≤640，不入更多菜单——关于/显示与外观同前例，Issue 入口
+          关于浮窗可达） */}
       <PopoverNext
         isOpen={fbOpen}
         onClose={() => setFbOpen(false)}
@@ -871,7 +839,7 @@ export function TitleBar() {
           <div {...hoverProps(() => setFbOpen(false))}>
             <div className="np-fb-panel">
               <div className="np-fb-guide">
-                <AppIcon icon={MessageSquarePlus} size={DENSITY.iconLg} colorVar="--np-accent" />
+                <AppIcon icon={Send} size={DENSITY.iconLg} colorVar="--np-accent" />
                 <div className="np-fb-guide-t">
                   <div className="np-fb-title">{t("反馈与需求")}</div>
                   <div className="np-fb-desc">
@@ -913,7 +881,7 @@ export function TitleBar() {
           size="small"
           className="np-fb-btn"
           active={fbOpen}
-          icon={<AppIcon icon={MessageSquarePlus} size={DENSITY.iconSm} colorVar="--np-accent" />}
+          icon={<AppIcon icon={Send} size={DENSITY.iconSm} colorVar="--np-accent" />}
           aria-label={t("反馈")}
           data-tip={t("反馈与需求")}
           onMouseEnter={hoverEnter(() => setFbOpen(true))}
@@ -929,6 +897,41 @@ export function TitleBar() {
           {t("反馈")}
         </Button>
       </PopoverNext>
+
+      <Button
+        minimal
+        size="small"
+        icon={ic(Settings)}
+        active={settingsTab !== null}
+        aria-label={t("设置")}
+        data-tip={t("设置")}
+        onClick={() => {
+          // 整页打开时先回主界面：设置浮窗作用于主界面观感
+          useUi.getState().exitPages();
+          useUi.getState().openSettings("appearance");
+        }}
+      />
+
+      {/* 关于 X-Dir：简介/开源地址/作者 + 更新检查；发现新版本时常驻「新」
+          字徽标（方案二，2026-12-09），悬浮 tip 两行 = 新旧版本 + 行动指引 */}
+      <Button
+        minimal
+        size="small"
+        className="np-about-btn"
+        icon={ic(Info)}
+        aria-label={t("关于")}
+        data-tip={
+          hasNewVersion
+            ? t("发现新版本 {v}（当前 {cur}）\n点击查看更新内容", {
+                v: `v${updateCheck?.manifest?.version}`,
+                cur: `v${updateCheck?.current}`,
+              })
+            : t("关于 X-Dir")
+        }
+        onClick={() => useUi.getState().openAbout()}
+      >
+        {dotVisible ? <AboutBadge /> : false}
+      </Button>
 
       {/* 显示与外观快捷面板（2026-11-23 用户定案「三钮合一 + 悬浮直接设置」）：
           缩放/主题/语言/窗口毛玻璃四项收纳进单一功能钮（用户选定面具图标
