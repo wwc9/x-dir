@@ -101,14 +101,12 @@ import {
   type ColKey,
   type ColWidths,
 } from "../lib/columns";
-import { AppIcon } from "./AppIcon";
+import { AppIcon, StatusCircleCheckIcon, StatusCloudIcon, StatusPinCheckIcon } from "./AppIcon";
 import { useDragCtrl } from "./DropBadge";
 import {
-  Check,
   Cloud,
   Copy,
   CornerLeftUp,
-  CircleCheck,
   HardDrive,
   Monitor,
   Move,
@@ -2826,21 +2824,21 @@ export function FileList({
                               <span className="np-cell-muted np-col-status">
                                 {entry.attrs.cloudState === "cloudOnly" ? (
                                   <>
-                                    {/* Cloud 字形扁宽（含描边外沿仅 67% 视框高，sm 档视觉高仅 9.3px），
-                                        升 lg(20) 档光学补偿至视觉高 ≈13px，对齐 CircleCheck(sm 外沿 ⌀12.8) 与徽章 13px 圆 */}
-                                    <AppIcon icon={Cloud} size={DENSITY.iconLg} colorVar="--np-icon-drive" />
+                                    {/* 三态同框「方案一 · 同框拉伸」（2026-12-10 用户三案比选定案）：
+                                        AppIcon.tsx Status* 组件组，三态外框几何完全同形（iconSm 14 方框） */}
+                                    <StatusCloudIcon size={DENSITY.iconSm} colorVar="--np-icon-drive" />
                                     {statusTextVisible && t("仅联机")}
                                   </>
                                 ) : entry.attrs.cloudState === "local" ? (
                                   <>
-                                    <AppIcon icon={CircleCheck} size={DENSITY.iconSm} colorVar="--np-success" />
+                                    <StatusCircleCheckIcon size={DENSITY.iconSm} colorVar="--np-success" />
                                     {statusTextVisible && t("本地可用")}
                                   </>
                                 ) : entry.attrs.cloudState === "pinned" ? (
                                   <>
                                     {/* 始终保留徽章：绿色实心圆底白勾（对齐 Explorer 实心绿勾） */}
                                     <span className="np-pin-badge">
-                                      <AppIcon icon={Check} size={DENSITY.iconXs} colorVar="--np-success-fg" />
+                                      <StatusPinCheckIcon />
                                     </span>
                                     {statusTextVisible && t("始终保留")}
                                   </>

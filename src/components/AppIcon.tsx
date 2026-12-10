@@ -85,3 +85,71 @@ export function GithubIcon({ size = DENSITY.iconSm, color, className }: BrandIco
     </svg>
   );
 }
+
+/** 状态列三态同框组件组（2026-12-10 用户三案比选定案「方案一 · 同框拉伸」，
+ *  ui-standards §4.5「换字形路线并逐个与用户确认」的落地特例）：lucide 各字形
+ *  撑格率不一（Cloud 含描边外沿高仅 67% 视框），名义同档仍视觉不齐且不可靠
+ *  逐字形放大补偿——本组件组把 viewBox 裁到字形含描边外沿并铺满方框，三态
+ *  外框几何完全同形（iconSm 14）。仅供 FileList 状态列消费，不作通用图标形态。 */
+export interface StatusIconProps {
+  /** 图标边长（DENSITY 档，禁止裸数字）；缺省 sm */
+  size?: number;
+  /** index.css 的 --np-* 颜色变量名（不含 var() 包装）；缺省继承 currentColor */
+  colorVar?: string;
+  className?: string;
+}
+
+/** 仅联机：lucide Cloud 原字形，viewBox 裁到含描边外沿（1,4 起 22×16）并
+ *  preserveAspectRatio="none" 拉满方框（胖云，近 OneDrive 云形）；描边 1.55
+ *  视框单位 ≈ 圈环 1.27px 同级观感 */
+export function StatusCloudIcon({ size = DENSITY.iconSm, colorVar, className }: StatusIconProps) {
+  return (
+    <svg viewBox="1 4 22 16" preserveAspectRatio="none" width={size} height={size} className={className} aria-hidden>
+      <path
+        d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"
+        fill="none"
+        stroke={colorVar ? `var(${colorVar})` : "currentColor"}
+        strokeWidth={1.55}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** 本地可用：lucide CircleCheck 原字形（circle r10 + 勾），viewBox 裁到含描边
+ *  外沿（1,1 起 22×22）铺满方框——空心圈外沿 ⌀ = 边长整值 */
+export function StatusCircleCheckIcon({ size = DENSITY.iconSm, colorVar, className }: StatusIconProps) {
+  const stroke = colorVar ? `var(${colorVar})` : "currentColor";
+  return (
+    <svg viewBox="1 1 22 22" width={size} height={size} className={className} aria-hidden>
+      <circle cx="12" cy="12" r="10" fill="none" stroke={stroke} strokeWidth={2} />
+      <path
+        d="m16 9-5.5 5.5L8 12"
+        fill="none"
+        stroke={stroke}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** 始终保留徽章勾线：lucide Check 原字形，viewBox 裁到含描边外沿（3,5 起
+ *  18×13）并加粗至 4 视框单位（⌀14 徽章内 ≈1.8px 白勾，对齐 Explorer 徽章
+ *  观感）；尺寸由 index.css .np-pin-badge svg 的 57% 规则供给 */
+export function StatusPinCheckIcon({ className }: StatusIconProps) {
+  return (
+    <svg viewBox="3 5 18 13" width="100%" height="100%" className={className} aria-hidden>
+      <path
+        d="M20 6 9 17l-5-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

@@ -4616,12 +4616,13 @@ body.np-col-resizing * {
   font-size: var(--np-font-sm);
 }
 /* 云占位「始终保留」徽章（2026-12-10，对齐 Explorer 实心绿底白勾）：
-   圆形 success 底 + 白色勾线，与「本地可用」空心绿圈区分；13px 圆 =
-   CircleCheck(iconSm) 描边外沿 ⌀12.8 的光学等径（实心满格 vs 描边 92%），
-   三态视觉高度统一（Cloud 走 lg 档光学补偿，见 FileList 状态列注释） */
+   圆形 success 底 + 白色勾线（StatusPinCheckIcon，勾线色走本类 color 的
+   --np-success-fg）；14px 圆 = 状态列三态同框方案（方案一「同框拉伸」，
+   云/空心圈勾均为 iconSm 14 方框，组件组见 AppIcon.tsx）的整框档，
+   勾线尺寸由下方 57% 规则供给（≈1.8px 白勾） */
 .np-pin-badge {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   flex: 0 0 auto;
   border-radius: var(--np-radius-pill);
   background: var(--np-success);
@@ -4629,6 +4630,10 @@ body.np-col-resizing * {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+.np-pin-badge svg {
+  width: 57%;
+  height: 57%;
 }
 .np-list-error {
   display: flex;
