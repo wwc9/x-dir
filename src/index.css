@@ -155,6 +155,17 @@
    *  组件间隔」经 :root 内联覆写（分隔条可拖依赖此宽度，下限 4px） */
   --np-gutter: 6px;
 
+  /* —— 动效（统一 motion token，ui-standards §4.12，2026-12-10）——
+     时长三档：hover/微反馈 0.15s · 控件切换 0.18s · 进出场/页面级 0.26s；
+     缓动两档：常规 std（Blueprint 同款）/ 进出场 out（与 reorderAnim 引擎
+     同源）。新增动效一律引用 token 禁止裸时长；nofx-anim 与系统
+     prefers-reduced-motion 是所有装饰性动效的固定守卫（功能性指示除外） */
+  --np-dur-fast: 0.15s;
+  --np-dur-med: 0.18s;
+  --np-dur-slow: 0.26s;
+  --np-ease-std: cubic-bezier(0.4, 0, 0.2, 1);
+  --np-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
   /* —— 弹窗尺寸 —— */
   /* 默认参数对话框宽度：按 1/--np-ui-zoom 半补偿（缩放恒比，ui-standards
      §4.7），双向护栏——max() 320px = 双列参数表单最小可用宽（高缩放档不再
@@ -347,6 +358,33 @@ body {
   border: 1px solid var(--np-glass-ring);
   border-radius: var(--np-radius-lg);
   box-shadow: var(--np-glass-shadow);
+}
+/* 右键菜单入场（2026-12-10 动效整体优化 P0）：轻淡入 + 微缩放浮现。
+   ⚠ 动画必须挂在霜面元素 .bp6-menu 本体（同元素 transform+blur 采样正常，
+   = Blueprint Popover transition 容器同模式），挂祖先 .np-ctx 会进
+   glasswin「被动画祖先组隔离打碎采样」陷阱（白雾，见 §4.10 Dialog 陷阱）；
+   origin top left = 光标锚点惯用弹出方位，贴边翻转菜单误差 ≤3% 不可感 */
+@keyframes np-ctx-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.np-ctx .bp6-menu {
+  animation: np-ctx-in var(--np-dur-fast) var(--np-ease-out);
+  transform-origin: top left;
+}
+html.nofx-anim .np-ctx .bp6-menu {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-ctx .bp6-menu {
+    animation: none;
+  }
 }
 /* 子菜单 Popover 外壳退场（外壳底色/描边全交给玻璃 .bp6-menu 本体） */
 .bp6-popover.np-ctx-pop {
@@ -1346,6 +1384,39 @@ body > .np-rfloat {
    收缩到此为止不再压扁 */
 .bp6-button {
   white-space: nowrap;
+}
+/* 按钮与菜单项动效（2026-12-10 动效整体优化 P0）：悬停底色/文字色平滑过渡
+   （覆盖全部 Blueprint Button 用点 = 顶栏/窗格导航栏/对话框页脚/NpSelect
+   触发钮/分段 chip）+ 按压微缩反馈（transform 仅 :active 瞬时施加，合成器
+   层无回流）；菜单项（右键菜单/下拉项）hover 染底同步平滑。nofx-anim 与
+   prefers-reduced-motion 同守卫（性能模式装饰性过渡直切） */
+.bp6-button {
+  transition:
+    background-color var(--np-dur-fast) ease,
+    color var(--np-dur-fast) ease,
+    transform var(--np-dur-fast) ease;
+}
+.bp6-button:not(:disabled):active {
+  transform: scale(0.96);
+}
+.bp6-menu-item {
+  transition: background-color var(--np-dur-fast) ease;
+}
+html.nofx-anim .bp6-button,
+html.nofx-anim .bp6-menu-item {
+  transition: none;
+}
+html.nofx-anim .bp6-button:not(:disabled):active {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp6-button,
+  .bp6-menu-item {
+    transition: none;
+  }
+  .bp6-button:not(:disabled):active {
+    transform: none;
+  }
 }
 /* 主题切换圆形扩散（2026-10-15 定案）：View Transitions 承载浅/深切换，
    关闭默认交叉淡化，clip-path 圆形揭示动画在 stores/settings 的
@@ -2450,6 +2521,20 @@ body.np-col-resizing .np-menued-grip::after {
 }
 .np-tree-chev.open {
   color: var(--np-fg);
+}
+/* chevron 旋转过渡（2026-12-10 动效整体优化 P0）：展开/收起箭头平滑转正
+   （旧版 rotate 90deg 瞬时跳变）；树行本体不加高度动画——虚拟化扁平列表
+   即挂即卸，FLIP 测量风险大于收益（§4.12 定案） */
+.np-tree-chev svg {
+  transition: transform var(--np-dur-fast) var(--np-ease-out);
+}
+html.nofx-anim .np-tree-chev svg {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-tree-chev svg {
+    transition: none;
+  }
 }
 .np-tree-chev.open svg {
   transform: rotate(90deg);
@@ -4438,6 +4523,29 @@ html.bp6-dark .np-accent-dot {
 .np-tab:hover {
   background: var(--np-hover);
 }
+/* 标签动效（2026-12-10 动效整体优化 P0）：hover/激活底色与文字色平滑过渡
+   + 关闭钮淡显平滑；标签参与重排拖拽时引擎行内 transition 接管（transform），
+   与本过渡无冲突 */
+.np-tab {
+  transition:
+    background-color var(--np-dur-fast) ease,
+    color var(--np-dur-fast) ease;
+}
+.np-tab-close {
+  transition:
+    opacity var(--np-dur-fast) ease,
+    color var(--np-dur-fast) ease;
+}
+html.nofx-anim .np-tab,
+html.nofx-anim .np-tab-close {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-tab,
+  .np-tab-close {
+    transition: none;
+  }
+}
 /* 标签指针拖拽（2026-11-27 重写替代 HTML5 dnd）：源标签半透明、落位上缘
    accent 指示线、跨窗格目标标签条整体描边 */
 .np-tabbar-cross {
@@ -4570,6 +4678,29 @@ body.np-col-resizing * {
   scrollbar-gutter: stable;
   padding: 0 4px 6px;
 }
+/* 目录硬切换进场（2026-12-10 动效整体优化 P0）：换目录/排序/过滤时整表轻
+   淡入 + 微下落示意内容已换。触发由 FileList 在硬切换分支行内重启动画
+   （none→reflow→复位，挂载/切标签/软刷新不重播——watcher 自动刷新与手动
+   刷新不打断，2026-12-10 剪切态刷新口径同守卫）；行随滚动挂卸不加动画
+   （虚拟化高频路径，§4.12 定案）。守卫须 !important 压过行内 animation */
+@keyframes np-list-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+html.nofx-anim .np-rows {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-rows {
+    animation: none !important;
+  }
+}
 /* 仅当详情列在窄窗格中真正放不下时才启用横向滚动（窗格列表 / 全盘搜索列表同款） */
 .np-rows.np-scroll-x,
 .np-gsearch-list.np-scroll-x {
@@ -4667,6 +4798,12 @@ body.np-col-resizing * {
   user-select: none;
   /* 行内容（如图标格）超出虚拟行高时裁在本行内，不与下一行互相叠压 */
   overflow: hidden;
+  /* 悬停/选中/拖放落点底色与选中文字色平滑过渡（2026-12-10 动效整体优化
+     P0）。列表为虚拟滚动只渲染可见行，行级过渡成本可忽略；排序拖拽会话中
+     引擎在行上另行行内下发 transform transition，届时接管本属性无冲突 */
+  transition:
+    background-color var(--np-dur-fast) ease,
+    color var(--np-dur-fast) ease;
 }
 /* 注意：状态底色必须用 background-color 长写——background 简写会把
    background-clip: padding-box 重置回 border-box，选中行就会重新粘连铺满 */
@@ -4676,6 +4813,15 @@ body.np-col-resizing * {
 .np-row.is-sel {
   background-color: var(--np-sel);
   color: var(--np-accent);
+}
+/* 行过渡守卫（2026-12-10 动效整体优化）：性能模式与系统减弱动效下直切 */
+html.nofx-anim .np-row {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-row {
+    transition: none;
+  }
 }
 .np-name {
   flex: 0 1 auto;

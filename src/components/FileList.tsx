@@ -730,6 +730,17 @@ export function FileList({
       setPages(new Map());
       setTotal(0);
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
+      // 目录硬切换进场动效（2026-12-10 动效整体优化 P0）：换目录/排序/过滤时
+      // 整表轻淡入示意内容已换；软刷新（watcher 自动/手动刷新钮）走 soft 分支
+      // 不重播不打断。重播用行内样式 none→reflow→复位（className 由 React
+      // diff 管理，行内不参与 diff 可靠存续）；html.nofx-anim 与系统减弱动效在
+      // CSS 侧以 !important 禁用（index.css .np-rows 段）
+      const rowsFx = scrollRef.current;
+      if (rowsFx) {
+        rowsFx.style.animation = "none";
+        void rowsFx.offsetWidth;
+        rowsFx.style.animation = "np-list-in var(--np-dur-med) var(--np-ease-out)";
+      }
     }
     setLoaded(false);
     setError(null);

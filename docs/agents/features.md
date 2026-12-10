@@ -809,3 +809,41 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 7. **单窗格临时放大**：工具栏新窗格工具 `zoomPane`（功能库「窗格」组，仅工具栏能力位）+ 双击标签条空白处 + **Ctrl+M（同日用户需求补快捷键，M = Maximize 助记，再按还原；TOOL_KBD 键帽/shortcuts `pane-zoom` 条目/keyboard.test 对齐）**；`ui.zoomPaneId` 驱动 `.np-pane-zoom`（DOM 原位 fixed 铺满整窗，组件不重挂，列表/选中/滚动全保；z 80 压顶栏，portal 弹层仍在其上）；还原 = Esc（keyboard Esc 链置于预览关闭/交换取消之后，shortcuts `pane-zoom-close` 条目 + keyboard.test 对齐）/ Ctrl+M 再按 / 再点工具钮 / 导航栏尾端还原钮（放大态才出现）；窗格关闭时组件卸载清理全局态。
 
 **验证**：vitest 848 / cargo 490 / clippy -D warnings / tsc --strict / npm build 全绿。
+
+### 13.7 动效整体优化批（2026-12-10 用户需求「对动效进行整体优化」，P0→P3 四轮推进）
+
+**范围**：全应用装饰性动效补课。基建先行（motion token 单源 + 双守卫纪律），
+按感知优先级 P0（高频核心面）→ P1（浮层反馈面）→ P2（二级页面与数据展示）
+→ P3（锦上添花）分轮提交，规范定案见 ui-standards §4.12（明令禁止清单同在）。
+
+**P0（高频核心面，2026-12-10）**：
+
+1. **motion token**：index.css `:root` 新增五枚——`--np-dur-fast: 0.15s` /
+   `--np-dur-med: 0.18s` / `--np-dur-slow: 0.26s` + `--np-ease-std` /
+   `--np-ease-out`；新增装饰性动效一律引用，存量九种裸时长口径不回改。
+2. **按钮/菜单项动效**：全局 `.bp6-button` hover 底色/文字色 0.15s 平滑 +
+   `:active` 按压 scale(0.96)（覆盖顶栏/窗格导航栏/对话框页脚/NpSelect 触发
+   钮/分段 chip 全部 Blueprint Button 用点）；`.bp6-menu-item` hover 染底平滑
+   （右键菜单/NpSelect 下拉项通用）；nofx-anim 与 prefers-reduced-motion
+   双守卫。
+3. **文件行 hover/选中过渡**：`.np-row` 补 background-color/color 0.15s
+   （虚拟滚动只渲染可见行成本可忽略；排序拖拽会话引擎行内 transition 接管
+   无冲突）；is-drop 拖放落点淡染同享平滑。
+4. **目录硬切换进场**：`.np-rows` keyframes `np-list-in`（opacity 0.35→1 +
+   translateY(5px→0)，0.18s ease-out）；FileList 加载 effect **硬切换分支**
+   行内重播（none→reflow→复位，行内样式不经 React className diff 可靠存续）——
+   换目录/换排序/过滤切换播；挂载/切标签/软刷新（watcher 自动/手动刷新钮）
+   不重播不打断（同 2026-12-10 剪切态刷新不打断口径）；nofx/reduced-motion
+   守卫 `!important` 压行内。cssClasses 白名单收 `np-list-in`（keyframe 名
+   非 DOM 类，新成员注释理由）。
+5. **标签条动效**：`.np-tab` hover/激活底色与文字色 0.15s + `.np-tab-close`
+   关闭钮淡显平滑。
+6. **树 chevron 旋转**：`.np-tree-chev svg` transform 0.15s ease-out（旧版
+   rotate(90deg) 瞬时跳变）；树行不加高度动画（§4.12 禁止②）。
+7. **右键菜单入场**：`np-ctx-in`（opacity + scale 0.97→1，0.15s ease-out，
+   origin top left）挂 `.np-ctx .bp6-menu` 霜面**本体**——同元素 transform+blur
+   采样正常，挂祖先 `.np-ctx` 即 glasswin 组隔离白雾陷阱（§4.12 glasswin
+   口径，新增玻璃浮层入场照抄）。
+
+**验证**：vitest 889 / npm build 全绿（本轮仅前端 CSS+FileList 触发点；
+新增 motion token 五枚，零新增依赖）。

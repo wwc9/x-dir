@@ -322,3 +322,39 @@ index.css `.np-rfloat` 段；新排序站点一律复用引擎，禁止再手写
   注入 + 真站点 CSS，工作区根起静态服务后逐场景测胶囊出生位/插槽跟手/
   滚动补偿/混轴命中，`tools/_rebuild-harness.py` 重生成）。窗格交换
   （拖拽工作区互换）与日历格子改期属「移动/交换」非列表排序，不在本条内。
+
+### 4.12 动效统一规范（motion token，2026-12-10 动效整体优化定案）
+
+全应用装饰性动效单源规范：时长/缓动一律引用 index.css `:root` motion token，
+禁止裸时长/裸缓动；每个新增装饰性动效必须带双守卫。
+
+- **token：三档时长 + 两档缓动（:root，2026-12-10）**：`--np-dur-fast: 0.15s`
+  （hover/微反馈，对齐既有 .np-select 0.15s 口径）/ `--np-dur-med: 0.18s`
+  （控件切换，对齐 np-seg 滑块）/ `--np-dur-slow: 0.26s`（进出场/页面级，
+  对齐 np-pane-enter）；`--np-ease-std: cubic-bezier(0.4,0,0.2,1)`（常规）/
+  `--np-ease-out: cubic-bezier(0.2,0,0,1)`（进出场，与 reorderAnim 引擎同源）。
+  hover 过渡缓动用关键字 ease（与存量 hover 过渡同语）。2026-12-10 前的存量
+  裸时长（0.12s–0.32s 九种口径）不强制回改，新增/触及时收敛到 token。
+- **固定双守卫**：每个新增装饰性动效（transition/animation）必须同步两条
+  禁用规则——`html.nofx-anim …`（性能模式总闸，settings.fxAnim 驱动根类）
+  与 `@media (prefers-reduced-motion: reduce)`（系统减弱动效）。功能性指示
+  （进度扫光/呼吸点/spin/进度条 width）不在禁用之列（§12.8 口径）；行内
+  下发的动画（如 np-list-in 重播）守卫需 `!important` 压过行内样式。
+- **glasswin 采样陷阱**：backdrop-filter 元素只能以「同元素」身份参与
+  transform/opacity 动画（同元素采样正常 = Blueprint Popover transition
+  容器/弹窗 translateZ(0) 同模式）；挂在被动画的祖先内即组隔离白雾（§4.10
+  Dialog blur 陷阱）。右键菜单入场 `np-ctx-in` 挂 `.np-ctx .bp6-menu` 霜面
+  本体即此口径，新增玻璃浮层入场动画照抄。
+- **性能口径**：列表/滚动高频路径只准 transform/opacity 合成层动画（§2 铁律
+  2/3）；背景色/文字色过渡只允许低频状态翻转面（行 hover/选中、按钮、标签、
+  菜单项）。
+- **明令禁止（2026-12-10 定案，动效方案审查结论）**：① 虚拟滚动文件行随
+  滚动挂卸不加动画（高频路径扰目 + 合成层压力）；② 导航树不加展开高度动画
+  （虚拟化扁平列表 FLIP 风险大于收益，chevron 旋转过渡已表达）；③ glasswin
+  下对话框本体进出场不加动画（`.np-dialog` transition:none 是 backdrop-filter
+  白雾 bug 的既定规避，§4.10）；④ 顶栏渐进收纳 display:none 不加过渡
+  （宽度驱动的连续过程，动起来反而乱）。
+- **P0 落地清单（2026-12-10）**：按钮/菜单项 hover 平滑 + 按压 scale(0.96)、
+  文件行 hover/选中过渡、目录硬切换进场 `np-list-in`（FileList 硬切换分支
+  行内重播，挂载/软刷新不重播）、窗格标签 hover/关闭钮过渡、树 chevron
+  旋转、右键菜单入场 `np-ctx-in`；P1/P2/P3 批次落地后补记于此。

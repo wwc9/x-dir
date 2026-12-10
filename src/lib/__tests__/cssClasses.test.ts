@@ -20,6 +20,10 @@ const ALLOWLIST = new Set<string>([
   // 裁决进编辑态），详情/网格/图标三视图共用 nameEl 挂类，置顶图钉与名称列
   // 空白不在命中区；不参与样式
   "np-namearea",
+  // np-list-in（2026-12-10）：keyframe 名非 DOM 类（FileList 目录硬切换进场
+  // 动效，行内 animation 字符串引用 index.css @keyframes np-list-in；挂载类
+  // 仍是既有 .np-rows，无新类）；不参与样式
+  "np-list-in",
 ]);
 
 function walk(dir: string, out: string[] = []): string[] {
