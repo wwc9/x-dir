@@ -118,6 +118,9 @@ import { useDrives } from "../stores/drives";
 const freeCache = new Map<string, number>();
 /** 磁盘可用空间缓存上限：长会话不无界增长（LRU 淘汰，Map 保持插入序） */
 const FREE_CACHE_MAX = 200;
+/** 单击改名延迟 = Win32 ListView 同款：名称区松开等双击窗过去再进编辑态
+ *  （Windows GetDoubleClickTime 出厂默认 500ms），双击永远优先开项 */
+const RENAME_DELAY_MS = 500;
 /** 颜色标记选项（键 = index.css --np-tag-* token） */
 const TAG_COLORS: { key: TagColor; label: string }[] = [
   { key: "red", label: t("红") },
@@ -466,6 +469,17 @@ export function FileList({
     width: number;
     height: number;
   } | null>(null);
+  // 单击改名延迟裁决（2026-12-10 二轮，用户反馈「当前的效果和双击有重叠，
+  // 双击文件夹会失败」）：Win32 ListView 同款——名称区松开不立即进编辑态，
+  // 等双击窗（RENAME_DELAY_MS）内无后续按下才进；窗内任何按下（双击第二下/
+  // 点他行/框选起手）与 dblclick 一律取消，双击永远优先开项
+  const renameTimerRef = useRef<number | null>(null);
+  const cancelPendingRename = () => {
+    if (renameTimerRef.current !== null) {
+      window.clearTimeout(renameTimerRef.current);
+      renameTimerRef.current = null;
+    }
+  };
   // V3 OLE 拖拽落点高亮：Rust DragOver 推送的 CSS 点落在本列表矩形内。
   // 点压在本列表的文件夹行上 = 投放目标改为该文件夹（§7.4）：行级 is-drop
   // 高亮取代整表高亮；rowDropDest 判定见 lib/hitTest（单测锁定）
@@ -1015,6 +1029,18 @@ export function FileList({
     virtualizer.scrollToIndex(Math.floor(idx / perRow), { align: "center" });
   }, [entries, virtualizer, perRow]);
 
+  // 未决单击改名的生命周期清理：换目录/卸载丢弃计时器（路径已变编辑目标
+  // 失效）；编辑态被其他入口（F2/右键/新建文件夹行内改名）接管时同样撤销
+  useEffect(
+    () => () => {
+      if (renameTimerRef.current !== null) window.clearTimeout(renameTimerRef.current);
+    },
+    [path],
+  );
+  useEffect(() => {
+    if (editing !== null) cancelPendingRename();
+  }, [editing]);
+
   // 滚动分页：按需补齐可见页（铁律 1/3）。依赖含 pages：软刷新会先丢弃
   // 第 0 页以外的旧页，可视窗落在被丢弃页时靠本 effect 重新拉取
   const firstIdx = rows.length ? rows[0].index * perRow : 0;
@@ -1254,6 +1280,8 @@ export function FileList({
    *  多选、未选中先单选；左键 = 未选项/带 Ctrl·Shift 立即改选，已选项裸按不动
    *  选中（多选整体可拖），收敛与否交给 armRowDrag 的「待定单击」裁决 */
   function rowMouseDown(e: React.MouseEvent, entry: FileEntry) {
+    // 任何行内按下都撤销未决单击改名（双击第二下/改点他行——双击窗内改名让位）
+    cancelPendingRename();
     // 重命名输入框内按下：完全交给浏览器原生 caret 定位/拖选——改选与 armRowDrag
     // 都不适用（armed 拖拽会把框内拖选文字劫持成 OLE 文件拖动）
     if ((e.target as HTMLElement).closest(".np-rename")) return;
@@ -1281,7 +1309,9 @@ export function FileList({
    *  路径在触发时刻解析：拖已选集合或该行。Explorer 惯例（2026-11-01 修复多选
    *  拖动丢选中）：裸按在已选项上 = 「待定单击」——mousedown 不改选中，成拖则
    *  整组带走，原地松开（未成拖）才收敛为单选；松开裁决加单击改名（2026-12-10
-   *  用户需求，features.md §2.11）：命中名称区且非双击第二下 = 进编辑态。 */
+   *  用户需求，features.md §2.11）：命中名称区且非双击第二下 = 起延迟计时器，
+   *  双击窗（RENAME_DELAY_MS）无后续按下才进编辑态（Win32 ListView 同款，
+   *  双击永远优先开项——二轮用户反馈「双击文件夹会失败」修正）。 */
   function armRowDrag(e: React.MouseEvent, entry: FileEntry) {
     if (e.button !== 0) return;
     // 哨兵行不可拖出（盘符/回收站 $R 记录）：startDrag 会把 "C:\" /
@@ -1318,10 +1348,18 @@ export function FileList({
       cleanup();
       if (!started && pendingClick) {
         clickSelect(e, entry);
-        // 按住拖出（≥5px）已在 started 分支走 OLE 拖拽不进改名；原地松开才到
-        // 这——按住未松期间编辑态不启动（用户口径「鼠标按住就不进入重命名」），
-        // 松开且名区命中才进
-        if (onNameArea && clickSeq <= 1) usePanes.getState().setEditing(tabId, entry.path);
+        // 单击改名延迟裁决（Win32 ListView 同款，2026-12-10 二轮用户反馈
+        // 「和双击有重叠，双击文件夹会失败」）：名称区松开不立即进编辑态，
+        // 等 RENAME_DELAY_MS 双击窗内无后续按下才进——双击的第二下 mousedown
+        // 取消计时器、dblclick 兜底取消，双击永远优先开项；detail>1（双击
+        // 第二下松开）直接不起计时器。按住拖出（≥5px）已在 started 分支走
+        // OLE 拖拽不进裁决，按住未松期间编辑态同样不启动
+        if (onNameArea && clickSeq <= 1) {
+          renameTimerRef.current = window.setTimeout(() => {
+            renameTimerRef.current = null;
+            usePanes.getState().setEditing(tabId, entry.path);
+          }, RENAME_DELAY_MS);
+        }
       }
     };
     const cleanup = () => {
@@ -1344,6 +1382,7 @@ export function FileList({
     // 空白按下时若重命名进行中：先主动失焦提交——下方 preventDefault 会拦掉
     // 浏览器默认的焦点转移，onBlur 不触发，重命名模式就退不出去
     sc.querySelector<HTMLInputElement>(".np-rename")?.blur();
+    cancelPendingRename(); // 空白起手框选同样让位双击窗内的未决单击改名
     e.preventDefault();
     const inner = innerRef.current?.getBoundingClientRect();
     if (!inner) return;
@@ -2804,9 +2843,11 @@ export function FileList({
                         style={{ width: "fit-content" }}
                         onMouseDown={(e) => rowMouseDown(e, entry)}
                         onDoubleClick={(e) => {
-                          // 框内双击 = 选词，不冒泡成「打开该项」；单击名区已进
-                          // 编辑态时输入框替换了名称渲染，双击事件落到行的公共
-                          // 祖先——同守卫不开项（防改名起手后误打开）
+                          // 双击 = 开项；先撤销未决单击改名（两次点击落在不同
+                          // 节点时浏览器会重置 detail 计数，dblclick 兜底取消）
+                          cancelPendingRename();
+                          // 框内双击 = 选词，不冒泡成「打开该项」；编辑态中双
+                          // 击落到行的公共祖先——同守卫不开项
                           if (
                             !(e.target as HTMLElement).closest(".np-rename") &&
                             !editingThis
@@ -2929,9 +2970,11 @@ export function FileList({
                         style={{ width: cellW, flex: "0 0 auto" }}
                         onMouseDown={(e) => rowMouseDown(e, entry)}
                         onDoubleClick={(e) => {
-                          // 框内双击 = 选词，不冒泡成「打开该项」；单击名区已进
-                          // 编辑态时输入框替换了名称渲染，双击事件落到行的公共
-                          // 祖先——同守卫不开项（防改名起手后误打开）
+                          // 双击 = 开项；先撤销未决单击改名（两次点击落在不同
+                          // 节点时浏览器会重置 detail 计数，dblclick 兜底取消）
+                          cancelPendingRename();
+                          // 框内双击 = 选词，不冒泡成「打开该项」；编辑态中双
+                          // 击落到行的公共祖先——同守卫不开项
                           if (
                             !(e.target as HTMLElement).closest(".np-rename") &&
                             !editingThis
@@ -2975,9 +3018,11 @@ export function FileList({
                       style={{ width: cellW, flex: "0 0 auto" }}
                       onMouseDown={(e) => rowMouseDown(e, entry)}
                       onDoubleClick={(e) => {
-                        // 框内双击 = 选词，不冒泡成「打开该项」；单击名区已进
-                        // 编辑态时输入框替换了名称渲染，双击事件落到行的公共
-                        // 祖先——同守卫不开项（防改名起手后误打开）
+                        // 双击 = 开项；先撤销未决单击改名（两次点击落在不同
+                        // 节点时浏览器会重置 detail 计数，dblclick 兜底取消）
+                        cancelPendingRename();
+                        // 框内双击 = 选词，不冒泡成「打开该项」；编辑态中双
+                        // 击落到行的公共祖先——同守卫不开项
                         if (
                           !(e.target as HTMLElement).closest(".np-rename") &&
                           !editingThis
