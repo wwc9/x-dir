@@ -369,7 +369,97 @@ pub fn cloud_roots() -> Vec<CloudRootInfo> {
             push_unique(&mut out, &mut seen, None, &s);
         }
     }
+    // 坚果云（2026-12-10 用户需求「再适配坚果云」）：云桥模式走同一 cldflt
+    // 驱动（占位属性位与 OneDrive 同构），同步根配置在
+    // %APPDATA%\Nutstore\config\UsersMap.json —— cachePath + users[<账号>] = 同步
+    // 根目录（账号 ID 为子目录名，多账号每账号一根）。未装客户端/JSON 失效 =
+    // 空跳过。显示名固定「坚果云」（同步根目录名是账号 ID 无意义）；多账号
+    // 以「坚果云 - 账号ID」区分
+    let nutstore = nutstore_roots();
+    for (id, folder) in &nutstore {
+        let key = folder.to_lowercase();
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
+        out.push(CloudRootInfo {
+            name: if nutstore.len() > 1 {
+                format!("坚果云 - {id}")
+            } else {
+                "坚果云".to_string()
+            },
+            path: folder.clone(),
+        });
+    }
     out
+}
+
+/// 坚果云同步根清单：%APPDATA%\Nutstore\config\UsersMap.json 解析
+/// （{"cachePath": "...", "users": {"账号": "ID"}}）→ (账号ID, cachePath\ID)
+/// 逐账号；JSON 解析纯函数配测试
+fn nutstore_roots() -> Vec<(String, String)> {
+    let Ok(appdata) = std::env::var("APPDATA") else {
+        return Vec::new();
+    };
+    let map_path = std::path::Path::new(&appdata)
+        .join("Nutstore")
+        .join("config")
+        .join("UsersMap.json");
+    let Ok(text) = std::fs::read_to_string(map_path) else {
+        return Vec::new();
+    };
+    nutstore_roots_from_json(&text)
+        .into_iter()
+        .filter(|(_, p)| Path::new(p).is_dir())
+        .collect()
+}
+
+fn nutstore_roots_from_json(text: &str) -> Vec<(String, String)> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
+    let Some(cache_path) = v.get("cachePath").and_then(|x| x.as_str()) else {
+        return Vec::new();
+    };
+    let Some(users) = v.get("users").and_then(|x| x.as_object()) else {
+        return Vec::new();
+    };
+    users
+        .values()
+        .filter_map(|id| id.as_str())
+        .map(|id| (id.to_string(), format!("{cache_path}\\{id}")))
+        .collect()
+}
+
+#[cfg(test)]
+mod nutstore_tests {
+    use super::*;
+
+    #[test]
+    fn nutstore_json_parses_sync_roots() {
+        // 真机 UsersMap.json 形态
+        let text = r#"{"activeUser":"w-wc@foxmail.com","cachePath":"C:\\Users\\PRIME\\Nutstore","useNewMirrorName":true,"users":{"w-wc@foxmail.com":"1"}}"#;
+        assert_eq!(
+            nutstore_roots_from_json(text),
+            vec![("1".to_string(), r"C:\Users\PRIME\Nutstore\1".to_string())]
+        );
+    }
+
+    #[test]
+    fn nutstore_json_multi_account_and_failures() {
+        let multi = r#"{"cachePath":"C:\\ns","users":{"a@x.com":"11","b@y.com":"22"}}"#;
+        assert_eq!(
+            nutstore_roots_from_json(multi),
+            vec![
+                ("11".to_string(), r"C:\ns\11".to_string()),
+                ("22".to_string(), r"C:\ns\22".to_string())
+            ]
+        );
+        // 缺键/坏 JSON/非对象 = 空清单（未装客户端常态）
+        assert!(nutstore_roots_from_json("{}").is_empty());
+        assert!(nutstore_roots_from_json("not json").is_empty());
+        assert!(nutstore_roots_from_json(r#"{"cachePath":"C:\\ns"}"#).is_empty());
+    }
 }
 
 #[cfg(test)]

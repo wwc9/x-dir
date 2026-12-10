@@ -12,6 +12,7 @@ pub const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 pub const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 pub const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+#[allow(dead_code)] // 备查：占位目录 archive 位在剥离视图不参与判别（三轮改 ReadOnly 判别）
 pub const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
 #[allow(dead_code)] // 备查：传统 HSM 离线占位
 pub const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
@@ -37,12 +38,14 @@ pub enum CloudState {
 /// 目录（2026-12-10 二轮补，Explorer 对云根内文件夹同样标云）：**std 的属性
 /// 视图会剥离 reparse/sparse/pinned 等扩展位**（真机实测：powershell.exe 内
 /// P/Invoke 同 API 能看到占位文件夹 0x410，本进程只见 0x10——驱动按进程呈现，
-/// 机制未明但全天稳定），但 **Archive 位幸存且判别力成立**：云占位目录无
-/// Archive（真机 Apps/Pictures/附件/文档 = 0x10，Explorer 标云）、已落地目录
-/// 带 Archive（真机 谢娟 = 0x31 ReadOnly|Directory|Archive，Explorer 标本地
-/// 绿勾）→ 目录按 Archive 判别：有 = Local、无 = CloudOnly。普通 NTFS 目录
-/// 默认无 Archive，同样得 CloudOnly——展示层只在云根目录内渲染状态列，
-/// 云根外的误判不出窗（junction 目录同理）
+/// 机制未明但全天稳定）。目录判别三轮定案 = **ReadOnly 位**（三轮坚果云接入
+/// 时发现 Archive 判别被坚果云云桥推翻：坚果云占位目录 = Directory|Archive
+/// 剥后 0x30 无 ReadOnly，Explorer/坚果云客户端同标云；OneDrive 已落地目录
+/// = 0x31 ReadOnly|Directory|Archive，Explorer 标本地绿勾）→ 目录带
+/// ReadOnly = Local、无 = CloudOnly。普通 NTFS 目录默认无 ReadOnly，云根内
+/// 得 CloudOnly、云根外不渲染状态列误判不出窗（junction 目录同理）。已知
+/// 残差：坚果云「已全部下载」的目录与占位目录在本视图同形（同为 0x30），将
+/// 显示仅联机——与坚果云云桥客户端自身的云图标视觉一致
 pub fn cloud_state_of(raw: u32, is_dir: bool) -> Option<CloudState> {
     if raw
         & (FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
@@ -53,7 +56,7 @@ pub fn cloud_state_of(raw: u32, is_dir: bool) -> Option<CloudState> {
         return Some(CloudState::CloudOnly);
     }
     if is_dir {
-        return if raw & FILE_ATTRIBUTE_ARCHIVE != 0 {
+        return if raw & FILE_ATTRIBUTE_READONLY != 0 {
             Some(CloudState::Local)
         } else {
             Some(CloudState::CloudOnly)
@@ -308,6 +311,9 @@ mod tests {
         // 完整视图口径的文件夹两态（驱动按进程呈现，两种视图都要正确）
         assert_eq!(cloud_state_of(0x410, true), Some(CloudState::CloudOnly));
         assert_eq!(cloud_state_of(0x431, true), Some(CloudState::Local));
+        // 坚果云云桥占位文件夹（剥后）= Directory|Archive 0x30 无 ReadOnly
+        // （真机 cherry-studio/keepass/我的坚果云，Explorer/坚果云客户端同标云）
+        assert_eq!(cloud_state_of(0x30, true), Some(CloudState::CloudOnly));
         // 带 RECALL 位的目录按位优先命中 CloudOnly
         assert_eq!(cloud_state_of(0x401410, true), Some(CloudState::CloudOnly));
         // 传统 HSM 离线占位 = Offline 单独命中 CloudOnly
@@ -319,6 +325,22 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    #[ignore]
+    fn nut_raw_probe() {
+        let es = crate::fs::entry::scan_dir(r"C:\Users\PRIME\Nutstore\1").unwrap();
+        for e in es.iter() {
+            let m = std::fs::symlink_metadata(&e.path).unwrap();
+            use std::os::windows::fs::MetadataExt;
+            println!(
+                "RAW name=[{}] raw=0x{:06X} cloud={:?}",
+                e.name,
+                m.file_attributes(),
+                e.attrs.cloud_state
+            );
+        }
+    }
+
     fn junction_lists_as_directory() {
         // junction（reparse 目录）在列表中必须是文件夹身份（2026-11-27 审查
         // 修复：std is_dir() 对 reparse 恒 false，曾被渲染成「文件 0 B」且

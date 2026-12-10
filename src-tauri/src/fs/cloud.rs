@@ -96,3 +96,63 @@ mod tests {
         assert_eq!(cloud_state_from_status(0), None);
     }
 }
+
+#[cfg(test)]
+mod nut_probe_tmp {
+    use super::pw;
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+    #[test]
+    #[ignore]
+    fn nut_prop_probe() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        let base = r"C:\Users\PRIME\Nutstore\1";
+        let mut entries: Vec<super::FileEntry> = crate::fs::entry::scan_dir(base).unwrap();
+        // 保留 scan 启发式值打印 + enrich 后值打印
+        for e in entries.iter() {
+            println!(
+                "PRE  name=[{}] isDir={} cloud={:?}",
+                e.name, e.is_dir, e.attrs.cloud_state
+            );
+        }
+        super::enrich_file_cloud_states(&mut entries);
+        for e in entries.iter() {
+            println!(
+                "POST name=[{}] isDir={} cloud={:?}",
+                e.name, e.is_dir, e.attrs.cloud_state
+            );
+        }
+        use windows::Win32::Foundation::PROPERTYKEY;
+        use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
+        use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
+        use windows::core::PCWSTR;
+        let mut key = PROPERTYKEY::default();
+        let kn = pw("System.FilePlaceholderStatus");
+        unsafe { PSGetPropertyKeyFromName(PCWSTR::from_raw(kn.as_ptr()), &mut key) }.unwrap();
+        for name in [
+            r"C:\Users\PRIME\Nutstore\1\cherry-studio",
+            r"C:\Users\PRIME\Nutstore\1\我的坚果云",
+            r"C:\Users\PRIME\Nutstore\1",
+        ] {
+            let w = pw(name);
+            let item = match unsafe {
+                SHCreateItemFromParsingName::<
+                    windows::core::PCWSTR,
+                    Option<&windows::Win32::System::Com::IBindCtx>,
+                    IShellItem2,
+                >(PCWSTR::from_raw(w.as_ptr()), None)
+            } {
+                Ok(i) => i,
+                Err(e) => {
+                    println!("ITEMERR name=[{name}] hr=0x{:08X}", e.code().0);
+                    continue;
+                }
+            };
+            match unsafe { item.GetUInt32(&key) } {
+                Ok(v) => println!("PROP name=[{name}] status=0x{v:08X}"),
+                Err(e) => println!("GETERR name=[{name}] hr=0x{:08X}", e.code().0),
+            }
+        }
+    }
+}
