@@ -90,7 +90,7 @@ pub async fn list_dir(
             .unwrap_or_else(|p| p.into_inner())
             .clone();
         Ok(cache.with_entries(&path, |entries| {
-            build_page(
+            let mut page = build_page(
                 entries,
                 &sort,
                 &pinned,
@@ -99,7 +99,14 @@ pub async fn list_dir(
                 show_hidden,
                 offset,
                 limit,
-            )
+            );
+            // 云根目录内：shell 属性存储批量补全文件占位状态（本地可用等
+            // 剥离视图不可见的状态，2026-12-10；每页 ≤500 次 COM 级查询，
+            // spawn_blocking 内执行）
+            if crate::commands::drives::path_in_cloud_root(&path) {
+                crate::fs::cloud::enrich_file_cloud_states(&mut page.entries);
+            }
+            page
         }))
     })
     .await

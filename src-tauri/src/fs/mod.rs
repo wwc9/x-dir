@@ -1,6 +1,7 @@
 pub mod analyze;
 pub mod archive;
 pub mod cache;
+pub mod cloud;
 pub mod entry;
 pub mod filetools;
 pub mod listing;

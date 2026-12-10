@@ -319,6 +319,16 @@ fn account_keys(accounts: HKEY) -> Vec<String> {
     out
 }
 
+/// 路径是否位于任一云同步根之内（含根本身与子目录；小写折叠前缀匹配）。
+/// 云占位状态分页补全（fs::cloud）的开关判定
+pub fn path_in_cloud_root(path: &str) -> bool {
+    let p = path.to_lowercase();
+    cloud_roots().iter().any(|r| {
+        let rp = r.path.to_lowercase();
+        p == rp || p.starts_with(&format!("{rp}\\"))
+    })
+}
+
 pub fn cloud_roots() -> Vec<CloudRootInfo> {
     let mut out: Vec<CloudRootInfo> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
