@@ -86,13 +86,19 @@ impl IconStore {
     }
 }
 
-/// 图标缓存键：普通目录共享一份；盘符根与逐文件不同的类型按路径缓存
+/// 图标缓存键：普通目录共享一份；盘符根、云同步根与逐文件不同的类型按路径缓存
 pub fn icon_key(path: &str, is_dir: bool) -> String {
     if is_dir {
         // 盘符根（恰为 "X:\"，长度 3）有各自的图标，不能与普通目录共用 "dir" 键——
         // 否则首个被提取的盘符图标会污染全部目录（导航树定位功能踩坑）
         if path.len() == 3 && path.as_bytes()[1] == b':' {
             return format!("p:{path}");
+        }
+        // 云同步根本身（2026-12-10）：按提供商共享专属键（OneDrive/坚果云各一，
+        // 图标来自客户端 exe 真身提取，见 file_icon_png），不得混入 "dir"；
+        // 云根内的子目录仍是普通目录（真身提取为黄色文件夹）
+        if let Some(provider) = crate::commands::drives::cloud_root_exact(path) {
+            return format!("c:{provider}");
         }
         return "dir".to_string();
     }
@@ -230,6 +236,17 @@ pub fn file_icon_png(path: &str, is_dir: bool) -> Option<String> {
     if path == RECYCLE_BIN_PSEUDO {
         return recycle_bin_png();
     }
+    // 云同步根走客户端真身图标（2026-12-10 用户需求「onedrive 和坚果云的
+    // 图标要用真实的」）：同步根目录的 shell 提取只会拿到通用黄色文件夹
+    // （SHGFI_USEFILEATTRIBUTES 标准图标/SHGetFileInfo 不读云根的定制呈现），
+    // 改从已装客户端 exe（OneDrive.exe 蓝云 / NutstoreClient.exe 松果）提取；
+    // 提取失败回落下方标准目录链路
+    if is_dir
+        && let Some(provider) = crate::commands::drives::cloud_root_exact(path)
+        && let Some(png) = cloud_client_png(provider)
+    {
+        return Some(png);
+    }
     unsafe {
         let w = wide(path);
         let mut info = SHFILEINFOW::default();
@@ -275,6 +292,31 @@ unsafe fn hicon_to_png(icon: HICON) -> Option<Vec<u8>> {
         let _ = DeleteObject(HGDIOBJ(ii.hbmColor.0));
         let _ = DeleteObject(HGDIOBJ(ii.hbmMask.0));
         png
+    }
+}
+
+/// 云客户端真身图标（32×32）：提取提供商客户端 exe 的图标资源（OneDrive 蓝
+/// 云 / 坚果云松果）。exe 路径发现失败 = None（调用方回落标准目录图标）。
+/// 提取结果由调用方 icon_key 的提供商专属键（c:<provider>）LRU 缓存
+#[cfg(windows)]
+fn cloud_client_png(provider: &str) -> Option<String> {
+    let exe = crate::commands::drives::cloud_client_exe(provider)?;
+    unsafe {
+        let w = wide(exe.to_string_lossy().as_ref());
+        let mut info = SHFILEINFOW::default();
+        let ok = SHGetFileInfoW(
+            PCWSTR::from_raw(w.as_ptr()),
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            Some(std::ptr::from_mut(&mut info)),
+            std::mem::size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_LARGEICON,
+        );
+        if ok == 0 || info.hIcon.is_invalid() {
+            return None;
+        }
+        let png = hicon_to_png(info.hIcon);
+        let _ = DestroyIcon(info.hIcon);
+        png.map(|p| png_data_url(&p))
     }
 }
 

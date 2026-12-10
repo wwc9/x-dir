@@ -322,17 +322,14 @@ fn account_keys(accounts: HKEY) -> Vec<String> {
 /// 路径是否位于任一云同步根之内（含根本身与子目录；小写折叠前缀匹配）。
 /// 云占位状态分页补全（fs::cloud）的开关判定
 pub fn path_in_cloud_root(path: &str) -> bool {
-    let p = path.to_lowercase();
-    cloud_roots().iter().any(|r| {
-        let rp = r.path.to_lowercase();
-        p == rp || p.starts_with(&format!("{rp}\\"))
-    })
+    cloud_provider_of(path).is_some()
 }
 
-pub fn cloud_roots() -> Vec<CloudRootInfo> {
-    let mut out: Vec<CloudRootInfo> = Vec::new();
-    let mut seen: Vec<String> = Vec::new();
-    // 现役客户端：每账号一键，Personal 排前（Explorer 同序），其余保持枚举序
+/// 云根来源明细：(提供商, 可选显示名兜底, 同步根路径)。provider =
+/// "onedrive" | "nutstore"（真实图标提取按提供商定位客户端 exe）
+pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, String)> {
+    let mut out: Vec<(&'static str, Option<String>, String)> = Vec::new();
+    // 现役 OneDrive 客户端：每账号一键，Personal 排前（Explorer 同序），其余保持枚举序
     if let Some(accounts) = open_key("Software\\Microsoft\\OneDrive\\Accounts") {
         let mut keys = account_keys(accounts);
         keys.sort_by_key(|k| if k == "Personal" { 0u8 } else { 1u8 });
@@ -342,31 +339,31 @@ pub fn cloud_roots() -> Vec<CloudRootInfo> {
                 let display = reg_string_value(h, "DisplayName");
                 let _ = unsafe { RegCloseKey(h) };
                 if let Some(folder) = folder {
-                    push_unique(&mut out, &mut seen, display.as_deref(), &folder);
+                    out.push(("onedrive", display, folder));
                 }
             }
         }
         let _ = unsafe { RegCloseKey(accounts) };
     }
     // 旧版客户端兜底：SkyDrive 键（UserFolder 单值，无 DisplayName）
-    if out.is_empty()
+    if !out.iter().any(|(p, _, _)| *p == "onedrive")
         && let Some(h) = open_key("Software\\Microsoft\\Windows\\CurrentVersion\\SkyDrive")
     {
         let folder = reg_string_value(h, "UserFolder");
         let _ = unsafe { RegCloseKey(h) };
         if let Some(folder) = folder {
-            push_unique(&mut out, &mut seen, None, &folder);
+            out.push(("onedrive", None, folder));
         }
     }
     // 终兜底：SkyDrive 已知文件夹（注册表布局再变也有正确落点）
-    if out.is_empty()
+    if !out.iter().any(|(p, _, _)| *p == "onedrive")
         && let Ok(p) =
             unsafe { SHGetKnownFolderPath(&FOLDERID_SkyDrive, KNOWN_FOLDER_FLAG(0), None) }
     {
         let s = unsafe { p.to_string() }.unwrap_or_default();
         unsafe { CoTaskMemFree(Some(p.as_ptr().cast())) };
         if !s.is_empty() {
-            push_unique(&mut out, &mut seen, None, &s);
+            out.push(("onedrive", None, s));
         }
     }
     // 坚果云（2026-12-10 用户需求「再适配坚果云」）：云桥模式走同一 cldflt
@@ -377,26 +374,197 @@ pub fn cloud_roots() -> Vec<CloudRootInfo> {
     // 以「坚果云 - 账号ID」区分
     let nutstore = nutstore_roots();
     for (id, folder) in &nutstore {
-        let key = folder.to_lowercase();
-        if seen.contains(&key) {
-            continue;
-        }
-        seen.push(key);
-        out.push(CloudRootInfo {
-            name: if nutstore.len() > 1 {
-                format!("坚果云 - {id}")
-            } else {
-                "坚果云".to_string()
-            },
-            path: folder.clone(),
-        });
+        let name = if nutstore.len() > 1 {
+            format!("坚果云 - {id}")
+        } else {
+            "坚果云".to_string()
+        };
+        out.push(("nutstore", Some(name), folder.clone()));
     }
     out
 }
 
+pub fn cloud_roots() -> Vec<CloudRootInfo> {
+    let mut out: Vec<CloudRootInfo> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    // provider 不入 IPC 结构（CloudRootInfo 仅 name/path）；内部归属判定
+    // 走 cloud_provider_of（同源来源链）
+    for (_provider, display, folder) in cloud_roots_with_provider() {
+        if !Path::new(&folder).is_dir() {
+            continue;
+        }
+        push_unique(&mut out, &mut seen, display.as_deref(), &folder);
+    }
+    out
+}
+
+/// 路径是否**恰好为**某云同步根本身（小写折叠；子目录不算）。
+/// 真实图标提取（icons.rs）的客户端真身图标只用于根本身行/标签
+pub fn cloud_root_exact(path: &str) -> Option<&'static str> {
+    let p = path.to_lowercase();
+    cloud_roots_with_provider()
+        .into_iter()
+        .find(|(_, _, root)| p == root.to_lowercase())
+        .map(|(provider, _, _)| provider)
+}
+
+/// 路径所属云提供商（"onedrive" | "nutstore"），不在云根内 = None。
+/// 真实图标提取（icons.rs）按提供商定位客户端 exe
+pub fn cloud_provider_of(path: &str) -> Option<&'static str> {
+    let p = path.to_lowercase();
+    cloud_roots_with_provider()
+        .into_iter()
+        .rev()
+        .find(|(_, _, root)| {
+            let r = root.to_lowercase();
+            p == r || p.starts_with(&format!("{r}\\"))
+        })
+        .map(|(provider, _, _)| provider)
+}
+
+/// 云客户端可执行文件路径（真实图标提取的图标源，2026-12-10 用户需求
+/// 「onedrive 和坚果云的图标要用真实的」）：OneDrive = %LOCALAPPDATA%\
+/// Microsoft\OneDrive\OneDrive.exe（兜底 ProgramFiles 的 Microsoft OneDrive）；
+/// 坚果云 = %ProgramFiles%\Nutstore\bin-<版本>\NutstoreClient.exe 取版本最新。
+/// 发现结果进程级缓存（OnceLock per 提供商）；未装客户端 = None（提取回落
+/// 标准目录图标）
+pub fn cloud_client_exe(provider: &str) -> Option<std::path::PathBuf> {
+    static ONEDRIVE: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    static NUTSTORE: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    match provider {
+        "onedrive" => ONEDRIVE
+            .get_or_init(|| {
+                let la = std::env::var("LOCALAPPDATA").ok()?;
+                let pf = std::env::var("ProgramFiles").ok();
+                let pfx86 = std::env::var("ProgramFiles(x86)").ok();
+                onedrive_exe_candidates(&la, pf.as_deref(), pfx86.as_deref())
+                    .into_iter()
+                    .find(|p| p.is_file())
+            })
+            .clone(),
+        "nutstore" => NUTSTORE
+            .get_or_init(|| {
+                let pf = std::env::var("ProgramFiles").ok()?;
+                let pfx86 = std::env::var("ProgramFiles(x86)").ok();
+                nutstore_exe_candidates(&pf, pfx86.as_deref())
+                    .into_iter()
+                    .find(|p| p.is_file())
+            })
+            .clone(),
+        _ => None,
+    }
+}
+
+/// OneDrive 客户端 exe 候选（按优先级；纯函数配测试）。历史安装位置三代
+/// 并存于现网机器：per-user LOCALAPPDATA（旧默认）→ ProgramFiles（现默认，
+/// 真机实绩本机在此）→ ProgramFiles(x86)（旧 32 位安装器）
+fn onedrive_exe_candidates(
+    localappdata: &str,
+    pf: Option<&str>,
+    pfx86: Option<&str>,
+) -> Vec<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let mut out = vec![PathBuf::from(localappdata).join(r"Microsoft\OneDrive\OneDrive.exe")];
+    for root in [pf, pfx86].into_iter().flatten() {
+        out.push(PathBuf::from(root).join(r"Microsoft OneDrive\OneDrive.exe"));
+    }
+    out
+}
+
+/// 坚果云客户端 exe 候选：枚举 Nutstore\bin-<版本> 子目录按**语义版本**取
+/// 最新（点分段数值逐段比较——字典序会把 bin-7.10 排在 bin-7.9 前，实测踩坑）；
+/// 纯函数配测试
+fn nutstore_exe_candidates(pf: &str, pfx86: Option<&str>) -> Vec<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let mut out = Vec::new();
+    for root in [Some(pf.to_string()), pfx86.map(str::to_string)]
+        .into_iter()
+        .flatten()
+    {
+        let nut = PathBuf::from(&root).join("Nutstore");
+        let mut bins: Vec<(Vec<u32>, std::path::PathBuf)> = std::fs::read_dir(&nut)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| {
+                e.file_type().map(|t| t.is_dir()).unwrap_or(false)
+                    && e.file_name().to_string_lossy().starts_with("bin-")
+            })
+            .map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                (bin_version_key(&name), e.path())
+            })
+            .collect();
+        bins.sort_by_key(|(v, _)| v.clone());
+        if let Some((_, latest)) = bins.pop() {
+            out.push(latest.join("NutstoreClient.exe"));
+        }
+    }
+    out
+}
+
+/// bin-<版本> 目录名 → 语义版本键（点分段数值向量；不可解析段忽略）
+fn bin_version_key(dir_name: &str) -> Vec<u32> {
+    dir_name
+        .strip_prefix("bin-")
+        .map(|v| {
+            v.split('.')
+                .filter_map(|s| s.parse::<u32>().ok())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod client_exe_tests {
+    use super::*;
+
+    #[test]
+    fn onedrive_candidates_order() {
+        let c = onedrive_exe_candidates(
+            r"C:\Users\u\AppData\Local",
+            Some(r"C:\Program Files"),
+            Some(r"C:\Program Files (x86)"),
+        );
+        assert_eq!(
+            c,
+            vec![
+                std::path::PathBuf::from(
+                    r"C:\Users\u\AppData\Local\Microsoft\OneDrive\OneDrive.exe"
+                ),
+                std::path::PathBuf::from(r"C:\Program Files\Microsoft OneDrive\OneDrive.exe"),
+                std::path::PathBuf::from(r"C:\Program Files (x86)\Microsoft OneDrive\OneDrive.exe",),
+            ]
+        );
+    }
+
+    #[test]
+    fn nutstore_candidates_pick_latest_bin_dir() {
+        let tmp = std::env::temp_dir().join(format!("xdir-ns-{}", std::process::id()));
+        let nut = tmp.join("Nutstore");
+        std::fs::create_dir_all(nut.join("bin-7.2.12")).unwrap();
+        std::fs::create_dir_all(nut.join("bin-7.10.0")).unwrap();
+        std::fs::create_dir_all(nut.join("bin-7.9.9")).unwrap();
+        let c = nutstore_exe_candidates(tmp.to_str().unwrap(), None);
+        assert_eq!(
+            c,
+            vec![nut.join("bin-7.10.0").join("NutstoreClient.exe")],
+            "语义版本取最新（7.10.0 > 7.9.9 > 7.2.12；字典序会错排 7.10）"
+        );
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn bin_version_key_semantic() {
+        assert!(bin_version_key("bin-7.10.0") > bin_version_key("bin-7.9.9"));
+        assert!(bin_version_key("bin-7.2.12") < bin_version_key("bin-7.9.9"));
+        assert_eq!(bin_version_key("junk"), Vec::<u32>::new());
+    }
+}
+
 /// 坚果云同步根清单：%APPDATA%\Nutstore\config\UsersMap.json 解析
 /// （{"cachePath": "...", "users": {"账号": "ID"}}）→ (账号ID, cachePath\ID)
-/// 逐账号；JSON 解析纯函数配测试
+/// 逐账号；目录不存在的不收
 fn nutstore_roots() -> Vec<(String, String)> {
     let Ok(appdata) = std::env::var("APPDATA") else {
         return Vec::new();
