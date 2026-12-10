@@ -2826,8 +2826,9 @@ export function FileList({
                               <span className="np-cell-muted np-col-status">
                                 {entry.attrs.cloudState === "cloudOnly" ? (
                                   <>
-                                    {/* Cloud 字形撑格率高于 CircleCheck，降到 xs 档对齐三态视觉高度 */}
-                                    <AppIcon icon={Cloud} size={DENSITY.iconXs} colorVar="--np-icon-drive" />
+                                    {/* Cloud 字形扁宽（含描边外沿仅 67% 视框高，sm 档视觉高仅 9.3px），
+                                        升 lg(20) 档光学补偿至视觉高 ≈13px，对齐 CircleCheck(sm 外沿 ⌀12.8) 与徽章 13px 圆 */}
+                                    <AppIcon icon={Cloud} size={DENSITY.iconLg} colorVar="--np-icon-drive" />
                                     {statusTextVisible && t("仅联机")}
                                   </>
                                 ) : entry.attrs.cloudState === "local" ? (

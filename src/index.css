@@ -4616,11 +4616,12 @@ body.np-col-resizing * {
   font-size: var(--np-font-sm);
 }
 /* 云占位「始终保留」徽章（2026-12-10，对齐 Explorer 实心绿底白勾）：
-   圆形 success 底 + 白色勾线，与「本地可用」空心绿圈区分；14px 圆与
-   状态图标（iconSm/iconXs）视觉高度统一 */
+   圆形 success 底 + 白色勾线，与「本地可用」空心绿圈区分；13px 圆 =
+   CircleCheck(iconSm) 描边外沿 ⌀12.8 的光学等径（实心满格 vs 描边 92%），
+   三态视觉高度统一（Cloud 走 lg 档光学补偿，见 FileList 状态列注释） */
 .np-pin-badge {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   flex: 0 0 auto;
   border-radius: var(--np-radius-pill);
   background: var(--np-success);
