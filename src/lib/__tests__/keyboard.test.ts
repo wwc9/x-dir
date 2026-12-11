@@ -169,7 +169,7 @@ const FILE_A: FileEntry = {
   size: 1,
   mtimeMs: 0,
   ctimeMs: 0,
-  attrs: { hidden: false, system: false, readonly: false },
+  attrs: { hidden: false, system: false, readonly: false, shared: false },
   py: null,
 };
 

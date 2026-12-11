@@ -287,7 +287,7 @@ export async function createFolderInline(
     size: 0,
     mtimeMs: now,
     ctimeMs: now,
-    attrs: { hidden: false, system: false, readonly: false },
+    attrs: { hidden: false, system: false, readonly: false, shared: false },
     py: null,
   };
   const panes = usePanes.getState();

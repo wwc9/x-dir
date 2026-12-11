@@ -223,6 +223,7 @@ mod tests {
                 readonly: false,
                 cloud_state: None,
                 occupied: None,
+                shared: false,
             },
             py: None,
         }

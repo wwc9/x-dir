@@ -64,6 +64,7 @@ fn attrs_of(meta: &std::fs::Metadata, is_dir: bool) -> FileAttrs {
         // 占用锁定仅在云根分页 enrich 现查（fs::cloud::enrich_occupied_locks），
         // 扫描静态值恒 None
         occupied: None,
+        shared: false,
     }
 }
 
@@ -479,6 +480,7 @@ mod tests {
                 readonly: ro,
                 cloud_state: None,
                 occupied: None,
+                shared: false,
             },
         }
     }

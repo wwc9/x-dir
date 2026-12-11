@@ -183,6 +183,50 @@ pub fn enrich_occupied_locks(entries: &mut [FileEntry]) {
     }
 }
 
+/// 局域网共享标记批量补全（2026-12-11「一劳永逸包」2a，Explorer 同款共享
+/// 角标）：shell 属性存储 `System.IsShared`（SMB 共享文件夹 = true，OS 标准
+/// 属性零提供商依赖）。仅查目录（目录是共享主单元，文件共享罕见且省查询）；
+/// 查询失败静默 false。与 enrich 同款属性存储链路（FILE_READ_ATTRIBUTES 级
+/// 查询绝不触发按需水合）
+#[cfg(windows)]
+pub fn enrich_shared_marks(entries: &mut [FileEntry]) {
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
+    use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
+    use windows::core::PCWSTR;
+
+    com_mta();
+    static KEY: std::sync::OnceLock<PROPERTYKEY> = std::sync::OnceLock::new();
+    let key = *KEY.get_or_init(|| {
+        let name = pw("System.IsShared");
+        let mut k = PROPERTYKEY::default();
+        unsafe { PSGetPropertyKeyFromName(PCWSTR::from_raw(name.as_ptr()), &mut k) }
+            .expect("PSGetPropertyKeyFromName(System.IsShared)");
+        k
+    });
+    for e in entries.iter_mut() {
+        if !e.is_dir {
+            continue;
+        }
+        let w = pw(&e.path);
+        let shared = unsafe {
+            SHCreateItemFromParsingName::<
+                windows::core::PCWSTR,
+                Option<&windows::Win32::System::Com::IBindCtx>,
+                IShellItem2,
+            >(PCWSTR::from_raw(w.as_ptr()), None)
+            .ok()
+            .and_then(|item| item.GetBool(&key).ok())
+        };
+        e.attrs.shared = shared.is_some_and(|b| b.as_bool());
+    }
+}
+
+#[cfg(not(windows))]
+pub fn enrich_shared_marks(entries: &mut [FileEntry]) {
+    let _ = entries;
+}
+
 /// 云占位项 pin 状态设置（2026-12-10 用户需求「右键文件进行离线保存或者
 /// 释放空间」）：`pinned = true` 离线保存（PINNED——客户端立即开始下载并
 /// 常驻本地）、`false` 释放空间（UNPINNED——客户端将内容回收云端留占位）。

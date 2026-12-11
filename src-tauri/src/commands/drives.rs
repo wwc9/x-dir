@@ -3,6 +3,7 @@
 //! windows 0.62 说明：GetDriveTypeW 返回原始 u32（DRIVE_FIXED=3/REMOVABLE=2/CDROM=5），
 //! 缓冲区参数为 `Option<&mut [u16]>`，详见各调用处。
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Serialize;
@@ -829,9 +830,368 @@ mod nutstore_tests {
     }
 }
 
+/// 同步根全局状态（2026-12-11「一劳永逸包」4，Win11 面包屑「同步已完成」
+/// 同源通道）：同步根注册表 `StorageProviderStatusUISourceFactory`（进程外
+/// LocalServer32，按需拉起）→ `IStorageProviderStatusUISourceFactory::
+/// GetStatusUISource(syncrootid)` → `GetStatusUI` → ProviderStateLabel
+/// （提供商本地化文案如「同步已完成」）+ ProviderStateIcon（Uri）。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncRootStatus {
+    /// 提供商本地化状态文案（如「同步已完成」）
+    pub label: String,
+    /// 状态图标 data URL（Uri 为 file:/// 时直读转码；其他 scheme 不下发）
+    pub icon: Option<String>,
+}
+
+/// 同步根状态缓存条目：[时刻, 结果]
+#[cfg(windows)]
+type SyncStatusCacheEntry = (std::time::Instant, Option<SyncRootStatus>);
+
+#[cfg(windows)]
+static SYNC_STATUS_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<HashMap<String, SyncStatusCacheEntry>>,
+> = std::sync::OnceLock::new();
+
+/// 同步根注册表条目：本地路径、syncrootid（键名）、状态工厂 CLSID
+#[cfg(windows)]
+type SyncRootEntry = (String, String, windows::core::GUID);
+
+/// 枚举同步根注册表（HKLM SyncRootManager）：子键 UserSyncRoots 下各 SID
+/// 「值」的数据 = 本地路径，键名 = syncrootid，StorageProviderStatusUI
+/// SourceFactory 值 = 状态工厂 CLSID 串
+#[cfg(windows)]
+fn sync_root_entries() -> Vec<SyncRootEntry> {
+    use windows::Win32::System::Com::CLSIDFromString;
+    use windows::Win32::System::Registry::{
+        HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegEnumKeyExW,
+        RegEnumValueW, RegOpenKeyExW, RegQueryValueExW,
+    };
+    use windows::core::{PCWSTR, PWSTR};
+
+    let base = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\SyncRootManager";
+    let basew = pwstr(base);
+    let mut hbase = HKEY::default();
+    if unsafe {
+        RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            PCWSTR::from_raw(basew.as_ptr()),
+            None,
+            KEY_READ,
+            &mut hbase,
+        )
+    }
+    .is_err()
+    {
+        return Vec::new();
+    }
+    let mut out: Vec<SyncRootEntry> = Vec::new();
+    let mut idx = 0u32;
+    loop {
+        let mut name = [0u16; 512];
+        let mut len = name.len() as u32;
+        let status = unsafe {
+            RegEnumKeyExW(
+                hbase,
+                idx,
+                Some(PWSTR(name.as_mut_ptr())),
+                &mut len,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        if !status.is_ok() || len == 0 {
+            break;
+        }
+        idx += 1;
+        let root_id = String::from_utf16_lossy(&name[..len as usize]);
+        // 工厂 CLSID（键默认作用域下的具名值）
+        let fsub = pwstr(&root_id);
+        let mut hf = HKEY::default();
+        if unsafe {
+            RegOpenKeyExW(
+                hbase,
+                PCWSTR::from_raw(fsub.as_ptr()),
+                None,
+                KEY_READ,
+                &mut hf,
+            )
+        }
+        .is_err()
+        {
+            continue;
+        }
+        let fname = pwstr("StorageProviderStatusUISourceFactory");
+        let fpc = PCWSTR::from_raw(fname.as_ptr());
+        let mut ty = REG_VALUE_TYPE(0);
+        let mut n = 0u32;
+        let factory = if unsafe {
+            RegQueryValueExW(hf, fpc, None, Some(&mut ty), None, Some(&mut n))
+        }
+        .is_ok()
+            && ty == REG_SZ
+            && n > 0
+        {
+            let mut fbuf = vec![0u8; n as usize];
+            if unsafe {
+                RegQueryValueExW(hf, fpc, None, None, Some(fbuf.as_mut_ptr()), Some(&mut n))
+            }
+            .is_ok()
+            {
+                let units: Vec<u16> = fbuf[..n as usize]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                    .take_while(|&c| c != 0)
+                    .collect();
+                unsafe {
+                    CLSIDFromString(PCWSTR::from_raw(
+                        pwstr(String::from_utf16_lossy(&units).trim()).as_ptr(),
+                    ))
+                }
+                .ok()
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let _ = unsafe { RegCloseKey(hf) };
+        // 工厂 CLSID 解析失败：该根无状态 UI 通道，跳过
+        let Some(factory) = factory else { continue };
+        // UserSyncRoots：各 SID「值」的数据 = 本地路径（取第一个非空）
+        let usname = pwstr(&format!("{root_id}\\UserSyncRoots"));
+        let mut husr = HKEY::default();
+        if unsafe {
+            RegOpenKeyExW(
+                hbase,
+                PCWSTR::from_raw(usname.as_ptr()),
+                None,
+                KEY_READ,
+                &mut husr,
+            )
+        }
+        .is_err()
+        {
+            continue;
+        }
+        let mut path = String::new();
+        let mut vidx = 0u32;
+        loop {
+            let mut vname = [0u16; 128];
+            let mut vlen = vname.len() as u32;
+            let mut dty = 0u32;
+            let mut dn = 0u32;
+            let vs = unsafe {
+                RegEnumValueW(
+                    husr,
+                    vidx,
+                    Some(PWSTR(vname.as_mut_ptr())),
+                    &mut vlen,
+                    None,
+                    Some(&mut dty),
+                    None,
+                    Some(&mut dn),
+                )
+            };
+            if !vs.is_ok() {
+                break;
+            }
+            vidx += 1;
+            if dn == 0 || dty != REG_SZ.0 {
+                continue;
+            }
+            let mut dbuf = vec![0u8; dn as usize];
+            if unsafe {
+                RegQueryValueExW(
+                    husr,
+                    PCWSTR::from_raw(vname.as_ptr()),
+                    None,
+                    None,
+                    Some(dbuf.as_mut_ptr()),
+                    Some(&mut dn),
+                )
+            }
+            .is_ok()
+            {
+                let units: Vec<u16> = dbuf[..dn as usize]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                    .take_while(|&c| c != 0)
+                    .collect();
+                let p = String::from_utf16_lossy(&units);
+                if !p.is_empty() {
+                    path = p;
+                    break;
+                }
+            }
+        }
+        let _ = unsafe { RegCloseKey(husr) };
+        if path.is_empty() {
+            // 无本地路径的根（脱管/仅元数据）：无法做路径前缀路由，跳过
+            continue;
+        }
+        out.push((path, root_id, factory));
+    }
+    let _ = unsafe { RegCloseKey(hbase) };
+    out
+}
+
+#[cfg(not(windows))]
+fn sync_root_entries() -> Vec<(String, String, windows::core::GUID)> {
+    Vec::new()
+}
+
+/// 同步根状态进程级缓存（路径 → [时刻, 结果]；15s TTL——状态由提供商异步
+/// 推进，过短会频繁拉起进程外服务器）
+#[cfg(windows)]
+fn sync_status_cache() -> &'static std::sync::Mutex<HashMap<String, SyncStatusCacheEntry>> {
+    SYNC_STATUS_CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+}
+
+#[cfg(windows)]
+const SYNC_STATUS_TTL_SECS: u64 = 15;
+
+/// Uri（file:///C:/...）→ data URL（按扩展名给 mime；其他 scheme = None）。
+/// 百分号解码手工实现（零新依赖）
+#[cfg(windows)]
+fn uri_to_data_url(uri: &str) -> Option<String> {
+    let rest = uri.strip_prefix("file:///")?;
+    // %XX 解码 + '/' 还原
+    let bytes = rest.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = (bytes[i + 1] as char).to_digit(16)?;
+            let lo = (bytes[i + 2] as char).to_digit(16)?;
+            decoded.push((hi * 16 + lo) as u8);
+            i += 3;
+        } else {
+            decoded.push(bytes[i]);
+            i += 1;
+        }
+    }
+    let path = String::from_utf8(decoded).ok()?;
+    let mime = match path.rsplit('.').next()?.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "ico" => "image/x-icon",
+        "bmp" => "image/bmp",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        _ => return None,
+    };
+    let data = std::fs::read(crate::fs::path::to_extended(&path)).ok()?;
+    Some(format!(
+        "data:{mime};base64,{}",
+        crate::icons::b64_encode(&data)
+    ))
+}
+
+/// 同步根状态查询命令（前端面包屑芯片；同步根内路径返回提供商状态文案+
+/// 图标，非同步根 = None）。进程级 15s TTL 缓存（含 None，防反复拉起
+/// 进程外服务器）
+#[tauri::command]
+pub async fn get_sync_root_status(path: String) -> Result<Option<SyncRootStatus>, ()> {
+    let key = path.to_lowercase();
+    {
+        let cache = sync_status_cache()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if let Some((t0, hit)) = cache.get(&key)
+            && t0.elapsed().as_secs() < SYNC_STATUS_TTL_SECS
+        {
+            return Ok(hit.clone());
+        }
+    }
+    // 前缀找所属同步根（大小写折叠）
+    let entries = sync_root_entries();
+    let owned = entries
+        .iter()
+        .find(|(p, _, _)| {
+            let pl = p.to_lowercase();
+            let kl = key.as_str();
+            kl == pl || kl.starts_with(&format!("{pl}\\"))
+        })
+        .map(|(_, id, f)| (id.clone(), *f));
+    let Some((root_id, factory)) = owned else {
+        sync_status_cache()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(key, (std::time::Instant::now(), None));
+        return Ok(None);
+    };
+    // 进程外状态工厂（LocalServer32 按需拉起）→ 状态源 → 状态 UI
+    use windows::Storage::Provider::IStorageProviderStatusUISourceFactory;
+    use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, CoCreateInstance};
+    use windows::core::HSTRING;
+    crate::fs::cloud::com_mta();
+    let result: Option<SyncRootStatus> = (|| {
+        let factory: IStorageProviderStatusUISourceFactory =
+            unsafe { CoCreateInstance(&factory, None, CLSCTX_LOCAL_SERVER).ok()? };
+        let source = factory.GetStatusUISource(&HSTRING::from(&root_id)).ok()?;
+        let ui = source.GetStatusUI().ok()?;
+        let label = ui.ProviderStateLabel().ok()?.to_string();
+        let icon = ui
+            .ProviderStateIcon()
+            .ok()
+            .and_then(|u| u.ToString().ok())
+            .and_then(|s| uri_to_data_url(&s.to_string()));
+        Some(SyncRootStatus { label, icon })
+    })();
+    sync_status_cache()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .insert(key.clone(), (std::time::Instant::now(), result.clone()));
+    Ok(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 真机探针（临时）：同步根状态通道逐步定位
+    #[cfg(windows)]
+    #[test]
+    fn sync_root_status_probe_real_machine() {
+        use windows::Storage::Provider::IStorageProviderStatusUISourceFactory;
+        use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, CoCreateInstance};
+        use windows::core::HSTRING;
+        crate::fs::cloud::com_mta();
+        let entries = sync_root_entries();
+        for (path, id, factory) in &entries {
+            println!("root: {path} id={id} factory={factory:?}");
+        }
+        for (path, id, factory) in &entries {
+            let f: Result<IStorageProviderStatusUISourceFactory, _> =
+                unsafe { CoCreateInstance(factory, None, CLSCTX_LOCAL_SERVER) };
+            let Ok(f) = f else {
+                println!("{path}: 工厂 CoCreate 失败");
+                continue;
+            };
+            let src = f.GetStatusUISource(&HSTRING::from(id));
+            let Ok(src) = src else {
+                println!("{path}: GetStatusUISource 失败");
+                continue;
+            };
+            let ui = src.GetStatusUI();
+            let Ok(ui) = ui else {
+                println!("{path}: GetStatusUI 失败");
+                continue;
+            };
+            let label = ui.ProviderStateLabel().map(|l| l.to_string());
+            let icon = ui
+                .ProviderStateIcon()
+                .map(|u| u.ToString().map(|s| s.to_string()));
+            println!("{path}: label={label:?} icon={icon:?}");
+        }
+    }
 
     #[test]
     fn folder_name_is_explorer_parity_label() {
@@ -874,5 +1234,25 @@ mod tests {
         ];
         keys.sort_by_key(|k| if k == "Personal" { 0u8 } else { 1u8 });
         assert_eq!(keys, ["Personal", "Business1", "Business2"]);
+    }
+}
+
+#[cfg(test)]
+mod uri_tests {
+    use super::*;
+
+    #[test]
+    fn uri_to_data_url_real_icon() {
+        let uri = "file:///C:/Program%20Files/Nutstore/bin-7.2.12/Images/StatusUI/Synced.svg";
+        let rest = uri.strip_prefix("file:///").unwrap();
+        println!("rest = {rest}");
+        let read = std::fs::read(rest);
+        println!("direct read = {:?}", read.as_ref().map(|d| d.len()));
+        let read2 = std::fs::read(rest.replace("%20", " "));
+        println!("decoded read = {:?}", read2.as_ref().map(|d| d.len()));
+        let r = uri_to_data_url(uri);
+        println!("result = {:?}", r.as_ref().map(|s| s.len()));
+        assert!(r.is_some());
+        assert!(r.unwrap().starts_with("data:image/svg+xml"));
     }
 }

@@ -23,7 +23,7 @@ function entry(partial: Partial<FileEntry>): FileEntry {
     size: 1,
     mtimeMs: 1000,
     ctimeMs: 0,
-    attrs: { hidden: false, system: false, readonly: false },
+    attrs: { hidden: false, system: false, readonly: false, shared: false },
     py: null,
     ...partial,
   };

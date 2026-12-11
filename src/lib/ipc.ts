@@ -56,6 +56,9 @@ export interface FileAttrs {
    *  句柄）；false = 无占用；null = 探测失败未知（不渲染）。仅云根目录分页
    *  探测，普通目录恒 null */
   occupied?: boolean | null;
+  /** 局域网共享（Rust fs/cloud.rs enrich_shared_marks 镜像，2026-12-11「一劳
+   *  永逸包」2a）：System.IsShared（SMB 共享文件夹 = true）。仅目录下发 */
+  shared: boolean;
 }
 
 export interface FileEntry {
@@ -78,6 +81,15 @@ export interface FileEntry {
 export interface OverlayHandlerBadge {
   id: string;
   png: string | null;
+}
+
+/** 同步根全局状态（Rust commands/drives.rs SyncRootStatus 镜像，2026-12-11
+ *  「一劳永逸包」4，Win11 面包屑「同步已完成」同源通道）：label = 提供商
+ *  本地化文案（如「同步已完成」）；icon = 状态图标 data URL（非 file://
+ *  资源或读取失败 = null，仅文案） */
+export interface SyncRootStatus {
+  label: string;
+  icon: string | null;
 }
 
 /** 状态列角色（Rust fs/overlay.rs classify_state_role 镜像，按处理器图标
@@ -1454,6 +1466,10 @@ export const api = {
   /** 批量询问逐路径首个认领处理器（挨个问通道；无人认领 = overlay null） */
   getOverlayBadges: (paths: string[]) =>
     cmd<OverlayBadge[]>("get_overlay_badges", { paths }),
+  /** 同步根全局状态（面包屑「同步已完成」同源通道）：路径在同步根内返回
+   *  提供商状态文案+图标，非同步根 = null（Rust 15s TTL 缓存） */
+  getSyncRootStatus: (path: string) =>
+    cmd<SyncRootStatus | null>("get_sync_root_status", { path }),
   /** paths + 呼出点（自定义菜单锚位，CSS 像素）：系统二级菜单锚定最初右键位置 */
   showContextMenu: (paths: string[], x?: number, y?: number) =>
     cmd<void>("show_context_menu", { paths, x, y }),

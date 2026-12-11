@@ -904,6 +904,7 @@ export const EN: Record<string, string> = {
   "目标窗格在「此电脑」页，请先进入一个文件夹": "Target pane is on This PC — enter a folder first",
   "直接子项": "Direct children",
   "真实文件图标": "Real file icons",
+  "已共享": "Shared",
   "文件角标（同步/共享/加密）": "File badges (sync / shared / encryption)",
   "逐文件询问系统注册的网盘、加密软件等角标处理器，自动显示各软件的文件状态角标":
     "Ask registered shell overlay handlers (cloud drives, encryption tools, …) per file and show each vendor's file state badge automatically",

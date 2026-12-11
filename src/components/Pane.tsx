@@ -18,7 +18,7 @@ import {
 } from "@blueprintjs/core";
 
 import { api, THIS_PC,
-  RECYCLE_BIN, type FileEntry, type MenuEntry, type ViewMode } from "../lib/ipc";
+  RECYCLE_BIN, type FileEntry, type MenuEntry, type SyncRootStatus, type ViewMode } from "../lib/ipc";
 import { clampPvDockW } from "../lib/columns";
 import { builtinByKey, entryVisible, type BuiltinFn } from "../lib/menuCommands";
 import { getList } from "../lib/listRegistry";
@@ -198,6 +198,24 @@ export function Pane({ pane }: { pane: PaneNode }) {
   const toolbarEntries = useSettings((s) => s.toolbarEntries);
   const tab = pane.tabs[pane.activeTab];
   const path = tab?.path ?? THIS_PC;
+  // 同步根全局状态芯片（2026-12-11「一劳永逸包」4，Win11 面包屑「同步已
+  // 完成」同源通道 StorageProviderStatusUI）：路径在同步根内时面包屑首位
+  // 显示提供商状态文案+图标（Rust 15s TTL 缓存）
+  const [syncRoot, setSyncRoot] = useState<SyncRootStatus | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setSyncRoot(null);
+    if (!path || path === THIS_PC || path === RECYCLE_BIN || path.startsWith("\\\\")) return;
+    api
+      .getSyncRootStatus(path)
+      .then((s) => {
+        if (alive) setSyncRoot(s ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [path]);
   const ui = usePanes((s) => s.tabs[tab?.id ?? ""]);
   const viewMode: ViewMode = ui?.viewMode ?? "details";
   const [addr, setAddr] = useState(path);
@@ -1021,6 +1039,14 @@ export function Pane({ pane }: { pane: PaneNode }) {
           />
           {!addrFocused && crumbs.length > 0 && (
             <div ref={crumbsRef} className="np-addr-crumbs">
+              {syncRoot && (
+                <span className="np-syncchip">
+                  {syncRoot.icon && (
+                    <img src={syncRoot.icon} width={DENSITY.iconSm} height={DENSITY.iconSm} alt="" draggable={false} />
+                  )}
+                  <span>{syncRoot.label}</span>
+                </span>
+              )}
               {nodes.map((n) => (
                 <Fragment key={n.key}>{n.el}</Fragment>
               ))}

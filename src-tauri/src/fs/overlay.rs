@@ -170,8 +170,7 @@ pub fn classify_state_role(icon_path: Option<&str>) -> OverlayStateRole {
         "progress",
     ];
     let Some(p) = icon_path else {
-        // 无名图标（dll/exe 资源提取）：语义不可辨 → Skip（基础状态图标已
-        // 覆盖常态，防无名认领在状态列堆积；图标角标不受影响照常渲染）
+        // 无图标资源可渲染（GetOverlayInfo 失败）→ Skip（没图可画）
         return OverlayStateRole::Skip;
     };
     let base = p
@@ -179,9 +178,11 @@ pub fn classify_state_role(icon_path: Option<&str>) -> OverlayStateRole {
         .next()
         .unwrap_or(p)
         .to_ascii_lowercase();
-    // 资源式图标（dll/exe）不可按名分类 → Skip（同上）
+    // 资源式图标（dll/exe，如 OneDrive FileSyncShell64.dll 的状态字形）：
+    // 名字不可辨但认领本身就是提供商报告的状态 → Replace（提供商自有状态
+    // 字形顶替基础图标 = Explorer 状态列对 dll 态提供商的同款呈现）
     if base.ends_with(".dll") || base.ends_with(".exe") {
-        return OverlayStateRole::Skip;
+        return OverlayStateRole::Replace;
     }
     if SKIP.iter().any(|k| base.contains(k)) {
         OverlayStateRole::Skip
@@ -580,14 +581,15 @@ mod tests {
             classify_state_role(Some("NutstoreOnline.ico")),
             OverlayStateRole::Skip
         );
-        // 资源式无名图标（OneDrive FileSyncShell64.dll）→ Skip 安全降级
+        // 资源式无名图标（OneDrive FileSyncShell64.dll）→ Replace（提供商
+        // 自有状态字形顶替基础图标，Explorer 对 dll 态提供商同款呈现）
         assert_eq!(
             classify_state_role(Some(
                 "C:\\Program Files\\Microsoft OneDrive\\FileSyncShell64.dll"
             )),
-            OverlayStateRole::Skip
+            OverlayStateRole::Replace
         );
-        // 无路径 → Skip
+        // 无路径 → Skip（没图可画）
         assert_eq!(classify_state_role(None), OverlayStateRole::Skip);
     }
 

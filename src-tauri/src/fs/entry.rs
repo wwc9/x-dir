@@ -85,6 +85,10 @@ pub struct FileAttrs {
     /// 占用、None = 探测失败未知（不渲染）。仅云根分页 enrich 批量探测，
     /// 见 fs::cloud::enrich_occupied_locks
     pub occupied: Option<bool>,
+    /// 局域网共享（2026-12-11 Explorer 同款共享角标）：System.IsShared 属性
+    /// （SMB 共享文件夹 = true）。仅目录 enrich（fs::cloud::enrich_shared_marks），
+    /// 文件恒 false
+    pub shared: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -272,6 +276,7 @@ fn entry_from_parts(
             readonly: raw & FILE_ATTRIBUTE_READONLY != 0,
             cloud_state,
             occupied: None,
+            shared: false,
         },
         py,
     }

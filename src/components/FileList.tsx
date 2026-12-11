@@ -113,6 +113,7 @@ import {
   Move,
   Pin,
   Trash2,
+  Users,
 } from "lucide-react";
 import { ColGrip, colDragClickGuard, type ColResizeCtl } from "./ColGrip";
 import { useDrives } from "../stores/drives";
@@ -152,7 +153,7 @@ function driveEntries(drives: DriveInfo[]): FileEntry[] {
     size: d.totalBytes,
     mtimeMs: 0,
     ctimeMs: 0,
-    attrs: { hidden: false, system: false, readonly: false },
+    attrs: { hidden: false, system: false, readonly: false, shared: false },
     py: null,
   }));
 }
@@ -172,7 +173,7 @@ function cloudEntries(clouds: CloudRootInfo[]): FileEntry[] {
     size: 0,
     mtimeMs: 0,
     ctimeMs: 0,
-    attrs: { hidden: false, system: false, readonly: false },
+    attrs: { hidden: false, system: false, readonly: false, shared: false },
     py: null,
   }));
 }
@@ -186,7 +187,7 @@ function recycleBinRow(): FileEntry {
     size: 0,
     mtimeMs: 0,
     ctimeMs: 0,
-    attrs: { hidden: false, system: false, readonly: false },
+    attrs: { hidden: false, system: false, readonly: false, shared: false },
     py: null,
   };
 }
@@ -201,7 +202,7 @@ function recycleEntries(items: RecycleEntry[]): FileEntry[] {
     size: e.size,
     mtimeMs: e.deletedMs,
     ctimeMs: 0,
-    attrs: { hidden: false, system: false, readonly: false },
+    attrs: { hidden: false, system: false, readonly: false, shared: false },
     py: null,
   }));
 }
@@ -329,11 +330,25 @@ function RowFileIcon({
     const spec = fileIcon(entry.name, entry.isDir, true);
     return <AppIcon icon={spec.icon} size={DENSITY.iconMd} colorVar={spec.colorVar} />;
   })();
-  if (!overlayPng) return base;
+  if (!overlayPng && !entry.attrs.shared) return base;
   return (
     <span className="np-icwrap">
       {base}
-      <img className="np-ovbadge" src={overlayPng} alt="" draggable={false} />
+      {overlayPng ? (
+        <img className="np-ovbadge" src={overlayPng} alt="" draggable={false} />
+      ) : (
+        <SharedBadge />
+      )}
+    </span>
+  );
+}
+
+/** 局域网共享角标（2026-12-11「一劳永逸包」2a，Explorer 同款共享小人）：
+ *  attrs.shared 仅目录下发（System.IsShared 标准属性），与处理器角标同位 */
+function SharedBadge() {
+  return (
+    <span className="np-ovbadge np-ovbadge-sys" data-tip={t("已共享")}>
+      <AppIcon icon={Users} size={12} className="np-ovbadge-svg" colorVar="--np-muted" />
     </span>
   );
 }
@@ -1036,11 +1051,21 @@ export function FileList({
   // 内容层与表头共用该 minWidth；仅当真正放不下时 .np-rows 才开横向滚动。
   // 浅搜结果全部在当前目录（位置列恒 "."，无意义）→ 用常规列组（2026-11-01）
   const searchCols = searchActive && searchDeep;
+  // 状态列通用化（2026-12-11「一劳永逸包」第 5 项）：Explorer 的「状态」列
+  // 是通用列不挑目录——云根之外的目录（公司加密目录、SVN 工作副本等）只要
+  // 该页存在处理器认领/占位状态即渲染状态列（列随徽章数据异步出现）
+  const overlayHasClaims = useMemo(() => {
+    if (searchActive || isThisPc || isRecycleBin) return false;
+    return baseEntries.some((e) => {
+      const b = overlayBadgeMap[e.path];
+      return !!b && (b.overlay != null || b.states.length > 0);
+    });
+  }, [baseEntries, overlayBadgeMap, searchActive, isThisPc, isRecycleBin]);
   const colGroup: ColGroup = isThisPc
     ? "thispc"
     : searchCols
       ? "search"
-      : cloudDir
+      : cloudDir || overlayHasClaims
         ? "cloud"
         : "normal";
   const contentW = viewMode === "details" ? detailsContentWidth(width, colw, colGroup) : 0;
@@ -2658,7 +2683,7 @@ export function FileList({
                 {t("大小")}<ColGrip col="size" ctl={paneCtl} />
               </span>
             </>
-          ) : cloudDir ? (
+          ) : cloudDir || overlayHasClaims ? (
             <>
               <button className="np-head-c np-col-name" onClick={() => toggleSort("name")}>
                 {t("名称")}{sortArrow("name")}
@@ -2941,22 +2966,23 @@ export function FileList({
                       <StatusLockIcon size={DENSITY.iconSm} colorVar="--np-icon-lock" />
                     ) : null;
                   // 基础状态图标 + 文字（replace 认领存在时被提供商图标顶替，
-                  // 同步瞬态 Explorer 同款仅图标）
+                  // 同步瞬态 Explorer 同款仅图标；非云根目录无基础三态，仅
+                  // 渲染认领徽章）
                   let statusBase: ReactNode = null;
                   let statusText: string | null = null;
                   if (ovlReplace) {
                     statusBase = statusImg(ovlReplace.id);
-                  } else if (entry.attrs.cloudState === "cloudOnly") {
+                  } else if (cloudDir && entry.attrs.cloudState === "cloudOnly") {
                     statusBase = (
                       <StatusCloudIcon size={DENSITY.iconSm} colorVar="--np-icon-drive" />
                     );
                     statusText = statusTextVisible ? t("仅联机") : null;
-                  } else if (entry.attrs.cloudState === "local") {
+                  } else if (cloudDir && entry.attrs.cloudState === "local") {
                     statusBase = (
                       <StatusCircleCheckIcon size={DENSITY.iconSm} colorVar="--np-success" />
                     );
                     statusText = statusTextVisible ? t("本地可用") : null;
-                  } else if (entry.attrs.cloudState === "pinned") {
+                  } else if (cloudDir && entry.attrs.cloudState === "pinned") {
                     statusBase = (
                       <span className="np-pin-badge">
                         <StatusPinCheckIcon />
@@ -2964,6 +2990,9 @@ export function FileList({
                     );
                     statusText = statusTextVisible ? t("始终保留") : null;
                   }
+                  const showStatusCell = cloudDir
+                    ? entry.attrs.cloudState != null || !!ovlReplace
+                    : !!ovlReplace || ovlAppends.length > 0;
 
                   if (viewMode === "details") {
                     return (
@@ -3032,7 +3061,7 @@ export function FileList({
                         ) : !isThisPc ? (
                           <>
                             {cloudDir &&
-                              (entry.attrs.cloudState != null || ovlReplace) && (
+                              showStatusCell && (
                               <span className="np-cell-muted np-col-status">
                                 {/* 状态列组合（2026-12-11 二十轮「和资源管理器一样的通道」）：
                                     基础占位状态图标（cloudState 三态）+ 处理器认领徽章

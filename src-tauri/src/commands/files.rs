@@ -104,7 +104,10 @@ pub async fn list_dir(
             // 剥离视图不可见的状态，2026-12-10；坚果云文件夹两态判别同日
             // 四轮补；每页 ≤500 次 COM 级查询，spawn_blocking 内执行）；
             // 占位项逐条探测占用锁定（2026-12-11 十九轮，DELETE+全共享
-            // CreateFileW 微秒级）
+            // CreateFileW 微秒级）。共享标记（2026-12-11「一劳永逸包」2a）
+            // 不挑目录：任意分页的目录条目补 System.IsShared（Explorer 同款
+            // 共享角标数据源）
+            crate::fs::cloud::enrich_shared_marks(&mut page.entries);
             if let Some(provider) = crate::commands::drives::cloud_provider_of(&path) {
                 crate::fs::cloud::enrich_cloud_states(provider, &mut page.entries);
                 crate::fs::cloud::enrich_occupied_locks(&mut page.entries);
