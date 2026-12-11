@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
@@ -298,7 +298,9 @@ function RowFileIcon({
   // 自报角标（坚果云同步/待同步/只读、加密软件的锁等，零语义适配）。
   // 基础图标先渲染，有角标才包 np-icwrap（虚拟行零额外 DOM）
   const overlayOn = useSettings((s) => s.overlayBadges);
-  const overlayId = useOverlays((s) => (overlayOn ? s.badges[entry.path] : undefined));
+  const overlayId = useOverlays((s) =>
+    overlayOn ? s.badges[entry.path]?.overlay : undefined,
+  );
   const overlayPng = useOverlays((s) => (overlayId ? s.handlers[overlayId] : undefined));
   const base = (() => {
     if (!isThisPc) {
@@ -355,6 +357,22 @@ export function FileList({
   const realIcons = useSettings((s) => s.realIcons);
   // shell overlay 角标开关（2026-12-11「挨个问」，默认开）
   const overlayBadgesOn = useSettings((s) => s.overlayBadges);
+  // 「挨个问」询问结果（处理器角标图 + 逐路径认领分类）
+  const overlayHandlers = useOverlays((s) => s.handlers);
+  const overlayBadgeMap = useOverlays((s) => (overlayBadgesOn ? s.badges : {}));
+  /** 处理器自报状态图标（状态列组合渲染，iconSm 档与三态同框） */
+  const statusImg = (id: string) => {
+    const src = overlayHandlers[id];
+    return src ? (
+      <img
+        src={src}
+        width={DENSITY.iconSm}
+        height={DENSITY.iconSm}
+        alt=""
+        draggable={false}
+      />
+    ) : null;
+  };
   const showFolderSize = useSettings((s) => s.showFolderSize);
   // 全局置顶（2026-12-08）：行标渲染 + 右键「置顶/取消置顶」标签的依据。
   // 排序在 Rust 端完成（置顶优先），前端只按路径标记行
@@ -2912,10 +2930,40 @@ export function FileList({
                   // 占用锁定徽章（2026-12-11 十九轮，坚果云 Explorer 同款绿勾旁
                   // 黄锁）：attrs.occupied 仅云根分页探测下发，true = 被他进程
                   // 占用（Excel/Word 等）；只与云状态图标同框（Rust 端仅探占位
-                  // 项），无文字档（状态列收窄定案的次级修饰语义）
-                  const occupiedEl = entry.attrs.occupied ? (
-                    <StatusLockIcon size={DENSITY.iconSm} colorVar="--np-icon-lock" />
-                  ) : null;
+                  // 项），无文字档（状态列收窄定案的次级修饰语义）。
+                  // 二十轮起：处理器认领状态（states 非空）时由提供商自己的
+                  // 状态徽章接管（Explorer 同源），本兜底仅无认领时渲染
+                  const ovlStates = overlayBadgeMap[entry.path]?.states ?? [];
+                  const ovlReplace = ovlStates.find((s) => s.role === "replace");
+                  const ovlAppends = ovlStates.filter((s) => s.role === "append");
+                  const occupiedEl =
+                    entry.attrs.occupied && ovlStates.length === 0 ? (
+                      <StatusLockIcon size={DENSITY.iconSm} colorVar="--np-icon-lock" />
+                    ) : null;
+                  // 基础状态图标 + 文字（replace 认领存在时被提供商图标顶替，
+                  // 同步瞬态 Explorer 同款仅图标）
+                  let statusBase: ReactNode = null;
+                  let statusText: string | null = null;
+                  if (ovlReplace) {
+                    statusBase = statusImg(ovlReplace.id);
+                  } else if (entry.attrs.cloudState === "cloudOnly") {
+                    statusBase = (
+                      <StatusCloudIcon size={DENSITY.iconSm} colorVar="--np-icon-drive" />
+                    );
+                    statusText = statusTextVisible ? t("仅联机") : null;
+                  } else if (entry.attrs.cloudState === "local") {
+                    statusBase = (
+                      <StatusCircleCheckIcon size={DENSITY.iconSm} colorVar="--np-success" />
+                    );
+                    statusText = statusTextVisible ? t("本地可用") : null;
+                  } else if (entry.attrs.cloudState === "pinned") {
+                    statusBase = (
+                      <span className="np-pin-badge">
+                        <StatusPinCheckIcon />
+                      </span>
+                    );
+                    statusText = statusTextVisible ? t("始终保留") : null;
+                  }
 
                   if (viewMode === "details") {
                     return (
@@ -2983,32 +3031,19 @@ export function FileList({
                           </>
                         ) : !isThisPc ? (
                           <>
-                            {cloudDir && (
+                            {cloudDir &&
+                              (entry.attrs.cloudState != null || ovlReplace) && (
                               <span className="np-cell-muted np-col-status">
-                                {entry.attrs.cloudState === "cloudOnly" ? (
-                                  <>
-                                    {/* 三态同框「方案一 · 同框拉伸」（2026-12-10 用户三案比选定案）：
-                                        AppIcon.tsx Status* 组件组，三态外框几何完全同形（iconSm 14 方框） */}
-                                    <StatusCloudIcon size={DENSITY.iconSm} colorVar="--np-icon-drive" />
-                                    {occupiedEl}
-                                    {statusTextVisible && t("仅联机")}
-                                  </>
-                                ) : entry.attrs.cloudState === "local" ? (
-                                  <>
-                                    <StatusCircleCheckIcon size={DENSITY.iconSm} colorVar="--np-success" />
-                                    {occupiedEl}
-                                    {statusTextVisible && t("本地可用")}
-                                  </>
-                                ) : entry.attrs.cloudState === "pinned" ? (
-                                  <>
-                                    {/* 始终保留徽章：绿色实心圆底白勾（对齐 Explorer 实心绿勾） */}
-                                    <span className="np-pin-badge">
-                                      <StatusPinCheckIcon />
-                                    </span>
-                                    {occupiedEl}
-                                    {statusTextVisible && t("始终保留")}
-                                  </>
-                                ) : null}
+                                {/* 状态列组合（2026-12-11 二十轮「和资源管理器一样的通道」）：
+                                    基础占位状态图标（cloudState 三态）+ 处理器认领徽章
+                                    （replace 顶替基础 / append 并排附加，坚果云金锁/蓝
+                                    箭头即此）， Explorer 状态列同源同观感 */}
+                                {statusBase}
+                                {ovlAppends.map((s) => (
+                                  <span key={s.id}>{statusImg(s.id)}</span>
+                                ))}
+                                {occupiedEl}
+                                {statusText}
                               </span>
                             )}
                             <span className="np-cell-muted np-col-mtime">

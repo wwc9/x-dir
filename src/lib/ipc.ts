@@ -80,10 +80,23 @@ export interface OverlayHandlerBadge {
   png: string | null;
 }
 
-/** 逐路径角标询问结果：首个认领处理器 id（无人认领 = null，绝大多数普通文件） */
+/** 状态列角色（Rust fs/overlay.rs classify_state_role 镜像，按处理器图标
+ *  资源名分类）：replace = 同步中瞬态（替换基础状态图标）；append = 附加
+ *  修饰（锁定/待处理等，与基础图标并排）；skip = 与基础状态重复（不下发，
+ *  前端不会见到） */
+export type OverlayStateRole = "replace" | "append" | "skip";
+
+export interface OverlayStateBadge {
+  id: string;
+  role: OverlayStateRole;
+}
+
+/** 逐路径角标询问结果：overlay = 首个认领处理器 id（图标角标用，无人认领
+ *  = null）；states = 非 Skip 认领的状态徽章（状态列组合渲染用） */
 export interface OverlayBadge {
   path: string;
   overlay: string | null;
+  states: OverlayStateBadge[];
 }
 
 export interface DirPage {

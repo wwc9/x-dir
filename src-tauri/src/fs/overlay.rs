@@ -1,28 +1,32 @@
 //! shell overlay 角标「挨个问」通道（2026-12-11 用户需求「把挨个问这一条
-//! 加上」＋云盘共享状态补充驱动）：Explorer 显示各软件的角标，靠的是每家软件按
-//! shell 扩展协议注册的 `IShellIconOverlayIdentifier` 处理器（HKLM/HKCU
-//! `Explorer\ShellIconOverlayIdentifiers`，Explorer 对每个文件现场询问
-//! IsMemberOf）。本模块把 x-dir 变成同类宿主：枚举注册表全量处理器（不受
-//! 系统 15 overlay 槽位限制——真机 23 个处理器 Explorer 已挤掉 8 个，
-//! OneDrive 以空格前缀名插队抢槽），逐文件询问，首个认领者即该文件的角标
-//! 身份。加密软件的锁、共享角标、任意同步盘角标零适配自动出现——语义无需
-//! 解析，前端只渲染处理器自报的图标。真机实绩（2026-12-11）：坚果云
-//! NutstoreExt1 = UpToDate 绿勾认领已同步目录、**NutstoreExt3 = Pending
-//! 认领内容上传被占用阻塞的待同步目录**（cfapi 静态通道判别不了的瞬态，
-//! 处理器自有知识免费给出），对照组（非云根文件/目录）全部无误报。
+//! 加上」「和资源管理器一样的通道和展示方式」驱动）：Explorer 显示各软件的角标
+//! 与状态列，靠的是每家软件按 shell 扩展协议注册的 `IShellIconOverlayIdentifier`
+//! 处理器（HKLM/HKCU `Explorer\ShellIconOverlayIdentifiers`，Explorer 对每个
+//! 文件现场询问 IsMemberOf）。本模块把 x-dir 变成同类宿主：枚举注册表全量
+//! 处理器（不受系统 15 overlay 槽位限制——真机 23 个处理器 Explorer 已挤掉
+//! 8 个，OneDrive 以空格前缀名插队抢槽，坚果云五个处理器全无槽位），逐文件
+//! 询问全部认领。加密软件的锁、共享角标、任意同步盘角标零适配自动出现——
+//! 语义无需解析，前端只渲染处理器自报的图标。
+//!
+//! **状态列角色分类（二十轮，Explorer 状态列复刻）**：真机定案 Explorer 状态
+//! 列 = 基础占位状态图标（cfapi FilePlaceholderStatus，x-dir cloudState 已有）
+//! ＋提供商自定义状态图标（金锁/蓝箭头，来源 = 处理器认领，图标文件名自带
+//! 语义：NutstoreUpToDate/Syncing/Pending/Readonly/Online.ico）。按 GetOverlayInfo
+//! 图标路径名分类认领角色——**Replace**（同步中瞬态：替换基础图标）、**Append**
+//! （锁定/待处理等修饰：与基础图标并排）、**Skip**（与基础状态重复：不渲染）。
+//! 真机实绩：key1=[Ext1 UpToDate]→Skip→纯绿勾、wwc（内容被 Excel 占用阻塞）
+//! = [Ext3 Pending]→Append→绿勾+金锁 = Explorer 逐像素一致；OneDrive 处理器
+//! 在本进程同样认领（根目录→OneDrive3），dll 资源图标无名 → Skip 回落基础
+//! 状态（安全降级不堆积）。
 //!
 //! ⚠ 认领判定必须走裸 vtable 拿原始 HRESULT：windows-core 的 Result 转换
 //! 按符号位判成败，S_OK(0)/S_FALSE(1) 同为 `Ok(())`——安全包装区分不了
 //! 「认领/不认领」（首轮实装把全系统处理器都误读为认领的根因）。
 //!
-//! 护栏（性能三铁律）：处理器清单与角标图进程级缓存（注册表枚举与图标提取
-//! 低频变化）；单次 IsMemberOf 实测超 `SLOW_IS_MEMBER_MS` 即拉黑（本进程
-//! 不再询问，防个别处理器拖垮整页，swap 会乱序故 remove 保槽位序）；处理
-//! 器加载失败/图标提取失败静默跳过。CoCreateInstance 加载第三方 DLL 的风
-//! 险面与资源管理器/通用文件对话框同等（所有打开对话框都在进程内加载同一
-//! 批处理器）。COM MTA 初始化共用 fs::cloud::com_mta。批内 CoCreate 现建
-//! 现用不缓存接口指针（COM 包装非 Send，缓存需 unsafe impl Send；现建成本
-//! µs 级，换来线程安全零负担）。
+//! 护栏（性能三铁律）：处理器清单与角标图进程级缓存；单次 IsMemberOf 实测
+//! 超 `SLOW_IS_MEMBER_MS` 即拉黑（本进程不再询问）；加载/提取失败静默跳过。
+//! COM MTA 共用 fs::cloud::com_mta。批内 CoCreate 现建现用不缓存接口指针
+//! （COM 包装非 Send；现建 µs 级）。
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -44,12 +48,33 @@ pub struct OverlayHandlerBadge {
     pub png: Option<String>,
 }
 
+/// 状态列角色（图标路径名分类，见模块头）
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum OverlayStateRole {
+    /// 同步中瞬态：替换基础占位状态图标（坚果云 Syncing 蓝箭头）
+    Replace,
+    /// 附加修饰：与基础图标并排（坚果云 Pending 金锁 / Readonly 只读锁）
+    Append,
+    /// 与基础状态重复：不渲染（坚果云 UpToDate 绿勾 = cloudState 已表达）
+    Skip,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayStateBadge {
+    pub id: String,
+    pub role: OverlayStateRole,
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlayBadge {
     pub path: String,
-    /// 首个认领处理器 id；无人认领 = None（绝大多数普通文件）
+    /// 首个认领处理器 id（图标角标用，Explorer 槽位序）；无人认领 = None
     pub overlay: Option<String>,
+    /// 全部非 Skip 认领的状态徽章（状态列组合渲染用，处理器序）
+    pub states: Vec<OverlayStateBadge>,
 }
 
 #[cfg(windows)]
@@ -67,9 +92,13 @@ type HandlerEntry = (String, String, Option<windows::core::GUID>);
 #[cfg(windows)]
 static REGISTRY: OnceLock<Mutex<Option<Vec<HandlerEntry>>>> = OnceLock::new();
 
-/// 处理器角标图缓存（键名 → data URL；提取失败也缓存避免逐页重提）
+/// 处理器图标缓存条目：[PNG data URL, 图标资源路径]
 #[cfg(windows)]
-static ICONS: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+type HandlerIconInfo = (String, String);
+
+/// 处理器图标缓存（键名 → 条目；提取失败也缓存）
+#[cfg(windows)]
+static ICONS: OnceLock<Mutex<HashMap<String, Option<HandlerIconInfo>>>> = OnceLock::new();
 
 /// 慢处理器拉黑名单（本进程生命周期）
 #[cfg(windows)]
@@ -81,7 +110,7 @@ fn registry_cache() -> &'static Mutex<Option<Vec<HandlerEntry>>> {
 }
 
 #[cfg(windows)]
-fn icons_cache() -> &'static Mutex<HashMap<String, Option<String>>> {
+fn icons_cache() -> &'static Mutex<HashMap<String, Option<HandlerIconInfo>>> {
     ICONS.get_or_init(Mutex::default)
 }
 
@@ -90,8 +119,49 @@ fn blacklist() -> &'static Mutex<std::collections::HashSet<String>> {
     BLACKLIST.get_or_init(Mutex::default)
 }
 
+/// 图标路径名 → 状态角色（纯函数配测试）。判定序列 = Skip → Replace →
+/// Append（默认回落）：Skip/Replace 命中关键词优先于 Append
+pub fn classify_state_role(icon_path: Option<&str>) -> OverlayStateRole {
+    const SKIP: &[&str] = &[
+        "uptodate", "synced", "insync", "updated", "done", "ok", "online", "offline", "cloud",
+        "normal", "none",
+    ];
+    const REPLACE: &[&str] = &[
+        "syncing",
+        "inprogress",
+        "uploading",
+        "downloading",
+        "transfer",
+        "progress",
+    ];
+    let Some(p) = icon_path else {
+        // 无名图标（dll/exe 资源提取）：语义不可辨 → Skip（基础状态图标已
+        // 覆盖常态，防无名认领在状态列堆积；图标角标不受影响照常渲染）
+        return OverlayStateRole::Skip;
+    };
+    let base = p
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(p)
+        .to_ascii_lowercase();
+    // 资源式图标（dll/exe）不可按名分类 → Skip（同上）
+    if base.ends_with(".dll") || base.ends_with(".exe") {
+        return OverlayStateRole::Skip;
+    }
+    if SKIP.iter().any(|k| base.contains(k)) {
+        OverlayStateRole::Skip
+    } else if REPLACE.iter().any(|k| base.contains(k)) {
+        OverlayStateRole::Replace
+    } else {
+        // Append = 默认回落（pending/lock/readonly/error 等修饰 + 未知命名
+        // 的独立 .ico/.png：宁多展示不丢状态）
+        OverlayStateRole::Append
+    }
+}
+
 /// 枚举注册表全量 overlay 处理器（HKLM+HKCU，按原始键名排序；CLSID 重复
-/// 跨 hive 去重取先者）。键默认值 = CLSID 串，解析失败的处理器保留占位
+/// 跨 hive 去重取先者）。键默认值 = CLSID 串（**必须 RegOpen 子键后读**，
+/// 父键无默认值——首版全 NULL 的实绩教训），解析失败的处理器保留占位
 /// （id 进清单供展示，ask 时自然跳过）——清单完整性优先
 #[cfg(windows)]
 fn registered_handlers() -> Vec<HandlerEntry> {
@@ -155,7 +225,7 @@ fn registered_handlers() -> Vec<HandlerEntry> {
             if id.is_empty() || !seen.insert(id.to_lowercase()) {
                 continue;
             }
-            // 打开子键读默认值（= CLSID 串；默认值在子键上，父键无该值）
+            // 打开子键读默认值（= CLSID 串）
             let namew = pw(&raw);
             let mut ck = HKEY::default();
             if unsafe {
@@ -234,26 +304,26 @@ fn create_ident(
     unsafe { CoCreateInstance(clsid, None, CLSCTX_INPROC_SERVER).ok() }
 }
 
-/// 处理器角标图（GetOverlayInfo → SHDefExtractIconW 32×32 → PNG data URL，
-/// 进程级缓存）。GetOverlayInfo 失败 / 无图标资源 / 提取失败 = None
+/// 处理器图标（GetOverlayInfo → SHDefExtractIconW 32×32 → PNG data URL +
+/// 图标资源路径留存供状态角色分类，进程级缓存）。任一环失败 = None
 #[cfg(windows)]
 fn handler_icon(
     id: &str,
     ident: &windows::Win32::UI::Shell::IShellIconOverlayIdentifier,
-) -> Option<String> {
-    let hit = icons_cache()
+) -> Option<(String, String)> {
+    if let Some(v) = icons_cache()
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .get(id)
-        .cloned();
-    if let Some(v) = hit {
+        .cloned()
+    {
         return v;
     }
     use windows::Win32::UI::Shell::{ISIOI_ICONFILE, ISIOI_ICONINDEX};
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
     use windows::core::PCWSTR;
 
-    let png: Option<String> = unsafe {
+    let info: Option<HandlerIconInfo> = unsafe {
         let mut buf = [0u16; 1040];
         let mut index = 0i32;
         let mut flags = ISIOI_ICONFILE | ISIOI_ICONINDEX;
@@ -281,7 +351,7 @@ fn handler_icon(
                 if hr.is_ok() && !hicon.is_invalid() {
                     let png = crate::icons::hicon_to_png(hicon);
                     let _ = DestroyIcon(hicon);
-                    png.map(|p| crate::icons::png_data_url(&p))
+                    png.map(|p| (crate::icons::png_data_url(&p), path))
                 } else {
                     None
                 }
@@ -291,8 +361,8 @@ fn handler_icon(
     icons_cache()
         .lock()
         .unwrap_or_else(|p| p.into_inner())
-        .insert(id.to_string(), png.clone());
-    png
+        .insert(id.to_string(), info.clone());
+    info
 }
 
 /// 文件属性位（IsMemberOf 的 dwAttrib 参数；处理器用它区分目录/隐藏等）。
@@ -305,8 +375,10 @@ fn attributes_of(path: &str) -> u32 {
         .unwrap_or(0)
 }
 
-/// 批量询问：逐路径逐处理器 IsMemberOf，首个认领（注册表原始键名排序序 =
-/// Explorer 槽位序近似）即角标身份。返回与入参同序的清单（含无人认领的 None）
+/// 批量询问：逐路径逐处理器 IsMemberOf（裸 vtable 原始 HRESULT，S_OK(0) =
+/// 认领），收集全部认领（处理器序 = Explorer 槽位序近似）。返回与入参同序
+/// 的清单：overlay = 首个认领（图标角标）；states = 非 Skip 认领按角色分类
+/// （状态列组合渲染）。无人认领 = overlay None / states 空
 #[cfg(windows)]
 pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
     use windows::core::PCWSTR;
@@ -337,7 +409,10 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
 
     let mut out = Vec::with_capacity(paths.len());
     for path in paths {
-        let mut claimed: Option<String> = None;
+        let mut claims: Vec<(
+            String,
+            windows::Win32::UI::Shell::IShellIconOverlayIdentifier,
+        )> = Vec::new();
         if !live.is_empty() {
             let attrib = attributes_of(path);
             let w = pw(path);
@@ -346,8 +421,6 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
             while i < live.len() {
                 let h = &live[i];
                 let t0 = Instant::now();
-                // 裸 vtable 取原始 HRESULT：S_OK(0) = 认领；S_FALSE(1)/错误码
-                // = 不认领（windows-core 的 Result 转换区分不了 0/1，见模块头）
                 let hr = unsafe {
                     (windows_core::Interface::vtable(&h.ident).IsMemberOf)(
                         windows_core::Interface::as_raw(&h.ident),
@@ -365,15 +438,27 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
                     continue;
                 }
                 if hr.0 == 0 {
-                    claimed = Some(h.id.clone());
-                    break;
+                    claims.push((h.id.clone(), h.ident.clone()));
                 }
                 i += 1;
             }
         }
+        // 全认领按图标资源名分类（handler_icon 进程级缓存，首次提取）
+        let states = claims
+            .iter()
+            .filter_map(|(id, ident)| {
+                let role =
+                    classify_state_role(handler_icon(id, ident).as_ref().map(|(_, p)| p.as_str()));
+                (role != OverlayStateRole::Skip).then(|| OverlayStateBadge {
+                    id: id.clone(),
+                    role,
+                })
+            })
+            .collect();
         out.push(OverlayBadge {
             path: path.clone(),
-            overlay: claimed,
+            overlay: claims.first().map(|(id, _)| id.clone()),
+            states,
         });
     }
     out
@@ -386,6 +471,7 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
         .map(|p| OverlayBadge {
             path: p.clone(),
             overlay: None,
+            states: Vec::new(),
         })
         .collect()
 }
@@ -400,7 +486,8 @@ pub fn overlay_handler_badges() -> Vec<OverlayHandlerBadge> {
         let png = clsid
             .as_ref()
             .and_then(create_ident)
-            .and_then(|ident| handler_icon(id, &ident));
+            .and_then(|ident| handler_icon(id, &ident))
+            .map(|(png, _)| png);
         out.push(OverlayHandlerBadge {
             id: id.clone(),
             png,
@@ -418,9 +505,66 @@ pub fn overlay_handler_badges() -> Vec<OverlayHandlerBadge> {
 mod tests {
     use super::*;
 
+    /// 角色分类（关键词 = 真机坚果云五态 ico 命名定案 + 通用语义词）
+    #[test]
+    fn state_role_classification() {
+        // 坚果云五态真机命名（GetOverlayInfo 路径）
+        assert_eq!(
+            classify_state_role(Some(
+                "C:\\Users\\x\\Nutstore\\icons\\overlay\\NutstoreUpToDate.ico"
+            )),
+            OverlayStateRole::Skip
+        );
+        assert_eq!(
+            classify_state_role(Some(
+                "C:\\Users\\x\\Nutstore\\icons\\overlay\\NutstoreSyncing.ico"
+            )),
+            OverlayStateRole::Replace
+        );
+        assert_eq!(
+            classify_state_role(Some(
+                "C:\\Users\\x\\Nutstore\\icons\\overlay\\NutstorePending.ico"
+            )),
+            OverlayStateRole::Append
+        );
+        assert_eq!(
+            classify_state_role(Some(
+                "C:\\Users\\x\\Nutstore\\icons\\overlay\\NutstoreReadonly.ico"
+            )),
+            OverlayStateRole::Append
+        );
+        // 仅联机/离线由基础 cloudState 表达 → Skip
+        assert_eq!(
+            classify_state_role(Some("NutstoreOnline.ico")),
+            OverlayStateRole::Skip
+        );
+        // 资源式无名图标（OneDrive FileSyncShell64.dll）→ Skip 安全降级
+        assert_eq!(
+            classify_state_role(Some(
+                "C:\\Program Files\\Microsoft OneDrive\\FileSyncShell64.dll"
+            )),
+            OverlayStateRole::Skip
+        );
+        // 无路径 → Skip
+        assert_eq!(classify_state_role(None), OverlayStateRole::Skip);
+    }
+
+    /// 纯逻辑：返回值与入参同序、无人认领 = None/空 states（非 Windows 分支
+    /// 同形；认领语义由真机探针人工核对）
+    #[test]
+    fn overlay_badges_shape_matches_input() {
+        let paths = vec!["a".to_string(), "b".to_string()];
+        let out = overlay_badges(&paths);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].path, "a");
+        assert_eq!(out[1].path, "b");
+        assert_eq!(out[0].overlay, None);
+        assert!(out[0].states.is_empty());
+    }
+
     /// 真机探针（CI 无第三方处理器环境自然空表跳过；--nocapture 打印全量
-    /// 处理器清单/角标图/样本认领供语义校准，2026-12-11 同 d682149 探针先例）。
-    /// 样本含对照组（非云根文件/目录应无人认领 = None）
+    /// 处理器清单/角标图/样本认领与状态分类供语义校准）。样本含对照组
+    /// （非云根文件/目录应无人认领）
     #[cfg(windows)]
     #[test]
     fn overlay_handlers_probe_real_machine() {
@@ -436,15 +580,11 @@ mod tests {
             })
             .collect();
         samples.push("C:\\Windows\\notepad.exe".into());
-        samples.push(
-            std::env::temp_dir()
-                .join("xdir-ctrl.txt")
-                .to_string_lossy()
-                .into(),
-        );
-        let _ = std::fs::write(&samples[samples.len() - 1], b"x");
         for b in overlay_badges(&samples) {
-            println!("{:<52} overlay={:?}", b.path, b.overlay);
+            println!(
+                "{:<52} overlay={:?} states={:?}",
+                b.path, b.overlay, b.states
+            );
         }
         for h in overlay_handler_badges() {
             println!(
@@ -458,17 +598,5 @@ mod tests {
         }
         // 不断言具体清单（机器相关），只保证两条命令不 panic 且徽章数 = 路径数
         assert_eq!(overlay_badges(&samples).len(), samples.len());
-    }
-
-    /// 纯逻辑：返回值与入参同序、无人认领 = None（非 Windows 分支同形，
-    /// Windows 上无处理器环境同形——认领语义由真机探针人工核对）
-    #[test]
-    fn overlay_badges_shape_matches_input() {
-        let paths = vec!["a".to_string(), "b".to_string()];
-        let out = overlay_badges(&paths);
-        assert_eq!(out.len(), 2);
-        assert_eq!(out[0].path, "a");
-        assert_eq!(out[1].path, "b");
-        assert_eq!(out[0].overlay, None);
     }
 }

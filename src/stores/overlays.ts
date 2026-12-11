@@ -6,7 +6,7 @@
 
 import { create } from "zustand";
 
-import { api } from "../lib/ipc";
+import { api, type OverlayBadge } from "../lib/ipc";
 
 /** 前端侧表上限（超限整批清空；Rust 端另有护栏） */
 const BADGES_MAX = 600;
@@ -20,8 +20,9 @@ interface OverlaysStore {
   handlers: Record<string, string>;
   /** 处理器角标图已拉取过（一次/会话） */
   handlersLoaded: boolean;
-  /** path → 处理器 id | null（无人认领）。未问过的路径无键 */
-  badges: Record<string, string | null>;
+  /** path → 询问结果（overlay = 角标处理器 id | null；states = 状态列
+   *  组合徽章）。未问过的路径无键 */
+  badges: Record<string, OverlayBadge>;
   /** 可见窗口增量请求：跳过已问过的路径（滚动防抖去重） */
   requestBadges(paths: string[], immediate?: boolean): void;
   /** 强制重问（换目录数据到达时）：已知角标也重问——占用/同步/共享态
@@ -39,12 +40,12 @@ function flush() {
   const batch = [...pending].slice(0, BATCH_MAX);
   for (const p of batch) pending.delete(p);
   if (!batch.length) return;
-  api
+    api
     .getOverlayBadges(batch)
     .then((list) => {
       const s = useOverlays.getState();
       const merged = { ...s.badges };
-      for (const b of list) merged[b.path] = b.overlay;
+      for (const b of list) merged[b.path] = b;
       const keys = Object.keys(merged);
       if (keys.length > BADGES_MAX) {
         for (const k of keys.slice(0, keys.length - BADGES_MAX)) delete merged[k];
