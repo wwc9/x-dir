@@ -82,6 +82,7 @@ import { builtinByKey, entryVisible, type MenuArea } from "../lib/menuCommands";
 import { dfsPanes } from "../lib/layoutTree";
 import { useClipboard } from "../stores/clipboard";
 import { useIcons } from "../stores/icons";
+import { useOverlays } from "../stores/overlays";
 import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 import { pickStartIndex, usePreview } from "../stores/preview";
@@ -293,31 +294,46 @@ function RowFileIcon({
   iconMap: Record<string, string>;
   exts: Record<string, string>;
 }) {
-  if (!isThisPc) {
+  // shell overlay 角标（2026-12-11「挨个问」通道）：图标左下角叠加处理器
+  // 自报角标（坚果云同步/待同步/只读、加密软件的锁等，零语义适配）。
+  // 基础图标先渲染，有角标才包 np-icwrap（虚拟行零额外 DOM）
+  const overlayOn = useSettings((s) => s.overlayBadges);
+  const overlayId = useOverlays((s) => (overlayOn ? s.badges[entry.path] : undefined));
+  const overlayPng = useOverlays((s) => (overlayId ? s.handlers[overlayId] : undefined));
+  const base = (() => {
+    if (!isThisPc) {
+      if (realIcons) {
+        const u =
+          iconMap[entry.path] ?? exts[extOf(entry.name)] ?? undefined;
+        if (u) return <FadeInIcon src={u} />;
+        return <span className="np-icon-slot" />;
+      }
+      const spec = fileIcon(entry.name, entry.isDir, isThisPc && entry.isDir);
+      return <AppIcon icon={spec.icon} size={DENSITY.iconMd} colorVar={spec.colorVar} />;
+    }
+    // 此电脑页的回收站入口行：realIcons 开时走路径表现提（Rust 对哨兵映射
+    // shell: 真身现提，空/满随系统态翻面）；关时 Trash2 语义色。列表不轮询，
+    // 翻面跟随到下一次刷新（导航回此电脑页/refreshTick）
+    if (entry.path === RECYCLE_BIN && !realIcons)
+      return <AppIcon icon={Trash2} size={DENSITY.iconMd} colorVar="--np-muted" />;
+    // 此电脑页盘符只查路径表：盘符根在 Rust 端有专属真实提取（icons.rs icon_key），
+    // 扩展名共享表对 "(C:)" 这类名称无意义
     if (realIcons) {
-      const u =
-        iconMap[entry.path] ?? exts[extOf(entry.name)] ?? undefined;
+      const u = iconMap[entry.path];
       if (u) return <FadeInIcon src={u} />;
       return <span className="np-icon-slot" />;
     }
-    const spec = fileIcon(entry.name, entry.isDir, isThisPc && entry.isDir);
+    if (isCloud) return <AppIcon icon={Cloud} size={DENSITY.iconMd} colorVar="--np-icon-drive" />;
+    const spec = fileIcon(entry.name, entry.isDir, true);
     return <AppIcon icon={spec.icon} size={DENSITY.iconMd} colorVar={spec.colorVar} />;
-  }
-  // 此电脑页的回收站入口行：realIcons 开时走路径表现提（Rust 对哨兵映射
-  // shell: 真身现提，空/满随系统态翻面）；关时 Trash2 语义色。列表不轮询，
-  // 翻面跟随到下一次刷新（导航回此电脑页/refreshTick）
-  if (entry.path === RECYCLE_BIN && !realIcons)
-    return <AppIcon icon={Trash2} size={DENSITY.iconMd} colorVar="--np-muted" />;
-  // 此电脑页盘符只查路径表：盘符根在 Rust 端有专属真实提取（icons.rs icon_key），
-  // 扩展名共享表对 "(C:)" 这类名称无意义
-  if (realIcons) {
-    const u = iconMap[entry.path];
-    if (u) return <FadeInIcon src={u} />;
-    return <span className="np-icon-slot" />;
-  }
-  if (isCloud) return <AppIcon icon={Cloud} size={DENSITY.iconMd} colorVar="--np-icon-drive" />;
-  const spec = fileIcon(entry.name, entry.isDir, true);
-  return <AppIcon icon={spec.icon} size={DENSITY.iconMd} colorVar={spec.colorVar} />;
+  })();
+  if (!overlayPng) return base;
+  return (
+    <span className="np-icwrap">
+      {base}
+      <img className="np-ovbadge" src={overlayPng} alt="" draggable={false} />
+    </span>
+  );
 }
 
 export function FileList({
@@ -337,6 +353,8 @@ export function FileList({
   const statusTextVisible = useSettings((s) => s.statusTextVisible);
   const confirmDelete = useSettings((s) => s.confirmDelete);
   const realIcons = useSettings((s) => s.realIcons);
+  // shell overlay 角标开关（2026-12-11「挨个问」，默认开）
+  const overlayBadgesOn = useSettings((s) => s.overlayBadges);
   const showFolderSize = useSettings((s) => s.showFolderSize);
   // 全局置顶（2026-12-08）：行标渲染 + 右键「置顶/取消置顶」标签的依据。
   // 排序在 Rust 端完成（置顶优先），前端只按路径标记行
@@ -510,10 +528,17 @@ export function FileList({
   /** 数据到达时刻的图标预热：跳过防抖直发 IPC（首批 48 个 ≈ 可见窗口），
    *  让真实图标赶在首帧绘制前后到位，把"内置 → 真实"的切换压到不可感知 */
   const prefetchIcons = (entries: FileEntry[]) => {
-    if (!realIcons) return;
-    useIcons
-      .getState()
-      .requestIcons(entries.slice(0, 48).map((e) => e.path), true);
+    if (realIcons) {
+      useIcons
+        .getState()
+        .requestIcons(entries.slice(0, 48).map((e) => e.path), true);
+    }
+    // 角标重问（2026-12-11「挨个问」）：换目录数据到达 = 新鲜度时机，
+    // 已知角标也强制重问（占用/同步/共享态随客户端变化）
+    if (overlayBadgesOn && !isThisPc && !isRecycleBin) {
+      useOverlays.getState().ensureHandlers();
+      useOverlays.getState().revalidateBadges(entries.slice(0, 48).map((e) => e.path));
+    }
   };
 
   const baseEntries: FileEntry[] = useMemo(() => {
@@ -1116,6 +1141,16 @@ export function FileList({
       .getState()
       .requestIcons(visibleEntries.slice(0, 60).map((e) => e.path));
   }, [visibleEntries, realIcons, searchActive]);
+
+  // 角标「挨个问」：只对可见窗口请求（铁律 3）；滚动增量走去重（已知角标
+  // 不重问），换目录的新鲜度由 prefetchIcons 的 revalidateBadges 承担
+  useEffect(() => {
+    if (!overlayBadgesOn || searchActive || isThisPc || isRecycleBin) return;
+    useOverlays.getState().ensureHandlers();
+    useOverlays
+      .getState()
+      .requestBadges(visibleEntries.slice(0, 60).map((e) => e.path));
+  }, [visibleEntries, overlayBadgesOn, searchActive, isThisPc, isRecycleBin]);
 
   // 缩略图（2026-11-25 grid 视图）：可见窗口批量拉取（铁律 2/3）——取不到的
   // 类型（无预览处理器）记入 tried 集防滚动反复重试；换目录即清

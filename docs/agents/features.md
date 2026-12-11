@@ -281,6 +281,16 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 - **刷新取消剪切态（2026-12-10 用户需求「点击刷新/F5 后把剪切变淡的条目恢复正常颜色」）**：`onRefresh` 单漏斗（工具栏刷新钮 / F5 / 右键刷新同口径）先 `useClipboard.clearIfCut()`（新 store 方法：仅 cut 模式 `clear()`——连系统剪贴板一并清，否则 Ctrl+V 仍会暗移动、与已恢复常色的行自相矛盾；copy 剪贴板不淡显、不受扰）再 `bumpRefresh`；watcher 自动软刷新走 `bumpRefresh` 不经漏斗，不打断用户剪切。
 - 回收站/此电脑哨兵页不受影响（cut 命中的是真实文件路径，哨兵行永不匹配）；搜索结果/其他窗格中同一文件路径同样命中变淡（路径全匹配语义，与剪贴板内容一致）。
 
+### 2.13 shell overlay 角标「挨个问」（2026-12-11 用户需求「把挨个问这一条加上」+「云盘还有一个共享状态」；机制追问「为什么资源管理器能展示各类软件的完整状态，能不能自动同步到 xdir」）
+
+**原理**：Explorer 的「万能状态显示」= shell 扩展宿主——每家同步盘/加密软件按协议向注册表 `Explorer\ShellIconOverlayIdentifiers`（HKLM+HKCU）注册 `IShellIconOverlayIdentifier` COM 处理器（键默认值 = CLSID），Explorer 对每个文件现场询问 IsMemberOf、认领者把 `GetOverlayInfo` 自报的角标画在图标左下角。状态不是 OS 统一掌握，是每家软件自己写处理器、宿主负责问与画。本条把 x-dir 变成同类宿主：**逐文件逐处理器询问，语义零适配**——坚果云同步/待同步/只读/仅联机角标、共享角标、加密软件的锁、SVN 角标等全部自动出现（前端只渲染处理器自报图标，不解析含义）。
+
+**后端（`fs/overlay.rs`）**：注册表全量枚举（**HKLM+HKCU 合并按原始键名排序**——前导空格即 Explorer 槽位插队语义，OneDrive 用它抢前排；必须 RegOpen **子键**后读默认值，首版把查询打在父键上全 NULL 的实绩教训）→ CoCreateInstance（CLSCTX_INPROC_SERVER，**批内现建现用不缓存接口指针**——COM 包装非 Send，现建 µs 级换线程安全）→ GetOverlayInfo（ISIOI_ICONFILE|ICONINDEX）→ SHDefExtractIconW 32×32 → hicon_to_png（icons.rs pub(crate) 复用），角标图进程级缓存仅首次提取。**认领判定必须走裸 vtable 拿原始 HRESULT**：windows-core 的 Result 转换按符号位判成败，S_OK(0)/S_FALSE(1) 同为 `Ok(())`——安全包装区分不了认领/不认领（首轮实装把全系统处理器都误读为认领的根因），`(Interface::vtable(&ident).IsMemberOf)(as_raw, pc, attrib)` 后 `hr.0 == 0` 才算认领。**护栏（性能三铁律）**：单次 IsMemberOf 实测超 150ms 即拉黑（本进程不再问，remove 保槽位序）；处理器加载失败/图标提取失败静默跳过；COM MTA 共用 fs::cloud::com_mta。dwAttrib = std metadata 属性位（扩展位剥离不影响处理器判定，DIRECTORY 位是关键且保留）。**顺带突破系统 15 overlay 槽位限制**（真机 23 个处理器 Explorer 已挤掉 8 个）。命令 `get_overlay_handlers` / `get_overlay_badges`（commands/icons.rs，lib.rs 注册）。
+
+**真机实绩（2026-12-11）**：23 个处理器全枚举（OneDrive×7 / Workspace×6 / AccExt×3 / 坚果云×5 / EnhancedStorageShell / Offline Files），角标图 17 个提取成功（坚果云五态 ico 命名即语义：NutstoreUpToDate/Syncing/Pending/Readonly/Online；Workspace×6 GetOverlayInfo E_FAIL = 残留注册，静默跳过符合设计）。**认领语义完全正确**：tc key 已同步目录 → NutstoreExt1（UpToDate 绿勾）、**wwc（内容上传被 Excel 占用阻塞）→ NutstoreExt3（Pending 待同步）——cfapi 静态通道判别不了的「待同步」瞬态，处理器自有知识免费给出（比十九轮占用探测信息更接近坚果云真态）**；对照组（非云根文件/目录）全部 None 无误报；单次询问 0-5ms。**通道覆盖面 = 凡注册了 overlay 处理器的软件自动认领**（加密软件/SVN/各家网盘普遍注册；本机未装加密软件，由链路通用性保证）。**坚果云共享态边界**：其五个处理器角标清单（UpToDate/Syncing/Pending/Readonly/Online）不含共享角标——坚果云的「共享」呈现不在 overlay 通道内，若 Explorer 状态列有其共享标识则走其私有列通道，待用户截图定位后再对症接入。
+
+**前端**：`stores/overlays.ts`（icons store 同款防抖管线：BATCH_MAX 48 / FLUSH 60ms / BADGES_MAX 600；null = 合法结果「无人认领」不设复活重试；`requestBadges` 滚动增量跳过已知路径、`revalidateBadges` 换目录数据到达时强制重问——角标随客户端变化的新鲜度时机、`ensureHandlers` 处理器角标图一次/会话）。FileList 两处接线（数据到达 prefetchIcons 内 revalidate + 可见窗口 effect 增量，均门控 `overlayBadges` 设置且跳过此电脑/回收站哨兵页）；RowFileIcon 基础图标先渲染、有角标才包 `np-icwrap`（虚拟行零额外 DOM），角标 `np-ovbadge` 绝对定位图标左下角（Explorer overlay 同位）、58% 随容器缩放（np-pin-badge 57% 同档比例）大图标档封顶 14px（index.css，新类二枚）。**设置「文件角标（同步/共享/加密）」**（`overlayBadges` 默认开，与 realIcons 同策略；SetRow Switch + settingsSearch 索引 + i18n EN 收录）。`overlay_badges_shape_matches_input` 配 cargo test（同序/None 语义）+ 真机探针 `overlay_handlers_probe_real_machine`（CI 空表自然跳过，--nocapture 打印清单/角标图/认领供校准）。无新增 token、无新增依赖。同日排障铁律三连：①注册表子键默认值必须先开子键再查（父键无默认值）；②S_OK/S_FALSE 判定禁止走 windows-core 安全包装（Result 按符号位判成败）；③rustdoc 注释行首 `+`/`-` 是列表标记，跨行括号句续行须换全角字符或并入上行（clippy doc lints 打回）。
+
 ## 3. 右键菜单与定制
 
 ### 3.1 右键菜单（数据驱动）

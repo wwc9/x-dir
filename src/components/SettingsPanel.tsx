@@ -493,6 +493,17 @@ export function SettingsPanel() {
               />
             </SetRow>
             <SetRow
+              label={t("文件角标（同步/共享/加密）")}
+              desc={t(
+                "逐文件询问系统注册的网盘、加密软件等角标处理器，自动显示各软件的文件状态角标",
+              )}
+            >
+              <Switch
+                checked={s.overlayBadges}
+                onChange={(e) => s.update({ overlayBadges: e.currentTarget.checked })}
+              />
+            </SetRow>
+            <SetRow
               label={t("面板圆角")}
               desc={t("窗格、侧栏卡片、导航树、对话框等所有面板的统一圆角半径")}
             >

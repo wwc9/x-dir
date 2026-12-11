@@ -119,6 +119,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     menuedLeftWidth: s.menuedLeftWidth,
     statusTextVisible: s.statusTextVisible,
     realIcons: s.realIcons,
+    overlayBadges: s.overlayBadges,
     nativeFileOps: s.nativeFileOps,
     colorTags: s.colorTags,
     colorRules: s.colorRules,

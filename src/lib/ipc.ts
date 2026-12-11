@@ -72,6 +72,20 @@ export interface FileEntry {
   py: string[] | null;
 }
 
+/** shell overlay 角标处理器（Rust fs/overlay.rs OverlayHandlerBadge 镜像，
+ *  2026-12-11「挨个问」通道）：每家同步盘/加密软件按 shell 扩展协议注册的
+ *  角标处理器，id = 注册表键名；png = 32×32 角标图（提取失败 null） */
+export interface OverlayHandlerBadge {
+  id: string;
+  png: string | null;
+}
+
+/** 逐路径角标询问结果：首个认领处理器 id（无人认领 = null，绝大多数普通文件） */
+export interface OverlayBadge {
+  path: string;
+  overlay: string | null;
+}
+
 export interface DirPage {
   total: number;
   entries: FileEntry[];
@@ -525,6 +539,9 @@ export interface Settings {
   menuedLeftWidth: number;
   /** V2：真实文件图标（SHGetFileInfo） */
   realIcons: boolean;
+  /** shell overlay 角标「挨个问」（2026-12-11）：逐文件询问系统注册的
+   *  同步盘/加密软件等角标处理器，图标左下角自动显示各软件的文件状态角标 */
+  overlayBadges: boolean;
   /** 云占位状态列显示文字（2026-12-10：默认仅图标，开启后附「仅联机/本地可用/始终保留」） */
   statusTextVisible: boolean;
   /** V2：复制/移动走 IFileOperation 原生引擎（系统进度与冲突对话框） */
@@ -812,6 +829,9 @@ export const DEFAULT_SETTINGS: Settings = {
   // 可以在设置中打开显示」）
   statusTextVisible: false,
   realIcons: true,
+  // 角标「挨个问」默认开（与真实图标同策略：Explorer 同款信息展示，
+  // Rust 端慢处理器拉黑 + 批内现问护栏护住列表流畅）
+  overlayBadges: true,
   // 2026-10-15 定案：默认走内置引擎（灵动岛字节级进度 + 应用内冲突框）；
   // 原生 IFileOperation 的进度/冲突交系统 UI 且快操作不弹窗，改为可选开启
   nativeFileOps: false,
@@ -1416,6 +1436,11 @@ export const api = {
   clearClipboard: () => cmd<void>("clear_clipboard"),
   getFileIcons: (paths: string[]) =>
     cmd<Record<string, string>>("get_file_icons", { paths }),
+  /** shell overlay 角标处理器全量清单（角标图进程级缓存，一次/会话） */
+  getOverlayHandlers: () => cmd<OverlayHandlerBadge[]>("get_overlay_handlers"),
+  /** 批量询问逐路径首个认领处理器（挨个问通道；无人认领 = overlay null） */
+  getOverlayBadges: (paths: string[]) =>
+    cmd<OverlayBadge[]>("get_overlay_badges", { paths }),
   /** paths + 呼出点（自定义菜单锚位，CSS 像素）：系统二级菜单锚定最初右键位置 */
   showContextMenu: (paths: string[], x?: number, y?: number) =>
     cmd<void>("show_context_menu", { paths, x, y }),

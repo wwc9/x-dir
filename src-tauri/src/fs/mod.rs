@@ -6,6 +6,7 @@ pub mod entry;
 pub mod filetools;
 pub mod listing;
 pub mod matcher;
+pub mod overlay;
 pub mod path;
 pub mod search;
 pub mod sevenzip;

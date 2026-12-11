@@ -477,6 +477,8 @@ pub fn run() {
             commands::clipboard::clear_clipboard,
             commands::icons::get_file_icons,
             commands::icons::get_thumbnails,
+            commands::icons::get_overlay_handlers,
+            commands::icons::get_overlay_badges,
             commands::preview::preview_read_text,
             commands::preview::preview_extract_office,
             commands::preview::preview_list_archive,

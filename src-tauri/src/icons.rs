@@ -277,7 +277,7 @@ pub fn file_icon_png(path: &str, is_dir: bool) -> Option<String> {
 }
 
 #[cfg(windows)]
-unsafe fn hicon_to_png(icon: HICON) -> Option<Vec<u8>> {
+pub(crate) unsafe fn hicon_to_png(icon: HICON) -> Option<Vec<u8>> {
     unsafe {
         let mut ii = ICONINFO::default();
         if GetIconInfo(icon, std::ptr::from_mut(&mut ii)).is_err() {

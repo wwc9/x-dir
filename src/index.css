@@ -4915,6 +4915,26 @@ html.nofx-anim .np-row {
   gap: 5px;
   font-size: var(--np-font-sm);
 }
+/* shell overlay 角标（2026-12-11「挨个问」通道）：文件图标左下角叠加各软件
+   （网盘/加密软件等）自报的状态角标，Explorer overlay 同位。np-icwrap 仅在
+   有角标时包住基础图标（虚拟行零额外 DOM）；角标 58% 随图标容器缩放
+   （np-pin-badge 57% 同档比例），缩略图等大图标档封顶 14px */
+.np-icwrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.np-ovbadge {
+  position: absolute;
+  left: -1px;
+  bottom: -1px;
+  width: 58%;
+  height: 58%;
+  max-width: 14px;
+  max-height: 14px;
+  pointer-events: none;
+}
 /* 云占位「始终保留」徽章（2026-12-10，对齐 Explorer 实心绿底白勾）：
    圆形 success 底 + 白色勾线（StatusPinCheckIcon，勾线色走本类 color 的
    --np-success-fg）；14px 圆 = 状态列三态同框方案（方案一「同框拉伸」，

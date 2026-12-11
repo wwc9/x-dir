@@ -120,3 +120,19 @@ fn thumb_key(path: &str) -> String {
         .unwrap_or(0);
     format!("{path}|{mtime}")
 }
+
+/// shell overlay 角标处理器全量清单（2026-12-11「挨个问」通道）：注册表
+/// 枚举 + 角标图提取（进程级缓存，仅首次现提）。前端按 id 缓存角标图
+#[tauri::command]
+pub async fn get_overlay_handlers() -> Result<Vec<crate::fs::overlay::OverlayHandlerBadge>, ()> {
+    Ok(crate::fs::overlay::overlay_handler_badges())
+}
+
+/// 批量询问 shell overlay 角标：逐路径问全部注册处理器（Explorer 同款
+/// IsMemberOf），首个认领者 = 角标身份；无人认领 = overlay null
+#[tauri::command]
+pub async fn get_overlay_badges(
+    paths: Vec<String>,
+) -> Result<Vec<crate::fs::overlay::OverlayBadge>, ()> {
+    Ok(crate::fs::overlay::overlay_badges(&paths))
+}
