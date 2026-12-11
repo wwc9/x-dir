@@ -102,9 +102,12 @@ pub async fn list_dir(
             );
             // 云根目录内：shell 属性存储批量补全占位状态（本地可用等
             // 剥离视图不可见的状态，2026-12-10；坚果云文件夹两态判别同日
-            // 四轮补；每页 ≤500 次 COM 级查询，spawn_blocking 内执行）
+            // 四轮补；每页 ≤500 次 COM 级查询，spawn_blocking 内执行）；
+            // 占位项逐条探测占用锁定（2026-12-11 十九轮，DELETE+全共享
+            // CreateFileW 微秒级）
             if let Some(provider) = crate::commands::drives::cloud_provider_of(&path) {
                 crate::fs::cloud::enrich_cloud_states(provider, &mut page.entries);
+                crate::fs::cloud::enrich_occupied_locks(&mut page.entries);
             }
             page
         }))

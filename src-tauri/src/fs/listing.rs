@@ -61,6 +61,9 @@ fn attrs_of(meta: &std::fs::Metadata, is_dir: bool) -> FileAttrs {
         system: raw & FILE_ATTRIBUTE_SYSTEM != 0,
         readonly: raw & FILE_ATTRIBUTE_READONLY != 0,
         cloud_state: cloud_state_of(raw, is_dir),
+        // 占用锁定仅在云根分页 enrich 现查（fs::cloud::enrich_occupied_locks），
+        // 扫描静态值恒 None
+        occupied: None,
     }
 }
 
@@ -475,6 +478,7 @@ mod tests {
                 system: false,
                 readonly: ro,
                 cloud_state: None,
+                occupied: None,
             },
         }
     }

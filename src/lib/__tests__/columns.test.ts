@@ -5,6 +5,7 @@ import {
   COL_LAYOUT,
   COL_MAX,
   COL_MIN,
+  COL_MIN_STATUS,
   GS_COL_DEFAULTS,
   GS_PV_DEFAULT,
   GS_PV_MAX,
@@ -12,6 +13,7 @@ import {
   PVDOCK_W_DEFAULT,
   PVDOCK_W_MAX,
   PVDOCK_W_MIN,
+  STATUS_W_ICON,
   clampColWidth,
   clampGsColWidth,
   clampGsPreviewW,
@@ -54,6 +56,16 @@ describe("clampColWidth", () => {
   it("非法值落到该列默认宽", () => {
     expect(clampColWidth(Number.NaN, "mtime")).toBe(COL_DEFAULTS.mtime);
     expect(clampColWidth(Number.POSITIVE_INFINITY, "size")).toBe(COL_DEFAULTS.size);
+  });
+
+  it("状态列用专属下限 24，双图标默认宽不被抬升（2026-12-11 回归）", () => {
+    // 修复前 clampColWidth 对全列统一钳 ≥56：十三轮 32px 与锁定徽章轮 36px
+    // 双默认宽在 sanitize/拖拽两链路被静默抬到 56，「状态列收窄」定案从未生效
+    expect(clampColWidth(10, "status")).toBe(COL_MIN_STATUS);
+    expect(clampColWidth(10, "name")).toBe(COL_MIN);
+    // 默认宽（36）经 sanitize 存活——本轮缺陷的直接回归口径
+    expect(sanitizeColWidths(COL_DEFAULTS).status).toBe(STATUS_W_ICON);
+    expect(sanitizeColWidths({ status: 32 }).status).toBe(32);
   });
 });
 

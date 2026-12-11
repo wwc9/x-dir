@@ -11,10 +11,12 @@ export interface ColWidths {
 
 export type ColKey = keyof ColWidths;
 
-/** 云根目录「状态」列双默认宽（2026-12-10 用户需求「状态列收窄」）：文字
- *  隐藏（默认）= 仅图标 32px；设置开启状态文字后 88px（图标 + 四字文案）。
- *  FileList 按开关动态切换（用户显式拖过的宽度优先于动态默认） */
-export const STATUS_W_ICON = 32;
+/** 云根目录「状态」列双默认宽（2026-12-10 用户需求「状态列收窄」；2026-12-11
+ *  占用锁定徽章 32→36：云状态图标 + 锁定徽章双 iconSm 14 + gap 5 = 33px，
+ *  与 index.css .np-col-status 回落宽同源同改）：文字隐藏（默认）= 仅图标
+ *  36px；设置开启状态文字后 88px（图标 + 四字文案）。FileList 按开关动态
+ *  切换（用户显式拖过的宽度优先于动态默认） */
+export const STATUS_W_ICON = 36;
 export const STATUS_W_TEXT = 88;
 
 /** 默认列宽（px）：沿用 .np-col-* 的历史 CSS 值。status = 云根目录「状态」列 */
@@ -28,6 +30,11 @@ export const COL_DEFAULTS: ColWidths = {
 };
 
 export const COL_MIN = 56;
+/** 状态列专属下限（2026-12-11 占用锁定轮发现并修复：clampColWidth 对全列
+ *  统一钳 ≥56，十三轮 32px 与本轮 36px 双默认宽在 settings 载入 sanitize 与
+ *  拖拽钳制两链路都被静默抬到 56——「状态列收窄」定案实际从未生效过）。
+ *  图标列无文本可读性问题，24 = 双 iconSm 14 图标可完整显示的实用下限 */
+export const COL_MIN_STATUS = 24;
 /** 上限 1200（2026-11-25 用户反馈「文件名列可调整宽度有限制，有些长文件名无法
  *  完整展示」）：旧 480 容不下 40+ 汉字文件名；超窗格部分走既定横滚口径
  *  （np-scroll-x），上限只拦误拖狂奔，不承担布局职责 */
@@ -91,7 +98,8 @@ export function clampColWidth(w: number, key: ColKey): number {
   // ≤0 = 旧档脏值/隐藏列残留（列宽语义上无 0 宽列）：一并回落默认宽，
   // 防列被静默渲染成 0 宽（2026-11-25 回收站页「原位置」列消失实绩）
   if (!Number.isFinite(w) || w <= 0) return COL_DEFAULTS[key];
-  return Math.min(COL_MAX, Math.max(COL_MIN, Math.round(w)));
+  const min = key === "status" ? COL_MIN_STATUS : COL_MIN;
+  return Math.min(COL_MAX, Math.max(min, Math.round(w)));
 }
 
 /** localStorage 读入的脏数据 → 合法列宽（未知键忽略，缺省补默认） */

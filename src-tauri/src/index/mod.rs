@@ -478,6 +478,7 @@ pub(crate) mod meta {
                 system: data.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM != 0,
                 readonly: data.dwFileAttributes & FILE_ATTRIBUTE_READONLY != 0,
                 cloud_state: cloud_state_of(data.dwFileAttributes, is_dir),
+                occupied: None,
             },
             py,
         })

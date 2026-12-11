@@ -107,6 +107,82 @@ fn pw(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// Win32 错误码 → 占用三值（纯函数配测试）：打开成功 = 无人占用 Some(false)、
+/// 32 = ERROR_SHARING_VIOLATION（他进程持拒绝写删共享的句柄）Some(true)、
+/// 其余（拒绝访问/不存在/锁冲突邻近码等）= 探测无效 None（前端不渲染）
+fn occupancy_from_win32(code: Option<u32>) -> Option<bool> {
+    match code {
+        None => Some(false),
+        Some(32) => Some(true),
+        _ => None,
+    }
+}
+
+/// 单条占用锁定探测（机制见 enrich_occupied_locks）；非 Windows 恒 None
+#[cfg(windows)]
+pub fn probe_occupied(path: &str, is_dir: bool) -> Option<bool> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE,
+    };
+    use windows::core::PCWSTR;
+
+    let w = pw(&super::path::to_extended(path).to_string_lossy());
+    let flags = if is_dir {
+        FILE_FLAG_BACKUP_SEMANTICS
+    } else {
+        windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES(0)
+    };
+    match unsafe {
+        CreateFileW(
+            PCWSTR::from_raw(w.as_ptr()),
+            DELETE.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            None,
+            windows::Win32::Storage::FileSystem::FILE_CREATION_DISPOSITION(3), // OPEN_EXISTING
+            flags,
+            None,
+        )
+    } {
+        Ok(h) => {
+            let _ = unsafe { CloseHandle(h) };
+            occupancy_from_win32(None)
+        }
+        Err(e) => occupancy_from_win32(Some((e.code().0 as u32) & 0xFFFF)),
+    }
+}
+#[cfg(not(windows))]
+pub fn probe_occupied(_path: &str, _is_dir: bool) -> Option<bool> {
+    None
+}
+
+/// 批量探测分页条目占用锁定（2026-12-11 十九轮，用户反馈「坚果云还有一个占用
+/// 锁定的状态，文件或者文件夹被占用时有一个锁定图标」附 Explorer 绿勾旁黄锁
+/// 截图驱动；坚果云注册 NutstoreExt1-5 overlay 由其客户端注入占用知识，本实现
+/// 不读私有数据、以 OS 通用信号复现同一语义）：**DELETE 访问 + 全共享打开**
+/// （CreateFileW 微秒级，纯元数据操作绝不触发按需水合）——被 Excel/Word 等
+/// 办公程序占用的文件以「拒绝写删共享」句柄持有（Word 同款锁法），申请
+/// DELETE 访问即撞 ERROR_SHARING_VIOLATION（真机实绩 2026-12-11：截图占用中
+/// 的 xlsx 探测 = 32、绿勾 WINCMD.KEY 与 Explorer 正在浏览的目录均成功打开
+/// = Explorer 自身句柄全共享不误报）；目录同口径（FILE_FLAG_BACKUP_SEMANTICS
+/// 打开，cmd/安装器持目录句柄即命中）。仅探属性存储有占位值的条目——锁定
+/// 徽章只与云状态图标同框（与坚果云一致），普通文件不探；探测失败（拒绝
+/// 访问/不存在）= None 保守不渲染。每次 list_dir 分页现查无缓存，占用释放
+/// 后随刷新翻面
+pub fn enrich_occupied_locks(entries: &mut [FileEntry]) {
+    #[cfg(windows)]
+    for e in entries.iter_mut() {
+        if e.attrs.cloud_state.is_some() {
+            e.attrs.occupied = probe_occupied(&e.path, e.is_dir);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = entries;
+    }
+}
+
 /// 云占位项 pin 状态设置（2026-12-10 用户需求「右键文件进行离线保存或者
 /// 释放空间」）：`pinned = true` 离线保存（PINNED——客户端立即开始下载并
 /// 常驻本地）、`false` 释放空间（UNPINNED——客户端将内容回收云端留占位）。
@@ -200,5 +276,77 @@ mod tests {
         // OneDrive 文件夹两态同为 0x0E 无判别力 → None（保留 ReadOnly 启发式）
         assert_eq!(cloud_state_from_status(0x0E, true, "onedrive"), None);
         assert_eq!(cloud_state_from_status(0x0F, true, "onedrive"), None);
+    }
+
+    #[test]
+    fn occupancy_error_mapping() {
+        // 打开成功 = 无人占用；32 = 共享冲突（被占用）；其余错误 = 未知
+        assert_eq!(occupancy_from_win32(None), Some(false));
+        assert_eq!(occupancy_from_win32(Some(32)), Some(true));
+        // 拒绝访问 5 / 不存在 2 / 锁冲突邻近码 33（ERROR_LOCK_VIOLATION）保守归未知
+        assert_eq!(occupancy_from_win32(Some(5)), None);
+        assert_eq!(occupancy_from_win32(Some(2)), None);
+        assert_eq!(occupancy_from_win32(Some(33)), None);
+    }
+
+    /// DELETE+全共享探测往返（真句柄）：持「拒绝写删共享」句柄（Word 同款
+    /// 锁法，FILE_SHARE_READ）= 占用命中，释放 = 无占用；文件与目录（
+    /// FILE_FLAG_BACKUP_SEMANTICS 句柄）两形态同口径
+    #[cfg(windows)]
+    #[test]
+    fn occupied_probe_roundtrip_detects_delete_denying_handles() {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::Win32::Foundation::{CloseHandle, GENERIC_READ};
+        use windows::Win32::Storage::FileSystem::{
+            CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_READ,
+        };
+        use windows::core::PCWSTR;
+
+        let tmp = std::env::temp_dir().join(format!("xdir-cloud-occ-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let dir = tmp.join("d");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = tmp.join("f.txt");
+        std::fs::write(&file, b"x").unwrap();
+        let probe_dir = dir.to_str().unwrap().to_string();
+        let probe_file = file.to_str().unwrap().to_string();
+
+        // 无占用基线：文件与目录均可打开
+        assert_eq!(probe_occupied(&probe_file, false), Some(false));
+        assert_eq!(probe_occupied(&probe_dir, true), Some(false));
+
+        // 持拒绝写删共享句柄 → DELETE 探测共享冲突；释放后翻回无占用
+        let hold = |p: &std::path::Path, is_dir: bool| unsafe {
+            let w: Vec<u16> = p
+                .as_os_str()
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect();
+            CreateFileW(
+                PCWSTR::from_raw(w.as_ptr()),
+                GENERIC_READ.0,
+                FILE_SHARE_READ,
+                None,
+                windows::Win32::Storage::FileSystem::FILE_CREATION_DISPOSITION(3),
+                if is_dir {
+                    FILE_FLAG_BACKUP_SEMANTICS
+                } else {
+                    windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES(0)
+                },
+                None,
+            )
+            .unwrap()
+        };
+        let fh = hold(&file, false);
+        assert_eq!(probe_occupied(&probe_file, false), Some(true));
+        let _ = unsafe { CloseHandle(fh) };
+        assert_eq!(probe_occupied(&probe_file, false), Some(false));
+
+        let dh = hold(&dir, true);
+        assert_eq!(probe_occupied(&probe_dir, true), Some(true));
+        let _ = unsafe { CloseHandle(dh) };
+        assert_eq!(probe_occupied(&probe_dir, true), Some(false));
+
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 }

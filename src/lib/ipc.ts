@@ -51,6 +51,11 @@ export interface FileAttrs {
   system: boolean;
   readonly: boolean;
   cloudState?: CloudFileState | null;
+  /** 占用锁定（Rust fs/cloud.rs enrich_occupied_locks 镜像，2026-12-11 坚果云
+   *  Explorer 同款黄锁）：true = 被他进程占用（Excel/Word 等持拒绝写删共享
+   *  句柄）；false = 无占用；null = 探测失败未知（不渲染）。仅云根目录分页
+   *  探测，普通目录恒 null */
+  occupied?: boolean | null;
 }
 
 export interface FileEntry {

@@ -154,3 +154,25 @@ export function StatusPinCheckIcon({ className }: StatusIconProps) {
     </svg>
   );
 }
+
+/** 占用锁定（2026-12-11 坚果云占用锁定态，Explorer 同款绿勾旁黄锁）：lucide
+ *  Lock 原字形（挂锁体 + 锁梁），viewBox 裁到含描边外沿（2,1 起 20×22）
+ *  preserveAspectRatio="none" 铺满方框，描边 2 视框单位 ≈1.4px 与圈环同级
+ *  观感——状态列同框组件组第四员（iconSm 14 档），仅在条目带云状态图标时
+ *  附加渲染（attrs.occupied），仅供 FileList 状态列消费 */
+export function StatusLockIcon({ size = DENSITY.iconSm, colorVar, className }: StatusIconProps) {
+  const stroke = colorVar ? `var(${colorVar})` : "currentColor";
+  return (
+    <svg viewBox="2 1 20 22" preserveAspectRatio="none" width={size} height={size} className={className} aria-hidden>
+      <rect x="3" y="11" width="18" height="11" rx="2" fill="none" stroke={stroke} strokeWidth={2} />
+      <path
+        d="M7 11V7a5 5 0 0 1 10 0v4"
+        fill="none"
+        stroke={stroke}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

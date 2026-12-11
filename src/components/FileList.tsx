@@ -101,7 +101,7 @@ import {
   type ColKey,
   type ColWidths,
 } from "../lib/columns";
-import { AppIcon, StatusCircleCheckIcon, StatusCloudIcon, StatusPinCheckIcon } from "./AppIcon";
+import { AppIcon, StatusCircleCheckIcon, StatusCloudIcon, StatusLockIcon, StatusPinCheckIcon } from "./AppIcon";
 import { useDragCtrl } from "./DropBadge";
 import {
   Cloud,
@@ -364,12 +364,13 @@ export function FileList({
   const paneNode = useLayout((s) =>
     s.tree ? dfsPanes(s.tree).find((p) => p.id === paneId) : undefined,
   );
-  // 云状态列双默认宽（2026-12-10「状态列收窄」）：文字隐藏 = 仅图标 32px，
-  // 设置开启状态文字 = 88px；用户显式拖过的持久化宽度优先（仅当当前值恰为
-  // 另一态默认时才切换，不覆盖手动宽度）
+  // 云状态列双默认宽（2026-12-10「状态列收窄」；2026-12-11 锁定徽章 32→36
+  // 双图标容纳）：文字隐藏 = 仅图标 36px，设置开启状态文字 = 88px；用户显式
+  // 拖过的持久化宽度优先。历史自动值 32（十三轮原默认）/ 56（COL_MIN 误钳
+  // 产物，修复前默认从未真正生效）视同未拖拽随轮迁移，不覆盖真正的手动宽度
   const withStatusDefault = (c: ColWidths): ColWidths => {
     const other = statusTextVisible ? STATUS_W_ICON : STATUS_W_TEXT;
-    if (c.status === other) {
+    if (c.status === other || c.status === 32 || c.status === 56) {
       return { ...c, status: statusTextVisible ? STATUS_W_TEXT : STATUS_W_ICON };
     }
     return c;
@@ -2873,6 +2874,13 @@ export function FileList({
                       <AppIcon icon={Pin} size={DENSITY.iconXs} />
                     </span>
                   ) : null;
+                  // 占用锁定徽章（2026-12-11 十九轮，坚果云 Explorer 同款绿勾旁
+                  // 黄锁）：attrs.occupied 仅云根分页探测下发，true = 被他进程
+                  // 占用（Excel/Word 等）；只与云状态图标同框（Rust 端仅探占位
+                  // 项），无文字档（状态列收窄定案的次级修饰语义）
+                  const occupiedEl = entry.attrs.occupied ? (
+                    <StatusLockIcon size={DENSITY.iconSm} colorVar="--np-icon-lock" />
+                  ) : null;
 
                   if (viewMode === "details") {
                     return (
@@ -2947,11 +2955,13 @@ export function FileList({
                                     {/* 三态同框「方案一 · 同框拉伸」（2026-12-10 用户三案比选定案）：
                                         AppIcon.tsx Status* 组件组，三态外框几何完全同形（iconSm 14 方框） */}
                                     <StatusCloudIcon size={DENSITY.iconSm} colorVar="--np-icon-drive" />
+                                    {occupiedEl}
                                     {statusTextVisible && t("仅联机")}
                                   </>
                                 ) : entry.attrs.cloudState === "local" ? (
                                   <>
                                     <StatusCircleCheckIcon size={DENSITY.iconSm} colorVar="--np-success" />
+                                    {occupiedEl}
                                     {statusTextVisible && t("本地可用")}
                                   </>
                                 ) : entry.attrs.cloudState === "pinned" ? (
@@ -2960,6 +2970,7 @@ export function FileList({
                                     <span className="np-pin-badge">
                                       <StatusPinCheckIcon />
                                     </span>
+                                    {occupiedEl}
                                     {statusTextVisible && t("始终保留")}
                                   </>
                                 ) : null}

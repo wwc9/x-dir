@@ -85,6 +85,9 @@
 
   /* —— 文件类型图标色 —— */
   --np-icon-folder: #d6a01a;
+  /* 占用锁定（2026-12-11 坚果云 Explorer 同款黄锁，状态列云状态图标附加
+     徽章 StatusLockIcon）：金色 = 坚果云锁原视觉，值取 folder 金色系同源 */
+  --np-icon-lock: #d6a01a;
   --np-icon-drive: #3574f0;
   --np-icon-code: #2997b8;
   --np-icon-image: #4586f0;
@@ -233,6 +236,7 @@ html.bp6-dark {
   --np-accent-border: color-mix(in srgb, var(--np-accent) 55%, var(--np-border));
 
   --np-icon-folder: #e5a922;
+  --np-icon-lock: #e5a922;
   --np-icon-drive: #5c9dff;
   --np-icon-code: #43c1dc;
   --np-icon-image: #79a9ff;
@@ -4900,9 +4904,11 @@ html.nofx-anim .np-row {
   flex: 0 0 auto;
 }
 /* 云根目录「状态」列（2026-12-10 OneDrive 同步状态，仅 cloud 列组渲染）：
-   图标 + 仅联机/本地可用 辅助 11px；普通目录列组不含此列零干扰 */
+   图标 + 仅联机/本地可用 辅助 11px；普通目录列组不含此列零干扰。
+   回落宽 36 = 双图标档（2026-12-11 占用锁定徽章：云状态 iconSm 14 + 锁 14
+   + gap 5 = 33px，STATUS_W_ICON 同源同步改） */
 .np-col-status {
-  width: var(--np-colw-status, 32px);
+  width: var(--np-colw-status, 36px);
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;

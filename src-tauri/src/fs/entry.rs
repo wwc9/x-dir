@@ -80,6 +80,11 @@ pub struct FileAttrs {
     pub readonly: bool,
     /// 云文件占位状态（普通文件 = None；目录按 Archive 判别，见上）
     pub cloud_state: Option<CloudState>,
+    /// 占用锁定（2026-12-11 坚果云 Explorer 同款黄锁）：Some(true) = 被他进程
+    /// 以拒绝删除共享的句柄持有（Excel/Word 等占用中）、Some(false) = 无人
+    /// 占用、None = 探测失败未知（不渲染）。仅云根分页 enrich 批量探测，
+    /// 见 fs::cloud::enrich_occupied_locks
+    pub occupied: Option<bool>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -266,6 +271,7 @@ fn entry_from_parts(
             system: raw & FILE_ATTRIBUTE_SYSTEM != 0,
             readonly: raw & FILE_ATTRIBUTE_READONLY != 0,
             cloud_state,
+            occupied: None,
         },
         py,
     }
