@@ -104,6 +104,14 @@ static ICONS: OnceLock<Mutex<HashMap<String, Option<HandlerIconInfo>>>> = OnceLo
 #[cfg(windows)]
 static BLACKLIST: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
 
+/// 槽位仿真缓存（键名 → 槽位 1..=15；无槽位 = 键缺失）：Explorer 的文件
+/// 图标角标只画「有槽位」的处理器——注册表排序序前 15 个可加载者各占一槽
+/// （**加载失败者也占槽不出图**：真机 Workspace×6 GetOverlayInfo 全 E_FAIL
+/// 仍占 1-6 槽，把坚果云五处理器挤出 15 槽 = Explorer 文件图标无角标而状态
+/// 列有金锁并存的实测根因）。角标门控仿真此规则
+#[cfg(windows)]
+static SLOTS: OnceLock<Mutex<HashMap<String, u32>>> = OnceLock::new();
+
 #[cfg(windows)]
 fn registry_cache() -> &'static Mutex<Option<Vec<HandlerEntry>>> {
     REGISTRY.get_or_init(|| Mutex::new(None))
@@ -117,6 +125,33 @@ fn icons_cache() -> &'static Mutex<HashMap<String, Option<HandlerIconInfo>>> {
 #[cfg(windows)]
 fn blacklist() -> &'static Mutex<std::collections::HashSet<String>> {
     BLACKLIST.get_or_init(Mutex::default)
+}
+
+#[cfg(windows)]
+fn slots_cache() -> &'static Mutex<HashMap<String, u32>> {
+    SLOTS.get_or_init(Mutex::default)
+}
+
+/// 槽位仿真（首次现算）：排序序遍历，CLSID 可加载（CoCreate 成功）者依次
+/// 占槽，至 15 为止；加载失败/无 CLSID/超槽者无槽位
+#[cfg(windows)]
+fn slots_cached() -> HashMap<String, u32> {
+    let mut cache = slots_cache().lock().unwrap_or_else(|p| p.into_inner());
+    if cache.is_empty() {
+        let mut slot = 1u32;
+        for (_, id, clsid) in handlers_cached() {
+            if slot > 15 {
+                break;
+            }
+            if let Some(g) = clsid
+                && create_ident(&g).is_some()
+            {
+                cache.insert(id, slot);
+                slot += 1;
+            }
+        }
+    }
+    cache.clone()
 }
 
 /// 图标路径名 → 状态角色（纯函数配测试）。判定序列 = Skip → Replace →
@@ -349,7 +384,7 @@ fn handler_icon(
                     32,
                 );
                 if hr.is_ok() && !hicon.is_invalid() {
-                    let png = crate::icons::hicon_to_png(hicon);
+                    let png = crate::icons::hicon_to_png_trimmed(hicon);
                     let _ = DestroyIcon(hicon);
                     png.map(|p| (crate::icons::png_data_url(&p), path))
                 } else {
@@ -377,14 +412,18 @@ fn attributes_of(path: &str) -> u32 {
 
 /// 批量询问：逐路径逐处理器 IsMemberOf（裸 vtable 原始 HRESULT，S_OK(0) =
 /// 认领），收集全部认领（处理器序 = Explorer 槽位序近似）。返回与入参同序
-/// 的清单：overlay = 首个认领（图标角标）；states = 非 Skip 认领按角色分类
-/// （状态列组合渲染）。无人认领 = overlay None / states 空
+/// 的清单：overlay = 首个「有槽位」认领（**图标角标槽位门控**——Explorer 只
+/// 给前 15 个可加载处理器画文件图标角标，坚果云全无槽位故其状态只走状态
+/// 列，与 Explorer 文件图标无角标实测一致）；states = 非 Skip 认领按角色
+/// 分类（状态列组合渲染，**不受槽位门控**——金锁无槽位也在状态列呈现）。
+/// 无人认领 = overlay None / states 空
 #[cfg(windows)]
 pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
     use windows::core::PCWSTR;
 
     crate::fs::cloud::com_mta();
     let handlers = handlers_cached();
+    let slots = slots_cached();
     let black = blacklist()
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -457,7 +496,10 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
             .collect();
         out.push(OverlayBadge {
             path: path.clone(),
-            overlay: claims.first().map(|(id, _)| id.clone()),
+            overlay: claims
+                .iter()
+                .find(|(id, _)| slots.contains_key(id))
+                .map(|(id, _)| id.clone()),
             states,
         });
     }

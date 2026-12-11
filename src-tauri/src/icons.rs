@@ -183,6 +183,12 @@ fn wide(s: &str) -> Vec<u16> {
 /// HBITMAP（32bpp）→ PNG 字节。缩略图 / 图标位图共用。
 #[cfg(windows)]
 unsafe fn hbitmap_to_png(hbm: HBITMAP) -> Option<Vec<u8>> {
+    unsafe { hbitmap_to_rgba(hbm) }.and_then(|(px, w, h)| encode_png(&px, w, h))
+}
+
+/// HBITMAP（32bpp）→ RGBA 像素（已反预乘）。裁剪变体与编码分離。
+#[cfg(windows)]
+unsafe fn hbitmap_to_rgba(hbm: HBITMAP) -> Option<(Vec<u8>, u32, u32)> {
     unsafe {
         let mut bmp = BITMAP::default();
         let n = GetObjectW(
@@ -223,7 +229,56 @@ unsafe fn hbitmap_to_png(hbm: HBITMAP) -> Option<Vec<u8>> {
         }
         un_premultiply_bgra(&mut px);
         bgra_to_rgba(&mut px);
-        encode_png(&px, w, h)
+        Some((px, w, h))
+    }
+}
+
+/// HICON → PNG 字节（alpha 包围盒裁剪版）：状态列/角标消费的提供商图标
+/// 资源多为 32×32 带透明边距的画布（金锁实形仅占 ~60%），直接缩放会比同
+/// 框满格图形视觉小一圈——裁掉全透明边距让实形铺满框，与基础状态图标等高
+#[cfg(windows)]
+pub(crate) unsafe fn hicon_to_png_trimmed(icon: HICON) -> Option<Vec<u8>> {
+    unsafe {
+        let mut ii = ICONINFO::default();
+        if GetIconInfo(icon, std::ptr::from_mut(&mut ii)).is_err() {
+            return None;
+        }
+        let png = if ii.hbmColor.is_invalid() {
+            None
+        } else {
+            hbitmap_to_rgba(ii.hbmColor).and_then(|(px, w, h)| {
+                // alpha 包围盒（RGBA 步长 4，A 在 [3]）
+                let (wu, hu) = (w as usize, h as usize);
+                let (mut x0, mut y0, mut x1, mut y1) = (wu, hu, 0usize, 0usize);
+                let mut found = false;
+                for y in 0..hu {
+                    for x in 0..wu {
+                        if px[(y * wu + x) * 4 + 3] > 0 {
+                            found = true;
+                            x0 = x0.min(x);
+                            y0 = y0.min(y);
+                            x1 = x1.max(x);
+                            y1 = y1.max(y);
+                        }
+                    }
+                }
+                if !found {
+                    return None;
+                }
+                x1 += 1;
+                y1 += 1;
+                let (cw, ch) = (x1 - x0, y1 - y0);
+                let mut cropped = Vec::with_capacity(cw * ch * 4);
+                for y in y0..y1 {
+                    let start = (y * w as usize + x0) * 4;
+                    cropped.extend_from_slice(&px[start..start + cw * 4]);
+                }
+                encode_png(&cropped, cw as u32, ch as u32)
+            })
+        };
+        let _ = DeleteObject(HGDIOBJ(ii.hbmColor.0));
+        let _ = DeleteObject(HGDIOBJ(ii.hbmMask.0));
+        png
     }
 }
 
