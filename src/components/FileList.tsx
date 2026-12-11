@@ -1196,14 +1196,22 @@ export function FileList({
   }, [visibleEntries, overlayBadgesOn, searchActive, isThisPc, isRecycleBin]);
 
   // 占用/认领瞬态保鲜（2026-12-11 二十三轮，用户问「占用锁定可以在检测到
-  // 文件关闭之后主动刷新消失吗」）：关闭句柄不产生目录事件（watch 链路收
-  // 不到，~$ 锁文件增删是 Office 特例），提供商上传完成（Pending 认领消失）
-  // 更是零本地事件——Explorer 的新鲜度来自提供商主动 SHChangeNotify，x-dir
-  // 等价通道 = 可见瞬态行 2s 轮询双通道复探：占用锁定逐条 CreateFileW 复探
+  // 文件关闭之后主动刷新消失吗」；同日用户实测「关闭文件之后金锁大概 5 秒
+  // 才消失」收紧）：关闭句柄不产生目录事件（watch 链路收不到，~$ 锁文件
+  // 增删是 Office 特例），提供商上传完成（Pending 认领消失）更是零本地事件
+  // ——Explorer 的新鲜度来自提供商主动 SHChangeNotify，x-dir 等价通道 =
+  // 可见瞬态行 800ms 稳态轮询双通道复探：占用锁定逐条 CreateFileW 复探
   // （微秒级，结果回写 occPatch），提供商认领强制重问（毫秒级，overlays
-  // store 自更新）。瞬态集为空零开销；窗口隐藏时跳过；换目录即弃补丁
+  // store 自更新）；占用翻 false = 文件刚关，对释放路径立即重问认领（无需
+  // 上传的 Pending 当拍撤锁）。实绩教训：节拍只随「有无瞬态行」布尔启停、
+  // 不随数据更新重置——首版 effect 依赖 transient 对象身份，occPatch/角标
+  // 一更新计时器归零重数，关闭瞬间的连锁更新把实际拍距拉到 4s+（5s 体感
+  // 主因）。瞬态集为空零开销；窗口隐藏跳过；换目录即弃补丁。残差 = 坚果云
+  // 自身探测关闭+完成上传的时长（Explorer 对同一文件同款等待，不可压缩）
   const [occPatch, setOccPatch] = useState<Record<string, boolean | null>>({});
+  const occPatchRef = useRef<Record<string, boolean | null>>({});
   useEffect(() => {
+    occPatchRef.current = {};
     setOccPatch({});
   }, [path]);
   const transient = useMemo(() => {
@@ -1215,40 +1223,53 @@ export function FileList({
     }
     return { occ, claimed };
   }, [visibleEntries, occPatch, overlayBadgeMap]);
+  const transientRef = useRef(transient);
   useEffect(() => {
-    if (searchActive || isThisPc || isRecycleBin) return;
-    if (!transient.occ.length && !transient.claimed.length) return;
+    transientRef.current = transient;
+  }, [transient]);
+  const hasTransient = transient.occ.length > 0 || transient.claimed.length > 0;
+  useEffect(() => {
+    if (searchActive || isThisPc || isRecycleBin || !hasTransient) return;
     // 复探结果对照基准：探测值回落到 attrs 原值时删补丁键（补丁表只留偏差）
     const baseOcc = new Map(visibleEntries.map((e) => [e.path, e.attrs.occupied ?? null]));
     const t = window.setInterval(() => {
       if (document.hidden) return;
-      if (transient.claimed.length) {
-        useOverlays.getState().revalidateBadges(transient.claimed);
+      const cur = transientRef.current;
+      if (cur.claimed.length) {
+        useOverlays.getState().revalidateBadges(cur.claimed);
       }
-      if (transient.occ.length) {
+      if (cur.occ.length) {
+        // 补丁走 ref 同步结转（setState updater 是渲染期才执行，回调内
+        // 读不到最新值；ref 同步写 + 整值 setState）
+        const prev = occPatchRef.current;
+        const next = { ...prev };
+        const freed: string[] = [];
+        let changed = false;
         api
-          .probeOccupied(transient.occ)
+          .probeOccupied(cur.occ)
           .then((list) => {
-            setOccPatch((prev) => {
-              let changed = false;
-              const next = { ...prev };
-              for (const r of list) {
-                const base = baseOcc.get(r.path) ?? null;
-                if (r.occupied !== (prev[r.path] ?? base)) {
-                  changed = true;
-                  if (r.occupied === base) delete next[r.path];
-                  else next[r.path] = r.occupied;
-                }
+            for (const r of list) {
+              const base = baseOcc.get(r.path) ?? null;
+              if (r.occupied !== (prev[r.path] ?? base)) {
+                changed = true;
+                if (r.occupied === base) delete next[r.path];
+                else next[r.path] = r.occupied;
+                if (!r.occupied) freed.push(r.path);
               }
-              return changed ? next : prev;
-            });
+            }
+            if (changed) {
+              occPatchRef.current = next;
+              setOccPatch(next);
+            }
+            // 文件刚关（占用释放）：认领立即重问，撤锁不等下一拍
+            if (freed.length) useOverlays.getState().revalidateBadges(freed);
           })
           .catch(() => undefined);
       }
-    }, 2000);
+    }, 800);
     return () => window.clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [transient, searchActive, isThisPc, isRecycleBin]);
+  }, [hasTransient, searchActive, isThisPc, isRecycleBin]);
 
   // 缩略图（2026-11-25 grid 视图）：可见窗口批量拉取（铁律 2/3）——取不到的
   // 类型（无预览处理器）记入 tried 集防滚动反复重试；换目录即清
