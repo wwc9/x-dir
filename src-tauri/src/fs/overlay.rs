@@ -605,7 +605,7 @@ mod tests {
     }
 
     /// 真机探针（CI 无第三方处理器环境自然空表跳过；--nocapture 打印全量
-    /// 处理器清单/角标图/样本认领与状态分类供语义校准）。样本含对照组
+    /// 处理器清单/角标图/样本认领供语义校准）。样本含对照组
     /// （非云根文件/目录应无人认领）
     #[cfg(windows)]
     #[test]
@@ -640,5 +640,65 @@ mod tests {
         }
         // 不断言具体清单（机器相关），只保证两条命令不 panic 且徽章数 = 路径数
         assert_eq!(overlay_badges(&samples).len(), samples.len());
+    }
+
+    /// 真机探针：IStorageProviderItemPropertySource（cfapi CustomStateHandler
+    /// 公开读接口 = Explorer 状态列自定义状态的字面来源）——CoCreate 坚果云
+    /// 同步根注册的 CustomStateHandler，对 wwc（占用锁）/key1（纯勾）/xlsx 取
+    /// 逐项自定义属性（Id/Value/IconResource）
+    #[cfg(windows)]
+    #[test]
+    fn item_property_source_probe_real_machine() {
+        use windows::Storage::Provider::IStorageProviderItemPropertySource;
+        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+        use windows::core::HSTRING;
+
+        crate::fs::cloud::com_mta();
+        let clsid = unsafe {
+            windows::Win32::System::Com::CLSIDFromString(windows::core::PCWSTR::from_raw(
+                pw("{8AF1464E-F6E9-4650-AE18-1BFC2505E769}").as_ptr(),
+            ))
+        };
+        let Ok(clsid) = clsid else {
+            eprintln!("CLSID 解析失败，跳过");
+            return;
+        };
+        let src: Result<IStorageProviderItemPropertySource, _> =
+            unsafe { CoCreateInstance(&clsid, None, CLSCTX_INPROC_SERVER) };
+        let Ok(src) = src else {
+            eprintln!("CustomStateHandler CoCreate/QI 失败（不实现该接口），跳过");
+            return;
+        };
+        for path in [
+            "E:\\Tools\\tc key\\wwc",
+            "E:\\Tools\\tc key\\key1",
+            "E:\\Tools\\tc key\\wwc\\新建 XLSX 工作表.xlsx",
+            "C:\\Windows\\notepad.exe",
+        ] {
+            let t0 = Instant::now();
+            match src.GetItemProperties(&HSTRING::from(path)) {
+                Ok(iter) => {
+                    let mut n = 0;
+                    for p in iter {
+                        n += 1;
+                        let id = p.Id().unwrap_or(-1);
+                        let value = p
+                            .Value()
+                            .map(|v| v.to_string())
+                            .unwrap_or_else(|_| "<err>".into());
+                        let icon = p
+                            .IconResource()
+                            .map(|u| u.to_string())
+                            .unwrap_or_else(|_| "<err>".into());
+                        println!("{path}: [{n}] id={id} value={value:?} icon={icon}");
+                    }
+                    if n == 0 {
+                        println!("{path}: (空)");
+                    }
+                    println!(" 耗时 {}ms", t0.elapsed().as_millis());
+                }
+                Err(e) => println!("{path}: GetItemProperties err {e}"),
+            }
+        }
     }
 }
