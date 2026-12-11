@@ -1195,6 +1195,61 @@ export function FileList({
       .requestBadges(visibleEntries.slice(0, 60).map((e) => e.path));
   }, [visibleEntries, overlayBadgesOn, searchActive, isThisPc, isRecycleBin]);
 
+  // 占用/认领瞬态保鲜（2026-12-11 二十三轮，用户问「占用锁定可以在检测到
+  // 文件关闭之后主动刷新消失吗」）：关闭句柄不产生目录事件（watch 链路收
+  // 不到，~$ 锁文件增删是 Office 特例），提供商上传完成（Pending 认领消失）
+  // 更是零本地事件——Explorer 的新鲜度来自提供商主动 SHChangeNotify，x-dir
+  // 等价通道 = 可见瞬态行 2s 轮询双通道复探：占用锁定逐条 CreateFileW 复探
+  // （微秒级，结果回写 occPatch），提供商认领强制重问（毫秒级，overlays
+  // store 自更新）。瞬态集为空零开销；窗口隐藏时跳过；换目录即弃补丁
+  const [occPatch, setOccPatch] = useState<Record<string, boolean | null>>({});
+  useEffect(() => {
+    setOccPatch({});
+  }, [path]);
+  const transient = useMemo(() => {
+    const occ: { path: string; isDir: boolean }[] = [];
+    const claimed: string[] = [];
+    for (const e of visibleEntries) {
+      if (occPatch[e.path] ?? e.attrs.occupied) occ.push({ path: e.path, isDir: e.isDir });
+      if ((overlayBadgeMap[e.path]?.states ?? []).length > 0) claimed.push(e.path);
+    }
+    return { occ, claimed };
+  }, [visibleEntries, occPatch, overlayBadgeMap]);
+  useEffect(() => {
+    if (searchActive || isThisPc || isRecycleBin) return;
+    if (!transient.occ.length && !transient.claimed.length) return;
+    // 复探结果对照基准：探测值回落到 attrs 原值时删补丁键（补丁表只留偏差）
+    const baseOcc = new Map(visibleEntries.map((e) => [e.path, e.attrs.occupied ?? null]));
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      if (transient.claimed.length) {
+        useOverlays.getState().revalidateBadges(transient.claimed);
+      }
+      if (transient.occ.length) {
+        api
+          .probeOccupied(transient.occ)
+          .then((list) => {
+            setOccPatch((prev) => {
+              let changed = false;
+              const next = { ...prev };
+              for (const r of list) {
+                const base = baseOcc.get(r.path) ?? null;
+                if (r.occupied !== (prev[r.path] ?? base)) {
+                  changed = true;
+                  if (r.occupied === base) delete next[r.path];
+                  else next[r.path] = r.occupied;
+                }
+              }
+              return changed ? next : prev;
+            });
+          })
+          .catch(() => undefined);
+      }
+    }, 2000);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transient, searchActive, isThisPc, isRecycleBin]);
+
   // 缩略图（2026-11-25 grid 视图）：可见窗口批量拉取（铁律 2/3）——取不到的
   // 类型（无预览处理器）记入 tried 集防滚动反复重试；换目录即清
   const [thumbMap, setThumbMap] = useState<Record<string, string>>({});
@@ -2957,12 +3012,15 @@ export function FileList({
                   // 占用（Excel/Word 等）；只与云状态图标同框（Rust 端仅探占位
                   // 项），无文字档（状态列收窄定案的次级修饰语义）。
                   // 二十轮起：处理器认领状态（states 非空）时由提供商自己的
-                  // 状态徽章接管（Explorer 同源），本兜底仅无认领时渲染
+                  // 状态徽章接管（Explorer 同源），本兜底仅无认领时渲染。
+                  // 二十三轮起 occupied 读瞬态轮询补丁覆盖值（文件关闭后 2s
+                  // 内复探为未占用 → 锁定徽章自动消失，免手动刷新）
                   const ovlStates = overlayBadgeMap[entry.path]?.states ?? [];
                   const ovlReplace = ovlStates.find((s) => s.role === "replace");
                   const ovlAppends = ovlStates.filter((s) => s.role === "append");
+                  const occupiedNow = occPatch[entry.path] ?? entry.attrs.occupied;
                   const occupiedEl =
-                    entry.attrs.occupied && ovlStates.length === 0 ? (
+                    occupiedNow && ovlStates.length === 0 ? (
                       <StatusLockIcon size={DENSITY.iconSm} colorVar="--np-icon-lock" />
                     ) : null;
                   // 基础状态图标 + 文字（replace 认领存在时被提供商图标顶替，

@@ -1466,6 +1466,11 @@ export const api = {
   /** 批量询问逐路径首个认领处理器（挨个问通道；无人认领 = overlay null） */
   getOverlayBadges: (paths: string[]) =>
     cmd<OverlayBadge[]>("get_overlay_badges", { paths }),
+  /** 占用锁定批量复探（二十三轮瞬态行轮询保鲜：关文件句柄/提供商上传完成
+   *  均无目录事件，watch 链路收不到——前端对可见瞬态行 2s 轮询双通道之一；
+   *  occupied = null 非占用项/非 Windows） */
+  probeOccupied: (items: { path: string; isDir: boolean }[]) =>
+    cmd<{ path: string; occupied: boolean | null }[]>("probe_occupied", { items }),
   /** 同步根全局状态（面包屑「同步已完成」同源通道）：路径在同步根内返回
    *  提供商状态文案+图标，非同步根 = null（Rust 15s TTL 缓存） */
   getSyncRootStatus: (path: string) =>

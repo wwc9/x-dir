@@ -119,6 +119,44 @@ pub async fn list_dir(
     .map_err(|e| AppError::new("E_IO", format!("列目录线程失败：{e}")))?
 }
 
+/// 占用锁定批量复探（2026-12-11 二十三轮，用户问「占用锁定可以在检测到文件
+/// 关闭之后主动刷新消失吗」）：关闭文件句柄不产生任何目录事件（watch 链路
+/// 收不到，~$ 锁文件增删是 Office 特例），提供商 Pending 认领消失（上传
+/// 完成）更是零本地事件——Explorer 的新鲜度来自提供商主动 SHChangeNotify，
+/// x-dir 等价通道 = 前端对可见瞬态行 2s 轮询双通道保鲜：占用通道走本命令
+/// 逐条复探（probe_occupied 单条微秒级），认领通道走 get_overlay_badges
+/// 强制重问。spawn_blocking 与 list_dir enrich 同款（不占 tokio worker）
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OccupiedProbeReq {
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OccupiedProbeItem {
+    pub path: String,
+    pub occupied: Option<bool>,
+}
+
+#[tauri::command]
+pub async fn probe_occupied(
+    items: Vec<OccupiedProbeReq>,
+) -> Result<Vec<OccupiedProbeItem>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        items
+            .into_iter()
+            .map(|it| OccupiedProbeItem {
+                occupied: crate::fs::cloud::probe_occupied(&it.path, it.is_dir),
+                path: it.path,
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| AppError::new("E_IO", format!("占用复探线程失败：{e}")))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConflictInfo {

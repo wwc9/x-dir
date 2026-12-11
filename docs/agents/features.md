@@ -293,6 +293,9 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 
 **前端**：`stores/overlays.ts`（icons store 同款防抖管线：BATCH_MAX 48 / FLUSH 60ms / BADGES_MAX 600；null = 合法结果「无人认领」不设复活重试；`requestBadges` 滚动增量跳过已知路径、`revalidateBadges` 换目录数据到达时强制重问——角标随客户端变化的新鲜度时机、`ensureHandlers` 处理器角标图一次/会话）。FileList 两处接线（数据到达 prefetchIcons 内 revalidate + 可见窗口 effect 增量，均门控 `overlayBadges` 设置且跳过此电脑/回收站哨兵页）；RowFileIcon 基础图标先渲染、有角标才包 `np-icwrap`（虚拟行零额外 DOM），角标 `np-ovbadge` 绝对定位图标左下角（Explorer overlay 同位）、58% 随容器缩放（np-pin-badge 57% 同档比例）大图标档封顶 14px（index.css，新类二枚）。**设置「文件角标（同步/共享/加密）」**（`overlayBadges` 默认开，与 realIcons 同策略；SetRow Switch + settingsSearch 索引 + i18n EN 收录）。`overlay_badges_shape_matches_input` 配 cargo test（同序/None 语义）+ 真机探针 `overlay_handlers_probe_real_machine`（CI 空表自然跳过，--nocapture 打印清单/角标图/认领供校准）。无新增 token、无新增依赖。同日排障铁律三连：①注册表子键默认值必须先开子键再查（父键无默认值）；②S_OK/S_FALSE 判定禁止走 windows-core 安全包装（Result 按符号位判成败）；③rustdoc 注释行首 `+`/`-` 是列表标记，跨行括号句续行须换全角字符或并入上行（clippy doc lints 打回）。
 
+**瞬态行轮询保鲜（2026-12-11 二十三轮，用户问「占用锁定可以在检测到文件关闭之后主动刷新消失吗」）**：关闭文件句柄**不产生任何目录事件**（watch 链路收不到，~$ 锁文件增删是 Office 特例），提供商上传完成（Pending 认领消失）更是零本地事件——Explorer 的新鲜度来自提供商进程主动 `SHChangeNotify`（私有内部通知，公开生态可订阅但事件粒度不可控），x-dir 等价通道 = **FileList 对可见瞬态行 2s 轮询双通道复探**：瞬态集 = 可见行中 `occupied === true`（占用锁定）∨ `states` 非空（提供商认领瞬态，Pending/Syncing 等；UpToDate 是 Skip 不入集），集合非空才起 interval、为空零开销、窗口隐藏跳过、换目录即弃补丁。占用通道走新命令 `probe_occupied`（`{path, isDir}[] → {path, occupied}[]`，复用 `fs::cloud::probe_occupied` 的 DELETE+全共享 CreateFileW 微秒级探测，spawn_blocking 与 list_dir enrich 同款）；认领通道走既有 `revalidateBadges` 强制重问（IsMemberOf 毫秒级，overlays store 自更新）。复探结果回写 `occPatch` 本地补丁表（**只留偏差**：探测值回落 attrs 原值即删键，无变化不 setState 不重渲染），渲染处 occupied 读补丁覆盖值——文件关闭后占用锁 2s 内消失、坚果云 Pending 金锁随上传完成的重问消失，免手动刷新。零新增 token、零新增依赖。
+
+
 ## 3. 右键菜单与定制
 
 ### 3.1 右键菜单（数据驱动）
