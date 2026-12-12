@@ -750,3 +750,13 @@ pub async fn config_backup_restore(app: tauri::AppHandle, name: String) -> Resul
     .await
     .map_err(|e| format!("恢复线程失败：{e}"))?
 }
+
+/// 删除一份备份（备份管理界面「删除」）：zip/旧版文件夹双格式按形态删除
+#[tauri::command]
+pub async fn config_backup_delete(name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::config_backup::delete_backup(&config_root(), &name)
+    })
+    .await
+    .map_err(|e| format!("删除线程失败：{e}"))?
+}

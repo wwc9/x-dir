@@ -722,8 +722,6 @@ export const EN: Record<string, string> = {
   "导出…": "Export…",
   "导出配置文件": "Export config file",
   "配置备份": "Config backups",
-  "升级版本时自动备份；也可手动创建或从清单恢复":
-    "Config is backed up automatically on version upgrades; create one manually or restore from the list",
   "备份保留上限": "Backup retention limit",
   "备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；本地自动与云端备份共用此上限":
     "When backups exceed this number the oldest are removed (1–100, default 20); empty or invalid input falls back to 20; local auto backups and cloud backups share this limit",
@@ -744,13 +742,26 @@ export const EN: Record<string, string> = {
   "分钟": "Minutes",
   "规划中：后续版本提供把备份压缩包同步到云端的能力（坚果云 / OneDrive 等）；届时可与本地备份同时启用，互不影响。":
     "Planned: a later version will add syncing backup archives to the cloud (Nutstore / OneDrive etc.); it will run alongside local backups without interfering.",
+  "备份管理": "Backup manager",
+  "备份管理…": "Backup manager…",
+  "{n} 份备份": "{n} backups",
+  "（保留上限 {n} 份）": " (retention limit {n})",
+  "刷新清单": "Refresh list",
+  "暂无备份——点击「立即备份」后显示在此": "No backups yet — they appear here after clicking \"Create backup\"",
+  "删除这份备份文件（不可恢复）": "Delete this backup file (cannot be undone)",
+  "恢复会覆盖当前设置与布局方案（恢复前自动备份当前配置）；删除仅移除备份文件本身。":
+    "Restore overwrites current settings and layout schemes (the current config is auto-backed up first); deleting only removes the backup file itself.",
+  "升级版本时自动备份；也可手动创建、备份管理中恢复/删除":
+    "Backed up automatically on version upgrades; create manually, or restore/delete in Backup manager",
+  "删除备份": "Delete backup",
+  "确定删除 {time} 的这份备份吗？删除后不可恢复。":
+    "Delete the backup from {time}? This cannot be undone.",
+  "已删除备份（{time}）": "Backup deleted ({time})",
   "备份保留上限（份）": "Backup retention limit (count)",
   "输入 1–100 的保留份数，回车或失焦生效；留空回落 20":
     "Enter 1–100 backups to keep, effective on Enter or blur; empty falls back to 20",
   "份": "backups",
   "立即备份": "Back up now",
-  "暂无备份——升级版本或点击「立即备份」后显示在此":
-    "No backups yet — they appear here after an upgrade or a manual backup",
   "升级": "Upgrade",
   "手动": "Manual",
   "恢复前": "Pre-restore",

@@ -34,7 +34,42 @@ import {
 } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 
-import { api, type ColorRule, type ConfigBackupInfo, type SortKey, type SystemInfo, type TagColor, type ViewMode } from "../lib/ipc";
+import { api, type ColorRule, type SortKey, type SystemInfo, type TagColor, type ViewMode } from "../lib/ipc";
+import { backupCreateNow, replayAfterConfigSwap } from "../lib/backupFlow";
+
+/** 导入配置：选择导出 JSON → 确认覆盖 → 后端整体替换 settings.json + workspaces → 前端热重载 */
+async function onImportConfig() {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const path = await open({
+    title: t("导入 X-Dir 配置"),
+    multiple: false,
+    directory: false,
+    filters: [{ name: "X-Dir 配置", extensions: ["json"] }],
+  });
+  if (typeof path !== "string" || !path) return;
+  const ok = await confirmDialog({
+    title: t("导入配置"),
+    message: t("导入将覆盖当前全部设置与同名布局方案（不可撤销），确定继续吗？"),
+    kind: "warn",
+    okText: t("导入"),
+  });
+  if (!ok) return;
+  try {
+    // 丢弃挂起的防抖批量（导入整体覆盖语义）：挂起旧态若落在「导入已覆盖
+    // 磁盘、load 未读到」窗口内会把导入整体回滚（2026-11-26 审计修复）
+    await settlePendingSave(true);
+    const r = await api.importConfig(path);
+    // 热重载：设置重读（主题/缩放/右键菜单即时生效），布局方案列表经事件刷新
+    await useSettings.getState().load();
+    window.dispatchEvent(new Event("xdir-workspaces-changed"));
+    replayAfterConfigSwap();
+    useUi
+      .getState()
+      .toast(t("配置已导入（含 {n} 个布局方案）", { n: r.workspaces }));
+  } catch (e) {
+    useUi.getState().toast(t("导入失败：{e}", { e: String(e) }), "error");
+  }
+}
 import { ZOOM_STEPS } from "../lib/zoom";
 import { DENSITY } from "../lib/tokens";
 import { SHORTCUT_GROUPS } from "../lib/shortcuts";
@@ -42,7 +77,6 @@ import { CLI_ARG_GROUPS, cliExampleArgs } from "../lib/cliArgs";
 import { UPDATE_HISTORY, splitNoteCredit, splitNoteHeadDesc } from "../lib/updateHistory";
 import { REPO_URLS } from "../lib/update";
 import { hotkeySpecs } from "../lib/hotkey";
-import { formatBytes } from "../lib/format";
 import { setThemeWithFx, settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
 import { AppIcon, GiteeIcon, GithubIcon, ic } from "./AppIcon";
@@ -219,22 +253,6 @@ export function SettingsPanel() {
       .catch(() => undefined);
   }, [tab, cliExe]);
 
-  /** 配置备份清单（设置 → 配置，2026-12-09）：进配置页拉取，备份/恢复后刷新；
-   *  null = 尚未拉到（不渲染清单区，防「暂无备份」闪现） */
-  const [cfgBackups, setCfgBackups] = useState<ConfigBackupInfo[] | null>(null);
-  useEffect(() => {
-    if (tab !== "config") return;
-    api
-      .configBackupList()
-      .then(setCfgBackups)
-      .catch(() => setCfgBackups([]));
-  }, [tab]);
-  const refreshBackups = () => {
-    api
-      .configBackupList()
-      .then(setCfgBackups)
-      .catch(() => undefined);
-  };
 
   /** 清空最近 N 天剪贴板条目：确认弹窗 → 命令（置顶/收藏豁免）→ 回执条数 */
   const clearRecentClips = async () => {
@@ -1286,10 +1304,15 @@ export function SettingsPanel() {
             <div className="np-set-area-note">
               {t("备份内容：settings.json（全部设置项、右键菜单/工具栏定制、统计、收藏夹）· workspaces 布局方案 · 工作日志（含轮换备份）；不含剪贴板历史库、全盘索引与日志")}
             </div>
-            <SetRow label={t("配置备份")} desc={t("升级版本时自动备份；也可手动创建或从清单恢复")}>
-              <Button minimal size="small" onClick={() => void onBackupCreate(refreshBackups)}>
-                {t("立即备份")}
-              </Button>
+            <SetRow label={t("配置备份")} desc={t("升级版本时自动备份；也可手动创建、备份管理中恢复/删除")}>
+              <div className="np-btnrow">
+                <Button minimal size="small" onClick={() => void backupCreateNow()}>
+                  {t("立即备份")}
+                </Button>
+                <Button minimal size="small" onClick={() => useUi.getState().openDialog({ type: "backupManager" })}>
+                  {t("备份管理…")}
+                </Button>
+              </div>
             </SetRow>
             <SetRow
               label={t("自动备份")}
@@ -1375,40 +1398,7 @@ export function SettingsPanel() {
             <div className="np-set-area-note">
               {t("规划中：后续版本提供把备份压缩包同步到云端的能力（坚果云 / OneDrive 等）；届时可与本地备份同时启用，互不影响。")}
             </div>
-            {cfgBackups && (
-              <div className="np-cfgbak">
-                {cfgBackups.length === 0 ? (
-                  <div className="np-cfgbak-empty">{t("暂无备份——升级版本或点击「立即备份」后显示在此")}</div>
-                ) : (
-                  cfgBackups.map((b) => (
-                    <div key={b.name} className="np-cfgbak-row">
-                      <span className="np-cfgbak-kind">
-                        {b.kind === "upgrade"
-                          ? t("升级")
-                          : b.kind === "manual"
-                            ? t("手动")
-                            : b.kind === "auto"
-                              ? t("定时")
-                              : t("恢复前")}
-                      </span>
-                      <span className="np-cfgbak-ver">
-                        {b.kind === "upgrade" ? `${b.fromVersion} → ${b.toVersion}` : b.toVersion}
-                      </span>
-                      <span className="np-cfgbak-time">{b.stampText}</span>
-                      <span className="np-cfgbak-size">{formatBytes(b.bytes)}</span>
-                      <Button
-                        minimal
-                        size="small"
-                        data-tip={t("用这份备份覆盖当前配置（当前配置会先自动备份）")}
-                        onClick={() => void onBackupRestore(b, refreshBackups)}
-                      >
-                        {t("恢复")}
-                      </Button>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
+
             </div>
             <SetRow
               label={t("欢迎引导")}
@@ -1657,97 +1647,3 @@ async function onExportConfig() {
   }
 }
 
-/** 配置换档后重放（2026-12-09 自 onImportConfig 抽出，导入/恢复备份共用）：
- *  热键全量重建 + 剪贴板监听/护栏重推 + 开机自启注册表拉齐——三者只在启动
- *  与设置页显式改动时推送，换档后不重推则旧键位仍生效、已禁用的剪贴板继续
- *  采集，直到重启才对齐 */
-function replayAfterConfigSwap() {
-  const st = useSettings.getState();
-  void api.hotkeysSync(hotkeySpecs(st)).catch(() => undefined);
-  void api
-    .cliphistConfigure(
-      st.cliphistEnabled,
-      st.cliphistCapacity,
-      st.cliphistKeepDays,
-      st.cliphistExcludeApps,
-      st.cliphistRichText,
-    )
-    .catch(() => undefined);
-  void api.autostartSet(st.autostart).catch(() => undefined);
-}
-
-/** 导入配置：选择导出 JSON → 确认覆盖 → 后端整体替换 settings.json + workspaces → 前端热重载 */
-async function onImportConfig() {
-  const { open } = await import("@tauri-apps/plugin-dialog");
-  const path = await open({
-    title: t("导入 X-Dir 配置"),
-    multiple: false,
-    directory: false,
-    filters: [{ name: "X-Dir 配置", extensions: ["json"] }],
-  });
-  if (typeof path !== "string" || !path) return;
-  const ok = await confirmDialog({
-    title: t("导入配置"),
-    message: t("导入将覆盖当前全部设置与同名布局方案（不可撤销），确定继续吗？"),
-    kind: "warn",
-    okText: t("导入"),
-  });
-  if (!ok) return;
-  try {
-    // 丢弃挂起的防抖批量（导入整体覆盖语义）：挂起旧态若落在「导入已覆盖
-    // 磁盘、load 未读到」窗口内会把导入整体回滚（2026-11-26 审计修复）
-    await settlePendingSave(true);
-    const r = await api.importConfig(path);
-    // 热重载：设置重读（主题/缩放/右键菜单即时生效），布局方案列表经事件刷新
-    await useSettings.getState().load();
-    window.dispatchEvent(new Event("xdir-workspaces-changed"));
-    replayAfterConfigSwap();
-    // 开机自启重放（2026-11-15）：导入可能换档——注册表按新事实源拉齐
-    // （已并入 replayAfterConfigSwap）
-    useUi
-      .getState()
-      .toast(t("配置已导入（含 {n} 个布局方案）", { n: r.workspaces }));
-  } catch (e) {
-    useUi.getState().toast(t("导入失败：{e}", { e: String(e) }), "error");
-  }
-}
-
-/** 手动备份（2026-12-09 设置 → 配置「配置备份」）：先冲刷防抖待写（与导出
- *  同口径，最新改动进备份），整份快照 config/ 后刷新清单 */
-async function onBackupCreate(refresh: () => void) {
-  try {
-    await settlePendingSave();
-    const b = await api.configBackupCreate();
-    refresh();
-    useUi.getState().toast(t("已创建备份（{time}）", { time: b.stampText }));
-  } catch (e) {
-    useUi.getState().toast(t("备份失败：{e}", { e: String(e) }), "error");
-  }
-}
-
-/** 恢复备份：确认（warn）→ 丢弃挂起防抖批量（整体覆盖语义）→ 后端恢复
- *  （当前配置先自动快照一份 prerestore 安全备份）→ 热重载 + 换档重放
- *  （与导入同链）→ 刷新清单 */
-async function onBackupRestore(b: ConfigBackupInfo, refresh: () => void) {
-  const ok = await confirmDialog({
-    title: t("恢复配置备份"),
-    message: t(
-      "将用 {time} 的备份覆盖当前设置与布局方案，当前配置会先自动备份一份，确定继续吗？",
-      { time: b.stampText },
-    ),
-    kind: "warn",
-    okText: t("恢复"),
-  });
-  if (!ok) return;
-  try {
-    await settlePendingSave(true);
-    await api.configBackupRestore(b.name);
-    await useSettings.getState().load();
-    window.dispatchEvent(new Event("xdir-workspaces-changed"));
-    replayAfterConfigSwap();
-    refresh();
-    useUi.getState().toast(t("已恢复备份（{time}）", { time: b.stampText }));
-  } catch (e) {
-    useUi.getState().toast(t("恢复失败：{e}", { e: String(e) }), "error");
-  }
-}

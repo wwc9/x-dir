@@ -458,6 +458,7 @@ pub fn run() {
             commands::config_cmds::config_backup_list,
             commands::config_cmds::config_backup_create,
             commands::config_cmds::config_backup_restore,
+            commands::config_cmds::config_backup_delete,
             // 开机自启开关 + 在资源管理器定位集中配置（设置 → 配置，2026-11-15）
             commands::config_cmds::autostart_set,
             commands::config_cmds::open_config_folder,

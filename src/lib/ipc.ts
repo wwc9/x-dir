@@ -1230,6 +1230,8 @@ export const api = {
   configBackupCreate: () => cmd<ConfigBackupInfo>("config_backup_create"),
   /** 恢复备份：当前配置先自动快照 prerestore，再同名覆盖回灌（多余保留） */
   configBackupRestore: (name: string) => cmd<void>("config_backup_restore", { name }),
+  /** 删除一份备份（备份管理对话框「删除」）：zip/旧版文件夹双格式按形态删除 */
+  configBackupDelete: (name: string) => cmd<void>("config_backup_delete", { name }),
   searchDir: (o: {
     path: string;
     query: string;

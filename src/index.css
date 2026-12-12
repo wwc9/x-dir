@@ -6288,6 +6288,57 @@ html.nofx-anim .np-row {
   font-variant-numeric: tabular-nums;
 }
 
+/* SetRow 内并排按钮行（2026-12-12 配置备份「立即备份 + 备份管理…」） */
+.np-btnrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 备份管理对话框（2026-12-12 设置页清单收编为独立界面）：工具行（计数 +
+   刷新 + 立即备份）+ surface-2 凹陷清单（复用 np-cfgbak-row 行样式）+
+   底部语义说明；删除钮 hover 危险色（§4.5 删除类动作档） */
+.np-bkmgr {
+  width: 560px;
+}
+.np-bkmgr-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.np-bkmgr-toolbar-spacer {
+  flex: 1;
+}
+.np-bkmgr-count {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
+.np-bkmgr-list {
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-lg);
+  padding: 2px 4px 2px 8px;
+  max-height: 300px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.np-bkmgr-empty {
+  padding: 8px 0;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
+.np-bkmgr-del:hover {
+  color: var(--np-danger);
+}
+.np-bkmgr-note {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  margin-top: 6px;
+}
+.np-bkmgr-body {
+  padding-bottom: 10px;
+}
+
 /* 设置页独立区域（2026-12-12 配置与备份「本地备份设置/云端备份设置」
    拆两个视觉区域，用户复述「本地备份和云端备份区分两个区域」）：每区 =
    surface-2 凹陷容器（与 np-cfgbak 凹陷清单同族）+ 区域标题（正文 13px

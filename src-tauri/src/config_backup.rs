@@ -309,6 +309,26 @@ fn restore_zip(src: &Path, root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// 删除一份备份（备份管理界面）：名字校验同恢复（sanitize 逐字相等 +
+/// 可解析为三类备份之一），zip 文件与旧版文件夹双格式按形态删除。删除
+/// 备份本体不属配置变更，不做 prerestore 快照。
+pub fn delete_backup(root: &Path, name: &str) -> Result<(), String> {
+    let safe = sanitize_version(name);
+    if name.is_empty() || safe != name || parse_backup_name(name).is_none() {
+        return Err("备份名称不合法".into());
+    }
+    let p = root.join(BACKUPS).join(&safe);
+    let is_zip = safe.ends_with(".zip");
+    if (is_zip && !p.is_file()) || (!is_zip && !p.is_dir()) {
+        return Err("备份不存在或已被清理".into());
+    }
+    if is_zip {
+        std::fs::remove_file(&p).map_err(|e| format!("备份删除失败：{e}"))
+    } else {
+        std::fs::remove_dir_all(&p).map_err(|e| format!("备份删除失败：{e}"))
+    }
+}
+
 /// 目录名解析（纯函数，cargo test 锁定）：`<头>_<时间戳>`，头三类——
 /// `<旧>_to_<新>` = 升级、`manual_<版本>` = 手动、`prerestore_<版本>` =
 /// 恢复前。时间戳不合法或头不匹配 = None（不进清单、不参与轮换计数）。
@@ -1108,6 +1128,30 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(root.join("settings.json")).unwrap()).unwrap();
         assert_eq!(restored, serde_json::json!({ "theme": "light" }));
         assert!(!root.join("clipboard.db-wal").exists());
+    }
+
+    /// 删除备份：zip 与旧版文件夹双格式按形态删除；坏名/不存在拒绝
+    #[test]
+    fn delete_backup_supports_both_formats_and_rejects_garbage() {
+        let root = tmp_root("del");
+        fs::write(root.join("settings.json"), "{}").unwrap();
+        // zip：经 create_backup 真实产出
+        let meta = create_backup(&root, BackupKind::Manual, None, "0.7.0", MAX_KEEP).unwrap();
+        delete_backup(&root, &meta.name).unwrap();
+        assert!(!root.join(BACKUPS).join(&meta.name).exists());
+        // 旧版文件夹：手动预置后删除
+        let dir_name = "manual_0.7.0_20261209-120000";
+        fs::create_dir_all(root.join(BACKUPS).join(dir_name)).unwrap();
+        delete_backup(&root, dir_name).unwrap();
+        assert!(!root.join(BACKUPS).join(dir_name).exists());
+        // 坏名 / 不存在 = 拒绝
+        assert!(delete_backup(&root, "..").unwrap_err().contains("不合法"));
+        assert!(
+            delete_backup(&root, "manual_0.7.0_20261209-120000")
+                .unwrap_err()
+                .contains("不存在")
+        );
+        assert!(backup_names(&root).is_empty());
     }
 
     /// 损坏 zip：仍进清单（files=0），恢复报错且主档不动

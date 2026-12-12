@@ -73,6 +73,7 @@ import {
   SplitDialog,
   TouchDialog,
 } from "./FiletoolsDialogs";
+import { BackupManagerDialog } from "./BackupManagerDialog";
 import { WorklogExportDialog } from "./WorklogExportDialog";
 import { RecurrenceEditDialog } from "./RecurrenceEditDialog";
 import { CategoryNewDialog } from "./CategoryNewDialog";
@@ -313,6 +314,7 @@ export function DialogHost() {
         <ConflictDialog items={dialog.items} onDone={(v) => resolve(v)} />
       )}
 
+      {dialog?.type === "backupManager" && <BackupManagerDialog onClose={close} />}
       {dialog?.type === "jobFailures" && <JobFailuresDialog onClose={close} />}
 
       {dialog?.type === "duplicates" && (
