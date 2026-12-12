@@ -620,7 +620,7 @@ export const EN: Record<string, string> = {
   "独立窗口": "Window",
   "全局共享": "Global overlay",
   "窗格独立": "Per-pane docks",
-  "空格与「预览」的唤起口径：独立窗口 = 每次预览开独立小窗，可拖动/缩放、可同时预览多个文件；自动 = 有窗格预览栏在场时预览开在窗格右侧，否则弹全局浮层；全局共享 = 恒用全局浮层；窗格独立 = 恒开活动窗格右侧预览栏（每窗格独立）": "How Space and the Preview action launch: Window = each preview opens its own draggable, resizable window (several at once); Auto = open in the pane dock when one is present, else the global overlay; Global overlay = always the global overlay; Per-pane docks = always the active pane's dock",
+  "空格与「预览」的唤起口径：自动 = 有窗格预览栏在场时预览开在窗格右侧，否则弹全局浮层（默认）；全局共享 = 恒用全局浮层；窗格独立 = 恒开活动窗格右侧预览栏（每窗格独立）；独立窗口 = 每次预览开独立小窗（可拖动/缩放、可多开）": "How Space and the Preview action launch: Auto = open in the pane dock when one is present, else the global overlay (default); Global overlay = always the global overlay; Per-pane docks = always the active pane's dock; Window = each preview opens its own draggable, resizable window (several at once)",
   "无": "None",
   "1 行": "1 row",
   "2 行": "2 rows",

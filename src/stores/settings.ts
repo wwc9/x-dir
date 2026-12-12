@@ -137,7 +137,6 @@ function toPlain(s: SettingsStore): Settings {  return {
     gsearchPreviewWidth: s.gsearchPreviewWidth,
     pvDockWidth: s.pvDockWidth,
     pvMode: s.pvMode,
-    pvWindowMigrated: s.pvWindowMigrated,
     pvWindowGeom: s.pvWindowGeom,
     navTreeWidth: s.navTreeWidth,
     navTreeVisible: s.navTreeVisible,
@@ -639,13 +638,6 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       merged.pvMode !== "window"
     )
       merged.pvMode = DEFAULT_SETTINGS.pvMode;
-    // 一次性迁移（2026-12-12 独立窗口成为预览默认）：旧档 auto（既定默认
-    // 随档保存，用户从未主动改过）翻到 window，标记落盘后不再迁移——迁移后
-    // 用户明确改回 auto/global/pane 任一档均永久保留
-    if (merged.pvWindowMigrated !== true) {
-      if (merged.pvMode === "auto") merged.pvMode = "window";
-      merged.pvWindowMigrated = true;
-    }
     // 预览独立窗几何（pv_save_geometry 直写，主窗只读）：脏档回落「未记录」
     if (
       !merged.pvWindowGeom ||

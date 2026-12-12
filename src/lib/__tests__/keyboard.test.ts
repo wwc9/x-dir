@@ -183,9 +183,8 @@ beforeEach(() => {
     swapFrom: null,
   });
   usePreview.setState({ queue: [], index: 0 });
-  // 预览档复位（2026-12-12 默认改 window 独立窗）：既有浮层/停靠用例显式
-  // 设 auto，window 档行为由专测覆盖
-  useSettings.setState({ pvMode: "auto", pvWindowMigrated: true });
+  // 预览档复位为 auto（默认档）：浮层/停靠用例基线，window 档行为由专测覆盖
+  useSettings.setState({ pvMode: "auto" });
   usePanes.setState({ tabs: {} });
   useLayout.getState().init(mkPane("C:\\"));
   const pane = dfsPanes(useLayout.getState().tree!)[0];

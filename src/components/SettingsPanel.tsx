@@ -834,16 +834,16 @@ export function SettingsPanel() {
             </SetRow>
             <SetRow
               label={t("预览模式")}
-              desc={t("空格与「预览」的唤起口径：独立窗口 = 每次预览开独立小窗，可拖动/缩放、可同时预览多个文件；自动 = 有窗格预览栏在场时预览开在窗格右侧，否则弹全局浮层；全局共享 = 恒用全局浮层；窗格独立 = 恒开活动窗格右侧预览栏（每窗格独立）")}
+              desc={t("空格与「预览」的唤起口径：自动 = 有窗格预览栏在场时预览开在窗格右侧，否则弹全局浮层（默认）；全局共享 = 恒用全局浮层；窗格独立 = 恒开活动窗格右侧预览栏（每窗格独立）；独立窗口 = 每次预览开独立小窗（可拖动/缩放、可多开）")}
             >
               <Seg<"auto" | "global" | "pane" | "window">
                 value={s.pvMode}
                 onChange={(mode) => s.update({ pvMode: mode })}
                 options={[
-                  { value: "window", label: t("独立窗口") },
                   { value: "auto", label: t("自动") },
                   { value: "global", label: t("全局共享") },
                   { value: "pane", label: t("窗格独立") },
+                  { value: "window", label: t("独立窗口") },
                 ]}
               />
             </SetRow>

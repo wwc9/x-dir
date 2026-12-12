@@ -620,17 +620,13 @@ export interface Settings {
    *  拖拽覆写，覆写值存布局树 PaneNode.pvDockW 随工作区持久化；px，绝对钳
    *  220–560，实际拖拽/渲染上限 = 窗格宽 80%） */
   pvDockWidth: number;
-  /** 快速预览唤起模式四档（2026-12-07 三档；2026-12-12 用户需求新增 window
-   *  并设为默认「预览时创建新窗口，并且能拖动窗口。也不影响我临时再预览别
-   *  的文件」）：Space 与功能区「预览」共用路由口径——window = 每次预览开
-   *  独立可拖动 OS 小窗（可多开互不影响）；auto = 有停靠栏在场进停靠否则
-   *  浮层（旧默认，v0.7.0 前档一次性迁移见 stores/settings）；global =
-   *  恒用全局浮层；pane = 恒开活动窗格停靠栏（各窗格独立） */
+  /** 快速预览唤起模式四档（2026-12-07 三档，缺省 auto；2026-12-12 增 window
+   *  独立窗口档并于同日复测后撤默认「改回全局浮层吧，没必要用独立窗口」，
+   *  window 保留为可选项）：Space 与功能区「预览」共用路由口径——auto =
+   *  有停靠栏在场进停靠否则浮层（初始行为）；global = 恒用全局浮层；pane =
+   *  恒开活动窗格停靠栏（各窗格独立）；window = 每次预览开独立可拖动 OS
+   *  小窗（可多开互不影响，几何记忆 pvWindowGeom） */
   pvMode: PreviewLaunchMode;
-  /** 一次性迁移标记（2026-12-12 pvMode 默认改 window）：旧档 auto（既定
-   *  默认随档保存）首次 load 翻到 window，标记落盘后不再迁移——用户迁移后
-   *  明确改回 auto/global/pane 任一档均永久保留 */
-  pvWindowMigrated: boolean;
   /** 预览独立窗几何（2026-12-12，逻辑坐标 x/y=外框左上、w/h=内容尺寸）：
    *  预览窗移动/缩放防抖经 pv_save_geometry 直写（Rust 单键 RMW，
    *  PATCH_OWNED_KEYS 保磁盘值），主窗 store 副本仅供开窗读档；null =
@@ -898,8 +894,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gsearchHotkey: "Ctrl+Alt+F",
   pvSheetRowMode: "wrap",
   pvDockWidth: 340,
-  pvMode: "window",
-  pvWindowMigrated: false,
+  pvMode: "auto",
   pvWindowGeom: null,
   navTreeWidth: 200,
   navTreeVisible: true,
