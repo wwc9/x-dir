@@ -98,6 +98,10 @@ pub async fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String>
 /// 读回落位存注册表 → 原子挪屏外停靠 → show（窗口可见但无感知，webview
 /// 正常渲染 rAF 正常跑）→ 前端首帧就绪 pv_ready 按预置位上屏 + 焦点
 fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
+    log::info!(
+        "[pv] build_pv_window 入口 target={}",
+        spec.queue.first().map(|e| e.name.as_str()).unwrap_or("?")
+    );
     let index = if spec.queue.is_empty() {
         return Err("预览队列为空".into());
     } else {
@@ -105,7 +109,8 @@ fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     };
     let target_key = spec.queue[index].path.to_lowercase();
 
-    let label;
+    // 返回 (label, 级联序数 = 本次建窗前存活 pv-* 窗数)
+    let (label, cascade);
     {
         let mut reg = registry().lock().map_err(|e| e.to_string())?;
         // 同路径去重：既有存活窗直接聚焦（map 顺带修剪死条目）
@@ -116,6 +121,7 @@ fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
             .get(&target_key)
             .and_then(|existing| app.get_webview_window(existing))
         {
+            log::info!("[pv] 同路径去重聚焦 existing={}", reg.by_path[&target_key]);
             let _ = w.set_focus();
             return Ok(reg.by_path[&target_key].clone());
         }
@@ -144,6 +150,10 @@ fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         reg.by_path.insert(target_key, label.clone());
         reg.created
             .insert(label.clone(), crate::commands::shot::millis());
+        // 级联序数：新窗按存活数错开 36 逻辑 px/扇——全部窗落同一记忆位会
+        // 完美叠成一扇（2026-12-12 用户反馈「多开窗口还有问题」观感根因：
+        // 多开其实成功，只是看不见）
+        cascade = live.len() as f64;
     }
 
     let geom = spec.geometry.unwrap_or(PvGeom {
@@ -177,14 +187,25 @@ fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     let win = builder
         .build()
         .map_err(|e| format!("创建预览窗口失败：{e}"))?;
+    log::info!("[pv] build 完成 label={label}");
 
     #[cfg(windows)]
     if let Ok(hwnd) = win.hwnd() {
         crate::commands::shot::disable_dwm_transitions(hwnd);
     }
     crate::commands::native::apply_rounded_corners(&app);
+    log::info!("[pv] 圆角/过渡禁用完成 label={label}");
 
-    let place = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((0, 0));
+    // 级联错开：36px/扇（物理 px 粗算，混合 DPI 下略有偏差无碍观感），
+    // 第 5 扇起回卷到起点附近（(cascade%4)*36），避免一路错出屏
+    let base = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((0, 0));
+    // 36 逻辑 px/扇 × DPI 缩放（200% 屏 36 物理px 仅 18 视觉像素，太细微）
+    let sf = win.scale_factor().unwrap_or(1.0);
+    let step = (36.0 * sf * (cascade % 4.0)) as i32;
+    let px = base.0 + step;
+    let py = base.1 + step;
+    let _ = win.set_position(tauri::PhysicalPosition::new(px, py));
+    let place = (px, py);
     if let Ok(mut reg) = registry().lock() {
         reg.place.insert(label.clone(), place);
     }
@@ -195,6 +216,7 @@ fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     let label_for_close = label.clone();
     win.on_window_event(move |e| {
         if let tauri::WindowEvent::Destroyed = e {
+            log::info!("[pv] Destroyed label={label_for_close}");
             registry_remove(&label_for_close);
         }
     });
