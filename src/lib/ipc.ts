@@ -489,7 +489,7 @@ export type GlassBg = "aurora" | "custom";
 
 /** 快速预览唤起模式三档（2026-12-07 用户需求）：决定 Space 与功能区「预览」
  *  的路由口径（单源在 stores/preview.openRouted） */
-export type PreviewLaunchMode = "auto" | "global" | "pane";
+export type PreviewLaunchMode = "auto" | "global" | "pane" | "window";
 
 export interface Settings {
   theme: "system" | "light" | "dark";
@@ -620,10 +620,22 @@ export interface Settings {
    *  拖拽覆写，覆写值存布局树 PaneNode.pvDockW 随工作区持久化；px，绝对钳
    *  220–560，实际拖拽/渲染上限 = 窗格宽 80%） */
   pvDockWidth: number;
-  /** 快速预览唤起模式三档（2026-12-07 用户需求）：Space 与功能区「预览」
-   *  共用路由口径——auto = 有停靠栏在场进停靠否则浮层（初始行为）；global =
+  /** 快速预览唤起模式四档（2026-12-07 三档；2026-12-12 用户需求新增 window
+   *  并设为默认「预览时创建新窗口，并且能拖动窗口。也不影响我临时再预览别
+   *  的文件」）：Space 与功能区「预览」共用路由口径——window = 每次预览开
+   *  独立可拖动 OS 小窗（可多开互不影响）；auto = 有停靠栏在场进停靠否则
+   *  浮层（旧默认，v0.7.0 前档一次性迁移见 stores/settings）；global =
    *  恒用全局浮层；pane = 恒开活动窗格停靠栏（各窗格独立） */
   pvMode: PreviewLaunchMode;
+  /** 一次性迁移标记（2026-12-12 pvMode 默认改 window）：旧档 auto（既定
+   *  默认随档保存）首次 load 翻到 window，标记落盘后不再迁移——用户迁移后
+   *  明确改回 auto/global/pane 任一档均永久保留 */
+  pvWindowMigrated: boolean;
+  /** 预览独立窗几何（2026-12-12，逻辑坐标 x/y=外框左上、w/h=内容尺寸）：
+   *  预览窗移动/缩放防抖经 pv_save_geometry 直写（Rust 单键 RMW，
+   *  PATCH_OWNED_KEYS 保磁盘值），主窗 store 副本仅供开窗读档；null =
+   *  从未记录（建窗 880×560 居中兜底） */
+  pvWindowGeom: { x: number; y: number; w: number; h: number } | null;
   navTreeWidth: number;
   navTreeVisible: boolean;
   navTreeExpanded: string[];
@@ -886,7 +898,9 @@ export const DEFAULT_SETTINGS: Settings = {
   gsearchHotkey: "Ctrl+Alt+F",
   pvSheetRowMode: "wrap",
   pvDockWidth: 340,
-  pvMode: "auto",
+  pvMode: "window",
+  pvWindowMigrated: false,
+  pvWindowGeom: null,
   navTreeWidth: 200,
   navTreeVisible: true,
   navTreeExpanded: [THIS_PC],
@@ -1424,6 +1438,23 @@ export const api = {
    *  用户反馈「点击之后要能进入对应的文件夹，而不是调用资源管理器」）；
    *  非 .lnk / 目标是文件 / 解析失败 = null（调用方回落默认程序打开） */
   lnkTarget: (path: string) => cmd<string | null>("lnk_target", { path }),
+  /** 预览独立窗口（2026-12-12 pvMode=window）：主窗按需建隐藏窗并投递队列
+   *  载荷，返回窗口 label；同路径已有存活预览窗 = 聚焦既有窗不重复建；
+   *  geometry = 上次窗口几何（逻辑坐标，缺省 Rust 侧 880×560 居中兜底） */
+  pvOpen: (spec: {
+    queue: FileEntry[];
+    index: number;
+    title: string;
+    geometry: { x: number; y: number; w: number; h: number } | null;
+  }) => cmd<string>("pv_open", { spec }),
+  /** 预览窗 boot 取走队列载荷（取走即删） */
+  pvTakeInit: () =>
+    cmd<{ queue: FileEntry[]; index: number } | null>("pv_take_init"),
+  /** 预览窗首帧就绪回执：Rust show+focus 原子上屏（防闪白口径） */
+  pvReady: () => cmd<void>("pv_ready"),
+  /** 预览窗几何落盘（pvWindowGeom 顶层键单键 RMW，多窗写方安全） */
+  pvSaveGeometry: (geom: { x: number; y: number; w: number; h: number }) =>
+    cmd<void>("pv_save_geometry", { geom }),
   getVolume: (path: string) =>
     cmd<{ freeBytes: number; totalBytes: number }>("get_volume", { path }),
   getKnownFolder: (id: string) => cmd<string>("get_known_folder", { id }),

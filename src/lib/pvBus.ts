@@ -1,0 +1,76 @@
+// 预览独立窗口跨窗动作总线（2026-12-12「预览时创建新窗口」pvMode=window）：
+// pv-* 预览窗与主窗各持一份 WebView 运行时（独立 zustand），需要主窗资源的
+// 动作——活动窗格定位、任务引擎删除（进度/撤销回执）、应用剪贴板、窗格停靠
+// 栏——经 "pv-action" 广播事件路由到主窗执行；预览窗本地只处理纯内容动作
+// （默认程序打开/复制路径/旋转/查找）。本模块 = 动作类型 + 两端接线单源。
+
+import { emit, listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
+import type { FileEntry } from "./ipc";
+import { enqueueDelete } from "./operations";
+import { revealInActivePane } from "./reveal";
+import { useClipboard } from "../stores/clipboard";
+import { useLayout } from "../stores/layout";
+import { usePanes } from "../stores/panes";
+
+export type PvAction =
+  /** 打开所在文件夹：主窗置前 + 活动窗格导航定位 */
+  | { type: "reveal"; entry: FileEntry }
+  /** 删除到回收站（预览窗已按 confirmDelete 口径本地确认，主窗直接入任务引擎） */
+  | { type: "delete"; paths: string[] }
+  /** 复制文件到应用剪贴板（可在窗格中粘贴） */
+  | { type: "copyFile"; paths: string[] }
+  /** 选中同步（打开/↑↓ 导航时跟随，与浮层同语义） */
+  | { type: "select"; paths: string[]; anchor: string | null }
+  /** 固定到窗格右侧：主窗活动窗格开停靠栏并置选（预览窗随后自行关闭） */
+  | { type: "pinPane"; entry: FileEntry };
+
+export function emitPvAction(action: PvAction): void {
+  void emit("pv-action", action).catch(() => undefined);
+}
+
+/** 主窗接线（App.tsx 启动 effect 调用一次）：返回反注册函数 */
+export async function installPvActionHandler(): Promise<() => void> {
+  return listen<PvAction>("pv-action", ({ payload }) => {
+    switch (payload.type) {
+      case "reveal": {
+        // 主窗置前：预览窗发起的定位需要主窗可见，否则用户无感知
+        void getCurrentWindow()
+          .setFocus()
+          .catch(() => undefined);
+        revealInActivePane(payload.entry);
+        break;
+      }
+      case "delete":
+        void enqueueDelete(payload.paths, false);
+        break;
+      case "copyFile":
+        useClipboard.getState().set("copy", payload.paths);
+        break;
+      case "select": {
+        const pane = useLayout.getState().activePane();
+        const tabId = pane?.tabs[pane.activeTab]?.id;
+        if (tabId)
+          usePanes.getState().setSelected(tabId, payload.paths, payload.anchor);
+        break;
+      }
+      case "pinPane": {
+        const pane = useLayout.getState().activePane();
+        const tabId = pane?.tabs[pane.activeTab]?.id;
+        if (pane && tabId) {
+          useLayout.getState().setPanePvDock(pane.id, true);
+          // 目标已在选中集内不动选中（多选不坍缩，与浮层 pinToPane 同口径）；
+          // 仅目标不在选中集时置选
+          const sel = usePanes.getState().tabs[tabId]?.selected ?? [];
+          if (!sel.includes(payload.entry.path)) {
+            usePanes
+              .getState()
+              .setSelected(tabId, [payload.entry.path], payload.entry.path);
+          }
+        }
+        break;
+      }
+    }
+  });
+}

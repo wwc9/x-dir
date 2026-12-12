@@ -134,6 +134,9 @@ const PATCH_OWNED_KEYS: &[&str] = &[
     "shotBlurAlpha",
     "cliphistWinW",
     "cliphistWinH",
+    // 预览独立窗几何（preview_win::pv_save_geometry 单键 RMW，2026-12-12）：
+    // 预览窗移动/缩放防抖直写，主窗 store 副本陈旧，save_settings 保磁盘值
+    "pvWindowGeom",
     // 主窗几何（winstate.rs 关窗/退出钩子直写）：前端 store 持有启动时副本，
     // 整对象覆盖会把上次会话的尺寸位置回滚——与 cliphistWinW/H 同理
     "windowState",

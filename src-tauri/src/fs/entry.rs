@@ -1,6 +1,6 @@
 //! 文件元数据条目与目录扫描（§6.4 FileEntry）。
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -22,7 +22,7 @@ pub const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
 /// 云文件占位状态（2026-12-10 OneDrive 同步状态）：云文件 API（cfapi）占位
 /// 由属性位判定——DirEntry::metadata 复用 FindData 即得，零额外系统调用、
 /// 绝不触发按需水合
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum CloudState {
     /// 仅在线（云占位）：打开/读取时才水合
@@ -72,7 +72,7 @@ pub fn cloud_state_of(raw: u32, is_dir: bool) -> Option<CloudState> {
     Some(CloudState::Local)
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct FileAttrs {
     pub hidden: bool,
@@ -91,7 +91,7 @@ pub struct FileAttrs {
     pub shared: bool,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct FileEntry {
     pub name: String,

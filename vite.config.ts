@@ -76,6 +76,7 @@ export default defineConfig(() => ({
         main: "index.html",
         shot: "shot.html",
         clip: "clipboard.html",
+        preview: "preview.html",
       },
     },
   },

@@ -26,6 +26,8 @@ import { DENSITY } from "../lib/tokens";
 import { isValidName, joinPath, normKey, parentPath, samePathList, relativeTo, stemOf, toExtendedLength, toForwardSlash, toQuoted } from "../lib/path";
 import { useUndo } from "../lib/undo";
 import { rectsIntersect, rowDropDest } from "../lib/hitTest";
+import { movePinned } from "../lib/pinnedOrder";
+import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import { registerList } from "../lib/listRegistry";
 import { useDnd } from "../stores/dnd";
 import { useDirSizes } from "../stores/dirSizes";
@@ -1513,6 +1515,16 @@ export function FileList({
     // "::{…}" 发给后端拖放引擎，拖回任何窗格都是「源不存在」失败回执
     // （2026-11-28 二轮：拖拽源侧补齐与删除/重命名同口径的守卫）
     if (isThisPc || isRecycleBin) return;
+    // 置顶排序（2026-12-12 用户需求「置顶后能自己随意调整置顶文件间的
+    // 顺序」）：图钉握把（.np-pin-mark）起拖 = 置顶组内重排会话；行体起拖
+    // 仍走 OLE 拖出，语义零变化
+    if (
+      (e.target as HTMLElement).closest?.(".np-pin-mark") &&
+      pinnedSet.has(entry.path.toLowerCase())
+    ) {
+      startPinnedReorderDrag(e, entry);
+      return;
+    }
     const startX = e.clientX;
     const startY = e.clientY;
     const pendingClick = !e.ctrlKey && !e.shiftKey && wasSelected;
@@ -1561,6 +1573,98 @@ export function FileList({
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
+  }
+
+  /** 置顶顺序拖拽（2026-12-12 用户需求「文件置顶后，能自己随意调整置顶文件
+   *  间的顺序」）：图钉握把起拖的指针会话——≥5px 起拖挂 reorderAnim 幽灵
+   *  胶囊（reflow:false，虚拟列表不做让位），落点 = 置顶行（指针在目标行
+   *  视觉中线前/后定 before/after），松手 movePinned 写回 settings.pinnedFiles
+   *  （数组序 = 置顶显示序，Rust build_page 按位次排序，fs/sort.rs）+ 软刷
+   *  新。落点高亮走指令式 classList（会话内无重渲染，np-pin-drop） */
+  function startPinnedReorderDrag(e: React.MouseEvent, entry: FileEntry) {
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let session: ReorderSession | null = null;
+    let target: { path: string; before: boolean } | null = null;
+    let hlEl: HTMLElement | null = null;
+    const clearHl = () => {
+      hlEl?.classList.remove("np-pin-drop");
+      hlEl = null;
+    };
+    const samePath = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    const wrapEl = () =>
+      document.querySelector<HTMLElement>(`[data-path="${CSS.escape(entry.path)}"]`)?.closest<HTMLElement>(".np-rows-wrap") ?? null;
+    const pinnedEls = (scope: HTMLElement) =>
+      Array.from(scope.querySelectorAll<HTMLElement>("[data-path]")).filter(
+        (el) => samePath(el.dataset.path ?? "", "") === false && pinnedSet.has((el.dataset.path ?? "").toLowerCase()),
+      );
+    const onMove = (ev: PointerEvent) => {
+      if (!session) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+        const srcEl = (ev.target as HTMLElement | null)?.closest?.("[data-path]") as HTMLElement | null;
+        const wrap = wrapEl();
+        if (!srcEl || !wrap) return;
+        // 指针捕获：拖出窗口外松手（pointerup 不派发）导致会话残留的根治
+        // （同 Sidebar 收藏夹 / Pane 标签定案）
+        try {
+          srcEl.setPointerCapture(ev.pointerId);
+        } catch {
+          /* 合成指针忽略 */
+        }
+        session = startReorder({
+          srcEl,
+          containers: [{ el: wrap, rows: () => pinnedEls(wrap) }],
+          pointer: { clientX: ev.clientX, clientY: ev.clientY },
+          reflow: false,
+        });
+      }
+      const hit = session.move(ev);
+      clearHl();
+      target = null;
+      if (!hit) return;
+      const others = pinnedEls(hit.el)
+        .map((el) => el.dataset.path!)
+        .filter((p) => !samePath(p, entry.path));
+      if (!others.length) return;
+      if (hit.index >= others.length) {
+        // 末尾插槽 = 插到最后一行之后
+        target = { path: others[others.length - 1], before: false };
+        hlEl = document.querySelector<HTMLElement>(`[data-path="${CSS.escape(others[others.length - 1])}"]`);
+      } else {
+        const tp = others[hit.index];
+        const el = document.querySelector<HTMLElement>(`[data-path="${CSS.escape(tp)}"]`);
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        target = { path: tp, before: ev.clientY < r.top + r.height / 2 };
+        hlEl = el;
+      }
+      hlEl?.classList.add("np-pin-drop");
+    };
+    const finish = (commit: boolean) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      clearHl();
+      const s = session;
+      session = null;
+      const t = commit ? target : null;
+      target = null;
+      s?.restore();
+      if (!t) return;
+      const st = useSettings.getState();
+      const next = movePinned(st.pinnedFiles, entry.path, t.path, t.before);
+      if (next !== st.pinnedFiles) {
+        st.update({ pinnedFiles: next });
+        // 软刷新：save_settings 即时冲刷（update 内 settle）→ Rust 缓存新序
+        // → 下一拍 list_dir 按位次重排（与 togglePinned 同一时序契约）
+        usePanes.getState().bumpRefresh(tabId);
+      }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
   }
 
   /** 框选多选（rubber band）：列表空白处按住左键拖拽，带内可见行实时选中。
@@ -3024,7 +3128,7 @@ export function FileList({
                   // flex align-items:center 保证——内联文本流里的 svg 基线对齐
                   // 会把字形顶到行盒上方（实测实锤的错位根因）
                   const pinEl = pinnedSet.has(entry.path.toLowerCase()) ? (
-                    <span className="np-pin-mark" data-tip={t("已置顶")}>
+                    <span className="np-pin-mark" data-tip={t("已置顶 · 拖动调整顺序")}>
                       <AppIcon icon={Pin} size={DENSITY.iconXs} />
                     </span>
                   ) : null;

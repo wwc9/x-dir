@@ -1,0 +1,217 @@
+// 快速预览独立窗口（2026-12-12 用户需求「预览时创建新窗口，并且能拖动窗口，
+// 也不影响我临时再预览别的文件」）：pvMode = "window" 时每次预览按需建一个
+// 独立 OS 窗口（preview.html 轻量入口，自绘标题栏拖动 + 边缘缩放），主窗不
+// 受浮层约束、可同时开多个预览窗互不影响。
+//
+// 建窗协议（同截图族/剪贴板浮窗的「隐藏建窗 → 前端就绪回执 → 上屏」防闪白
+// 口径）：pv_open 存队列载荷并隐藏建窗 → 窗口 boot 经 pv_take_init 取走载荷
+// 渲染首帧 → 双 rAF 后 pv_ready 由 Rust show+focus 原子上屏。
+//
+// 同路径去重：已开着同一文件的预览窗时 Space 不再重复建窗，聚焦既有窗
+// （Quick Look 直觉）；窗口上限 8 个，超出关最旧（created 毫秒序）。
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+use crate::fs::entry::FileEntry;
+
+/// 持久化几何档（dialogPrefs.pvWindow，前端主窗计算后传入）：逻辑坐标
+///（CSS px），x/y = 窗口外框左上角；缺省 = 880×560 居中
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct PvGeom {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// pv_open 入参：预览队列快照 + 起始下标 + 标题（文件名）+ 可选几何档
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PvOpenSpec {
+    pub queue: Vec<FileEntry>,
+    pub index: usize,
+    pub title: String,
+    pub geometry: Option<PvGeom>,
+}
+
+/// pv_take_init 回传载荷
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PvInitPayload {
+    pub queue: Vec<FileEntry>,
+    pub index: usize,
+}
+
+#[derive(Default)]
+struct PvRegistry {
+    /// label → 待取载荷（窗口 boot 取走即删）
+    init: HashMap<String, PvOpenSpec>,
+    /// 小写路径 → label（同路径去重聚焦）
+    by_path: HashMap<String, String>,
+    /// label → 建窗毫秒（超限关最旧）
+    created: HashMap<String, u128>,
+}
+
+fn registry() -> &'static Mutex<PvRegistry> {
+    static PV_REGISTRY: OnceLock<Mutex<PvRegistry>> = OnceLock::new();
+    PV_REGISTRY.get_or_init(|| Mutex::new(PvRegistry::default()))
+}
+
+const PV_MAX_WINDOWS: usize = 8;
+const PV_DEFAULT_W: f64 = 880.0;
+const PV_DEFAULT_H: f64 = 560.0;
+
+/// 注册表清理（窗口销毁/超限关闭后调用）：三类映射同步摘除
+fn registry_remove(label: &str) {
+    if let Ok(mut reg) = registry().lock() {
+        reg.init.remove(label);
+        reg.by_path.retain(|_, v| v != label);
+        reg.created.remove(label);
+    }
+}
+
+#[tauri::command]
+pub fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
+    let index = if spec.queue.is_empty() {
+        return Err("预览队列为空".into());
+    } else {
+        spec.index.min(spec.queue.len() - 1)
+    };
+    let target_key = spec.queue[index].path.to_lowercase();
+
+    let label;
+    {
+        let mut reg = registry().lock().map_err(|e| e.to_string())?;
+        // 同路径去重：既有存活窗直接聚焦（map 顺带修剪死条目）
+        reg.by_path
+            .retain(|_, v| app.get_webview_window(v).is_some());
+        if let Some(w) = reg
+            .by_path
+            .get(&target_key)
+            .and_then(|existing| app.get_webview_window(existing))
+        {
+            let _ = w.set_focus();
+            return Ok(reg.by_path[&target_key].clone());
+        }
+        // 上限：存活 pv-* 窗 ≥ 8 时关最旧（创建序 = created 毫秒）
+        let mut live: Vec<(String, u128)> = app
+            .webview_windows()
+            .keys()
+            .filter(|l| l.starts_with("pv-"))
+            .map(|l| {
+                let created = reg.created.get(l).copied().unwrap_or(0);
+                (l.clone(), created)
+            })
+            .collect();
+        if live.len() >= PV_MAX_WINDOWS {
+            live.sort_by_key(|(_, c)| *c);
+            if let Some((oldest, _)) = live.first() {
+                if let Some(w) = app.get_webview_window(oldest) {
+                    let _ = w.close();
+                }
+                registry_remove(oldest);
+            }
+        }
+
+        label = format!("pv-{}", crate::commands::shot::millis());
+        reg.init.insert(label.clone(), spec.clone());
+        reg.by_path.insert(target_key, label.clone());
+        reg.created
+            .insert(label.clone(), crate::commands::shot::millis());
+    }
+
+    let geom = spec.geometry.unwrap_or(PvGeom {
+        x: 0.0,
+        y: 0.0,
+        w: PV_DEFAULT_W,
+        h: PV_DEFAULT_H,
+    });
+    let w = geom.w.max(360.0);
+    let h = geom.h.max(280.0);
+    let has_pos = spec.geometry.is_some();
+
+    let mut builder =
+        WebviewWindowBuilder::new(&app, label.as_str(), WebviewUrl::App("preview.html".into()))
+            .additional_browser_args(crate::commands::shot::WEBVIEW_BROWSER_ARGS)
+            .title(&spec.title)
+            .inner_size(w, h)
+            .decorations(false)
+            .resizable(true)
+            .min_inner_size(360.0, 280.0)
+            .maximizable(false)
+            .minimizable(false)
+            .skip_taskbar(true)
+            .always_on_top(false)
+            .shadow(true)
+            .visible(false);
+    builder = if has_pos {
+        builder.position(geom.x, geom.y)
+    } else {
+        builder.center()
+    };
+    let win = builder
+        .build()
+        .map_err(|e| format!("创建预览窗口失败：{e}"))?;
+
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        crate::commands::shot::disable_dwm_transitions(hwnd);
+    }
+    crate::commands::native::apply_rounded_corners(&app);
+
+    // 销毁即摘注册表条目（防 map 泄漏累积）
+    let label_for_close = label.clone();
+    win.on_window_event(move |e| {
+        if let tauri::WindowEvent::Destroyed = e {
+            registry_remove(&label_for_close);
+        }
+    });
+
+    Ok(label)
+}
+
+/// 窗口 boot 取走初始化载荷（取走即删，不残留）
+#[tauri::command]
+pub fn pv_take_init(window: tauri::WebviewWindow) -> Option<PvInitPayload> {
+    let label = window.label().to_string();
+    registry()
+        .lock()
+        .ok()
+        .and_then(|mut reg| reg.init.remove(&label))
+        .map(|spec| PvInitPayload {
+            queue: spec.queue,
+            index: spec.index,
+        })
+}
+
+/// 前端首帧就绪回执：show + focus 原子上屏（隐藏建窗防闪白口径）
+#[tauri::command]
+pub fn pv_ready(window: tauri::WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+/// 预览窗几何落盘（settings.pvWindowGeom 顶层键单键 RMW）：预览窗移动/
+/// 缩放防抖后调用。不经前端 settings store 整档写——预览窗 store 是开窗
+/// 时刻的快照，整档写会顶掉主窗后续改动；与 cliphist_save_size 同口径
+/// （save_settings 经 PATCH_OWNED_KEYS 保留磁盘值，多窗写方安全）
+#[tauri::command]
+pub fn pv_save_geometry(geom: PvGeom) -> Result<(), String> {
+    let mut v = crate::config::load_settings_doc().unwrap_or_else(|| serde_json::json!({}));
+    let obj = v.as_object_mut().ok_or("settings.json 结构异常")?;
+    obj.insert(
+        "pvWindowGeom".into(),
+        serde_json::json!({
+            "x": geom.x.round(),
+            "y": geom.y.round(),
+            "w": geom.w.round().clamp(360.0, 4000.0),
+            "h": geom.h.round().clamp(280.0, 3000.0),
+        }),
+    );
+    crate::config::write_settings_doc(&v)
+}

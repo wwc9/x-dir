@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 
 import { onGlobalKeyDown } from "./lib/keyboard";
+import { installPvActionHandler } from "./lib/pvBus";
 import { registerTextCopyMenu } from "./lib/contextMenu";
 import { getList } from "./lib/listRegistry";
 import { hotkeySpecs } from "./lib/hotkey";
@@ -81,6 +82,7 @@ export default function App() {
     let unsubCalendar: (() => void) | undefined;
     let unsubGsearch: (() => void) | undefined;
     let unsubCli: (() => void) | undefined;
+    let unsubPvActions: (() => void) | undefined;
     (async () => {
       try {
         await useSettings.getState().load();
@@ -265,6 +267,14 @@ export default function App() {
           unsubCalendar = unCalendar;
           unsubGsearch = unGsearch;
         }
+        // 预览独立窗口动作总线（2026-12-12 pvMode=window）：pv-* 预览窗的
+        // 定位/删除/应用剪贴板/停靠栏动作路由到主窗执行（lib/pvBus）
+        unsubPvActions = await installPvActionHandler();
+        if (disposed) {
+          unsubPvActions();
+          unsubPvActions = undefined;
+          return;
+        }
         unsubOle = await initOleDnd();
         if (disposed) {
           unsubOle();
@@ -350,6 +360,7 @@ export default function App() {
       unsubCalendar?.();
       unsubGsearch?.();
       unsubCli?.();
+      unsubPvActions?.();
       window.removeEventListener("keydown", onGlobalKeyDown);
       window.removeEventListener("wheel", onZoomWheel);
       window.removeEventListener("focus", onFocusSyncClipboard);

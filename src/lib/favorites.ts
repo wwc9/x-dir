@@ -9,6 +9,30 @@ export interface FavItem {
   group?: string;
 }
 
+/** 分组注册表重排（2026-12-12 用户需求「收藏夹分组之间能自己随意调整顺
+ *  序」）：拖分组头到目标分组头前/后落位（before/after 由指针落点相对目标
+ *  头中线决定，调用方传）；target null = 追加到末尾（拖到全部命名分组之后
+ *  的兜底落位；未分组节固定最后、不在注册表内不参与）。src 不在注册表 /
+ *  目标非法 / 源=目标时原样返回 */
+export function favMoveGroup(
+  groups: string[],
+  src: string,
+  target: string | null,
+  before: boolean,
+): string[] {
+  if (!groups.includes(src)) return groups;
+  const rest = groups.filter((g) => g !== src);
+  if (target === null) {
+    rest.push(src);
+    return rest;
+  }
+  if (target === src) return groups;
+  const to = rest.indexOf(target);
+  if (to < 0) return groups;
+  rest.splice(before ? to : to + 1, 0, src);
+  return rest;
+}
+
 /** 路径比较键（收藏夹既有口径：路径大小写不敏感） */
 const favKey = (p: string) => p.toLowerCase();
 

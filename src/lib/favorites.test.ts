@@ -1,7 +1,7 @@
 // 收藏夹多选/批量移动纯函数行为锁定（lib/favorites.ts）
 import { describe, expect, it } from "vitest";
 
-import { favMoveBlock, favRangeSelect, type FavItem } from "./favorites";
+import { favMoveBlock, favMoveGroup, favRangeSelect, type FavItem } from "./favorites";
 
 const fav = (path: string, group?: string): FavItem => ({ name: path, path, group });
 
@@ -56,5 +56,35 @@ describe("favMoveBlock", () => {
   it("路径比较大小写不敏感", () => {
     const next = favMoveBlock(favs, ["C"], { kind: "group", key: "G" });
     expect(next.some((f) => f.path === "c" && f.group === "G")).toBe(true);
+  });
+});
+
+describe("favMoveGroup", () => {
+  const groups = ["工作", "项目", "媒体"];
+
+  it("插到目标分组之前", () => {
+    expect(favMoveGroup(groups, "媒体", "工作", true)).toEqual([
+      "媒体",
+      "工作",
+      "项目",
+    ]);
+  });
+  it("插到目标分组之后", () => {
+    expect(favMoveGroup(groups, "工作", "项目", false)).toEqual([
+      "项目",
+      "工作",
+      "媒体",
+    ]);
+  });
+  it("target null = 追加到末尾", () => {
+    expect(favMoveGroup(groups, "工作", null, false)).toEqual([
+      "项目",
+      "媒体",
+      "工作",
+    ]);
+  });
+  it("源=目标 / 目标不在注册表 = 原样返回", () => {
+    expect(favMoveGroup(groups, "工作", "工作", true)).toBe(groups);
+    expect(favMoveGroup(groups, "工作", "不存在", true)).toBe(groups);
   });
 });

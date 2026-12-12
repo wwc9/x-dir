@@ -18,7 +18,7 @@ import {
 
 import { api, THIS_PC } from "../lib/ipc";
 import { applyPreset, mkPane, treeDividers, type LayoutNode, type Preset } from "../lib/layoutTree";
-import { favMoveBlock, favRangeSelect } from "../lib/favorites";
+import { favMoveBlock, favMoveGroup, favRangeSelect } from "../lib/favorites";
 import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import { rectsIntersect } from "../lib/hitTest";
 import { extOf, fileIcon } from "../lib/fileIcons";
@@ -737,18 +737,30 @@ function FavoritesCard({
       return next.size === prev.size ? prev : next;
     });
   }, [favorites]);
-  const [dragOver, setDragOver] = useState<{ kind: "row" | "group"; key: string } | null>(null);
+  const [dragOver, setDragOver] = useState<{
+    kind: "row" | "group" | "gdrop";
+    key: string;
+  } | null>(null);
   const dragSessionRef = useRef<{
     path: string;
     x: number;
     y: number;
     moved: boolean;
-    mode: "pending" | "single" | "block" | "brush";
+    mode: "pending" | "single" | "block" | "brush" | "group";
+    /** 起拖对象：row = 收藏行（选中块/划选/单行重排），group = 命名分组头
+     *  （2026-12-12 用户需求「收藏夹分组之间随意调整顺序」，favGroups 注册
+     *  表重排；未分组节固定最后不参与） */
+    kind: "row" | "group";
     ctrl: boolean;
     sel: Set<string> | null;
     session: ReorderSession | null;
+    /** group 模式落点：目标分组名 + before/after（中线判定，现算现存） */
+    dropGroup: { name: string; before: boolean } | "append" | null;
   } | null>(null);
-  const dragOverRef = useRef<{ kind: "row" | "group"; key: string } | null>(null);
+  const dragOverRef = useRef<{
+    kind: "row" | "group" | "gdrop";
+    key: string;
+  } | null>(null);
   dragOverRef.current = dragOver;
   // 拖拽中卸载（侧栏卡关闭/整卡隐藏）：浮影复原
   useEffect(
@@ -781,6 +793,73 @@ function FavoritesCard({
       const ss = dragSessionRef.current;
       if (!ss) return;
       if (!ss.moved && Math.hypot(e.clientX - ss.x, e.clientY - ss.y) < 4) return;
+      // ── 分组头重排会话（2026-12-12 用户需求「收藏夹分组之间随意调整顺
+      //    序」）：命名分组头起拖（未分组节固定最后不参与），落点 = 命名分
+      //    组头（中线前/后定 before/after，末尾插槽 = append），提交 =
+      //    favMoveGroup 重排 favGroups 注册表（分节渲染序随之）──
+      if (ss.kind === "group") {
+        if (!ss.moved) {
+          ss.moved = true;
+          ss.mode = "group";
+          const srcEl = document.querySelector<HTMLElement>(
+            `[data-fav-group="${CSS.escape(ss.path)}"]`,
+          );
+          if (srcEl) {
+            try {
+              srcEl.setPointerCapture(e.pointerId);
+            } catch {
+              /* 合成指针忽略 */
+            }
+            const listEl = srcEl.closest<HTMLElement>(".np-fav-list");
+            if (listEl) {
+              ss.session = startReorder({
+                srcEl,
+                containers: [
+                  {
+                    el: listEl,
+                    rows: () =>
+                      Array.from(
+                        listEl.querySelectorAll<HTMLElement>("[data-fav-group]"),
+                      ).filter((el) => el.dataset.favGroup !== ""),
+                  },
+                ],
+                pointer: { clientX: e.clientX, clientY: e.clientY },
+                reflow: false,
+              });
+            }
+          }
+        }
+        const hit = ss.session?.move(e) ?? null;
+        ss.dropGroup = null;
+        setDragOver(null);
+        if (hit) {
+          const others = Array.from(
+            hit.el.querySelectorAll<HTMLElement>("[data-fav-group]"),
+          )
+            .map((el) => el.dataset.favGroup!)
+            .filter((g) => g !== "" && g !== ss.path);
+          if (others.length) {
+            if (hit.index >= others.length) {
+              ss.dropGroup = "append";
+              setDragOver({ kind: "gdrop", key: others[others.length - 1] });
+            } else {
+              const tn = others[hit.index];
+              const tel = document.querySelector<HTMLElement>(
+                `[data-fav-group="${CSS.escape(tn)}"]`,
+              );
+              if (tel) {
+                const r = tel.getBoundingClientRect();
+                ss.dropGroup = {
+                  name: tn,
+                  before: e.clientY < r.top + r.height / 2,
+                };
+                setDragOver({ kind: "gdrop", key: tn });
+              }
+            }
+          }
+        }
+        return;
+      }
       const els = document.elementsFromPoint(e.clientX, e.clientY);
       const rowHit = els.find(
         (el) => el instanceof HTMLElement && el.dataset.favPath,
@@ -903,7 +982,33 @@ function FavoritesCard({
       dragSessionRef.current = null;
       if (!ss?.moved) return;
       markSwallowClick();
-      const target = dragOverRef.current;
+      // 分组头重排提交（restore 弹回源位后按落点重排注册表；数据驱动重排
+      // 一次到位，不走 FLIP 落位）
+      if (ss.kind === "group") {
+        const s = ss.session;
+        const drop = ss.dropGroup;
+        s?.restore();
+        if (drop) {
+          const cur = useSettings.getState().favGroups;
+          const next = favMoveGroup(
+            cur,
+            ss.path,
+            drop === "append" ? null : drop.name,
+            drop === "append" ? false : drop.before,
+          );
+          if (next !== cur) useSettings.getState().update({ favGroups: next });
+        }
+        setDragOver(null);
+        return;
+      }
+      // gdrop（分组头重排高亮）只在 group 会话出现且已提前 return，row 会话
+      // 不可达——此处重建落点对象收窄回 favMoveBlock/单行 splice 的
+      // row|group 类型（kind 字段为字面量联合，判别式收窄不适用）
+      const target0 = dragOverRef.current;
+      const target =
+        target0 && target0.kind !== "gdrop"
+          ? { kind: target0.kind, key: target0.key }
+          : null;
       const cur = useSettings.getState().favorites;
       const s = ss.session;
       const commit =
@@ -1329,9 +1434,9 @@ function FavoritesCard({
               >
                 {showHead && (
                   <div
-                    className={`np-fav-grouprow${dragOver?.kind === "group" && dragOver.key === (sec.group ?? "") ? " drag-over" : ""}`}
+                    className={`np-fav-grouprow${dragOver?.kind === "group" && dragOver.key === (sec.group ?? "") ? " drag-over" : ""}${dragOver?.kind === "gdrop" && dragOver.key === gName ? " drag-over" : ""}`}
                     data-fav-group={sec.group ?? ""}
-                    data-tip={isNamed ? t("点击折叠/展开 · 右键重命名/删除分组") : t("点击折叠/展开")}
+                    data-tip={isNamed ? t("点击折叠/展开 · 拖动排序 · 右键重命名/删除分组") : t("点击折叠/展开")}
                     onClick={() => {
                       // 拖拽/划选落点在节头后吞掉这次 click（否则松手即折叠）
                       if (Date.now() < swallowClickRef.current) return;
@@ -1339,6 +1444,27 @@ function FavoritesCard({
                     }}
                     onContextMenu={(e) => {
                       if (isNamed) groupMenu(e, gName);
+                    }}
+                    onPointerDown={(e) => {
+                      // 命名分组头起拖 = favGroups 注册表重排会话（2026-12-12
+                      // 用户需求「收藏夹分组之间随意调整顺序」；未分组节固定
+                      // 最后不参与）。折叠钮让位按钮语义；过滤态禁拖（同划选
+                      // 口径）；preventDefault 防起拖时选中标题文本
+                      if (!isNamed || e.button !== 0 || filterText.trim()) return;
+                      if ((e.target as HTMLElement).closest("button")) return;
+                      e.preventDefault();
+                      dragSessionRef.current = {
+                        path: gName,
+                        x: e.clientX,
+                        y: e.clientY,
+                        moved: false,
+                        mode: "pending",
+                        kind: "group",
+                        ctrl: false,
+                        sel: null,
+                        session: null,
+                        dropGroup: null,
+                      };
                     }}
                   >
                     <button
@@ -1400,9 +1526,11 @@ function FavoritesCard({
                     y: e.clientY,
                     moved: false,
                     mode: "pending",
+                    kind: "row",
                     ctrl: e.ctrlKey || e.metaKey,
                     sel: null,
                     session: null,
+                    dropGroup: null,
                   };
                 }}
               >

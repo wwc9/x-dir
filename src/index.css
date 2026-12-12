@@ -3061,6 +3061,18 @@ html.nofx-anim .np-pane.np-pane-exit {
   align-items: center;
   flex: none;
   color: var(--np-accent);
+  /* 排序握把（2026-12-12 用户需求「置顶后随意调整顺序」）：图钉 = 拖拽把手，
+     按下拖动 = 置顶组内重排（行体起拖仍走 OLE 拖出） */
+  cursor: grab;
+}
+.np-pin-mark:active {
+  cursor: grabbing;
+}
+/* 置顶重排落点行高亮（指令式 classList，会话内无重渲染）：accent 发丝框
+   + 悬停淡染，与拖拽条细线同源 */
+.np-row.np-pin-drop {
+  background: var(--np-hover);
+  box-shadow: inset 0 0 0 1px var(--np-accent-border);
 }
 
 /* 边栏三卡共用标题行（布局方案 / 暂存区 / 导航树）。字号 = 正文 13px 与文件
@@ -4935,6 +4947,29 @@ html.nofx-anim .np-row {
   max-height: 14px;
   pointer-events: none;
 }
+/* 系统级角标（2026-12-11「一劳永逸包」2a，局域网共享 Users 小人）：svg 铺满
+   np-ovbadge 框（处理器 png 走 img 自身尺寸，系统字形走 svg 百分比） */
+.np-ovbadge-sys svg,
+.np-ovbadge-svg {
+  width: 100%;
+  height: 100%;
+}
+/* 同步根全局状态芯片（2026-12-11「一劳永逸包」4，Win11 面包屑「同步已完成」
+   同位同源 StorageProviderStatusUI）：地址栏面包屑首位，提供商文案 + 状态
+   图标（img 走 iconSm 档，JSX 已给尺寸属性） */
+.np-syncchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  flex: 0 0 auto;
+  font-size: var(--np-font-sm);
+  color: var(--np-fg);
+  white-space: nowrap;
+}
+.np-syncchip img {
+  flex: 0 0 auto;
+}
 /* 云占位「始终保留」徽章（2026-12-10，对齐 Explorer 实心绿底白勾）：
    圆形 success 底 + 白色勾线（StatusPinCheckIcon，勾线色走本类 color 的
    --np-success-fg）；14px 圆 = 状态列三态同框方案（方案一「同框拉伸」，
@@ -6251,6 +6286,147 @@ html.nofx-anim .np-row {
 .np-pv-pos {
   flex: none;
   font-variant-numeric: tabular-nums;
+}
+
+/* ═══ 快速预览独立窗口（pv-* / preview.html，2026-12-12 用户需求
+   「预览时创建新窗口，并且能拖动窗口。也不影响我临时再预览别的文件」，
+   pvMode=window）：独立 OS 小窗自绘窗壳（§4.7④ 独立 WebView 窗，不经主窗
+   zoom 恒比体系）——标题栏 data-tauri-drag-region 拖动 + 八向边缘热区
+   startResizeDragging 缩放；面板语言与浮层 .np-pv 同源（surface 卡 +
+   hairline 分段），badge/searchbar/jumpslot/pos 直接复用浮层通用类 ═══ */
+/* 窗体根：全高列布局（body 类仅 pv 窗挂载，不影响主窗） */
+body.np-pvw-body,
+body.np-pvw-body #root {
+  height: 100%;
+}
+body.np-pvw-body {
+  overflow: hidden;
+  background: var(--np-bg);
+}
+.np-pvw {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--np-surface);
+}
+/* 标题栏 = 系统拖动区（data-tauri-drag-region 属性驱动），禁选中文本 */
+.np-pvw-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--np-hairline);
+  flex: none;
+  user-select: none;
+}
+.np-pvw-name {
+  font-size: var(--np-font-ui);
+  font-weight: 600;
+  min-width: 0;
+}
+.np-pvw-head-spacer {
+  flex: 1;
+}
+/* 删除钮 hover 危险色 / 固定到窗格右侧钮强调色（同浮层 .np-pv-head 口径） */
+.np-pvw-head .np-pvw-danger:hover {
+  color: var(--np-danger);
+}
+.np-pvw-head .np-pvw-pin {
+  color: var(--np-accent);
+}
+.np-pvw-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--np-hairline);
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  flex: none;
+}
+.np-pvw-foot-spacer {
+  flex: 1;
+}
+/* 八向边缘缩放热区（decorations(false) 无系统缩放框）：中缘 6px / 角 14px
+   双向抓取，z 浮于内容之上；光标随方向 */
+.np-pvw-rz {
+  position: fixed;
+  z-index: 90;
+}
+.np-pvw-rz-north,
+.np-pvw-rz-south {
+  left: 14px;
+  right: 14px;
+  height: 6px;
+  cursor: ns-resize;
+}
+.np-pvw-rz-west,
+.np-pvw-rz-east {
+  top: 14px;
+  bottom: 14px;
+  width: 6px;
+  cursor: ew-resize;
+}
+.np-pvw-rz-north {
+  top: 0;
+}
+.np-pvw-rz-south {
+  bottom: 0;
+}
+.np-pvw-rz-west {
+  left: 0;
+}
+.np-pvw-rz-east {
+  right: 0;
+}
+.np-pvw-rz-northeast,
+.np-pvw-rz-southwest {
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+}
+.np-pvw-rz-northwest,
+.np-pvw-rz-southeast {
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+.np-pvw-rz-northeast {
+  top: 0;
+  right: 0;
+}
+.np-pvw-rz-northwest {
+  top: 0;
+  left: 0;
+}
+.np-pvw-rz-southeast {
+  bottom: 0;
+  right: 0;
+}
+.np-pvw-rz-southwest {
+  bottom: 0;
+  left: 0;
+}
+/* 窗内删除确认（浮层路径走主窗 confirmDialog；独立窗持不到 DialogHost，
+   同口径窗内自绘小卡） */
+.np-pvw-confirm {
+  width: 360px;
+}
+.np-pvw-confirm-title {
+  font-size: var(--np-font-ui);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.np-pvw-confirm-msg {
+  font-size: var(--np-font-ui);
+  color: var(--np-muted);
+}
+.np-pvw-confirm-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--np-hairline);
 }
 
 /* ── 窗格预览停靠栏（2026-12-07，Explorer 预览窗格口径）：快速预览第三宿主，

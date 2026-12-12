@@ -147,8 +147,11 @@ pub fn entry_matches_terms(e: &FileEntry, terms: &[String]) -> bool {
 
 /// 过滤 + 置顶优先 + 排序 + 分页切片（铁律：Rust 端完成后分页下发，§4.3）。
 /// `pinned` = 全局置顶路径（小写归一，调用方从 AppState 缓存取）：命中条目
-/// 恒排最前（组内保持既有排序），纯应用内虚拟排序不改磁盘——排序在 Rust 端
-/// 完成，分页切片视图才与置顶序一致（前端分页协议无需感知）
+/// 恒排最前，组内按 `pinned` 数组序排列（2026-12-12 用户需求「置顶后能自己
+/// 随意调整置顶文件间的顺序」——前端拖拽重排写入 settings.pinnedFiles 数组，
+/// 顺序即用户指定序），未命中条目组内沿用既有比较器；纯应用内虚拟排序不改
+/// 磁盘——排序在 Rust 端完成，分页切片视图才与置顶序一致（前端分页协议无需
+/// 感知）
 #[allow(clippy::too_many_arguments)] // 参数表 = 分页切片视图契约，与调用方逐字对齐
 pub fn build_page(
     entries: &[FileEntry],
@@ -160,13 +163,26 @@ pub fn build_page(
     offset: usize,
     limit: usize,
 ) -> DirPage {
-    // 置顶命中预计算（每条目一次小写分配，比较热路径零分配）：
-    // pinned 已由调用方小写归一，此处键 = 条目完整路径小写
-    let pinned_keys: std::collections::HashSet<&str> = pinned.iter().map(|s| s.as_str()).collect();
-    let mut view: Vec<(bool, &FileEntry)> = entries
+    // 置顶位次预计算（数组下标 = 用户指定序；每条目一次小写分配，比较热路径
+    // 零分配）：pinned 已由调用方小写归一，此处键 = 条目完整路径小写；
+    // usize::MAX = 未置顶（恒排置顶组之后）
+    let pinned_rank: std::collections::HashMap<&str, usize> = pinned
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.as_str(), i))
+        .collect();
+    let mut view: Vec<(usize, &FileEntry)> = entries
         .iter()
         .filter(|e| show_hidden || !(e.attrs.hidden || e.attrs.system))
-        .map(|e| (pinned_keys.contains(e.path.to_lowercase().as_str()), e))
+        .map(|e| {
+            (
+                pinned_rank
+                    .get(e.path.to_lowercase().as_str())
+                    .copied()
+                    .unwrap_or(usize::MAX),
+                e,
+            )
+        })
         .collect();
     if let Some(q) = name_filter {
         let terms = name_filter_terms(q);
@@ -181,8 +197,8 @@ pub fn build_page(
             e.is_dir || exts.iter().any(|x| x.eq_ignore_ascii_case(ext_of(&e.name)))
         });
     }
-    // 置顶优先（bool 降序 = true 在前），组内沿用既有比较器
-    view.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| cmp_entries(a.1, b.1, sort)));
+    // 置顶位次升序（usize::MAX = 未置顶恒在后），未置顶组内沿用既有比较器
+    view.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| cmp_entries(a.1, b.1, sort)));
     let total = view.len();
     let start = offset.min(total);
     let end = offset.saturating_add(limit).min(total);
@@ -425,8 +441,9 @@ mod tests {
 
     #[test]
     fn pinned_entries_lead_the_page() {
-        // 置顶 = 全局虚拟置顶（2026-12-08 用户需求）：命中条目恒排最前
-        //（文件先于未置顶文件夹），组内保持既有排序；大小写不敏感命中
+        // 置顶 = 全局虚拟置顶（2026-12-08 用户需求）：命中条目恒排最前，
+        // 组内按 pinned 数组序（2026-12-12 用户需求「置顶后随意调整顺序」，
+        // 本例数组序与名称序同向）；大小写不敏感命中
         let entries = [
             e("zzz.txt", false, 3),
             e("Beta.txt", false, 2),
@@ -468,5 +485,34 @@ mod tests {
         let none = build_page(&entries, &asc(SortKey::Name), &[], None, None, true, 0, 100);
         let names: Vec<&str> = none.entries.iter().map(|x| x.name.as_str()).collect();
         assert_eq!(names, vec!["aaa", "alpha.txt", "Beta.txt", "zzz.txt"]);
+    }
+
+    #[test]
+    fn pinned_order_follows_array() {
+        // 2026-12-12 用户需求「置顶后能自己随意调整置顶文件间的顺序」：
+        // 置顶组内顺序 = pinned 数组序（用户拖拽指定），与名称/大小排序无关
+        let entries = [
+            e("alpha.txt", false, 1),
+            e("Beta.txt", false, 2),
+            e("zzz.txt", false, 3),
+            e("aaa", true, 0),
+        ];
+        let pinned = vec![
+            "c:\\t\\zzz.txt".to_string(),
+            "c:\\t\\beta.txt".to_lowercase(),
+            "c:\\t\\alpha.txt".to_string(),
+        ];
+        let page = build_page(
+            &entries,
+            &asc(SortKey::Name),
+            &pinned,
+            None,
+            None,
+            true,
+            0,
+            100,
+        );
+        let names: Vec<&str> = page.entries.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, vec!["zzz.txt", "Beta.txt", "alpha.txt", "aaa"]);
     }
 }
