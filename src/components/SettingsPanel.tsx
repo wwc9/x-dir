@@ -221,6 +221,20 @@ export function SettingsPanel() {
   const [abMinText, setAbMinText] = useState("");
   /** 备份保留上限输入缓冲（配置页，2026-12-09）：同字体大小输入模式 */
   const [bkKeepText, setBkKeepText] = useState("");
+  /** WebDAV 云端备份（配置页，2026-12-12）：密码输入缓冲（失焦提交到
+   *  cloud-dav.secret，不回显）+ 已存凭据标记 + 连接测试状态 */
+  const [davPassText, setDavPassText] = useState("");
+  const [hasDavPass, setHasDavPass] = useState(false);
+  const [davTest, setDavTest] = useState<{
+    state: "idle" | "testing" | "ok" | "err";
+    msg: string;
+  }>({ state: "idle", msg: "" });
+  useEffect(() => {
+    api
+      .cloudBackupStatus()
+      .then((st) => setHasDavPass(st.hasPassword))
+      .catch(() => undefined);
+  }, []);
   /** 清理历史条目的天数输入（设置 → 剪贴板，2026-11-12 用户需求；0 = 全部） */
   const [clipClearDays, setClipClearDays] = useState(3);
   /** 设置搜索（2026-11-25）：非空时左栏导航切换为跨分类命中清单 */
@@ -1296,14 +1310,52 @@ export function SettingsPanel() {
                 {t("导入…")}
               </Button>
             </SetRow>
-            {/* ── 本地备份设置区域（2026-12-12 用户需求「区分两个部分，本地备份
-                设置和云端备份设置」+「说明下备份的内容」+ 本地自动备份；
-                同日复议「本地备份和云端备份区分两个区域」= 各自成独立容器）── */}
+            {/* ── 备份三区（2026-12-12 用户需求「本地备份和云端备份共性的配置
+                可以放在通用的位置」）：通用（内容说明 + 共用保留上限）/
+                本地（配置备份 + 自动备份）/ 云端（WebDAV 表单 + 管理）── */}
+            <div className="np-set-area">
+            <div className="np-set-area-title">{t("通用备份设置")}</div>
+            <div className="np-set-area-note">
+              {t("备份内容：settings.json（全部设置项、右键菜单/工具栏定制、日历分类与定期任务模板等设置、统计、收藏夹）· workspaces 布局方案 · 工作日志 worklog.json（工作日历全部条目，含轮换备份）；不含剪贴板历史库、全盘索引、日志与云端备份凭据")}
+            </div>
+            {/* 保留上限 = 本地/云端共性配置（2026-12-09 用户需求「默认 20 份，
+                可以在设置中修改」；2026-12-12 移入通用区）：存 settings.json
+                backupMaxKeep，Rust 端备份发生时读档同口径钳制 */}
+            <SetRow label={t("备份保留上限")} desc={t("备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；本地与云端备份各自按此上限轮换")}>
+              <div className="np-fontsz">
+                <input
+                  className="bp6-input np-fontsz-input"
+                  inputMode="numeric"
+                  value={bkKeepText}
+                  placeholder={String(s.backupMaxKeep)}
+                  aria-label={t("备份保留上限（份）")}
+                  data-tip={t("输入 1–100 的保留份数，回车或失焦生效；留空回落 20")}
+                  onChange={(e) => setBkKeepText(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                  onFocus={(e) => {
+                    setBkKeepText(String(s.backupMaxKeep));
+                    e.target.select();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  }}
+                  onBlur={(e) => {
+                    const v = Number.parseInt(e.target.value, 10);
+                    s.update({
+                      backupMaxKeep:
+                        Number.isFinite(v) && v >= BACKUP_KEEP.min && v <= BACKUP_KEEP.max
+                          ? v
+                          : BACKUP_KEEP.def,
+                    });
+                    setBkKeepText("");
+                  }}
+                />
+                <span className="np-fontsz-unit">{t("份")}</span>
+              </div>
+            </SetRow>
+            </div>
+            {/* ── 本地备份设置区域 ── */}
             <div className="np-set-area">
             <div className="np-set-area-title">{t("本地备份设置")}</div>
-            <div className="np-set-area-note">
-              {t("备份内容：settings.json（全部设置项、右键菜单/工具栏定制、统计、收藏夹）· workspaces 布局方案 · 工作日志（含轮换备份）；不含剪贴板历史库、全盘索引与日志")}
-            </div>
             <SetRow label={t("配置备份")} desc={t("升级版本时自动备份；也可手动创建、备份管理中恢复/删除")}>
               <div className="np-btnrow">
                 <Button minimal size="small" onClick={() => void backupCreateNow()}>
@@ -1357,48 +1409,110 @@ export function SettingsPanel() {
                 <span className="np-fontsz-unit">{t("分钟")}</span>
               </div>
             </SetRow>
-            {/* 保留上限（2026-12-09 用户需求「默认 20 份，可以在设置中修改」）：
-                存 settings.json backupMaxKeep，Rust 端备份发生时读档同口径钳制 */}
-            <SetRow label={t("备份保留上限")} desc={t("备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；本地自动与云端备份共用此上限")}>
-              <div className="np-fontsz">
-                <input
-                  className="bp6-input np-fontsz-input"
-                  inputMode="numeric"
-                  value={bkKeepText}
-                  placeholder={String(s.backupMaxKeep)}
-                  aria-label={t("备份保留上限（份）")}
-                  data-tip={t("输入 1–100 的保留份数，回车或失焦生效；留空回落 20")}
-                  onChange={(e) => setBkKeepText(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                  onFocus={(e) => {
-                    setBkKeepText(String(s.backupMaxKeep));
-                    e.target.select();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                  }}
-                  onBlur={(e) => {
-                    const v = Number.parseInt(e.target.value, 10);
-                    s.update({
-                      backupMaxKeep:
-                        Number.isFinite(v) && v >= BACKUP_KEEP.min && v <= BACKUP_KEEP.max
-                          ? v
-                          : BACKUP_KEEP.def,
-                    });
-                    setBkKeepText("");
-                  }}
-                />
-                <span className="np-fontsz-unit">{t("份")}</span>
-              </div>
-            </SetRow>
             </div>
-            {/* ── 云端备份设置区域（2026-12-12 用户需求「区分两个部分」；云端
-                后续再做，两种方式可同时运行）── */}
+            {/* ── 云端备份设置区域（2026-12-12 用户需求「参考 Cherry Studio 做
+                一个通用的 WebDAV 云端备份的功能」）：任意 WebDAV 网盘（坚果云
+                预填端点 = 最常见目标）；密码独立存 config/cloud-dav.secret，
+                不进 settings.json（其本身会被打进备份 zip）── */}
             <div className="np-set-area">
             <div className="np-set-area-title">{t("云端备份设置")}</div>
             <div className="np-set-area-note">
-              {t("规划中：后续版本提供把备份压缩包同步到云端的能力（坚果云 / OneDrive 等）；届时可与本地备份同时启用，互不影响。")}
+              {t("开启后手动与定时备份同步上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复、删除与轮换；可与本地备份同时启用，互不影响。")}
             </div>
-
+            <SetRow
+              label={t("云端备份")}
+              desc={t("手动与定时备份同步上传云端（升级/恢复前快照仅本地）；默认关闭")}
+            >
+              <Switch
+                checked={s.webDavEnabled}
+                onChange={(e) => s.update({ webDavEnabled: e.currentTarget.checked })}
+              />
+            </SetRow>
+            <SetRow label={t("服务器地址")} desc={t("WebDAV 端点；坚果云为 https://dav.jianguoyun.com/dav/（已预填），其他网盘按其帮助页填写")}>
+              <input
+                className="bp6-input np-set-input"
+                value={s.webDavUrl}
+                placeholder="https://dav.jianguoyun.com/dav/"
+                aria-label={t("服务器地址")}
+                onChange={(e) => s.update({ webDavUrl: e.target.value })}
+                onBlur={(e) => s.update({ webDavUrl: e.target.value.trim() })}
+              />
+            </SetRow>
+            <SetRow label={t("账号")} desc={t("坚果云填登录邮箱；其他网盘按其 WebDAV 说明填写")}>
+              <input
+                className="bp6-input np-set-input"
+                value={s.webDavUser}
+                placeholder="you@example.com"
+                aria-label={t("账号")}
+                onChange={(e) => s.update({ webDavUser: e.target.value })}
+                onBlur={(e) => s.update({ webDavUser: e.target.value.trim() })}
+              />
+            </SetRow>
+            <SetRow label={t("应用密码")} desc={t("坚果云：网页端 → 账户信息 → 安全选项 → 第三方应用管理 生成（不是登录密码）；仅保存在本机 config/cloud-dav.secret，不进备份文件、不上传")}>
+              <input
+                className="bp6-input np-set-input"
+                type="password"
+                value={davPassText}
+                placeholder={hasDavPass ? t("已保存——输入可覆盖") : t("坚果云「应用密码」")}
+                aria-label={t("应用密码")}
+                onChange={(e) => setDavPassText(e.target.value)}
+                onBlur={(e) => {
+                  const v = e.target.value;
+                  setDavPassText("");
+                  api
+                    .cloudBackupPasswordSet(v ? v : null)
+                    .then((has) => setHasDavPass(has))
+                    .catch(() => undefined);
+                }}
+              />
+            </SetRow>
+            <SetRow label={t("远程文件夹")} desc={t("网盘根下的专用备份文件夹，缺失时自动创建；留空用默认 X-Dir-Backup")}>
+              <input
+                className="bp6-input np-set-input"
+                value={s.webDavDir}
+                placeholder="X-Dir-Backup"
+                aria-label={t("远程文件夹")}
+                onChange={(e) => s.update({ webDavDir: e.target.value })}
+                onBlur={(e) => s.update({ webDavDir: e.target.value.trim() })}
+              />
+            </SetRow>
+            <SetRow label={t("测试连接")} desc={t("验证服务器地址、账号与密码（密码留空时使用已保存的凭据），并自动创建远程文件夹")}>
+              <div className="np-btnrow">
+                <Button
+                  minimal
+                  size="small"
+                  disabled={davTest.state === "testing"}
+                  onClick={() => {
+                    setDavTest({ state: "testing", msg: "" });
+                    api
+                      .cloudBackupTest({
+                        url: s.webDavUrl,
+                        user: s.webDavUser,
+                        password: davPassText,
+                        dir: s.webDavDir,
+                      })
+                      .then(() => setDavTest({ state: "ok", msg: "" }))
+                      .catch((e) => setDavTest({ state: "err", msg: String(e) }));
+                  }}
+                >
+                  {t("测试连接")}
+                </Button>
+                {davTest.state === "testing" && (
+                  <span className="np-cloud-test">{t("测试中…")}</span>
+                )}
+                {davTest.state === "ok" && (
+                  <span className="np-cloud-test np-cloud-ok">{t("连接成功")}</span>
+                )}
+                {davTest.state === "err" && (
+                  <span className="np-cloud-test np-cloud-err">{davTest.msg}</span>
+                )}
+              </div>
+            </SetRow>
+            <SetRow label={t("云端备份管理")} desc={t("查看云端备份清单，恢复 / 删除云端副本（备份保留上限与本地共用，在通用区设置）")}>
+              <Button minimal size="small" onClick={() => useUi.getState().openDialog({ type: "cloudBackupManager" })}>
+                {t("云端备份管理…")}
+              </Button>
+            </SetRow>
             </div>
             <SetRow
               label={t("欢迎引导")}

@@ -760,3 +760,100 @@ pub async fn config_backup_delete(name: String) -> Result<(), String> {
     .await
     .map_err(|e| format!("删除线程失败：{e}"))?
 }
+
+// ── WebDAV 云端备份（2026-12-12 用户需求「参考 Cherry Studio 做一个通用的
+// WebDAV 云端备份的功能」；协议与流程在 cloud_backup.rs，此处 IPC 形状适配）──
+
+/// 云端凭据状态（设置页回显「已保存」态）：密码只回有无，永不回明文
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudBackupStatus {
+    pub has_password: bool,
+}
+
+#[tauri::command]
+pub fn cloud_backup_status() -> CloudBackupStatus {
+    CloudBackupStatus {
+        has_password: crate::cloud_backup::load_secret().is_some(),
+    }
+}
+
+/// 保存/清除云端凭据（设置页密码输入失焦提交；None/空串 = 清除）
+#[tauri::command]
+pub async fn cloud_backup_password_set(password: Option<String>) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || match password {
+        Some(p) if !p.trim().is_empty() => {
+            crate::cloud_backup::save_secret(p.trim())?;
+            Ok(true)
+        }
+        _ => {
+            crate::cloud_backup::clear_secret();
+            Ok(false)
+        }
+    })
+    .await
+    .map_err(|e| format!("凭据线程失败：{e}"))?
+}
+
+/// 连接测试（设置页「测试连接」）：密码用表单现值，留空回落已存凭据
+#[tauri::command]
+pub async fn cloud_backup_test(
+    url: String,
+    user: String,
+    password: String,
+    dir: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::cloud_backup::test_connection(&url, &user, &password, &dir)
+    })
+    .await
+    .map_err(|e| format!("测试线程失败：{e}"))?
+}
+
+/// 云端备份清单（云端备份管理对话框）：PROPFIND 远端目录 + 本地同名法解析
+#[tauri::command]
+pub async fn cloud_backup_list() -> Result<Vec<BackupMeta>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::cloud_backup::list_cloud(&config_root()))
+        .await
+        .map_err(|e| format!("清单线程失败：{e}"))?
+}
+
+/// 上传一份本地备份到云端（「立即备份」云同步 + 云端管理对话框补传）
+#[tauri::command]
+pub async fn cloud_backup_upload(name: String) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::cloud_backup::upload_backup(&config_root(), &name)
+    })
+    .await
+    .map_err(|e| format!("上传线程失败：{e}"))?
+}
+
+/// 云端备份恢复：下载 zip → 复用本地恢复链（prerestore 快照 + 原子提交）
+/// → 置顶缓存刷新 + 广播 config-imported（与本地恢复同链热重载）
+#[tauri::command]
+pub async fn cloud_backup_restore(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    use tauri::Emitter;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::cloud_backup::restore_cloud(
+            &config_root(),
+            &name,
+            env!("CARGO_PKG_VERSION"),
+            config_backup::max_keep_pref(),
+        )?;
+        refresh_pinned_cache(&app);
+        let _ = app.emit("config-imported", ());
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("恢复线程失败：{e}"))?
+}
+
+/// 删除云端备份副本（DELETE 远端文件；本地副本不受影响）
+#[tauri::command]
+pub async fn cloud_backup_delete(name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::cloud_backup::delete_cloud(&config_root(), &name)
+    })
+    .await
+    .map_err(|e| format!("删除线程失败：{e}"))?
+}

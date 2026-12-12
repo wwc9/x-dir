@@ -3,6 +3,7 @@ mod cli_check;
 mod cli_instance;
 mod clip;
 mod cliphist;
+mod cloud_backup;
 mod commands;
 mod config;
 mod config_backup;
@@ -459,6 +460,13 @@ pub fn run() {
             commands::config_cmds::config_backup_create,
             commands::config_cmds::config_backup_restore,
             commands::config_cmds::config_backup_delete,
+            commands::config_cmds::cloud_backup_status,
+            commands::config_cmds::cloud_backup_password_set,
+            commands::config_cmds::cloud_backup_test,
+            commands::config_cmds::cloud_backup_list,
+            commands::config_cmds::cloud_backup_upload,
+            commands::config_cmds::cloud_backup_restore,
+            commands::config_cmds::cloud_backup_delete,
             // 开机自启开关 + 在资源管理器定位集中配置（设置 → 配置，2026-11-15）
             commands::config_cmds::autostart_set,
             commands::config_cmds::open_config_folder,

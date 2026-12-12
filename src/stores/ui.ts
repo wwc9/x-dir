@@ -10,6 +10,7 @@ import { useSettings } from "./settings";
 
 export type DialogSpec =
   | { type: "backupManager" }
+  | { type: "cloudBackupManager" }
   | {
       type: "confirm";
       title?: string;

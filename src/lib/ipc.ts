@@ -137,6 +137,11 @@ export interface ConfigBackupInfo {
   files: number;
 }
 
+/** WebDAV 云端备份凭据状态（2026-12-12）：密码永不回明文，只回有无 */
+export interface CloudBackupStatus {
+  hasPassword: boolean;
+}
+
 export interface SearchResult {
   entries: FileEntry[];
   truncated: boolean;
@@ -628,6 +633,17 @@ export interface Settings {
   /** 本地自动备份间隔分钟（默认 180 = 3 小时；合法区间 3–1440，即最小 3
    *  分钟、最大 24 小时；Rust 调度线程 30s 切片读盘即时跟随改动） */
   autoBackupMinutes: number;
+  /** WebDAV 云端备份开关（2026-12-12 用户需求「参考 Cherry Studio 做一个
+   *  通用的 WebDAV 云端备份的功能」）：开启后手动/定时备份同步上传云端 */
+  webDavEnabled: boolean;
+  /** WebDAV 服务器地址（默认预填坚果云 WebDAV 端点；任意 WebDAV 网盘可改）。
+   *  注意：密码不在此——settings.json 本身会被打进备份 zip，凭据单独存
+   *  config/cloud-dav.secret（备份排除清单隔离，永不随备份上云） */
+  webDavUrl: string;
+  /** WebDAV 账号（坚果云 = 登录邮箱） */
+  webDavUser: string;
+  /** WebDAV 远程文件夹（网盘根下专用目录；空/非法回落 X-Dir-Backup） */
+  webDavDir: string;
   /** 快速预览唤起模式三档（2026-12-07 用户需求，缺省 auto；2026-12-12 曾增
    *  window 独立窗口档，同日用户复测后整体移除——含 pv-* 窗/preview.html/
    *  跨窗动作总线，撤档记录见 features.md §5.2）：Space 与功能区「预览」
@@ -854,6 +870,11 @@ export const DEFAULT_SETTINGS: Settings = {
   backupMaxKeep: 20,
   autoBackupEnabled: false,
   autoBackupMinutes: 180,
+  // WebDAV 云端备份（2026-12-12）：默认关 + 预填坚果云端点与默认目录
+  webDavEnabled: false,
+  webDavUrl: "https://dav.jianguoyun.com/dav/",
+  webDavUser: "",
+  webDavDir: "X-Dir-Backup",
   favorites: [],
   customCommands: [],
   // 出厂布局由 settings.load 的迁移填充（defaultMenuEntries，含旧命令条目化）
@@ -1232,6 +1253,22 @@ export const api = {
   configBackupRestore: (name: string) => cmd<void>("config_backup_restore", { name }),
   /** 删除一份备份（备份管理对话框「删除」）：zip/旧版文件夹双格式按形态删除 */
   configBackupDelete: (name: string) => cmd<void>("config_backup_delete", { name }),
+  /** 云端凭据状态（设置页回显「已保存」态；密码只回有无不回明文） */
+  cloudBackupStatus: () => cmd<CloudBackupStatus>("cloud_backup_status"),
+  /** 保存/清除云端凭据（密码输入失焦提交；null = 清除，返回保存后有无） */
+  cloudBackupPasswordSet: (password: string | null) =>
+    cmd<boolean>("cloud_backup_password_set", { password }),
+  /** 连接测试（表单现值探测网盘根 + 远程目录在位；密码留空回落已存凭据） */
+  cloudBackupTest: (o: { url: string; user: string; password: string; dir: string }) =>
+    cmd<void>("cloud_backup_test", o),
+  /** 云端备份清单（云端备份管理对话框；PROPFIND + 本地同名法解析） */
+  cloudBackupList: () => cmd<ConfigBackupInfo[]>("cloud_backup_list"),
+  /** 上传一份本地备份到云端（「立即备份」云同步 + 云端对话框补传） */
+  cloudBackupUpload: (name: string) => cmd<number>("cloud_backup_upload", { name }),
+  /** 云端备份恢复：下载 zip → 复用本地恢复链（prerestore 快照 + 热重载广播） */
+  cloudBackupRestore: (name: string) => cmd<void>("cloud_backup_restore", { name }),
+  /** 删除云端备份副本（DELETE 远端文件；本地副本不受影响） */
+  cloudBackupDelete: (name: string) => cmd<void>("cloud_backup_delete", { name }),
   searchDir: (o: {
     path: string;
     query: string;

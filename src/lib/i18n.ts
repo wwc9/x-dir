@@ -723,12 +723,13 @@ export const EN: Record<string, string> = {
   "导出配置文件": "Export config file",
   "配置备份": "Config backups",
   "备份保留上限": "Backup retention limit",
-  "备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；本地自动与云端备份共用此上限":
-    "When backups exceed this number the oldest are removed (1–100, default 20); empty or invalid input falls back to 20; local auto backups and cloud backups share this limit",
+  "备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；本地与云端备份各自按此上限轮换":
+    "When backups exceed this number the oldest are removed (1–100, default 20); empty or invalid input falls back to 20; local and cloud backups each rotate against this limit",
+  "通用备份设置": "General backup",
+  "备份内容：settings.json（全部设置项、右键菜单/工具栏定制、日历分类与定期任务模板等设置、统计、收藏夹）· workspaces 布局方案 · 工作日志 worklog.json（工作日历全部条目，含轮换备份）；不含剪贴板历史库、全盘索引、日志与云端备份凭据":
+    "Contents: settings.json (all settings, context-menu/toolbar customizations, calendar categories & recurring-task templates, stats, favorites) · workspaces layout schemes · worklog.json (all work-calendar entries, incl. rotation backups); excludes the clipboard history database, full-disk index, logs and the cloud backup credential",
   "本地备份设置": "Local backup",
   "云端备份设置": "Cloud backup",
-  "备份内容：settings.json（全部设置项、右键菜单/工具栏定制、统计、收藏夹）· workspaces 布局方案 · 工作日志（含轮换备份）；不含剪贴板历史库、全盘索引与日志":
-    "Contents: settings.json (all settings, context-menu/toolbar customizations, stats, favorites) · workspaces layout schemes · worklog (incl. rotation backups); excludes the clipboard history database, full-disk index and logs",
   "自动备份": "Auto backup",
   "开启后按下方间隔在 X-Dir 运行期间自动创建本地备份（计入备份保留上限轮换）；默认关闭":
     "When on, a local backup is created automatically at the interval below while X-Dir is running (counts toward the retention limit); off by default",
@@ -740,11 +741,57 @@ export const EN: Record<string, string> = {
   "自动备份间隔（分钟）": "Auto backup interval (minutes)",
   "定时": "Scheduled",
   "分钟": "Minutes",
-  "规划中：后续版本提供把备份压缩包同步到云端的能力（坚果云 / OneDrive 等）；届时可与本地备份同时启用，互不影响。":
-    "Planned: a later version will add syncing backup archives to the cloud (Nutstore / OneDrive etc.); it will run alongside local backups without interfering.",
+  "云端备份": "Cloud backup",
+  "开启后手动与定时备份同步上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复、删除与轮换；可与本地备份同时启用，互不影响。":
+    "When on, manual and scheduled backups are uploaded to any WebDAV cloud drive (Nutstore / Synology / InfiniCloud etc.); cloud copies are restored, deleted and rotated in “Cloud backup manager”; runs alongside local backups without interfering.",
+  "手动与定时备份同步上传云端（升级/恢复前快照仅本地）；默认关闭":
+    "Manual and scheduled backups are synced to the cloud (upgrade/pre-restore snapshots stay local); off by default",
+  "服务器地址": "Server address",
+  "WebDAV 端点；坚果云为 https://dav.jianguoyun.com/dav/（已预填），其他网盘按其帮助页填写":
+    "WebDAV endpoint; Nutstore uses https://dav.jianguoyun.com/dav/ (pre-filled), fill in other drives per their help pages",
+  "账号": "Account",
+  "坚果云填登录邮箱；其他网盘按其 WebDAV 说明填写":
+    "For Nutstore enter your login email; other drives per their WebDAV instructions",
+  "应用密码": "App password",
+  "坚果云：网页端 → 账户信息 → 安全选项 → 第三方应用管理 生成（不是登录密码）；仅保存在本机 config/cloud-dav.secret，不进备份文件、不上传":
+    "Nutstore: generate one on the web under Account info → Security options → Third-party app management (not your login password); stored only locally in config/cloud-dav.secret, never inside backup files",
+  "已保存——输入可覆盖": "Saved — type to replace",
+  "坚果云「应用密码」": "Nutstore “app password”",
+  "远程文件夹": "Remote folder",
+  "网盘根下的专用备份文件夹，缺失时自动创建；留空用默认 X-Dir-Backup":
+    "Dedicated backup folder under the drive root, created automatically if missing; empty falls back to X-Dir-Backup",
+  "测试连接": "Test connection",
+  "验证服务器地址、账号与密码（密码留空时使用已保存的凭据），并自动创建远程文件夹":
+    "Verifies the server address, account and password (empty password uses the saved credential), and creates the remote folder if missing",
+  "测试中…": "Testing…",
+  "连接成功": "Connected",
+  "云端备份管理": "Cloud backup manager",
+  "查看云端备份清单，恢复 / 删除云端副本（备份保留上限与本地共用，在通用区设置）":
+    "View the cloud backup list, restore or delete cloud copies (retention limit is shared with local backups, set in General backup)",
+  "云端备份管理…": "Cloud backups…",
   "备份管理": "Backup manager",
   "备份管理…": "Backup manager…",
   "{n} 份备份": "{n} backups",
+  "{n} 份云端备份": "{n} cloud backups",
+  "刷新云端清单": "Refresh cloud list",
+  "云端暂无备份——点击「立即备份」后将同步显示在此":
+    "No cloud backups yet — run “Back up now” and they will appear here",
+  "下载这份云端备份并覆盖当前配置（当前配置会先自动备份）":
+    "Download this cloud backup and overwrite the current config (current config is backed up first)",
+  "删除这份云端备份副本（本地备份不受影响，不可恢复）":
+    "Delete this cloud copy (local backups unaffected; cannot be undone)",
+  "恢复会从云端下载备份并覆盖当前设置与布局方案（恢复前自动备份当前配置）；删除仅移除云端副本，本地备份不受影响。":
+    "Restoring downloads the backup from the cloud and overwrites current settings & layout schemes (current config is backed up first); deleting only removes the cloud copy — local backups are unaffected.",
+  "已创建备份并同步云端（{time}）": "Backup created and synced to cloud ({time})",
+  "本地备份已创建，云端同步失败：{e}": "Local backup created, but cloud sync failed: {e}",
+  "恢复云端备份": "Restore cloud backup",
+  "将从云端下载 {time} 的备份并覆盖当前设置与布局方案，当前配置会先自动备份一份，确定继续吗？":
+    "This downloads the {time} backup from the cloud and overwrites current settings & layout schemes. Your current config is backed up first. Continue?",
+  "已恢复云端备份（{time}）": "Cloud backup restored ({time})",
+  "删除云端备份": "Delete cloud backup",
+  "确定删除云端 {time} 的这份备份副本吗？本地备份不受影响，删除后不可恢复。":
+    "Delete this cloud copy from {time}? Local backups are unaffected. This cannot be undone.",
+  "已删除云端备份（{time}）": "Cloud backup deleted ({time})",
   "（保留上限 {n} 份）": " (retention limit {n})",
   "刷新清单": "Refresh list",
   "暂无备份——点击「立即备份」后显示在此": "No backups yet — they appear here after clicking \"Create backup\"",

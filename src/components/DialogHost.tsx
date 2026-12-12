@@ -74,6 +74,7 @@ import {
   TouchDialog,
 } from "./FiletoolsDialogs";
 import { BackupManagerDialog } from "./BackupManagerDialog";
+import { CloudBackupManagerDialog } from "./CloudBackupManagerDialog";
 import { WorklogExportDialog } from "./WorklogExportDialog";
 import { RecurrenceEditDialog } from "./RecurrenceEditDialog";
 import { CategoryNewDialog } from "./CategoryNewDialog";
@@ -315,6 +316,9 @@ export function DialogHost() {
       )}
 
       {dialog?.type === "backupManager" && <BackupManagerDialog onClose={close} />}
+      {dialog?.type === "cloudBackupManager" && (
+        <CloudBackupManagerDialog onClose={close} />
+      )}
       {dialog?.type === "jobFailures" && <JobFailuresDialog onClose={close} />}
 
       {dialog?.type === "duplicates" && (

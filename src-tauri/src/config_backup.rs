@@ -58,6 +58,11 @@ const MARKER: &str = "app-version.txt";
 /// 备份根目录名（config/ 下）
 const BACKUPS: &str = "backups";
 
+/// 备份根目录名访问器（云端备份上传/下载定位本地 zip 用）
+pub(crate) const fn backups_dir_name() -> &'static str {
+    BACKUPS
+}
+
 /// 备份保留上限偏好（纯函数行为由 cargo test 锁定）：读 settings.json 的
 /// `backupMaxKeep`（u64 数字），钳制 1–100；缺档/损坏/非数字/超界回落
 /// 默认 20（超界钳到边界而非回落——用户填 5 份/50 份是合法选择）
@@ -94,7 +99,7 @@ pub enum BackupKind {
 }
 
 impl BackupKind {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             BackupKind::Upgrade => "upgrade",
             BackupKind::Manual => "manual",
@@ -215,14 +220,29 @@ pub fn restore_backup(
     if (is_zip && !src.is_file()) || (!is_zip && !src.is_dir()) {
         return Err("备份不存在或已被清理".into());
     }
+    if is_zip {
+        snapshot_then_restore_zip(&src, root, current, max_keep)
+    } else {
+        if has_user_config(root) {
+            let _ = create_backup(root, BackupKind::PreRestore, None, current, max_keep);
+        }
+        restore_dir(&src, root)
+    }
+}
+
+/// zip 恢复公共段（本地清单恢复与云端下载恢复共用）：当前配置先快照一份
+/// prerestore 安全备份（恢复动作本身可逆）→ 备份回灌。src 为任意位置的单
+/// 个 zip 备份文件。
+pub(crate) fn snapshot_then_restore_zip(
+    src: &Path,
+    root: &Path,
+    current: &str,
+    max_keep: usize,
+) -> Result<(), String> {
     if has_user_config(root) {
         let _ = create_backup(root, BackupKind::PreRestore, None, current, max_keep);
     }
-    if is_zip {
-        restore_zip(&src, root)
-    } else {
-        restore_dir(&src, root)
-    }
+    restore_zip(src, root)
 }
 
 /// 回灌单个备份目录：目录项递归复制（再过一遍排除清单防手动塞入易变
@@ -332,7 +352,10 @@ pub fn delete_backup(root: &Path, name: &str) -> Result<(), String> {
 /// 目录名解析（纯函数，cargo test 锁定）：`<头>_<时间戳>`，头三类——
 /// `<旧>_to_<新>` = 升级、`manual_<版本>` = 手动、`prerestore_<版本>` =
 /// 恢复前。时间戳不合法或头不匹配 = None（不进清单、不参与轮换计数）。
-fn parse_backup_name(name: &str) -> Option<(BackupKind, Option<String>, Option<String>, String)> {
+/// pub(crate)：云端备份清单复用同一解析（云端副本与本地同名同法）
+pub(crate) fn parse_backup_name(
+    name: &str,
+) -> Option<(BackupKind, Option<String>, Option<String>, String)> {
     // 新格式 zip 文件名剥掉扩展名后与旧文件夹同名法（版本串含 `.` 无碍——
     // 只剥末尾整段 ".zip"）
     let stem = name.strip_suffix(".zip").unwrap_or(name);
@@ -386,8 +409,8 @@ fn valid_stamp(s: &str) -> bool {
             .all(|(i, c)| i == 8 || c.is_ascii_digit())
 }
 
-/// 时间戳原串 → 展示串（仅对 valid_stamp 通过的串调用）
-fn stamp_text(raw: &str) -> String {
+/// 时间戳原串 → 展示串（仅对 valid_stamp 通过的串调用；云端清单复用）
+pub(crate) fn stamp_text(raw: &str) -> String {
     format!(
         "{}-{}-{} {}:{}:{}",
         &raw[0..4],
@@ -487,6 +510,9 @@ fn is_skipped(name: &str) -> bool {
         // 只挡主库名，边车漏网），且旧 WAL 混配新主库会污染剪贴板历史
         || name == "clipboard.db"
         || name.starts_with("clipboard.db-")
+        // WebDAV 云端备份凭据（2026-12-12）：settings.json 本身会被打进备份
+        // zip，凭据若随档上云即泄露——单独存本文件并在此排除，永不进备份
+        || name == "cloud-dav.secret"
 }
 
 /// 快照 root → 单个 zip（相对路径 = 旧版文件夹结构逐字同构，两种形态可
@@ -638,7 +664,10 @@ pub fn spawn_auto_backup_scheduler(root: PathBuf) {
                                 "[cfg-autobackup] 定时备份完成：{}（{}B）",
                                 meta.name,
                                 meta.bytes
-                            )
+                            );
+                            // 云端备份开启时同步上传（fire-and-forget，失败仅
+                            // log——本地备份已成功，云端下次备份补传）
+                            crate::cloud_backup::maybe_upload_after_backup(&root, &meta.name);
                         }
                         Err(e) => log::warn!("[cfg-autobackup] 定时备份失败：{e}"),
                     }
@@ -1171,6 +1200,44 @@ mod tests {
             fs::read_to_string(root.join("settings.json")).unwrap(),
             "{\"theme\":\"dark\"}"
         );
+    }
+
+    /// 日历数据纳入备份（2026-12-12 用户需求「日历功能里面的日历相关的所有
+    /// 数据，也要纳入备份文件中」）：日历条目 = config/worklog.json、日历设
+    /// 置（分类/周期模板/开关/热键等）= settings.json——两者均在快照范围内；
+    /// 云端备份凭据 cloud-dav.secret 反向排除（永不随备份上云）
+    #[test]
+    fn calendar_worklog_and_settings_included_secret_excluded() {
+        let root = tmp_root("calbak");
+        fs::write(
+            root.join("settings.json"),
+            r#"{"calendarEnabled":true,"calendarCategories":[{"id":"c1","name":"开发"}],"calendarRecurrence":[]}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("worklog.json"),
+            r#"{"2026-12-12":[{"text":"完成云端备份","kind":"work","status":"done"}]}"#,
+        )
+        .unwrap();
+        fs::write(root.join("cloud-dav.secret"), "c2VjcmV0").unwrap();
+        assert!(run_on_startup(&root, "0.7.0", MAX_KEEP));
+        let names = backup_names(&root);
+        assert_eq!(names.len(), 1);
+        let entries = zip_entry_names(&root, &names[0]);
+        assert!(entries.contains(&"worklog.json".to_string()), "{entries:?}");
+        assert!(
+            entries.contains(&"settings.json".to_string()),
+            "{entries:?}"
+        );
+        assert!(
+            !entries.contains(&"cloud-dav.secret".to_string()),
+            "{entries:?}"
+        );
+        // 恢复侧同样不回灌凭据（先删掉现场文件，恢复后不得复活）
+        fs::write(root.join("settings.json"), "{}").unwrap();
+        fs::remove_file(root.join("cloud-dav.secret")).unwrap();
+        restore_backup(&root, &names[0], "0.7.0", MAX_KEEP).unwrap();
+        assert!(!root.join("cloud-dav.secret").exists());
     }
 
     #[test]

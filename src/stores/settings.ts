@@ -110,6 +110,10 @@ function toPlain(s: SettingsStore): Settings {  return {
     backupMaxKeep: s.backupMaxKeep,
     autoBackupEnabled: s.autoBackupEnabled,
     autoBackupMinutes: s.autoBackupMinutes,
+    webDavEnabled: s.webDavEnabled,
+    webDavUrl: s.webDavUrl,
+    webDavUser: s.webDavUser,
+    webDavDir: s.webDavDir,
     toolbarEntries: s.toolbarEntries,
     restoreLastSession: s.restoreLastSession,
     favorites: s.favorites,
@@ -789,6 +793,14 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     //（默认 180 = 3 小时；最小 3 分钟，最大 24 小时）
     if (typeof merged.autoBackupEnabled !== "boolean") merged.autoBackupEnabled = false;
     merged.autoBackupMinutes = clampNum(merged.autoBackupMinutes, 3, 1440, 180, true);
+    // WebDAV 云端备份（2026-12-12）：开关布尔钳制；url/dir 空串回落默认
+    //（密码不在 settings.json——config/cloud-dav.secret 单独存储）
+    if (typeof merged.webDavEnabled !== "boolean") merged.webDavEnabled = false;
+    if (typeof merged.webDavUrl !== "string" || !merged.webDavUrl.trim())
+      merged.webDavUrl = DEFAULT_SETTINGS.webDavUrl;
+    if (typeof merged.webDavUser !== "string") merged.webDavUser = "";
+    if (typeof merged.webDavDir !== "string" || !merged.webDavDir.trim())
+      merged.webDavDir = DEFAULT_SETTINGS.webDavDir;
     // 旧档迁移：folderSizePlaceholder（横线占位开关）→ showFolderSize 同布尔折算
     const legacySaved = saved as { folderSizePlaceholder?: unknown } | null;
     if (saved?.showFolderSize === undefined && legacySaved?.folderSizePlaceholder !== undefined) {

@@ -6365,6 +6365,27 @@ html.nofx-anim .np-row {
   opacity: 0.45;
 }
 
+/* WebDAV 云端备份设置行（2026-12-12）：文本输入档（同排右侧定宽，地址/
+   账号/密码/文件夹四行共用）+ 连接测试结果态（success/danger 语义色）*/
+.np-set-input {
+  width: 260px;
+  max-width: 42%;
+}
+.np-cloud-test {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.np-cloud-ok {
+  color: var(--np-success);
+}
+.np-cloud-err {
+  color: var(--np-danger);
+}
+
 /* 紧凑档（2026-12-12 用户反馈「没有具体内容的预览，不需要展示这么大」）：
    fallback 详情卡/文件夹元信息卡类浮层，尺寸收缩到刚好承载详情——解除
    .np-pv 的 480/360 下限与 resize 握把（详情卡无可缩放价值），高度随内容 */
