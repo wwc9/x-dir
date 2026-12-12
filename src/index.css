@@ -6288,6 +6288,18 @@ html.nofx-anim .np-row {
   font-variant-numeric: tabular-nums;
 }
 
+/* 紧凑档（2026-12-12 用户反馈「没有具体内容的预览，不需要展示这么大」）：
+   fallback 详情卡/文件夹元信息卡类浮层，尺寸收缩到刚好承载详情——解除
+   .np-pv 的 480/360 下限与 resize 握把（详情卡无可缩放价值），高度随内容 */
+/* Dialog 本体同时挂 np-pv+np-pv-compact 两类（同元素选择器才能压过基方
+   480/360 下限），内层 DialogBody 走后代选择器 */
+.np-pv-compact.np-pv,
+.np-pv-compact .np-pv {
+  resize: none;
+  min-width: 0;
+  min-height: 0;
+}
+
 /* ── 窗格预览停靠栏（2026-12-07，Explorer 预览窗格口径）：快速预览第三宿主，
    渲染核心复用 PreviewBody；条目实时跟随本窗格选中（非队列模型），开关态 =
    布局树 PaneNode.pvDock 随工作区持久化，宽度 = settings.pvDockWidth 全窗格

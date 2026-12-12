@@ -315,16 +315,26 @@ export function QuickPreviewHost() {
   };
 
   const spec = entry ? fileIcon(entry.name, entry.isDir, false) : null;
+  // 紧凑档（2026-12-12 用户反馈「没有具体内容的预览，不需要展示这么大，只要
+  // 够展示详情信息就行」）：fallback 详情卡（dll/exe/ini 等无内容可渲染的
+  // 类型）与文件夹元信息卡只有 居中图标+名称+三五行详情+两枚按钮，浮层默认
+  // 86vw/78vh 几乎全空——收缩为 460px 固定宽 + 高度随内容，不提供 resize
+  //（详情卡无可缩放价值；nav 到有内容的条目自动恢复常规尺寸与记忆档）
+  const compact = kind === "fallback" || kind === "folder";
 
   return (
     <Dialog
       isOpen={!!entry}
       onClose={close}
-      className="np-dialog np-pv"
-      style={{
-        width: pvSize.w ? `${pvSize.w}px` : "var(--np-pv-w)",
-        height: pvSize.h ? `${pvSize.h}px` : "var(--np-pv-h)",
-      }}
+      className={`np-dialog np-pv${compact ? " np-pv-compact" : ""}`}
+      style={
+        compact
+          ? { width: "460px", height: "auto", maxHeight: "80vh" }
+          : {
+              width: pvSize.w ? `${pvSize.w}px` : "var(--np-pv-w)",
+              height: pvSize.h ? `${pvSize.h}px` : "var(--np-pv-h)",
+            }
+      }
       canOutsideClickClose
       canEscapeKeyClose={false}
       isCloseButtonShown={false}
