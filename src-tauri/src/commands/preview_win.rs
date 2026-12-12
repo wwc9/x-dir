@@ -55,6 +55,9 @@ struct PvRegistry {
     by_path: HashMap<String, String>,
     /// label → 建窗毫秒（超限关最旧）
     created: HashMap<String, u128>,
+    /// label → 落位（物理坐标，建窗时 builder 已 center/position 后读回；
+    /// pv_ready 据此把停靠屏外的窗原子移上屏）。取走即删
+    place: HashMap<String, (i32, i32)>,
 }
 
 fn registry() -> &'static Mutex<PvRegistry> {
@@ -66,12 +69,13 @@ const PV_MAX_WINDOWS: usize = 8;
 const PV_DEFAULT_W: f64 = 880.0;
 const PV_DEFAULT_H: f64 = 560.0;
 
-/// 注册表清理（窗口销毁/超限关闭后调用）：三类映射同步摘除
+/// 注册表清理（窗口销毁/超限关闭后调用）：四类映射同步摘除
 fn registry_remove(label: &str) {
     if let Ok(mut reg) = registry().lock() {
         reg.init.remove(label);
         reg.by_path.retain(|_, v| v != label);
         reg.created.remove(label);
+        reg.place.remove(label);
     }
 }
 
@@ -164,6 +168,19 @@ pub fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     }
     crate::commands::native::apply_rounded_corners(&app);
 
+    // 上屏协议 = 剪贴板浮窗同款「可见 + 停靠屏幕外」（2026-12-12 实测修复：
+    // 隐藏窗 visible(false) 下 WebView2 按 Chromium 后台页节流/暂停
+    // requestAnimationFrame，前端「双 rAF 回执 pv_ready」永不到达 → 窗口
+    // 永不显示）。流程：builder 已 center/position 落好目标位 → 读回落位
+    // 存注册表 → 原子挪到屏外停靠 → show（窗口可见但用户无感知，webview
+    // 正常渲染，rAF 正常跑）→ 前端首帧就绪 pv_ready 按预置位上屏 + 焦点。
+    let place = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((0, 0));
+    if let Ok(mut reg) = registry().lock() {
+        reg.place.insert(label.clone(), place);
+    }
+    let _ = win.set_position(tauri::PhysicalPosition::new(-32700, -32700));
+    let _ = win.show();
+
     // 销毁即摘注册表条目（防 map 泄漏累积）
     let label_for_close = label.clone();
     win.on_window_event(move |e| {
@@ -189,10 +206,19 @@ pub fn pv_take_init(window: tauri::WebviewWindow) -> Option<PvInitPayload> {
         })
 }
 
-/// 前端首帧就绪回执：show + focus 原子上屏（隐藏建窗防闪白口径）
+/// 前端首帧就绪回执：按建窗时预置的落位（物理坐标）原子移上屏 + 焦点。
+/// 窗口自 show 起就可见（停靠屏外），此处只做位置交换——落位缺失（极端
+/// 时序已被人取走）仅聚焦兜底
 #[tauri::command]
 pub fn pv_ready(window: tauri::WebviewWindow) {
-    let _ = window.show();
+    let label = window.label().to_string();
+    let place = registry()
+        .lock()
+        .ok()
+        .and_then(|mut reg| reg.place.remove(&label));
+    if let Some((x, y)) = place {
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    }
     let _ = window.set_focus();
 }
 

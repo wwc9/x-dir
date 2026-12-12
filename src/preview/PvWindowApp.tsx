@@ -5,8 +5,9 @@
 // Delete 删除）/ 本地删除确认。跨窗动作（定位/任务删除/应用剪贴板/停靠栏）
 // 经 lib/pvBus 广播到主窗执行；主题/语言/缩放/强调色经 settings store 只读
 // 水合对齐主窗（§4.7④ 独立 WebView 窗，无主窗恒比补偿体系）。
-// 上屏协议：Rust 隐藏建窗 → pvTakeInit 取载荷渲染 → 首帧双 rAF 后 pvReady
-// show+focus 原子上屏（同截图族防闪白口径）。
+// 上屏协议：Rust 建窗即「可见 + 停靠屏幕外」（剪贴板浮窗同款——隐藏窗的
+// rAF 被 WebView2 节流，回执永不到达）→ pvTakeInit 取载荷渲染 → 首帧双
+// rAF 后 pvReady 按预置落位原子移上屏 + 焦点（2.5s 兜底定时器保底）。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -139,16 +140,21 @@ export function PvWindowApp() {
   }, []);
 
   // 首帧就绪回执：载荷在库 + settings 水合完成 → 双 rAF（首绘落地）后
-  // pvReady，Rust show+focus 原子上屏
+  // pvReady，Rust 按预置落位原子移上屏 + 焦点（窗口自建窗起可见停靠屏外，
+  // rAF 正常跑）。2.5s 兜底定时器：rAF 万一被节流的极端场景也保证上屏
+  const readySentRef = useRef(false);
   useEffect(() => {
-    if (!queue || !settingsReady) return;
+    if (!queue || !settingsReady || readySentRef.current) return;
+    readySentRef.current = true;
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => void api.pvReady().catch(() => undefined));
     });
+    const t = window.setTimeout(() => void api.pvReady().catch(() => undefined), 2500);
     return () => {
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
+      window.clearTimeout(t);
     };
   }, [queue, settingsReady]);
 
