@@ -2331,6 +2331,7 @@ export const EN: Record<string, string> = {
     "Drag files or folders here, or open a folder and click “Add current folder” above.",
   "释放加入收藏夹": "Release to add to favorites",
   "已收藏 {n} 项": "Added {n} items to favorites",
+  "已收藏 {n} 项到「{group}」": "Added {n} items to favorites group “{group}”",
   "已在收藏中（未重复添加）": "Already in favorites (not added again)",
   "显示/隐藏收藏夹": "Show/hide favorites",
   "显示/隐藏暂存区": "Show/hide staging",

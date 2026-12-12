@@ -64,6 +64,18 @@ function hitAt(cssX: number, cssY: number): { paneId: string; onTabbar: boolean 
   return hitPane(collectRects(), cssX, cssY);
 }
 
+/** 收藏夹拖放落点解析（2026-12-12 用户需求「从文件列表拖动到收藏夹，支持
+ *  直接拖动到收藏夹的具体分组；没有设置分组就直接拖」）：undefined = 不在
+ *  收藏卡上；否则返回 data-fav-sec 节键（命名分组名或 "__ungrouped__" 未分
+ *  组节/卡头空白区 = 未分组落点）。无分组注册表时节头不渲染，命中恒为未分
+ *  组 = 与旧行为一致。导出供 favDrop.test.ts 锁定落点判定。 */
+export function favDropTargetAt(cssX: number, cssY: number): string | null | undefined {
+  const el = document.elementFromPoint(cssX, cssY);
+  if (!el?.closest<HTMLElement>("[data-favcard]")) return undefined;
+  const sec = el.closest<HTMLElement>("[data-fav-sec]");
+  return sec?.dataset.favSec ?? "__ungrouped__";
+}
+
 async function handleDrop(paths: string[], cssX: number, cssY: number) {
   // 落在暂存区（侧边栏下半）：路径入库即完成，不进入窗格传输（Explorer 拖入同管线）。
   // 必须先于窗格命中判定——暂存区不在任何 [data-pane-id] 内。
@@ -90,21 +102,28 @@ async function handleDrop(paths: string[], cssX: number, cssY: number) {
   // 路径逐条加入收藏即完成，文件/文件夹皆可（不进入窗格传输，Explorer 拖入
   // 同管线）；已在收藏中的条目静默跳过（同暂存区重复拖入口径），整批重复
   // 则完全无操作不提示。必须先于窗格命中判定——收藏卡不在任何窗格内。
+  // 落点在具体分组节（2026-12-12 用户需求）= 收进该分组；未分组节/卡头空白
+  // 区 = 未分组（未建分组时整卡恒未分组，直接拖即可）
   const overFavs = document
     .elementFromPoint(cssX, cssY)
     ?.closest<HTMLElement>("[data-favcard]");
   if (overFavs) {
+    useDnd.getState().setFavDrop(null);
+    const secKey = favDropTargetAt(cssX, cssY);
+    const group = secKey && secKey !== "__ungrouped__" ? secKey : undefined;
     const st = useSettings.getState();
     const favs = new Set(st.favorites.map((f) => f.path.toLowerCase()));
     const fresh = paths.filter((p) => !favs.has(p.toLowerCase()));
-    for (const p of fresh) st.addFavorite(p);
+    for (const p of fresh) st.addFavorite(p, undefined, group);
     // 重复拖入不再静默（2026-12-08 用户反馈「拖放没有效果」——此前整批重复
-    // 时零反馈如同失效）：新增与全部重复各有回执
+    // 时零反馈如同失效）：新增与全部重复各有回执；命中分组时报到落点分组
     useUi
       .getState()
       .toast(
         fresh.length
-          ? t("已收藏 {n} 项", { n: fresh.length })
+          ? group
+            ? t("已收藏 {n} 项到「{group}」", { n: fresh.length, group })
+            : t("已收藏 {n} 项", { n: fresh.length })
           : t("已在收藏中（未重复添加）"),
       );
     return;
@@ -212,18 +231,24 @@ export async function initOleDnd(): Promise<() => void> {
     if (p.type === "leave") {
       last = null;
       useDnd.getState().setPoint(null);
+      useDnd.getState().setFavDrop(null);
       return;
     }
     const css = { x: p.position.x / scale, y: p.position.y / scale };
     if (p.type === "drop") {
       last = null;
       useDnd.getState().setPoint(null);
+      useDnd.getState().setFavDrop(null);
       void handleDrop(p.paths, css.x, css.y);
     } else {
       // over 事件随鼠标移动高频推送：位移 < 3px 不刷 store（省 IPC 与重渲染）
       if (last && Math.hypot(css.x - last.x, css.y - last.y) < 3) return;
       last = css;
       useDnd.getState().setPoint(css);
+      // 收藏夹落点高亮跟随（悬停染对应分组节头；不在收藏卡上即清）
+      useDnd
+        .getState()
+        .setFavDrop(favDropTargetAt(css.x, css.y) ?? null);
     }
   });
   return () => {

@@ -56,7 +56,8 @@ interface SettingsStore extends Settings {
   /** 性能模式定案应用（2026-11-17 性能 tab）：按解析出的档位写入联动设置项
    *  （与 perfApplied 不同才写，幂等）；组件层只传解析结果 */
   applyPerfMode(resolved: PerfTier): void;
-  addFavorite(path: string, name?: string): void;
+  /** group = 目标分组（2026-12-12 用户需求「从文件列表拖动到收藏夹，支持直接拖到具体分组」；undefined = 未分组；拖到命名分组节时分组必在注册表，无需另改 favGroups） */
+  addFavorite(path: string, name?: string, group?: string): void;
   removeFavorite(path: string): void;
   /** 全局置顶（2026-12-08）：路径已在置顶清单则整批移除，否则整批追加
    *  （尾部追加、上限 PINNED_CAP，路径小写去重）；落盘即时冲刷——Rust
@@ -876,12 +877,15 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     }, 800);
   },
 
-  addFavorite(path, name) {
+  addFavorite(path, name, group) {
     // 头部插入（2026-12-08 用户反馈「拖放不是实时展示」——尾部追加的新条目
     // 沉在长列表底不可见）：新收藏置顶立即可见
     const favs = get().favorites.filter((f) => f.path !== path);
     get().update({
-      favorites: [{ name: name ?? fileNameOf(path), path }, ...favs],
+      favorites: [
+        { name: name ?? fileNameOf(path), path, group: group || undefined },
+        ...favs,
+      ],
     });
   },
 

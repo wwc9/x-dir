@@ -610,6 +610,10 @@ function FavoritesCard({
   //     favGroups 注册表允许空分组存在）；单节且无分组时不渲染节头
   //     （保持平铺观感）──
   const favGroups = useSettings((s) => s.favGroups);
+  // 外部拖放（文件列表/Explorer OLE 拖入）的落点分组节键：命中具体分组 =
+  // 节头悬停染（与卡内重排 drag-over 同类），未分组节/不在卡上 = null/未分
+  // 组键（未建分组时节头不渲染，无高亮 = 直接拖即可）
+  const extFavDrop = useDnd((s) => s.favDrop);
   const sections = useMemo(() => {
     const map = new Map<string | null, typeof shown>();
     for (const f of shown) {
@@ -1434,7 +1438,7 @@ function FavoritesCard({
               >
                 {showHead && (
                   <div
-                    className={`np-fav-grouprow${dragOver?.kind === "group" && dragOver.key === (sec.group ?? "") ? " drag-over" : ""}${dragOver?.kind === "gdrop" && dragOver.key === gName ? " drag-over" : ""}`}
+                    className={`np-fav-grouprow${dragOver?.kind === "group" && dragOver.key === (sec.group ?? "") ? " drag-over" : ""}${dragOver?.kind === "gdrop" && dragOver.key === gName ? " drag-over" : ""}${extFavDrop === (sec.group ?? "__ungrouped__") ? " drag-over" : ""}`}
                     data-fav-group={sec.group ?? ""}
                     data-tip={isNamed ? t("点击折叠/展开 · 拖动排序 · 右键重命名/删除分组") : t("点击折叠/展开")}
                     onClick={() => {
