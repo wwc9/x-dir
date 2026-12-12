@@ -82,7 +82,7 @@ const TABS = [
   { id: "calendar", label: "日历", icon: CalendarDays },
   { id: "rules", label: "着色规则", icon: Tag },
   { id: "keys", label: "快捷键", icon: Keyboard },
-  { id: "config", label: "配置", icon: Download },
+  { id: "config", label: "配置与备份", icon: Download },
   { id: "uhist", label: "更新历史", icon: History },
   { id: "cli", label: "命令参数", icon: Terminal },
 ] as const;

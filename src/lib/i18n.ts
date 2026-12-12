@@ -1083,7 +1083,7 @@ export const EN: Record<string, string> = {
   "浏览": "Browsing",
   "着色规则": "Color rules",
   "快捷键": "Shortcuts",
-  "配置": "Config",
+  "配置与备份": "Config & Backup",
   "红": "Red",
   "橙": "Orange",
   "黄": "Yellow",

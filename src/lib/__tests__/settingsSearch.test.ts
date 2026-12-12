@@ -13,7 +13,7 @@ const LABELS: Record<string, string> = {
   calendar: "日历",
   rules: "着色规则",
   keys: "快捷键",
-  config: "配置",
+  config: "配置与备份",
 };
 
 describe("设置页搜索（lib/settingsSearch，2026-11-25）", () => {
