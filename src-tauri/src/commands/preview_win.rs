@@ -80,7 +80,24 @@ fn registry_remove(label: &str) {
 }
 
 #[tauri::command]
-pub fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
+pub async fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
+    // ⚠ 必须是 async 命令 + spawn_blocking（2026-12-12 CDP 驱动真机定位）：
+    // 同步命令在事件循环线程上执行——thread::spawn + rx.recv() 会把事件循环
+    // 阻塞死（IsHungAppWindow 实证主窗假死），worker 内一切 tauri 窗口派发
+    // （outer_position/park/show 的回执、WebView2 控制器完成回调→初始导航）
+    // 全部送不到事件循环：窗口停在原地不可见、webview 永驻 about:blank。
+    // async 化后主循环不被阻塞，spawn_blocking = 贴图窗「建窗线程」同款。
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || build_pv_window(app2, spec))
+        .await
+        .map_err(|e| format!("建窗线程失败：{e}"))?
+}
+
+/// 建窗全流程（跑在 blocking 线程，绝不碰事件循环）：注册表簿记（同路径
+/// 去重聚焦 / 上限关最旧）→ builder 落好目标位（center/记忆位）→ build →
+/// 读回落位存注册表 → 原子挪屏外停靠 → show（窗口可见但无感知，webview
+/// 正常渲染 rAF 正常跑）→ 前端首帧就绪 pv_ready 按预置位上屏 + 焦点
+fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     let index = if spec.queue.is_empty() {
         return Err("预览队列为空".into());
     } else {
@@ -150,7 +167,6 @@ pub fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
             .maximizable(false)
             .minimizable(false)
             .skip_taskbar(true)
-            .always_on_top(false)
             .shadow(true)
             .visible(false);
     builder = if has_pos {
@@ -168,12 +184,6 @@ pub fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     }
     crate::commands::native::apply_rounded_corners(&app);
 
-    // 上屏协议 = 剪贴板浮窗同款「可见 + 停靠屏幕外」（2026-12-12 实测修复：
-    // 隐藏窗 visible(false) 下 WebView2 按 Chromium 后台页节流/暂停
-    // requestAnimationFrame，前端「双 rAF 回执 pv_ready」永不到达 → 窗口
-    // 永不显示）。流程：builder 已 center/position 落好目标位 → 读回落位
-    // 存注册表 → 原子挪到屏外停靠 → show（窗口可见但用户无感知，webview
-    // 正常渲染，rAF 正常跑）→ 前端首帧就绪 pv_ready 按预置位上屏 + 焦点。
     let place = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((0, 0));
     if let Ok(mut reg) = registry().lock() {
         reg.place.insert(label.clone(), place);
