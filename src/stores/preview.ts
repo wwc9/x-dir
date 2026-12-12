@@ -8,12 +8,10 @@ import { create } from "zustand";
 
 import { dfsPanes } from "../lib/layoutTree";
 import type { FileEntry } from "../lib/ipc";
-import { api } from "../lib/ipc";
 import { bumpTool } from "../lib/toolStats";
 import { useLayout } from "./layout";
 import { usePanes } from "./panes";
 import { useSettings } from "./settings";
-import { useUi } from "./ui";
 
 interface PreviewStore {
   queue: FileEntry[];
@@ -74,24 +72,9 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
 
   openRouted(queue, index) {
     if (!queue.length) return;
-    // 四档模式（settings.pvMode；2026-12-12 用户需求新增 window「预览时创建
-    // 新窗口，并且能拖动窗口。也不影响我临时再预览别的文件」）：window =
-    // 每次预览开独立可拖动 OS 小窗（同路径已有存活窗 = 聚焦不重复建）；
-    // pane 恒停靠；auto = 有停靠栏在场进停靠否则浮层；global 恒浮层
+    // 三档模式（settings.pvMode）：global 恒浮层；pane 恒停靠；auto = 有
+    // 停靠栏在场进停靠否则浮层（2026-12-07 用户定案原规则）
     const mode = useSettings.getState().pvMode;
-    if (mode === "window") {
-      const target = queue[wrap(index, queue.length)];
-      if (!target) return;
-      bumpTool("preview");
-      // 几何档：settings.pvWindowGeom（预览窗移动/缩放后经 pv_save_geometry
-      // 直写；null = 从未记录，Rust 建窗 880×560 居中兜底）
-      const g = useSettings.getState().pvWindowGeom;
-      const geometry = g ? { x: g.x, y: g.y, w: g.w, h: g.h } : null;
-      api
-        .pvOpen({ queue, index: wrap(index, queue.length), title: target.name, geometry })
-        .catch((err) => useUi.getState().toast(String(err), "error"));
-      return;
-    }
     if (mode === "pane" || (mode === "auto" && anyPvDockOpen())) {
       // 停靠路径：活动窗格开栏 + 目标条目置选（停靠栏跟随选中显示；目标序位
       // 与浮层同 wrap 口径——功能区「预览」空选传 -1 时同样回绕末项）

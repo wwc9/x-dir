@@ -43,3 +43,5 @@ docs/promo/video/
 
 # 排序动效试验台中间产物（tools/_rebuild-harness.py 每次重建再生成）
 tools/_engine.ts
+
+dev-session.log

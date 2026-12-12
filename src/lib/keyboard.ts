@@ -263,21 +263,11 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
       return;
     }
   } else if (k === " " && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
-    // 停靠模式路由（2026-12-07 用户定案「Explorer 预览窗格口径」，四档
-    // settings.pvMode）：window = 每次预览开独立可拖动 OS 小窗（2026-12-12
-    // 用户需求，无切换语义——再按再开窗，同路径由 Rust 侧聚焦去重）；global
-    // 恒浮层（有栏在场也不劫持 Space）；pane 恒切换活动窗格停靠栏（无栏也
-    // 开）；auto = 有栏在场切换、否则浮层（初始行为）。判定单源 anyPvDockOpen
-    // （功能区「预览」openRouted 同源）
+    // 停靠模式路由（2026-12-07 用户定案「Explorer 预览窗格口径」，三档
+    // settings.pvMode）：global 恒浮层（有栏在场也不劫持 Space）；pane 恒
+    // 切换活动窗格停靠栏（无栏也开）；auto = 有栏在场切换、否则浮层（初始
+    // 行为）。判定单源 anyPvDockOpen（功能区「预览」openRouted 同源）
     const pvMode = useSettings.getState().pvMode;
-    if (pvMode === "window") {
-      const snap = list?.getSnapshot();
-      const files = snap ? snap.entries : [];
-      const start = snap ? pickStartIndex(files, snap.selected) : -1;
-      if (files.length && start >= 0) pv.openRouted(files, start);
-      e.preventDefault();
-      return;
-    }
     if (pvMode !== "global" && (pvMode === "pane" || anyPvDockOpen())) {
       bumpTool("preview"); // 工具统计与浮层路径（openPreview 内计）对称
       useLayout.getState().setPanePvDock(activePaneId, !pane?.pvDock);

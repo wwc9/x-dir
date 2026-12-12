@@ -137,7 +137,6 @@ function toPlain(s: SettingsStore): Settings {  return {
     gsearchPreviewWidth: s.gsearchPreviewWidth,
     pvDockWidth: s.pvDockWidth,
     pvMode: s.pvMode,
-    pvWindowGeom: s.pvWindowGeom,
     navTreeWidth: s.navTreeWidth,
     navTreeVisible: s.navTreeVisible,
     navTreeExpanded: s.navTreeExpanded,
@@ -629,24 +628,15 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       merged.pvSheetRowMode !== "relaxed"
     )
       merged.pvSheetRowMode = DEFAULT_SETTINGS.pvSheetRowMode;
-    // 预览模式四档（2026-12-07 三档；2026-12-12 增 window 独立窗口档并设为
-    // 默认）：旧档缺键由 DEFAULT 兜底，脏档回落默认
+    // 预览模式三档（2026-12-07）：旧档缺键由 DEFAULT 兜底，脏档回落自动；
+    // 2026-12-12 曾设 window 档为默认，同日用户决定撤回并整体移除（脏档
+    // window 值按本表回落 auto）
     if (
       merged.pvMode !== "auto" &&
       merged.pvMode !== "global" &&
-      merged.pvMode !== "pane" &&
-      merged.pvMode !== "window"
+      merged.pvMode !== "pane"
     )
       merged.pvMode = DEFAULT_SETTINGS.pvMode;
-    // 预览独立窗几何（pv_save_geometry 直写，主窗只读）：脏档回落「未记录」
-    if (
-      !merged.pvWindowGeom ||
-      typeof merged.pvWindowGeom !== "object" ||
-      ![merged.pvWindowGeom.x, merged.pvWindowGeom.y, merged.pvWindowGeom.w, merged.pvWindowGeom.h].every(
-        (n) => typeof n === "number" && Number.isFinite(n),
-      )
-    )
-      merged.pvWindowGeom = null;
     // 强调色预设（2026-11-25）：未知 id（手改档/旧版枚举漂移）回落默认
     if (
       typeof merged.accent !== "string" ||

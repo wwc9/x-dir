@@ -18,7 +18,6 @@ pub mod native;
 pub mod office_cmds;
 pub mod pdf_cmds;
 pub mod preview;
-pub mod preview_win;
 pub mod recyclebin;
 pub mod search;
 pub mod shot;

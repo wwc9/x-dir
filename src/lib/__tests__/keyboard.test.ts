@@ -597,29 +597,6 @@ describe("快速预览", () => {
     useSettings.setState({ pvMode: "auto" });
   });
 
-  it("pvMode=window：Space/openRouted 开独立预览窗（pvOpen），浮层不开（2026-12-12）", () => {
-    h.getSnapshot.mockReturnValue({ entries: [FILE_A], selected: ["C:\\a.txt"] });
-    useSettings.setState({ pvMode: "window" });
-    // Space：建窗载荷 = 队列快照 + 起始下标 + 标题，浮层不入队
-    expect(fire({ key: " " }).prevented).toBe(true);
-    expect(api.pvOpen as unknown as Mock).toHaveBeenCalledTimes(1);
-    const arg = (api.pvOpen as unknown as Mock).mock.calls[0][0];
-    expect(arg.queue).toHaveLength(1);
-    expect(arg.index).toBe(0);
-    expect(arg.title).toBe("a.txt");
-    expect(usePreview.getState().queue).toEqual([]);
-    // openRouted（功能区「预览」）同路由；几何档随 settings.pvWindowGeom 下发
-    usePreview.getState().openRouted([FILE_A], 0);
-    expect(api.pvOpen as unknown as Mock).toHaveBeenCalledTimes(2);
-    useSettings.setState({ pvWindowGeom: { x: 10, y: 20, w: 800, h: 500 } });
-    usePreview.getState().openRouted([FILE_A], 0);
-    expect((api.pvOpen as unknown as Mock).mock.calls[2][0].geometry).toEqual({
-      x: 10,
-      y: 20,
-      w: 800,
-      h: 500,
-    });
-  });
 });
 
 describe("列表选择", () => {
