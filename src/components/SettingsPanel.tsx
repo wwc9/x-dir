@@ -1278,10 +1278,12 @@ export function SettingsPanel() {
                 {t("导入…")}
               </Button>
             </SetRow>
-            {/* ── 本地备份设置（2026-12-12 用户需求「区分两个部分，本地备份设置
-                和云端备份设置」+「说明下备份的内容」+ 本地自动备份）── */}
-            <div className="np-set-sec">{t("本地备份设置")}</div>
-            <div className="np-set-sec-note">
+            {/* ── 本地备份设置区域（2026-12-12 用户需求「区分两个部分，本地备份
+                设置和云端备份设置」+「说明下备份的内容」+ 本地自动备份；
+                同日复议「本地备份和云端备份区分两个区域」= 各自成独立容器）── */}
+            <div className="np-set-area">
+            <div className="np-set-area-title">{t("本地备份设置")}</div>
+            <div className="np-set-area-note">
               {t("备份内容：settings.json（全部设置项、右键菜单/工具栏定制、统计、收藏夹）· workspaces 布局方案 · 工作日志（含轮换备份）；不含剪贴板历史库、全盘索引与日志")}
             </div>
             <SetRow label={t("配置备份")} desc={t("升级版本时自动备份；也可手动创建或从清单恢复")}>
@@ -1365,13 +1367,14 @@ export function SettingsPanel() {
                 <span className="np-fontsz-unit">{t("份")}</span>
               </div>
             </SetRow>
-            {/* ── 云端备份设置（2026-12-12 用户需求「区分两个部分」；云端后续
-                再做，两种方式可同时运行）── */}
-            <div className="np-set-sec">{t("云端备份设置")}</div>
-            <div className="np-set-sec-note">
+            </div>
+            {/* ── 云端备份设置区域（2026-12-12 用户需求「区分两个部分」；云端
+                后续再做，两种方式可同时运行）── */}
+            <div className="np-set-area">
+            <div className="np-set-area-title">{t("云端备份设置")}</div>
+            <div className="np-set-area-note">
               {t("规划中：后续版本提供把备份压缩包同步到云端的能力（坚果云 / OneDrive 等）；届时可与本地备份同时启用，互不影响。")}
             </div>
-            <div className="np-cfgbak" aria-hidden style={{ display: "none" }} />
             {cfgBackups && (
               <div className="np-cfgbak">
                 {cfgBackups.length === 0 ? (
@@ -1406,6 +1409,7 @@ export function SettingsPanel() {
                 )}
               </div>
             )}
+            </div>
             <SetRow
               label={t("欢迎引导")}
               desc={t("重新查看首次启动的功能亮点介绍（多窗格 / 快速预览 / 全盘搜索 / 菜单定制）")}

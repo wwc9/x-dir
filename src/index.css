@@ -6288,19 +6288,24 @@ html.nofx-anim .np-row {
   font-variant-numeric: tabular-nums;
 }
 
-/* 设置页分区标题 + 说明行（2026-12-12 配置与备份「本地备份设置/云端备份
-   设置」两段拆分）：标题 = 正文 13px 加重，说明 = 辅助 11px muted；
-   .np-set-row.is-off = 行关联禁用降灰（ui-standards §4.9 is-off 口径） */
-.np-set-sec {
+/* 设置页独立区域（2026-12-12 配置与备份「本地备份设置/云端备份设置」
+   拆两个视觉区域，用户复述「本地备份和云端备份区分两个区域」）：每区 =
+   surface-2 凹陷容器（与 np-cfgbak 凹陷清单同族）+ 区域标题（正文 13px
+   加重）+ 说明行（辅助 11px muted）；.np-set-row.is-off = 行关联禁用降灰
+   （ui-standards §4.9 is-off 口径） */
+.np-set-area {
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-lg);
+  padding: 8px 10px 6px;
+  margin: 4px 0 10px;
+}
+.np-set-area-title {
   font-size: var(--np-font-ui);
   font-weight: 600;
   color: var(--np-fg);
-  margin: 10px 0 2px;
+  margin: 0 0 2px;
 }
-.np-set-sec:first-of-type {
-  margin-top: 2px;
-}
-.np-set-sec-note {
+.np-set-area-note {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
   margin: 2px 0 6px;
