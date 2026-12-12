@@ -120,8 +120,9 @@ export interface DirPage {
 export interface ConfigBackupInfo {
   /** 备份目录名（恢复命令的定位键） */
   name: string;
-  /** upgrade = 升级自动 / manual = 手动 / prerestore = 恢复前安全快照 */
-  kind: "upgrade" | "manual" | "prerestore";
+  /** upgrade = 升级自动 / manual = 手动 / prerestore = 恢复前安全快照 /
+   *  auto = 本地定时自动（2026-12-12） */
+  kind: "upgrade" | "manual" | "prerestore" | "auto";
   /** 升级备份的旧版本（其余类别 null） */
   fromVersion: string | null;
   /** 备份时的新版本 / 当前版本 */
@@ -620,6 +621,13 @@ export interface Settings {
    *  拖拽覆写，覆写值存布局树 PaneNode.pvDockW 随工作区持久化；px，绝对钳
    *  220–560，实际拖拽/渲染上限 = 窗格宽 80%） */
   pvDockWidth: number;
+  /** 本地自动备份开关（2026-12-12 用户需求「支持本地自动备份，默认关闭」）：
+   *  开启后 Rust 调度线程按 autoBackupMinutes 间隔在应用运行期间定时产出
+   *  auto 类别备份（与手动/升级备份共用保留上限轮换） */
+  autoBackupEnabled: boolean;
+  /** 本地自动备份间隔分钟（默认 180 = 3 小时；合法区间 3–1440，即最小 3
+   *  分钟、最大 24 小时；Rust 调度线程 30s 切片读盘即时跟随改动） */
+  autoBackupMinutes: number;
   /** 快速预览唤起模式三档（2026-12-07 用户需求，缺省 auto；2026-12-12 曾增
    *  window 独立窗口档，同日用户复测后整体移除——含 pv-* 窗/preview.html/
    *  跨窗动作总线，撤档记录见 features.md §5.2）：Space 与功能区「预览」
@@ -844,6 +852,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autostart: false,
   // 配置备份保留上限（2026-12-09 用户定案默认 20 份）
   backupMaxKeep: 20,
+  autoBackupEnabled: false,
+  autoBackupMinutes: 180,
   favorites: [],
   customCommands: [],
   // 出厂布局由 settings.load 的迁移填充（defaultMenuEntries，含旧命令条目化）

@@ -183,6 +183,8 @@ export function SettingsPanel() {
   const [quickRule, setQuickRule] = useState("");
   /** 字体大小输入缓冲（外观页，2026-12-08）：聚焦回显当前值，失焦/回车提交钳制 */
   const [fontText, setFontText] = useState("");
+  /** 本地自动备份间隔输入缓冲（配置页，2026-12-12）：同备份保留上限输入模式 */
+  const [abMinText, setAbMinText] = useState("");
   /** 备份保留上限输入缓冲（配置页，2026-12-09）：同字体大小输入模式 */
   const [bkKeepText, setBkKeepText] = useState("");
   /** 清理历史条目的天数输入（设置 → 剪贴板，2026-11-12 用户需求；0 = 全部） */
@@ -1276,14 +1278,63 @@ export function SettingsPanel() {
                 {t("导入…")}
               </Button>
             </SetRow>
+            {/* ── 本地备份设置（2026-12-12 用户需求「区分两个部分，本地备份设置
+                和云端备份设置」+「说明下备份的内容」+ 本地自动备份）── */}
+            <div className="np-set-sec">{t("本地备份设置")}</div>
+            <div className="np-set-sec-note">
+              {t("备份内容：settings.json（全部设置项、右键菜单/工具栏定制、统计、收藏夹）· workspaces 布局方案 · 工作日志（含轮换备份）；不含剪贴板历史库、全盘索引与日志")}
+            </div>
             <SetRow label={t("配置备份")} desc={t("升级版本时自动备份；也可手动创建或从清单恢复")}>
               <Button minimal size="small" onClick={() => void onBackupCreate(refreshBackups)}>
                 {t("立即备份")}
               </Button>
             </SetRow>
+            <SetRow
+              label={t("自动备份")}
+              desc={t("开启后按下方间隔在 X-Dir 运行期间自动创建本地备份（计入备份保留上限轮换）；默认关闭")}
+            >
+              <Switch
+                checked={s.autoBackupEnabled}
+                onChange={(e) => s.update({ autoBackupEnabled: e.currentTarget.checked })}
+              />
+            </SetRow>
+            <SetRow
+              label={t("自动备份间隔")}
+              desc={t("自动备份的间隔分钟数（180 分钟 = 3 小时；最小 3 分钟，最大 1440 分钟 = 24 小时）；改动即时生效，应用运行期间计时")}
+              className={s.autoBackupEnabled ? undefined : "is-off"}
+            >
+              <div className="np-fontsz">
+                <input
+                  className="bp6-input np-fontsz-input"
+                  inputMode="numeric"
+                  disabled={!s.autoBackupEnabled}
+                  value={abMinText}
+                  placeholder={String(s.autoBackupMinutes)}
+                  aria-label={t("自动备份间隔（分钟）")}
+                  data-tip={t("输入 3–1440 的分钟数（180 分钟 = 3 小时），回车或失焦生效")}
+                  onChange={(e) => setAbMinText(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  onFocus={(e) => {
+                    setAbMinText(String(s.autoBackupMinutes));
+                    e.target.select();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  }}
+                  onBlur={(e) => {
+                    const v = Number.parseInt(e.target.value, 10);
+                    s.update({
+                      autoBackupMinutes:
+                        Number.isFinite(v) && v >= 3 && v <= 1440 ? v : 180,
+                    });
+                    setAbMinText("");
+                  }}
+                />
+                <span className="np-fontsz-unit">{t("分钟")}</span>
+              </div>
+            </SetRow>
             {/* 保留上限（2026-12-09 用户需求「默认 20 份，可以在设置中修改」）：
                 存 settings.json backupMaxKeep，Rust 端备份发生时读档同口径钳制 */}
-            <SetRow label={t("备份保留上限")} desc={t("备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20")}>
+            <SetRow label={t("备份保留上限")} desc={t("备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；本地自动与云端备份共用此上限")}>
               <div className="np-fontsz">
                 <input
                   className="bp6-input np-fontsz-input"
@@ -1314,6 +1365,13 @@ export function SettingsPanel() {
                 <span className="np-fontsz-unit">{t("份")}</span>
               </div>
             </SetRow>
+            {/* ── 云端备份设置（2026-12-12 用户需求「区分两个部分」；云端后续
+                再做，两种方式可同时运行）── */}
+            <div className="np-set-sec">{t("云端备份设置")}</div>
+            <div className="np-set-sec-note">
+              {t("规划中：后续版本提供把备份压缩包同步到云端的能力（坚果云 / OneDrive 等）；届时可与本地备份同时启用，互不影响。")}
+            </div>
+            <div className="np-cfgbak" aria-hidden style={{ display: "none" }} />
             {cfgBackups && (
               <div className="np-cfgbak">
                 {cfgBackups.length === 0 ? (
@@ -1322,7 +1380,13 @@ export function SettingsPanel() {
                   cfgBackups.map((b) => (
                     <div key={b.name} className="np-cfgbak-row">
                       <span className="np-cfgbak-kind">
-                        {b.kind === "upgrade" ? t("升级") : b.kind === "manual" ? t("手动") : t("恢复前")}
+                        {b.kind === "upgrade"
+                          ? t("升级")
+                          : b.kind === "manual"
+                            ? t("手动")
+                            : b.kind === "auto"
+                              ? t("定时")
+                              : t("恢复前")}
                       </span>
                       <span className="np-cfgbak-ver">
                         {b.kind === "upgrade" ? `${b.fromVersion} → ${b.toVersion}` : b.toVersion}

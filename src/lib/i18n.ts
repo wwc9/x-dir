@@ -725,8 +725,25 @@ export const EN: Record<string, string> = {
   "升级版本时自动备份；也可手动创建或从清单恢复":
     "Config is backed up automatically on version upgrades; create one manually or restore from the list",
   "备份保留上限": "Backup retention limit",
-  "备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20":
-    "When backups exceed this number the oldest are removed (1–100, default 20); empty or invalid input falls back to 20",
+  "备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；本地自动与云端备份共用此上限":
+    "When backups exceed this number the oldest are removed (1–100, default 20); empty or invalid input falls back to 20; local auto backups and cloud backups share this limit",
+  "本地备份设置": "Local backup",
+  "云端备份设置": "Cloud backup",
+  "备份内容：settings.json（全部设置项、右键菜单/工具栏定制、统计、收藏夹）· workspaces 布局方案 · 工作日志（含轮换备份）；不含剪贴板历史库、全盘索引与日志":
+    "Contents: settings.json (all settings, context-menu/toolbar customizations, stats, favorites) · workspaces layout schemes · worklog (incl. rotation backups); excludes the clipboard history database, full-disk index and logs",
+  "自动备份": "Auto backup",
+  "开启后按下方间隔在 X-Dir 运行期间自动创建本地备份（计入备份保留上限轮换）；默认关闭":
+    "When on, a local backup is created automatically at the interval below while X-Dir is running (counts toward the retention limit); off by default",
+  "自动备份间隔": "Auto backup interval",
+  "自动备份的间隔分钟数（180 分钟 = 3 小时；最小 3 分钟，最大 1440 分钟 = 24 小时）；改动即时生效，应用运行期间计时":
+    "Interval in minutes between automatic backups (180 min = 3 hours; minimum 3 minutes, maximum 1440 minutes = 24 hours); changes apply immediately, the timer counts while the app runs",
+  "输入 3–1440 的分钟数（180 分钟 = 3 小时），回车或失焦生效":
+    "Enter 3–1440 minutes (180 min = 3 hours); press Enter or blur to apply",
+  "自动备份间隔（分钟）": "Auto backup interval (minutes)",
+  "定时": "Scheduled",
+  "分钟": "Minutes",
+  "规划中：后续版本提供把备份压缩包同步到云端的能力（坚果云 / OneDrive 等）；届时可与本地备份同时启用，互不影响。":
+    "Planned: a later version will add syncing backup archives to the cloud (Nutstore / OneDrive etc.); it will run alongside local backups without interfering.",
   "备份保留上限（份）": "Backup retention limit (count)",
   "输入 1–100 的保留份数，回车或失焦生效；留空回落 20":
     "Enter 1–100 backups to keep, effective on Enter or blur; empty falls back to 20",

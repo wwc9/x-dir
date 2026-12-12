@@ -45,6 +45,14 @@ pub const MAX_KEEP: usize = 20;
 /// 可配置上限的钳制区间（1 下限 = 至少保留当前份；100 上限 = 防误填天文
 /// 数字把 backups/ 撑爆）
 pub const MAX_KEEP_LIMITS: (usize, usize) = (1, 100);
+/// 本地自动备份间隔：默认 180 分钟（3 小时），合法区间 3 分钟 – 24 小时
+/// （2026-12-12 用户需求「支持设置启动 xdir 后每隔多久备份一次，默认 3
+/// 小时，最小 3 分钟，最大 24 小时」；settings.json `autoBackupMinutes`）
+pub const AUTO_BACKUP_DEF_MIN: u64 = 180;
+pub const AUTO_BACKUP_MIN_MAX: (u64, u64) = (3, 1440);
+/// 自动备份默认关闭（settings.json `autoBackupEnabled`，用户明确「默认关
+/// 闭自动备份」）
+pub const AUTO_BACKUP_DEF_ENABLED: bool = false;
 /// 版本标记文件名（记录上次运行的版本号，与用户数据分离）
 const MARKER: &str = "app-version.txt";
 /// 备份根目录名（config/ 下）
@@ -80,6 +88,9 @@ pub enum BackupKind {
     Manual,
     /// 恢复动作前的安全快照（`prerestore_<版本>_<戳>`）
     PreRestore,
+    /// 本地定时自动备份（`auto_<版本>_<戳>`，2026-12-12 用户需求「支持设置
+    /// 启动 xdir 后每隔多久备份一次，默认 3 小时，最小 3 分钟，最大 24 小时」）
+    Auto,
 }
 
 impl BackupKind {
@@ -88,6 +99,7 @@ impl BackupKind {
             BackupKind::Upgrade => "upgrade",
             BackupKind::Manual => "manual",
             BackupKind::PreRestore => "prerestore",
+            BackupKind::Auto => "auto",
         }
     }
 }
@@ -149,6 +161,7 @@ pub fn create_backup(
         ),
         BackupKind::Manual => format!("manual_{}", sanitize_version(current)),
         BackupKind::PreRestore => format!("prerestore_{}", sanitize_version(current)),
+        BackupKind::Auto => format!("auto_{}", sanitize_version(current)),
     };
     let name = format!("{}_{}.zip", head, stamp_now());
     let dst = root.join(BACKUPS).join(&name);
@@ -326,6 +339,14 @@ fn parse_backup_name(name: &str) -> Option<(BackupKind, Option<String>, Option<S
     if let Some(ver) = head.strip_prefix("prerestore_") {
         return Some((
             BackupKind::PreRestore,
+            None,
+            Some(ver.to_string()),
+            stamp.to_string(),
+        ));
+    }
+    if let Some(ver) = head.strip_prefix("auto_") {
+        return Some((
+            BackupKind::Auto,
             None,
             Some(ver.to_string()),
             stamp.to_string(),
@@ -548,6 +569,62 @@ fn prune_backups(root: &Path, max_keep: usize) {
             let _ = std::fs::remove_file(p);
         }
     }
+}
+
+/// 自动备份偏好（enabled, minutes）：读 settings.json（主窗防抖落盘，改动
+/// 30s 内被调度器切片感知），minutes 钳 3–1440、缺档/脏档回落默认
+fn auto_backup_pref_at(root: &Path) -> (bool, u64) {
+    let v = crate::config::load_settings_doc_at(root).unwrap_or(serde_json::Value::Null);
+    let enabled = v
+        .get("autoBackupEnabled")
+        .and_then(|x| x.as_bool())
+        .unwrap_or(AUTO_BACKUP_DEF_ENABLED);
+    let minutes = v
+        .get("autoBackupMinutes")
+        .and_then(|x| x.as_u64())
+        .unwrap_or(AUTO_BACKUP_DEF_MIN)
+        .clamp(AUTO_BACKUP_MIN_MAX.0, AUTO_BACKUP_MIN_MAX.1);
+    (enabled, minutes)
+}
+
+/// 本地自动备份调度器（启动时接线一次，常驻线程）：应用运行期间每 30s 切
+/// 片检查——re-read 偏好（设置改动即时跟随），累计运行时长达到间隔即创建
+/// 一份 auto 类别备份（计入同一轮换上限）；关闭开关即清零计时不再备份。
+/// 备份失败仅 log，不打断循环。应用退出 = 线程随之消亡（下次启动重新计时，
+/// 与「启动 xdir 后每隔多久备份一次」口径一致）。
+pub fn spawn_auto_backup_scheduler(root: PathBuf) {
+    let _ = std::thread::Builder::new()
+        .name("cfg-autobackup".into())
+        .spawn(move || {
+            let current = env!("CARGO_PKG_VERSION");
+            let mut elapsed_secs: u64 = 0;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(30));
+                let (enabled, minutes) = auto_backup_pref_at(&root);
+                if !enabled {
+                    elapsed_secs = 0;
+                    continue;
+                }
+                elapsed_secs += 30;
+                if elapsed_secs >= minutes * 60 {
+                    elapsed_secs = 0;
+                    if !has_user_config(&root) {
+                        continue;
+                    }
+                    let max_keep = max_keep_pref_at(&root);
+                    match create_backup(&root, BackupKind::Auto, None, current, max_keep) {
+                        Ok(meta) => {
+                            log::info!(
+                                "[cfg-autobackup] 定时备份完成：{}（{}B）",
+                                meta.name,
+                                meta.bytes
+                            )
+                        }
+                        Err(e) => log::warn!("[cfg-autobackup] 定时备份失败：{e}"),
+                    }
+                }
+            }
+        });
 }
 
 fn marker_path(root: &Path) -> PathBuf {

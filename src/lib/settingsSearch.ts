@@ -77,6 +77,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "config", title: "导出配置文件" },
   { tab: "config", title: "导入配置文件" },
   { tab: "config", title: "配置备份" },
+  { tab: "config", title: "自动备份" },
+  { tab: "config", title: "自动备份间隔" },
   { tab: "config", title: "备份保留上限" },
   { tab: "config", title: "欢迎引导" },
   // ── 命令参数（2026-12-07 CLI v1.2，标题 = 参数名形，与 cliArgs.ts 逐字对齐）──

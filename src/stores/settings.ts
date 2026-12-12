@@ -108,6 +108,8 @@ function toPlain(s: SettingsStore): Settings {  return {
     glassPopFrost: s.glassPopFrost,
     autostart: s.autostart,
     backupMaxKeep: s.backupMaxKeep,
+    autoBackupEnabled: s.autoBackupEnabled,
+    autoBackupMinutes: s.autoBackupMinutes,
     toolbarEntries: s.toolbarEntries,
     restoreLastSession: s.restoreLastSession,
     favorites: s.favorites,
@@ -783,6 +785,10 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     merged.cliphistKeepDays = clampNum(merged.cliphistKeepDays, 0, 3650, DEFAULT_SETTINGS.cliphistKeepDays, true);
     // 配置备份保留上限（2026-12-09）：整数钳制 1–100（Rust 端备份时同口径读档钳制）
     merged.backupMaxKeep = clampNum(merged.backupMaxKeep, BACKUP_KEEP.min, BACKUP_KEEP.max, BACKUP_KEEP.def, true);
+    // 本地自动备份（2026-12-12）：开关布尔钳制；间隔整数钳 3–1440 分钟
+    //（默认 180 = 3 小时；最小 3 分钟，最大 24 小时）
+    if (typeof merged.autoBackupEnabled !== "boolean") merged.autoBackupEnabled = false;
+    merged.autoBackupMinutes = clampNum(merged.autoBackupMinutes, 3, 1440, 180, true);
     // 旧档迁移：folderSizePlaceholder（横线占位开关）→ showFolderSize 同布尔折算
     const legacySaved = saved as { folderSizePlaceholder?: unknown } | null;
     if (saved?.showFolderSize === undefined && legacySaved?.folderSizePlaceholder !== undefined) {
