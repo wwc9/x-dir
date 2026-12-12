@@ -58,6 +58,32 @@ describe("swapPanes", () => {
     expect(swapPanes(tree, a.id, a.id)).toBe(tree);
     expect(swapPanes(tree, a.id, "pane-nope")).toBe(tree);
   });
+
+  it("停靠预览栏随窗格内容交换（2026-12-12 用户需求：窗格拖到其他位置预览跟着走）", () => {
+    let tree: LayoutNode = applyPreset(mkPane("C:\\"), "1x2");
+    const [a, b] = dfsPanes(tree);
+    tree = updatePane(tree, a.id, (p) => ({ ...p, pvDock: true, pvDockW: 420 }));
+    tree = updatePane(tree, b.id, (p) => ({ ...p, tabs: [mkTab("E:\right")] }));
+    const next = swapPanes(tree, a.id, b.id);
+    const after = dfsPanes(next);
+    // 内容到 b 位，停靠栏开关与宽度跟着到 b 位；a 位回落未开启
+    expect(after[1].pvDock).toBe(true);
+    expect(after[1].pvDockW).toBe(420);
+    expect(after[0].pvDock).toBeUndefined();
+    expect(after[0].pvDockW).toBeUndefined();
+  });
+
+  it("双窗格都开着停靠栏 = 两条停靠栏各自随内容对调", () => {
+    let tree: LayoutNode = applyPreset(mkPane("C:\\"), "1x2");
+    const [a, b] = dfsPanes(tree);
+    tree = updatePane(tree, a.id, (p) => ({ ...p, pvDock: true, pvDockW: 300 }));
+    tree = updatePane(tree, b.id, (p) => ({ ...p, pvDock: true, pvDockW: 480 }));
+    const after = dfsPanes(swapPanes(tree, a.id, b.id));
+    expect(after[0].pvDock).toBe(true);
+    expect(after[0].pvDockW).toBe(480);
+    expect(after[1].pvDock).toBe(true);
+    expect(after[1].pvDockW).toBe(300);
+  });
 });
 
 describe("splitPane", () => {

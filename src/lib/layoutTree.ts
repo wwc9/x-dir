@@ -246,9 +246,12 @@ export function moveTab(
   return next;
 }
 
-/// 交换两个窗格的位置：仅互换 tabs 与 activeTab——窗格 id 与几何位置不动，
-/// 选中/视图/排序等按 tabId 记录的状态随 tabs 一起走。同 id 或任一窗格
-/// 不存在时返回原树（引用相等，调用方可据此跳过 set）。
+/// 交换两个窗格的位置：互换 tabs 与 activeTab——窗格 id 与几何位置不动，
+/// 选中/视图/排序等按 tabId 记录的状态随 tabs 一起走；快速预览停靠栏开关
+/// 与宽度（pvDock/pvDockW）同样随窗格内容交换（2026-12-12 用户需求「窗格
+/// 拖动到其他位置，预览要跟着窗格一起走」——拖拽语义 = 内容整体搬家，停靠
+/// 栏是内容的伴生面板）。同 id 或任一窗格不存在时返回原树（引用相等，
+/// 调用方可据此跳过 set）。
 export function swapPanes(
   tree: LayoutNode,
   a: string,
@@ -261,8 +264,22 @@ export function swapPanes(
   if (!pa || !pb) return tree;
   const sub = (node: LayoutNode): LayoutNode => {
     if (node.type === "pane") {
-      if (node.id === a) return { ...node, tabs: pb.tabs, activeTab: pb.activeTab };
-      if (node.id === b) return { ...node, tabs: pa.tabs, activeTab: pa.activeTab };
+      if (node.id === a)
+        return {
+          ...node,
+          tabs: pb.tabs,
+          activeTab: pb.activeTab,
+          pvDock: pb.pvDock,
+          pvDockW: pb.pvDockW,
+        };
+      if (node.id === b)
+        return {
+          ...node,
+          tabs: pa.tabs,
+          activeTab: pa.activeTab,
+          pvDock: pa.pvDock,
+          pvDockW: pa.pvDockW,
+        };
       return node;
     }
     return { ...node, children: node.children.map(sub) };
