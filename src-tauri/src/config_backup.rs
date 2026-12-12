@@ -17,17 +17,26 @@
 //! - **恢复前安全备份**：设置 → 配置恢复某份备份前，先把当前配置快照为
 //!   `prerestore_<版本>_<时间戳>/`（恢复动作本身可逆）。
 //!
-//! 三类共用一份 `backups/` 与同一个 MAX_KEEP=20 轮换（按目录名内嵌时间戳
-//! 淘汰最旧——前缀三类并存时整名字典序不再等于时间序，轮换与清单排序都
-//! 必须以末段时间戳为键）。恢复 = 同名覆盖、多余保留（与「导入配置」同
-//! 语义），settings.json 最后经 `write_settings_doc_at` 原子写 = 提交点
-//! （与 apply_bundle 同序，中途失败主档不动）。排除项：`backups/` 本体
-//! （防递归）、版本标记、`index/`（NTFS 索引库可自动重建，体积可达数百
+//! 三类共用一份 `backups/` 与同一个 MAX_KEEP=20 轮换（按文件/目录名内嵌
+//! 时间戳淘汰最旧——前缀三类并存时整名字典序不再等于时间序，轮换与清单
+//! 排序都必须以末段时间戳为键）。恢复 = 同名覆盖、多余保留（与「导入配
+//! 置」同语义），settings.json 最后经 `write_settings_doc_at` 原子写 = 提
+//! 交点（与 apply_bundle 同序，中途失败主档不动）。排除项：`backups/` 本
+//! 体（防递归）、版本标记、`index/`（NTFS 索引库可自动重建，体积可达数百
 //! MB）、`clipboard.db`（剪贴板历史库——运行期热写的 SQLite，快照易撕裂
 //! 且非配置数据）、`*.tmp`（原子写临时文件）、`*.log`（诊断日志）。
+//!
+//! **备份形态 = 单个 ZIP 压缩包（2026-12-12 用户需求「把备份文件改为一个
+//! 压缩包形式，方便后续进行云同步」）**：`<头>_<时间戳>.zip`，内含与旧版
+//! 文件夹完全相同的相对结构（settings.json 在根、workspaces/ 等子目录原
+//! 样）。**旧版文件夹备份全兼容**：清单/恢复/轮换对 `.zip` 文件与目录双
+//! 格式一视同仁，旧版备份继续可见可恢复，恢复前安全快照同样走新 zip 形
+//! 态。zip 条目名严格校验（绝对路径/`..` 穿越拒绝），settings.json 仍最
+//! 后原子写 = 提交点。
 
 use serde_json::Value;
 use std::io;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 /// 备份保留上限默认值（用户定案：默认 20 份；2026-12-09 同日扩展「可以在
@@ -141,15 +150,16 @@ pub fn create_backup(
         BackupKind::Manual => format!("manual_{}", sanitize_version(current)),
         BackupKind::PreRestore => format!("prerestore_{}", sanitize_version(current)),
     };
-    let name = format!("{}_{}", head, stamp_now());
+    let name = format!("{}_{}.zip", head, stamp_now());
     let dst = root.join(BACKUPS).join(&name);
-    snapshot_dir(root, &dst).map_err(|e| format!("备份写入失败：{e}"))?;
+    snapshot_zip(root, &dst).map_err(|e| format!("备份写入失败：{e}"))?;
     prune_backups(root, max_keep);
-    backup_meta(&root.join(BACKUPS), &name).ok_or_else(|| "备份目录异常".into())
+    backup_meta(&root.join(BACKUPS), &name).ok_or_else(|| "备份文件异常".into())
 }
 
-/// 备份清单（设置 → 配置页）：backups/ 下可解析目录名的元信息，按内嵌
-/// 时间戳新到旧排序。备份目录缺失/不可读 = 空清单（全新安装常态）。
+/// 备份清单（设置 → 配置页）：backups/ 下可解析名字的元信息（新格式 .zip
+/// 文件 + 旧版文件夹双格式），按内嵌时间戳新到旧排序。备份目录缺失/不可
+/// 读 = 空清单（全新安装常态）。
 pub fn list_backups(root: &Path) -> Vec<BackupMeta> {
     let dir = root.join(BACKUPS);
     let Ok(rd) = std::fs::read_dir(&dir) else {
@@ -157,7 +167,12 @@ pub fn list_backups(root: &Path) -> Vec<BackupMeta> {
     };
     let mut out: Vec<BackupMeta> = rd
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            e.file_type()
+                .map(|t| t.is_dir() || (t.is_file() && name.ends_with(".zip")))
+                .unwrap_or(false)
+        })
         .filter_map(|e| backup_meta(&dir, &e.file_name().to_string_lossy()))
         .collect();
     // 时间戳新到旧（字典序即时间序）；同名戳不可能，name 兜底稳序
@@ -183,13 +198,18 @@ pub fn restore_backup(
         return Err("备份名称不合法".into());
     }
     let src = root.join(BACKUPS).join(&safe);
-    if !src.is_dir() {
+    let is_zip = safe.ends_with(".zip");
+    if (is_zip && !src.is_file()) || (!is_zip && !src.is_dir()) {
         return Err("备份不存在或已被清理".into());
     }
     if has_user_config(root) {
         let _ = create_backup(root, BackupKind::PreRestore, None, current, max_keep);
     }
-    restore_dir(&src, root)
+    if is_zip {
+        restore_zip(&src, root)
+    } else {
+        restore_dir(&src, root)
+    }
 }
 
 /// 回灌单个备份目录：目录项递归复制（再过一遍排除清单防手动塞入易变
@@ -225,11 +245,55 @@ fn restore_dir(src: &Path, root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// 回灌单个 zip 备份：条目逐个落盘（zip-slip 防护——绝对路径/`..` 穿越
+/// 条目整包拒绝），顶层 settings.json 改读档后走 write_settings_doc_at 原
+/// 子写（带 .bak 快照）且最后执行 = 提交点
+fn restore_zip(src: &Path, root: &Path) -> Result<(), String> {
+    let file = std::fs::File::open(src).map_err(|e| format!("备份读取失败：{e}"))?;
+    let mut ar = zip::ZipArchive::new(file).map_err(|e| format!("备份压缩包不是有效 ZIP：{e}"))?;
+    let mut settings: Option<Value> = None;
+    for i in 0..ar.len() {
+        let mut f = ar
+            .by_index(i)
+            .map_err(|e| format!("备份条目读取失败：{e}"))?;
+        let rel = f.name().replace('\\', "/");
+        if rel.starts_with('/') || rel.split('/').any(|c| c == "..") {
+            return Err(format!("备份包含非法路径条目：{}", f.name()));
+        }
+        let to = root.join(&rel);
+        if f.is_dir() {
+            std::fs::create_dir_all(&to).map_err(|e| format!("恢复 {rel} 失败：{e}"))?;
+            continue;
+        }
+        if rel == "settings.json" {
+            let mut text = String::new();
+            f.read_to_string(&mut text)
+                .map_err(|e| format!("备份 settings.json 读取失败：{e}"))?;
+            let v: Value = serde_json::from_str(&text)
+                .map_err(|e| format!("备份 settings.json 不是有效 JSON：{e}"))?;
+            settings = Some(v);
+            continue;
+        }
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("恢复 {rel} 失败：{e}"))?;
+        }
+        let mut out = std::fs::File::create(&to).map_err(|e| format!("恢复 {rel} 失败：{e}"))?;
+        io::copy(&mut f, &mut out).map_err(|e| format!("恢复 {rel} 失败：{e}"))?;
+    }
+    if let Some(v) = settings {
+        crate::config::write_settings_doc_at(root, &v)?;
+    }
+    Ok(())
+}
+
 /// 目录名解析（纯函数，cargo test 锁定）：`<头>_<时间戳>`，头三类——
 /// `<旧>_to_<新>` = 升级、`manual_<版本>` = 手动、`prerestore_<版本>` =
 /// 恢复前。时间戳不合法或头不匹配 = None（不进清单、不参与轮换计数）。
 fn parse_backup_name(name: &str) -> Option<(BackupKind, Option<String>, Option<String>, String)> {
-    let (head, stamp) = name.rsplit_once('_')?;
+    // 新格式 zip 文件名剥掉扩展名后与旧文件夹同名法（版本串含 `.` 无碍——
+    // 只剥末尾整段 ".zip"）
+    let stem = name.strip_suffix(".zip").unwrap_or(name);
+    let (head, stamp) = stem.rsplit_once('_')?;
     if !valid_stamp(stamp) {
         return None;
     }
@@ -288,8 +352,22 @@ fn stamp_text(raw: &str) -> String {
 /// 配置级小体量，遍历成本可忽略）
 fn backup_meta(backups_dir: &Path, name: &str) -> Option<BackupMeta> {
     let (kind, from, to, stamp) = parse_backup_name(name)?;
-    let (mut bytes, mut files) = (0u64, 0u32);
-    dir_stats(&backups_dir.join(name), &mut bytes, &mut files);
+    let path = backups_dir.join(name);
+    let (bytes, files) = if path.is_file() {
+        // zip 备份：字节数 = 文件大小，files = 包内条目数（损坏包回落 0，
+        // 仍进清单可被用户看到/尝试恢复）
+        let bytes = path.metadata().map(|m| m.len()).unwrap_or(0);
+        let files = std::fs::File::open(&path)
+            .ok()
+            .and_then(|f| zip::ZipArchive::new(f).ok())
+            .map(|ar| ar.len() as u32)
+            .unwrap_or(0);
+        (bytes, files)
+    } else {
+        let (mut bytes, mut files) = (0u64, 0u32);
+        dir_stats(&path, &mut bytes, &mut files);
+        (bytes, files)
+    };
     Some(BackupMeta {
         name: name.to_string(),
         kind: kind.as_str().to_string(),
@@ -356,6 +434,50 @@ fn is_skipped(name: &str) -> bool {
         || name == "clipboard.db"
 }
 
+/// 快照 root → 单个 zip（相对路径 = 旧版文件夹结构逐字同构，两种形态可
+/// 无损互换）；跳过排除项；浅错误向上传播
+fn snapshot_zip(root: &Path, dst: &Path) -> io::Result<()> {
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let file = std::fs::File::create(dst)?;
+    let mut w = zip::ZipWriter::new(file);
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    walk_zip(&mut w, root, "", opts)?;
+    w.finish()?;
+    Ok(())
+}
+
+/// snapshot_zip 的递归体（SimpleFileOptions 是 Copy，按值传递）
+fn walk_zip(
+    w: &mut zip::ZipWriter<std::fs::File>,
+    dir: &Path,
+    rel: &str,
+    opts: zip::write::SimpleFileOptions,
+) -> io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if is_skipped(&name) {
+            continue;
+        }
+        let child = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
+        if entry.file_type()?.is_dir() {
+            w.add_directory(child.clone(), opts)?;
+            walk_zip(w, &entry.path(), &child, opts)?;
+        } else {
+            w.start_file(child.clone(), opts)?;
+            io::copy(&mut std::fs::File::open(entry.path())?, w)?;
+        }
+    }
+    Ok(())
+}
+
 /// 递归复制 root → dst（dst 不存在则创建；跳过排除项；浅错误向上传播）
 fn snapshot_dir(root: &Path, dst: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dst)?;
@@ -375,10 +497,10 @@ fn snapshot_dir(root: &Path, dst: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// 轮换：backups/ 下按**内嵌时间戳**新到旧保留前 max_keep 个，其余整目录
-/// 删除（升级/手动/恢复前三类前缀并存，整名字典序不等于时间序——排序键
-/// 必须取末段时间戳；时间戳不可解析的名字按最旧处理最先淘汰）。非目录
-/// 条目不计数也不动。
+/// 轮换：backups/ 下按**内嵌时间戳**新到旧保留前 max_keep 个，其余删除
+/// （升级/手动/恢复前三类前缀并存，整名字典序不等于时间序——排序键必须
+/// 取末段时间戳；时间戳不可解析的名字按最旧处理最先淘汰）。zip 文件与
+/// 旧版文件夹双格式同池计数，按形态分别删文件/删目录。
 fn prune_backups(root: &Path, max_keep: usize) {
     let dir = root.join(BACKUPS);
     let Ok(rd) = std::fs::read_dir(&dir) else {
@@ -386,7 +508,12 @@ fn prune_backups(root: &Path, max_keep: usize) {
     };
     let mut keyed: Vec<(String, String)> = rd
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            e.file_type()
+                .map(|t| t.is_dir() || (t.is_file() && name.ends_with(".zip")))
+                .unwrap_or(false)
+        })
         .map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
             let stamp = parse_backup_name(&name)
@@ -400,7 +527,12 @@ fn prune_backups(root: &Path, max_keep: usize) {
     keyed.sort();
     let stale_count = keyed.len().saturating_sub(max_keep);
     for (_, name) in keyed.drain(..stale_count) {
-        let _ = std::fs::remove_dir_all(dir.join(name));
+        let p = dir.join(name);
+        if p.is_dir() {
+            let _ = std::fs::remove_dir_all(p);
+        } else {
+            let _ = std::fs::remove_file(p);
+        }
     }
 }
 
@@ -436,15 +568,43 @@ mod tests {
         d
     }
 
-    fn backup_dirs(root: &Path) -> Vec<String> {
+    /// 双格式名单（zip 文件 + 旧版文件夹）
+    fn backup_names(root: &Path) -> Vec<String> {
         match fs::read_dir(root.join(BACKUPS)) {
             Ok(rd) => rd
                 .filter_map(|e| e.ok())
-                .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().to_string();
+                    e.file_type()
+                        .map(|t| t.is_dir() || (t.is_file() && n.ends_with(".zip")))
+                        .unwrap_or(false)
+                })
                 .filter_map(|e| e.file_name().to_string_lossy().into_owned().into())
                 .collect(),
             Err(_) => vec![],
         }
+    }
+
+    /// 读 zip 备份内文本条目
+    fn zip_read(root: &Path, name: &str, entry: &str) -> String {
+        use std::io::Read;
+        let f = fs::File::open(root.join(BACKUPS).join(name)).unwrap();
+        let mut ar = zip::ZipArchive::new(f).unwrap();
+        let mut s = String::new();
+        ar.by_name(entry).unwrap().read_to_string(&mut s).unwrap();
+        s
+    }
+
+    /// zip 备份内条目名清单
+    fn zip_entry_names(root: &Path, name: &str) -> Vec<String> {
+        let f = fs::File::open(root.join(BACKUPS).join(name)).unwrap();
+        let mut ar = zip::ZipArchive::new(f).unwrap();
+        let mut out = Vec::new();
+        for i in 0..ar.len() {
+            out.push(ar.by_index(i).unwrap().name().to_string());
+        }
+        out.sort();
+        out
     }
 
     #[test]
@@ -454,19 +614,14 @@ mod tests {
         fs::create_dir_all(root.join("workspaces")).unwrap();
         fs::write(root.join("workspaces").join("a.json"), "{}").unwrap();
         assert!(run_on_startup(&root, "0.6.0", MAX_KEEP));
-        let dirs = backup_dirs(&root);
-        assert_eq!(dirs.len(), 1);
-        let backup = root.join(BACKUPS).join(&dirs[0]);
-        assert_eq!(
-            fs::read_to_string(backup.join("settings.json")).unwrap(),
-            "{\"k\":1}"
-        );
-        assert_eq!(
-            fs::read_to_string(backup.join("workspaces").join("a.json")).unwrap(),
-            "{}"
-        );
-        // 目录名携带旧→新版本（无标记 = fresh）
-        assert!(dirs[0].starts_with("fresh_to_0.6.0_"), "{}", dirs[0]);
+        let names = backup_names(&root);
+        assert_eq!(names.len(), 1);
+        // 新格式 = 单个 zip 文件
+        assert!(names[0].ends_with(".zip"), "{}", names[0]);
+        assert_eq!(zip_read(&root, &names[0], "settings.json"), "{\"k\":1}");
+        assert_eq!(zip_read(&root, &names[0], "workspaces/a.json"), "{}");
+        // 文件名携带旧→新版本（无标记 = fresh）
+        assert!(names[0].starts_with("fresh_to_0.6.0_"), "{}", names[0]);
         // 标记已刷新
         assert_eq!(read_marker(&root).as_deref(), Some("0.6.0"));
     }
@@ -477,14 +632,14 @@ mod tests {
         fs::write(root.join("settings.json"), "{}").unwrap();
         assert!(run_on_startup(&root, "0.6.0", MAX_KEEP));
         assert!(!run_on_startup(&root, "0.6.0", MAX_KEEP));
-        assert_eq!(backup_dirs(&root).len(), 1);
+        assert_eq!(backup_names(&root).len(), 1);
     }
 
     #[test]
     fn fresh_install_gets_marker_but_no_backup() {
         let root = tmp_root("fresh");
         assert!(!run_on_startup(&root, "0.6.0", MAX_KEEP));
-        assert!(backup_dirs(&root).is_empty());
+        assert!(backup_names(&root).is_empty());
         assert_eq!(read_marker(&root).as_deref(), Some("0.6.0"));
     }
 
@@ -498,17 +653,21 @@ mod tests {
         fs::write(root.join("update-watchdog.log"), "log").unwrap();
         fs::write(root.join("settings.json.tmp"), "partial").unwrap();
         assert!(run_on_startup(&root, "0.7.0", MAX_KEEP));
-        let dirs = backup_dirs(&root);
-        assert_eq!(dirs.len(), 1);
-        let backup = root.join(BACKUPS).join(&dirs[0]);
-        assert!(backup.join("settings.json").exists());
-        assert!(!backup.join("index").exists());
-        assert!(!backup.join("clipboard.db").exists());
-        assert!(!backup.join("update-watchdog.log").exists());
-        assert!(!backup.join("settings.json.tmp").exists());
+        let names = backup_names(&root);
+        assert_eq!(names.len(), 1);
+        let entries = zip_entry_names(&root, &names[0]);
+        assert!(
+            entries.contains(&"settings.json".to_string()),
+            "{:?}",
+            entries
+        );
+        assert!(!entries.iter().any(|e| e.starts_with("index/")));
+        assert!(!entries.contains(&"clipboard.db".to_string()));
+        assert!(!entries.contains(&"update-watchdog.log".to_string()));
+        assert!(!entries.contains(&"settings.json.tmp".to_string()));
         // 旧版本号进入目录名（标记曾为 0.6.0 由测试预先无从写入——run 前无标记
         // 时为 fresh；此处验证 old 链路：手动预置标记）
-        assert!(dirs[0].starts_with("fresh_to_0.7.0_"), "{}", dirs[0]);
+        assert!(names[0].starts_with("fresh_to_0.7.0_"), "{}", names[0]);
     }
 
     #[test]
@@ -517,19 +676,19 @@ mod tests {
         fs::write(root.join("settings.json"), "{}").unwrap();
         assert!(run_on_startup(&root, "0.6.0", MAX_KEEP));
         assert!(run_on_startup(&root, "0.7.0", MAX_KEEP));
-        let mut dirs = backup_dirs(&root);
-        dirs.sort();
-        assert_eq!(dirs.len(), 2);
+        let mut names = backup_names(&root);
+        names.sort();
+        assert_eq!(names.len(), 2);
         // 不假设字典序位次（"0.6…" < "fresh…"），按前缀各自命中
         assert!(
-            dirs.iter().any(|d| d.starts_with("fresh_to_0.6.0_")),
+            names.iter().any(|d| d.starts_with("fresh_to_0.6.0_")),
             "{:?}",
-            dirs
+            names
         );
         assert!(
-            dirs.iter().any(|d| d.starts_with("0.6.0_to_0.7.0_")),
+            names.iter().any(|d| d.starts_with("0.6.0_to_0.7.0_")),
             "{:?}",
-            dirs
+            names
         );
     }
 
@@ -552,20 +711,23 @@ mod tests {
         // 升级触发备份 + 轮换到 3 份：6 份中淘汰最旧 3 份（0101/0102/0103），
         // 剩余 = 0104、0105 与本次新建（时间戳字典序即新旧序）
         assert!(run_on_startup(&root, "0.6.0", 3));
-        let mut dirs = backup_dirs(&root);
-        dirs.sort();
-        assert_eq!(dirs.len(), 3);
+        let mut names = backup_names(&root);
+        names.sort();
+        assert_eq!(names.len(), 3);
+        // 5 份候选（4 预置旧文件夹 + 本次新 zip）按时间戳淘汰最旧 3 份，
+        // 剩 0104、0105 两份旧文件夹 + 本次 zip = 旧文件夹兼容同池轮换
         assert!(
-            dirs[0].starts_with("fresh_to_0.5.0_20260104"),
+            names[0].starts_with("fresh_to_0.5.0_20260104"),
             "{}",
-            dirs[0]
+            names[0]
         );
         assert!(
-            dirs[1].starts_with("fresh_to_0.5.0_20260105"),
+            names[1].starts_with("fresh_to_0.5.0_20260105"),
             "{}",
-            dirs[1]
+            names[1]
         );
-        assert!(dirs[2].starts_with("fresh_to_0.6.0_"), "{}", dirs[2]);
+        assert!(names[2].starts_with("fresh_to_0.6.0_"), "{}", names[2]);
+        assert!(names[2].ends_with(".zip"), "{}", names[2]);
     }
 
     #[test]
@@ -645,6 +807,7 @@ mod tests {
         fs::write(root.join("settings.json"), "{\"theme\":\"dark\"}").unwrap();
         let meta = create_backup(&root, BackupKind::Manual, None, "0.7.0", MAX_KEEP).unwrap();
         assert!(meta.name.starts_with("manual_0.7.0_"), "{}", meta.name);
+        assert!(meta.name.ends_with(".zip"), "{}", meta.name);
         assert_eq!(meta.kind, "manual");
         assert_eq!(meta.from_version, None);
         assert_eq!(meta.to_version.as_deref(), Some("0.7.0"));
@@ -711,19 +874,22 @@ mod tests {
             fs::create_dir_all(bk.join(name)).unwrap();
         }
         create_backup(&root, BackupKind::Manual, None, "0.7.0", 3).unwrap();
-        let dirs = backup_dirs(&root);
-        // 5 份（4 预置 + 本次新建）轮换到 3：淘汰最旧的 2 份（1201/1203），
-        // 剩 1205、1207 与本次——跨前缀按时间戳淘汰，不按整名字典序
-        assert_eq!(dirs.len(), 3);
+        let names = backup_names(&root);
+        // 5 份（4 预置旧文件夹 + 本次新 zip）轮换到 3：淘汰最旧的 2 份
+        // （1201/1203），剩 1205、1207 与本次——跨前缀按时间戳淘汰，
+        // zip 与文件夹同池计数
+        assert_eq!(names.len(), 3);
         assert!(
-            dirs.iter()
+            names
+                .iter()
                 .all(|d| !d.contains("20261201") && !d.contains("20261203")),
             "{:?}",
-            dirs
+            names
         );
-        assert!(dirs.iter().any(|d| d.starts_with("manual_0.7.0_20261207")));
+        assert!(names.iter().any(|d| d.starts_with("manual_0.7.0_20261207")));
         assert!(
-            dirs.iter()
+            names
+                .iter()
                 .any(|d| d.starts_with("0.6.0_to_0.7.0_20261205"))
         );
     }
@@ -749,18 +915,97 @@ mod tests {
         assert!(root.join("workspaces").join("a.json").exists());
         // 备份中没有的保留
         assert!(root.join("workspaces").join("b.json").exists());
-        // 恢复前安全快照自动创建
-        let dirs = backup_dirs(&root);
-        assert_eq!(dirs.len(), 2);
-        let pre_name = dirs
+        // 恢复前安全快照自动创建（新格式 zip；被恢复的备份本体是旧版文
+        // 件夹 = 双格式兼容在位）
+        let names = backup_names(&root);
+        assert_eq!(names.len(), 2);
+        let pre_name = names
             .iter()
             .find(|d| d.starts_with("prerestore_0.7.0_"))
             .unwrap();
-        let pre = root.join(BACKUPS).join(pre_name);
         // 安全快照记录的是恢复前的 dark 主题（恢复可逆的凭据）
         let snap: Value =
-            serde_json::from_str(&fs::read_to_string(pre.join("settings.json")).unwrap()).unwrap();
+            serde_json::from_str(&zip_read(&root, pre_name, "settings.json")).unwrap();
         assert_eq!(snap, serde_json::json!({"theme": "dark"}));
+    }
+
+    /// 新格式 zip 备份恢复往返：同名覆盖 + 多余保留 + prerestore 快照为 zip
+    #[test]
+    fn restore_from_zip_backup_roundtrip() {
+        let root = tmp_root("ziprestore");
+        // zip 备份：settings 旧主题 + 方案 A（经 create_backup 真实产出）
+        fs::write(root.join("settings.json"), "{\"theme\":\"light\"}").unwrap();
+        fs::create_dir_all(root.join("workspaces")).unwrap();
+        fs::write(root.join("workspaces").join("a.json"), "{\"name\":\"a\"}").unwrap();
+        let meta = create_backup(&root, BackupKind::Manual, None, "0.7.0", MAX_KEEP).unwrap();
+        // 当前：settings 新主题 + 方案 B（备份中不存在 = 恢复后保留）
+        fs::write(root.join("settings.json"), "{\"theme\":\"dark\"}").unwrap();
+        fs::write(root.join("workspaces").join("b.json"), "{\"name\":\"b\"}").unwrap();
+
+        restore_backup(&root, &meta.name, "0.7.0", MAX_KEEP).unwrap();
+        let restored: Value =
+            serde_json::from_str(&fs::read_to_string(root.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(restored, serde_json::json!({"theme": "light"}));
+        assert_eq!(
+            fs::read_to_string(root.join("workspaces").join("a.json")).unwrap(),
+            "{\"name\":\"a\"}"
+        );
+        // 备份中没有的保留
+        assert!(root.join("workspaces").join("b.json").exists());
+        // 恢复前安全快照 = 新格式 zip 且记录恢复前 dark 主题
+        let names = backup_names(&root);
+        assert_eq!(names.len(), 2);
+        let pre = names
+            .iter()
+            .find(|d| d.starts_with("prerestore_0.7.0_"))
+            .unwrap();
+        assert!(pre.ends_with(".zip"));
+        let snap: Value = serde_json::from_str(&zip_read(&root, pre, "settings.json")).unwrap();
+        assert_eq!(snap, serde_json::json!({"theme": "dark"}));
+    }
+
+    /// zip-slip 防护：含 `..` 穿越条目的恶意包整包拒绝，且不在根外落任何文件
+    #[test]
+    fn restore_zip_rejects_path_traversal_entries() {
+        use std::io::Write;
+        let root = tmp_root("zipslip");
+        fs::write(root.join("settings.json"), "{\"theme\":\"dark\"}").unwrap();
+        let bk = root.join(BACKUPS);
+        fs::create_dir_all(&bk).unwrap();
+        let name = "manual_0.7.0_20261212-120000.zip";
+        let f = fs::File::create(bk.join(name)).unwrap();
+        let mut w = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+        w.start_file("../evil.txt", opts).unwrap();
+        w.write_all(b"pwned").unwrap();
+        w.finish().unwrap();
+        let err = restore_backup(&root, name, "0.7.0", MAX_KEEP).unwrap_err();
+        assert!(err.contains("非法路径条目"), "{err}");
+        assert!(!root.parent().unwrap().join("evil.txt").exists());
+        // 主档不动（settings.json 读取发生在穿越条目之后被拒——提交点语义）
+        assert_eq!(
+            fs::read_to_string(root.join("settings.json")).unwrap(),
+            "{\"theme\":\"dark\"}"
+        );
+    }
+
+    /// 损坏 zip：仍进清单（files=0），恢复报错且主档不动
+    #[test]
+    fn corrupt_zip_backup_listed_but_restore_fails() {
+        let root = tmp_root("zipcorrupt");
+        fs::write(root.join("settings.json"), "{\"theme\":\"dark\"}").unwrap();
+        let bk = root.join(BACKUPS);
+        fs::create_dir_all(&bk).unwrap();
+        fs::write(bk.join("manual_0.7.0_20261212-120000.zip"), "not a zip").unwrap();
+        let list = list_backups(&root);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].files, 0);
+        assert!(list[0].bytes > 0);
+        assert!(restore_backup(&root, "manual_0.7.0_20261212-120000", "0.7.0", MAX_KEEP).is_err());
+        assert_eq!(
+            fs::read_to_string(root.join("settings.json")).unwrap(),
+            "{\"theme\":\"dark\"}"
+        );
     }
 
     #[test]
@@ -773,8 +1018,11 @@ mod tests {
         let err =
             restore_backup(&root, "manual_0.7.0_20261209-120000", "0.7.0", MAX_KEEP).unwrap_err();
         assert!(err.contains("不存在"), "{err}");
-        // 三次拒绝都不得动磁盘（无任何备份产生）
-        assert!(backup_dirs(&root).is_empty());
+        let err = restore_backup(&root, "manual_0.7.0_20261209-120000.zip", "0.7.0", MAX_KEEP)
+            .unwrap_err();
+        assert!(err.contains("不存在"), "{err}");
+        // 四次拒绝都不得动磁盘（无任何备份产生）
+        assert!(backup_names(&root).is_empty());
     }
 
     #[test]
