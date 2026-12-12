@@ -220,6 +220,11 @@ fn restore_dir(src: &Path, root: &Path) -> Result<(), String> {
     let mut settings: Option<Value> = None;
     for entry in rd.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
+        // 恢复侧也过排除清单：备份包可能产自旧版本（含 clipboard.db-wal 等
+        // 易变存储），回灌会污染当前运行期数据
+        if is_skipped(&name) {
+            continue;
+        }
         let to = root.join(&name);
         if name == "settings.json" && entry.file_type().map(|t| !t.is_dir()).unwrap_or(false) {
             let text = std::fs::read_to_string(entry.path())
@@ -259,6 +264,11 @@ fn restore_zip(src: &Path, root: &Path) -> Result<(), String> {
         let rel = f.name().replace('\\', "/");
         if rel.starts_with('/') || rel.split('/').any(|c| c == "..") {
             return Err(format!("备份包含非法路径条目：{}", f.name()));
+        }
+        // 恢复侧也过排除清单：旧版本备份可能含 clipboard.db-wal 等易变
+        // 存储（旧 WAL 混配新主库 = 污染剪贴板历史），任意路径段命中即跳过
+        if rel.split('/').any(is_skipped) {
+            continue;
         }
         let to = root.join(&rel);
         if f.is_dir() {
@@ -431,7 +441,11 @@ fn is_skipped(name: &str) -> bool {
         || name.ends_with(".tmp")
         || name.ends_with(".log")
         || name == "index"
+        // 剪贴板历史库全家（主库 + -wal/-shm 边车）：运行期热写非配置数据，
+        // 快照易撕裂——2026-12-12 实测 -wal 单文件 4.5MB 占备份 96%（旧排除
+        // 只挡主库名，边车漏网），且旧 WAL 混配新主库会污染剪贴板历史
         || name == "clipboard.db"
+        || name.starts_with("clipboard.db-")
 }
 
 /// 快照 root → 单个 zip（相对路径 = 旧版文件夹结构逐字同构，两种形态可
@@ -650,6 +664,8 @@ mod tests {
         fs::create_dir_all(root.join("index")).unwrap();
         fs::write(root.join("index").join("db.bin"), "big").unwrap();
         fs::write(root.join("clipboard.db"), "sqlite").unwrap();
+        fs::write(root.join("clipboard.db-wal"), "wal-payload").unwrap();
+        fs::write(root.join("clipboard.db-shm"), "shm").unwrap();
         fs::write(root.join("update-watchdog.log"), "log").unwrap();
         fs::write(root.join("settings.json.tmp"), "partial").unwrap();
         assert!(run_on_startup(&root, "0.7.0", MAX_KEEP));
@@ -663,6 +679,8 @@ mod tests {
         );
         assert!(!entries.iter().any(|e| e.starts_with("index/")));
         assert!(!entries.contains(&"clipboard.db".to_string()));
+        assert!(!entries.contains(&"clipboard.db-wal".to_string()));
+        assert!(!entries.contains(&"clipboard.db-shm".to_string()));
         assert!(!entries.contains(&"update-watchdog.log".to_string()));
         assert!(!entries.contains(&"settings.json.tmp".to_string()));
         // 旧版本号进入目录名（标记曾为 0.6.0 由测试预先无从写入——run 前无标记
@@ -987,6 +1005,32 @@ mod tests {
             fs::read_to_string(root.join("settings.json")).unwrap(),
             "{\"theme\":\"dark\"}"
         );
+    }
+
+    /// 旧版备份含剪贴板 WAL 边车 = 恢复时被排除清单拦下不回灌
+    ///（2026-12-12 实测：排除清单此前只挡主库名，3.3MB 备份里 -wal 占 96%）
+    #[test]
+    fn restore_skips_clipboard_wal_sidecars_from_legacy_backup() {
+        use std::io::Write;
+        let root = tmp_root("wallegacy");
+        fs::write(root.join("settings.json"), r#"{"theme":"dark"}"#).unwrap();
+        let bk = root.join(BACKUPS);
+        fs::create_dir_all(&bk).unwrap();
+        let name = "manual_0.7.0_20261212-120000.zip";
+        let f = fs::File::create(bk.join(name)).unwrap();
+        let mut w = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+        w.start_file("clipboard.db-wal", opts).unwrap();
+        w.write_all(b"stale-wal").unwrap();
+        w.start_file("settings.json", opts).unwrap();
+        w.write_all(br#"{"theme":"light"}"#).unwrap();
+        w.finish().unwrap();
+        restore_backup(&root, name, "0.7.0", MAX_KEEP).unwrap();
+        // settings 回灌生效（pretty 落盘），WAL 边车被拦下
+        let restored: Value =
+            serde_json::from_str(&fs::read_to_string(root.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(restored, serde_json::json!({ "theme": "light" }));
+        assert!(!root.join("clipboard.db-wal").exists());
     }
 
     /// 损坏 zip：仍进清单（files=0），恢复报错且主档不动
