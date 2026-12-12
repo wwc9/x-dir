@@ -357,6 +357,33 @@ fn pw16(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// 共享冲突短退避重试的 rename（2026-12-12 用户报告「打开 x-dir 时系统认为
+/// xdir 进程占用文件/文件夹，重命名失败」）：x-dir 浏览瞬间的分页 enrich
+/// 通道（overlay 挨个问/缩略图/云占位状态等，含**进程内第三方 shell 扩展**，
+/// 个别处理器查询本地库/联网耗时数百 ms）正握着条目时重命名恰好落进查询
+/// 窗口，即撞 ERROR_SHARING_VIOLATION(32)/ERROR_LOCK_VIOLATION(33)——占用
+/// 者显示为 xdir.exe（扩展 DLL 在本进程内）。真机探针
+/// （fs/occupancy_probe.rs，#[ignore]）证实 x-dir 自身句柄面全部全共享即释
+/// 放（notify watch 句柄亦 FILE_SHARE_DELETE 全共享，被监控文件夹可改名），
+/// 残余冲突均为瞬时窗口。短退避重试（0/300/600ms）吸收之；权限类拒绝（5）
+/// 不重试。重试耗尽仍 32/33 = 附「被占用」提示（真锁死文件如 Excel 打开中，
+/// Explorer 同款立即失败，多花 ≤0.9s）
+fn rename_with_retry(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    const DELAYS_MS: [u64; 3] = [0, 300, 600];
+    let mut last = None;
+    for delay in DELAYS_MS {
+        if delay > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+        }
+        match fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(e) if matches!(e.raw_os_error(), Some(32) | Some(33)) => last = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.expect("共享冲突重试耗尽必有 last"))
+}
+
 /// 单项改名共享体：校验/冲突语义见 rename_item；成功返回落点全路径
 fn rename_one(path: &str, new_name: &str) -> Result<String, String> {
     if !is_valid_name(new_name) {
@@ -370,8 +397,18 @@ fn rename_one(path: &str, new_name: &str) -> Result<String, String> {
         return Err(format!("已存在同名项：{new_name}"));
     }
     let target = join_name(&parent, new_name);
-    fs::rename(to_extended(path), to_extended(&target))
-        .map_err(|e| format!("{}：{}", file_name_of(path), e))?;
+    rename_with_retry(
+        std::path::Path::new(&to_extended(path)),
+        std::path::Path::new(&to_extended(&target)),
+    )
+    .map_err(|e| {
+        let name = file_name_of(path);
+        if matches!(e.raw_os_error(), Some(32) | Some(33)) {
+            format!("{name}：{e}（文件可能正被占用，请稍后重试）")
+        } else {
+            format!("{name}：{e}")
+        }
+    })?;
     Ok(target)
 }
 
@@ -989,6 +1026,101 @@ mod office_template_tests {
         let rtf = create_file(d.to_string_lossy().into(), "f.rtf".into()).unwrap();
         let bytes = std::fs::read(&rtf).unwrap();
         assert!(bytes.starts_with(b"{\\rtf1"), "rtf 应带规范头");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// 本组测试本地临时目录（office_template_tests 模块无共享 tempdir 助手）
+    #[cfg(windows)]
+    fn occ_tempdir() -> String {
+        let d = std::env::temp_dir().join(format!(
+            "xdir-files-occ-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|t| t.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        d.to_string_lossy().into_owned()
+    }
+
+    /// 真锁死（持拒绝删共享句柄）→ 重试耗尽仍失败且带「被占用」提示：
+    /// Word/Excel 打开中的文件，Explorer 同款立即失败语义（多花 ≤0.9s）
+    #[cfg(windows)]
+    #[test]
+    fn rename_retry_exhausts_on_real_lock() {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::Win32::Foundation::GENERIC_READ;
+        use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, OPEN_EXISTING};
+        use windows::core::PCWSTR;
+
+        let d = occ_tempdir();
+        let f = std::path::Path::new(&d).join("locked.txt");
+        std::fs::write(&f, b"x").unwrap();
+        let wide: Vec<u16> = f.as_os_str().encode_wide().chain(Some(0)).collect();
+        let hold = unsafe {
+            CreateFileW(
+                PCWSTR(wide.as_ptr()),
+                GENERIC_READ.0,
+                FILE_SHARE_READ, // 拒绝写删共享（Word 同款锁法）
+                None,
+                OPEN_EXISTING,
+                windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES(0),
+                None,
+            )
+            .unwrap()
+        };
+        let err = rename_with_retry(&f, &f.with_extension("alt")).unwrap_err();
+        assert_eq!(err.raw_os_error(), Some(32), "共享冲突应为 os error 32");
+        // 单项改名路径（hold 仍开着 = 真锁死）：重试耗尽 + 失败信息附「被占用」提示
+        let msg = rename_one(f.to_str().unwrap(), "renamed.txt").unwrap_err();
+        assert!(msg.contains("被占用"), "应附被占用提示：{msg}");
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(hold);
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// 瞬时占用（句柄在重试窗口内释放）→ 重试成功：浏览瞬间 enrich 通道
+    /// （进程内第三方处理器查询）握着条目的冲突窗口被退避吸收——本修复主场景
+    #[cfg(windows)]
+    #[test]
+    fn rename_retry_absorbs_transient_lock() {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::Win32::Foundation::GENERIC_READ;
+        use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, OPEN_EXISTING};
+        use windows::core::PCWSTR;
+
+        let d = occ_tempdir();
+        let f = std::path::Path::new(&d).join("transient.txt");
+        std::fs::write(&f, b"x").unwrap();
+        let wide: Vec<u16> = f.as_os_str().encode_wide().chain(Some(0)).collect();
+        let hold = unsafe {
+            CreateFileW(
+                PCWSTR(wide.as_ptr()),
+                GENERIC_READ.0,
+                FILE_SHARE_READ,
+                None,
+                OPEN_EXISTING,
+                windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES(0),
+                None,
+            )
+            .unwrap()
+        };
+        // 100ms 后放句柄（< 首个退避间隔 300ms = 第二次尝试即成功）；
+        // HANDLE 非 Send，跨线程传裸值线程内重建
+        let hold_raw = hold.0 as usize;
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            unsafe {
+                let _ = windows::Win32::Foundation::CloseHandle(
+                    windows::Win32::Foundation::HANDLE(hold_raw as *mut core::ffi::c_void),
+                );
+            }
+        });
+        rename_with_retry(&f, &f.with_extension("alt")).expect("瞬时占用应被重试吸收");
+        assert!(f.with_extension("alt").exists());
+        releaser.join().unwrap();
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

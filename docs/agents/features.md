@@ -948,3 +948,11 @@ motion token 基建（三档时长两档缓动）+ JS 侧 fxMotionOk 闸 + 动�
 （index.css 尾部集中管理全部新增 keyframes 与双守卫）；规范沉淀 ui-standards
 §4.12（含 glasswin 采样口径与四条明令禁止）。全程零新增依赖、功能指示
 （扫光/呼吸点/spin/进度条）不在守卫之列口径不变。
+
+
+### 13.8 重命名共享冲突重试 + 占用溯源探针（2026-12-12 用户报告「打开xdir的时候，有的时候系统会认为xdir进程占用这个文件或文件夹。重命名就失败」驱动）
+
+- **排查结论（探针实证，句柄面干净）**：x-dir 自身全部原生句柄站点逐一核验——目录 watcher（notify 8.2.0）句柄 = `FILE_SHARE_READ|WRITE|DELETE` 全共享（**watch 存活期间被监控文件夹可改名**，探针通道实测）；占用锁定探测 = DELETE 访问 + 全共享微秒级即关；`CreateFileW` 其余站点（CLI 管道/句柄扫描/云 pin）全共享或与用户文件无关；图标/缩略图提取（SHGetFileInfo / IShellItemImageFactory::GetImage）与 shell 属性读取（IShellItem2 System.IsShared / FilePlaceholderStatus）即用即释放；std 读全共享；rename 走 MoveFileEx 自身无句柄。真机探针 `fs/occupancy_probe.rs`（`#[cfg(all(test, windows))]` + `#[ignore]` 手跑：`cargo test --lib occupancy_probe -- --ignored --nocapture`）= 九通道（基线/std 读/占用探测/共享标记/云占位状态/overlay 挨个问/真实图标/缩略图/watch 存活期重命名）+ **同步根内变体**（坚果云两根 + OneDrive 两根——第三方处理器只对同步根出手；进程内 DLL 若持句柄，占用者即显示为 xdir.exe）逐通道落探针文件后 rename 试探，本机全过零持有。
+- **根因判定（残余瞬时窗口）**：浏览瞬间的分页 enrich 风暴——overlay「挨个问」（全量处理器 IsMemberOf 逐路径，含**进程内第三方 shell 扩展**，个别处理器查库/联网数百 ms 级）/缩略图提取/云占位状态逐条查询；扩展 DLL 装在 x-dir 进程内，其查询期间握住的条目被重命名恰好撞上即 `ERROR_SHARING_VIOLATION(32)`/`ERROR_LOCK_VIOLATION(33)`，占用者显示为 xdir.exe——「有的时候」= 恰好落进查询窗口。
+- **修复**：`rename_with_retry`（`commands/files.rs`，rename_item/rename_items 共用 rename_one）= 共享冲突短退避重试 0/300/600ms（仅 32/33 重试；权限类拒绝 5 不重试立即失败），耗尽仍 32/33 时错误信息附「文件可能正被占用，请稍后重试」。真锁死文件（Excel/Word 打开中）语义与 Explorer 同款失败，代价 ≤0.9s。cargo test：`rename_retry_exhausts_on_real_lock`（FILE_SHARE_READ 拒删共享句柄 = Word 同款锁法，重试耗尽 32 + 提示在位）/ `rename_retry_absorbs_transient_lock`（句柄 100ms 内释放 = 第二拍成功，重试吸收瞬时冲突）。
+- **边界如实**：进程内第三方扩展若**泄漏句柄**（持到 x-dir 退出才放），重试无法挽回——与 Explorer 同款报占用，只能关程序解；探针入库作为日后任何「重命名显示占用」问题的第一排查点（先跑探针分辨 x-dir 通道 vs 真他进程锁）。

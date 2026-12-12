@@ -6,6 +6,8 @@ pub mod entry;
 pub mod filetools;
 pub mod listing;
 pub mod matcher;
+#[cfg(all(test, windows))] // 占用溯源真机探针（#[ignore] 手跑，不入 CI/产物）
+mod occupancy_probe;
 pub mod overlay;
 pub mod path;
 pub mod search;
