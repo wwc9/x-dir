@@ -154,6 +154,11 @@ export function CalendarPage() {
   //    上注册的原生文件拖放监听会吞掉 WebView2 的 HTML5 拖放事件，功能实际
   //    从未生效——改指针会话（同收藏夹/方案条带语言）：任务药丸上按下 ≥4px
   //    起拖，落点格 is-drop 高亮，松手 moveEntry 改期；源药丸半透明 ──
+  //    2026-12-12 用户需求「拖动任务到其他格子，增加一个拖动的胶囊动效」：
+  //    起拖接入 reorderAnim 幽灵胶囊（§4.11 语言）——源药丸塌缩淡出 + 克隆
+  //    胶囊跟随指针 + 松手飞抵目标格末尾（moveEntry 即追加语义）/ 无落点或
+  //    源格取消弹回。reflow:false = 格内不做让位与插槽幽灵（格子改期属
+  //    「移动」非列表排序，目标格高亮仍由 is-drop 承担）──
   const [dragFrom, setDragFrom] = useState<{ key: string; index: number } | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
   const cellDragRef = useRef<{
@@ -162,12 +167,14 @@ export function CalendarPage() {
     x: number;
     y: number;
     moved: boolean;
+    session: ReorderSession | null;
   } | null>(null);
   const dropKeyRef = useRef<string | null>(null);
   dropKeyRef.current = dropKey;
   const startCellDrag = (e: React.PointerEvent, key: string, index: number) => {
     if (e.button !== 0) return;
-    cellDragRef.current = { from: key, index, x: e.clientX, y: e.clientY, moved: false };
+    const pillEl = e.currentTarget as HTMLElement;
+    cellDragRef.current = { from: key, index, x: e.clientX, y: e.clientY, moved: false, session: null };
     const onMove = (ev: PointerEvent) => {
       const ss = cellDragRef.current;
       if (!ss) return;
@@ -175,12 +182,24 @@ export function CalendarPage() {
       if (!ss.moved) {
         ss.moved = true;
         setDragFrom({ key: ss.from, index: ss.index });
+        ss.session = startReorder({
+          srcEl: pillEl,
+          containers: () =>
+            Array.from(document.querySelectorAll<HTMLElement>("[data-cal-key]")).map((el) => ({
+              el,
+              rows: () => Array.from(el.querySelectorAll(".np-cal-log")),
+            })),
+          pointer: { clientX: ss.x, clientY: ss.y },
+          reflow: false,
+        });
       }
-      const els = document.elementsFromPoint(ev.clientX, ev.clientY);
-      const cellHit = els.find(
-        (el) => el instanceof HTMLElement && el.dataset.calKey,
-      ) as HTMLElement | undefined;
-      const k = cellHit?.dataset.calKey || null;
+      const hit = ss.session?.move(ev) ?? null;
+      const k = hit ? (hit.el.dataset.calKey ?? null) : null;
+      if (ss.session && hit) {
+        // 落点格 = 追加语义（胶囊飞抵该格末尾药丸之下）；源格/出格 = 取消
+        if (k && k !== ss.from) ss.session.setAppend(hit.el);
+        else ss.session.clearHit();
+      }
       if (k !== dropKeyRef.current) setDropKey(k && k !== ss.from ? k : null);
     };
     const onUp = () => {
@@ -188,11 +207,32 @@ export function CalendarPage() {
       cellDragRef.current = null;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      const target = dropKeyRef.current;
+      if (!ss?.moved || !ss.session) return;
+      const hit = ss.session.lastHit();
+      const target = hit ? (hit.el.dataset.calKey ?? null) : null;
       setDragFrom(null);
       setDropKey(null);
-      if (!ss?.moved || !target || target === ss.from) return;
-      moveEntry(ss.from, ss.index, target);
+      if (!target || target === ss.from) {
+        ss.session.restore();
+        return;
+      }
+      const to = target;
+      ss.session.land(
+        () => {
+          setDropKey(null);
+          moveEntry(ss.from, ss.index, to);
+        },
+        // 落位药丸 = 目标格末尾（moveEntry 追加语义；flushSync 渲染后现取）
+        () => {
+          const cell = document.querySelector<HTMLElement>(
+            `[data-cal-key="${CSS.escape(to)}"]`,
+          );
+          const pills = cell?.querySelectorAll(".np-cal-log");
+          return pills && pills.length
+            ? (pills[pills.length - 1] as HTMLElement)
+            : null;
+        },
+      );
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
