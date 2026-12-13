@@ -115,6 +115,8 @@ function toPlain(s: SettingsStore): Settings {  return {
     webDavUrl: s.webDavUrl,
     webDavUser: s.webDavUser,
     webDavDir: s.webDavDir,
+    cloudAutoBackupEnabled: s.cloudAutoBackupEnabled,
+    cloudAutoBackupMinutes: s.cloudAutoBackupMinutes,
     toolbarEntries: s.toolbarEntries,
     restoreLastSession: s.restoreLastSession,
     favorites: s.favorites,
@@ -802,6 +804,10 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     if (typeof merged.webDavUser !== "string") merged.webDavUser = "";
     if (typeof merged.webDavDir !== "string" || !merged.webDavDir.trim())
       merged.webDavDir = DEFAULT_SETTINGS.webDavDir;
+    // 云端自动备份（2026-12-13）：开关布尔钳制；间隔整数钳 3–1440 分钟
+    //（与本地自动备份同口径；Rust 调度线程读档同口径钳制）
+    if (typeof merged.cloudAutoBackupEnabled !== "boolean") merged.cloudAutoBackupEnabled = false;
+    merged.cloudAutoBackupMinutes = clampNum(merged.cloudAutoBackupMinutes, 3, 1440, 180, true);
     // 旧档迁移：folderSizePlaceholder（横线占位开关）→ showFolderSize 同布尔折算
     const legacySaved = saved as { folderSizePlaceholder?: unknown } | null;
     if (saved?.showFolderSize === undefined && legacySaved?.folderSizePlaceholder !== undefined) {

@@ -16,8 +16,13 @@
 //!
 //! **同步语义**：手动「立即备份」与本地定时备份产出 zip 后同步上传云端
 //! （升级/恢复前快照仅本地——升级备份发生在启动早期、恢复前快照与恢复源
-//! 互为冗余）；云端与本地各自按同一保留上限轮换（互不影响）；恢复 = 云端
-//! 下载 → 复用本地 restore_zip 流程（含 prerestore 安全快照）。
+//! 互为冗余）；另有独立的**云端定时备份**（2026-12-13 用户需求「云端备份
+//! 也要支持设置自动备份和间隔时间」，settings.json `cloudAutoBackupEnabled`
+//! / `cloudAutoBackupMinutes`）由调度线程到期触发 `auto_cloud_backup_tick`：
+//! 最新 auto 备份在复用窗口内产出（= 本地定时备份同切片刚完成）直接上传
+//! 该份避免重复产出，否则新产出一份再上传。云端与本地各自按同一保留上限
+//! 轮换（互不影响）；恢复 = 云端下载 → 复用本地 restore_zip 流程（含
+//! prerestore 安全快照）。
 //!
 //! **纯逻辑测试**：URL 拼接与百分号编码 / PROPFIND XML 解析（多命名空间前
 //! 缀 + CJK href 解码）/ 备份名解析与清单排序 / 轮换淘汰；网络面走真实
@@ -34,6 +39,16 @@ const SECRET_FILE: &str = "cloud-dav.secret";
 pub const DEFAULT_URL: &str = "https://dav.jianguoyun.com/dav/";
 /// 默认远程文件夹（网盘根下专用目录；ASCII 防各端编码差异）
 pub const DEFAULT_DIR: &str = "X-Dir-Backup";
+/// 云端定时备份默认关闭（settings.json `cloudAutoBackupEnabled`，2026-12-13
+/// 用户需求「云端备份也要支持设置自动备份和间隔时间」；与本地自动备份同口径）
+pub const CLOUD_AUTO_BACKUP_DEF_ENABLED: bool = false;
+/// 云端定时备份间隔：默认 180 分钟（3 小时），合法区间 3 分钟 – 24 小时，
+/// 与本地自动备份同口径（settings.json `cloudAutoBackupMinutes`）
+pub const CLOUD_AUTO_BACKUP_DEF_MIN: u64 = 180;
+pub const CLOUD_AUTO_BACKUP_MIN_MAX: (u64, u64) = (3, 1440);
+/// 云端定时备份的复用窗口（秒）：到期时最新 auto 本地备份在此窗口内产出
+/// （= 本地定时备份同一切片刚完成）→ 直接上传该份，不重复产出一份
+const CLOUD_REUSE_WINDOW_SECS: i64 = 120;
 /// 请求超时：连接 15s / 整体 120s（备份 zip 均为配置级小体量）
 const CONNECT_TIMEOUT_SECS: u64 = 15;
 const TOTAL_TIMEOUT_SECS: u64 = 120;
@@ -281,6 +296,23 @@ pub fn dav_config_at(root: &Path) -> Option<DavConfig> {
         pass,
         dir: normalize_dir(&str_field(&v, "webDavDir", DEFAULT_DIR)),
     })
+}
+
+/// 云端定时备份偏好（enabled, minutes）：读 settings.json（主窗防抖落盘，
+/// 改动 30s 内被调度器切片感知），minutes 钳 3–1440、缺档/脏档回落默认——
+/// 口径与本地 autoBackupEnabled/autoBackupMinutes 完全一致（cargo test 锁定）
+pub fn cloud_auto_backup_pref_at(root: &Path) -> (bool, u64) {
+    let v = crate::config::load_settings_doc_at(root).unwrap_or(Value::Null);
+    let enabled = v
+        .get("cloudAutoBackupEnabled")
+        .and_then(|x| x.as_bool())
+        .unwrap_or(CLOUD_AUTO_BACKUP_DEF_ENABLED);
+    let minutes = v
+        .get("cloudAutoBackupMinutes")
+        .and_then(|x| x.as_u64())
+        .unwrap_or(CLOUD_AUTO_BACKUP_DEF_MIN)
+        .clamp(CLOUD_AUTO_BACKUP_MIN_MAX.0, CLOUD_AUTO_BACKUP_MIN_MAX.1);
+    (enabled, minutes)
 }
 
 // ── HTTP 面 ──
@@ -576,6 +608,73 @@ pub fn maybe_upload_after_backup(root: &Path, name: &str) {
     }
 }
 
+/// 复用窗口截止戳（纯函数，cargo test 锁定）：now − 窗口，格式与备份名内嵌
+/// 戳同形（YYYYMMDD-HHMMSS，固定宽高位在前 = 字典序即时间序，跨日回滚同样
+/// 成立）
+fn stamp_cutoff(now: time::OffsetDateTime, window_secs: i64) -> String {
+    let n = now - time::Duration::seconds(window_secs);
+    format!(
+        "{:04}{:02}{:02}-{:02}{:02}{:02}",
+        n.year(),
+        u8::from(n.month()),
+        n.day(),
+        n.hour(),
+        n.minute(),
+        n.second()
+    )
+}
+
+/// 最新一份 auto 类别本地备份（清单新到旧的首个 auto；无 = None）
+fn newest_auto_backup(root: &Path) -> Option<BackupMeta> {
+    crate::config_backup::list_backups(root)
+        .into_iter()
+        .find(|m| m.kind == "auto")
+}
+
+/// 云端定时备份到期触发（调度线程 30s 切片调用）：云端已配置才动作——
+/// 最新 auto 类别本地备份在复用窗口内产出（本地定时备份同切片刚完成）直接
+/// 上传该份避免重复产出，否则本地产出一份 auto 备份（与本地备份共用保留
+/// 上限轮换）再上传（远端轮换在 upload_backup 内）。任一步失败仅 log 不打
+/// 断调度循环（本地已产出的事实不因上传失败否定，云端下次到期重试）。
+pub fn auto_cloud_backup_tick(root: &Path, current: &str) {
+    if dav_config_at(root).is_none() {
+        return; // 未启用/配置不全：本轮跳过（调用方已清零计时）
+    }
+    if !crate::config_backup::has_user_config(root) {
+        return; // 全新安装无配置可备份
+    }
+    // 只认 auto 类别的新鲜备份：manual/升级备份各有自己的上传链路，云端
+    // 定时备份仍按自身节奏产出快照
+    let fresh = newest_auto_backup(root).and_then(|m| {
+        let now =
+            time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+        (m.stamp >= stamp_cutoff(now, CLOUD_REUSE_WINDOW_SECS)).then_some(m.name)
+    });
+    let name = match fresh {
+        Some(n) => n,
+        None => {
+            let max_keep = crate::config_backup::max_keep_pref_at(root);
+            match crate::config_backup::create_backup(
+                root,
+                crate::config_backup::BackupKind::Auto,
+                None,
+                current,
+                max_keep,
+            ) {
+                Ok(m) => m.name,
+                Err(e) => {
+                    log::warn!("[cloudbak] 云端定时备份产出失败：{e}");
+                    return;
+                }
+            }
+        }
+    };
+    match upload_backup(root, &name) {
+        Ok(n) => log::info!("[cloudbak] 云端定时备份完成：{name}（{n}B）"),
+        Err(e) => log::warn!("[cloudbak] 云端定时备份上传失败（下次到期重试）：{e}"),
+    }
+}
+
 /// 上传后的远端轮换：与本地同上限（backupMaxKeep），淘汰远端最旧副本
 pub fn prune_cloud(root: &Path) -> Result<(), String> {
     let cfg = match dav_config_at(root) {
@@ -825,5 +924,56 @@ mod tests {
             .decode(&enc)
             .unwrap();
         assert_eq!(String::from_utf8(dec).unwrap(), "p@ss 密码");
+    }
+
+    // ── 云端定时备份（2026-12-13 用户需求「云端备份也要支持设置自动备份和
+    //    间隔时间」）──
+
+    #[test]
+    fn cloud_auto_backup_pref_reads_clamps_and_falls_back() {
+        let root = std::env::temp_dir().join(format!("xdir_cloudpref_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        // 缺档 = 默认关 + 180
+        assert_eq!(cloud_auto_backup_pref_at(&root), (false, 180));
+        // 低于下限钳 3；超上限钳 1440（不回落默认：区间内边界是合法选择）
+        std::fs::write(
+            root.join("settings.json"),
+            r#"{"cloudAutoBackupEnabled":true,"cloudAutoBackupMinutes":1}"#,
+        )
+        .unwrap();
+        assert_eq!(cloud_auto_backup_pref_at(&root), (true, 3));
+        std::fs::write(
+            root.join("settings.json"),
+            r#"{"cloudAutoBackupEnabled":true,"cloudAutoBackupMinutes":99999}"#,
+        )
+        .unwrap();
+        assert_eq!(cloud_auto_backup_pref_at(&root), (true, 1440));
+        // 开关非布尔回落 false；间隔合法值照取
+        std::fs::write(
+            root.join("settings.json"),
+            r#"{"cloudAutoBackupEnabled":"yes","cloudAutoBackupMinutes":45}"#,
+        )
+        .unwrap();
+        assert_eq!(cloud_auto_backup_pref_at(&root), (false, 45));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn stamp_cutoff_window_and_day_rollover() {
+        // 2025-12-13 04:26:40 UTC：窗口 120s → 截止 04:24:40，与备份名内嵌戳
+        // 同形（YYYYMMDD-HHMMSS 固定宽）
+        let now = time::OffsetDateTime::from_unix_timestamp(1_765_600_000).unwrap();
+        let cutoff = stamp_cutoff(now, 120);
+        assert_eq!(cutoff, "20251213-042440");
+        // 窗口内产出（04:25:00）命中复用；窗口外（04:24:00）不命中
+        assert!("20251213-042500" >= cutoff.as_str());
+        assert!(!("20251213-042400" >= cutoff.as_str()));
+        // 跨日回滚：00:01:30 − 120s = 前一日 23:59:30，字典序仍然成立
+        let midnight = time::OffsetDateTime::from_unix_timestamp(1_765_584_090).unwrap();
+        let c2 = stamp_cutoff(midnight, 120);
+        assert_eq!(c2, "20251212-235930");
+        assert!("20251212-235945" >= c2.as_str());
+        assert!(!("20251212-000001" >= c2.as_str()));
     }
 }

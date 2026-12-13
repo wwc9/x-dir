@@ -644,6 +644,14 @@ export interface Settings {
   webDavUser: string;
   /** WebDAV 远程文件夹（网盘根下专用目录；空/非法回落 X-Dir-Backup） */
   webDavDir: string;
+  /** 云端自动备份开关（2026-12-13 用户需求「云端备份也要支持设置自动备份
+   *  和间隔时间」）：开启后 Rust 调度线程按 cloudAutoBackupMinutes 间隔定时
+   *  产出备份并上传云端（独立于本地自动备份计时；需 webDavEnabled 且凭据
+   *  齐全，与本地备份共用保留上限轮换） */
+  cloudAutoBackupEnabled: boolean;
+  /** 云端自动备份间隔分钟（默认 180 = 3 小时；合法区间 3–1440；Rust 调度
+   *  线程与本地自动备份同口径 30s 切片读盘即时跟随改动） */
+  cloudAutoBackupMinutes: number;
   /** 快速预览唤起模式三档（2026-12-07 用户需求，缺省 auto；2026-12-12 曾增
    *  window 独立窗口档，同日用户复测后整体移除——含 pv-* 窗/preview.html/
    *  跨窗动作总线，撤档记录见 features.md §5.2）：Space 与功能区「预览」
@@ -875,6 +883,9 @@ export const DEFAULT_SETTINGS: Settings = {
   webDavUrl: "https://dav.jianguoyun.com/dav/",
   webDavUser: "",
   webDavDir: "X-Dir-Backup",
+  // 云端自动备份（2026-12-13）：默认关 + 间隔与本地自动备份同默认（3 小时）
+  cloudAutoBackupEnabled: false,
+  cloudAutoBackupMinutes: 180,
   favorites: [],
   customCommands: [],
   // 出厂布局由 settings.load 的迁移填充（defaultMenuEntries，含旧命令条目化）

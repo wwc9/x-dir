@@ -742,10 +742,17 @@ export const EN: Record<string, string> = {
   "定时": "Scheduled",
   "分钟": "Minutes",
   "云端备份": "Cloud backup",
-  "开启后手动与定时备份同步上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复、删除与轮换；可与本地备份同时启用，互不影响。":
+  "开启后手动与定时备份上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复、删除与轮换；可与本地备份同时启用，互不影响。":
     "When on, manual and scheduled backups are uploaded to any WebDAV cloud drive (Nutstore / Synology / InfiniCloud etc.); cloud copies are restored, deleted and rotated in “Cloud backup manager”; runs alongside local backups without interfering.",
-  "手动与定时备份同步上传云端（升级/恢复前快照仅本地）；默认关闭":
-    "Manual and scheduled backups are synced to the cloud (upgrade/pre-restore snapshots stay local); off by default",
+  "手动与本地定时备份产出时顺路上传云端（升级/恢复前快照仅本地；开启下方「云端自动备份」后定时上传由其接管）；默认关闭":
+    "Manual and local scheduled backups are uploaded to the cloud as they are created (upgrade/pre-restore snapshots stay local; with “Cloud auto backup” below on, scheduled uploads are handled by it); off by default",
+  "云端自动备份": "Cloud auto backup",
+  "开启后按下方间隔自动创建备份并上传云端（先在本地产出备份再上传，计入备份保留上限轮换）；需先开启云端备份并配置账号密码；默认关闭":
+    "When on, a backup is created and uploaded to the cloud automatically at the interval below (the backup is produced locally first and counts toward the retention limit); requires cloud backup on with account and password configured; off by default",
+  "云端自动备份间隔": "Cloud auto backup interval",
+  "云端自动备份的间隔分钟数（180 分钟 = 3 小时；最小 3 分钟，最大 1440 分钟 = 24 小时）；改动即时生效，应用运行期间计时":
+    "Interval in minutes between cloud auto backups (180 min = 3 hours; minimum 3 minutes, maximum 1440 minutes = 24 hours); changes apply immediately, the timer counts while the app runs",
+  "云端自动备份间隔（分钟）": "Cloud auto backup interval (minutes)",
   "服务器地址": "Server address",
   "WebDAV 端点；坚果云为 https://dav.jianguoyun.com/dav/（已预填），其他网盘按其帮助页填写":
     "WebDAV endpoint; Nutstore uses https://dav.jianguoyun.com/dav/ (pre-filled), fill in other drives per their help pages",

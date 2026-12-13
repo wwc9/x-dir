@@ -489,8 +489,9 @@ fn stamp_now() -> String {
 }
 
 /// 是否存在用户配置：根目录下除（标记/备份目录/临时与日志文件/易变存储）外
-/// 还有任何条目即算。空根 = 全新安装不备份。
-fn has_user_config(root: &Path) -> bool {
+/// 还有任何条目即算。空根 = 全新安装不备份。pub(crate)：云端定时备份触发
+/// 同口径判断（cloud_backup::auto_cloud_backup_tick）
+pub(crate) fn has_user_config(root: &Path) -> bool {
     let Ok(rd) = std::fs::read_dir(root) else {
         return false;
     };
@@ -633,43 +634,70 @@ fn auto_backup_pref_at(root: &Path) -> (bool, u64) {
     (enabled, minutes)
 }
 
-/// 本地自动备份调度器（启动时接线一次，常驻线程）：应用运行期间每 30s 切
-/// 片检查——re-read 偏好（设置改动即时跟随），累计运行时长达到间隔即创建
-/// 一份 auto 类别备份（计入同一轮换上限）；关闭开关即清零计时不再备份。
-/// 备份失败仅 log，不打断循环。应用退出 = 线程随之消亡（下次启动重新计时，
-/// 与「启动 xdir 后每隔多久备份一次」口径一致）。
+/// 本地+云端自动备份调度器（启动时接线一次，常驻线程）：应用运行期间每 30s
+/// 切片检查**两组独立计时器**——re-read 偏好（设置改动即时跟随）：
+/// - 本地（autoBackupEnabled / autoBackupMinutes）达标即创建一份 auto 类别
+///   备份；云端备份开启且云端定时未开启时顺路上传（云端定时开启后上传由
+///   云端计时器接管——同切片刚产出的这份会被其复用上传，避免重复 PUT）；
+/// - 云端（cloudAutoBackupEnabled / cloudAutoBackupMinutes，触发体见
+///   cloud_backup::auto_cloud_backup_tick）达标即产出备份并上传云端。
+///
+/// 各自关闭开关即清零计时不再备份；备份失败仅 log，不打断循环。应用退出 =
+/// 线程随之消亡（下次启动重新计时，与「启动 xdir 后每隔多久备份一次」口径
+/// 一致）。
 pub fn spawn_auto_backup_scheduler(root: PathBuf) {
     let _ = std::thread::Builder::new()
         .name("cfg-autobackup".into())
         .spawn(move || {
             let current = env!("CARGO_PKG_VERSION");
             let mut elapsed_secs: u64 = 0;
+            let mut cloud_elapsed_secs: u64 = 0;
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(30));
+                // 本地定时备份（独立计时）
                 let (enabled, minutes) = auto_backup_pref_at(&root);
                 if !enabled {
                     elapsed_secs = 0;
-                    continue;
-                }
-                elapsed_secs += 30;
-                if elapsed_secs >= minutes * 60 {
-                    elapsed_secs = 0;
-                    if !has_user_config(&root) {
-                        continue;
-                    }
-                    let max_keep = max_keep_pref_at(&root);
-                    match create_backup(&root, BackupKind::Auto, None, current, max_keep) {
-                        Ok(meta) => {
-                            log::info!(
-                                "[cfg-autobackup] 定时备份完成：{}（{}B）",
-                                meta.name,
-                                meta.bytes
-                            );
-                            // 云端备份开启时同步上传（fire-and-forget，失败仅
-                            // log——本地备份已成功，云端下次备份补传）
-                            crate::cloud_backup::maybe_upload_after_backup(&root, &meta.name);
+                } else {
+                    elapsed_secs += 30;
+                    if elapsed_secs >= minutes * 60 {
+                        elapsed_secs = 0;
+                        if has_user_config(&root) {
+                            let max_keep = max_keep_pref_at(&root);
+                            match create_backup(&root, BackupKind::Auto, None, current, max_keep) {
+                                Ok(meta) => {
+                                    log::info!(
+                                        "[cfg-autobackup] 定时备份完成：{}（{}B）",
+                                        meta.name,
+                                        meta.bytes
+                                    );
+                                    // 云端顺路上传仅在云端定时备份关闭时进行
+                                    //（fire-and-forget，失败仅 log——本地备份已
+                                    // 成功，云端下次补传）；云端定时开启时由下
+                                    // 方计时器到期统一上传并复用这份新 zip
+                                    let cloud_auto_on =
+                                        crate::cloud_backup::cloud_auto_backup_pref_at(&root).0;
+                                    if !cloud_auto_on {
+                                        crate::cloud_backup::maybe_upload_after_backup(
+                                            &root, &meta.name,
+                                        );
+                                    }
+                                }
+                                Err(e) => log::warn!("[cfg-autobackup] 定时备份失败：{e}"),
+                            }
                         }
-                        Err(e) => log::warn!("[cfg-autobackup] 定时备份失败：{e}"),
+                    }
+                }
+                // 云端定时备份（独立计时，与本地互不影响）
+                let (cloud_enabled, cloud_minutes) =
+                    crate::cloud_backup::cloud_auto_backup_pref_at(&root);
+                if !cloud_enabled {
+                    cloud_elapsed_secs = 0;
+                } else {
+                    cloud_elapsed_secs += 30;
+                    if cloud_elapsed_secs >= cloud_minutes * 60 {
+                        cloud_elapsed_secs = 0;
+                        crate::cloud_backup::auto_cloud_backup_tick(&root, current);
                     }
                 }
             }

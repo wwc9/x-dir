@@ -219,6 +219,8 @@ export function SettingsPanel() {
   const [fontText, setFontText] = useState("");
   /** 本地自动备份间隔输入缓冲（配置页，2026-12-12）：同备份保留上限输入模式 */
   const [abMinText, setAbMinText] = useState("");
+  /** 云端自动备份间隔输入缓冲（配置页，2026-12-13）：同本地自动备份输入模式 */
+  const [davAbMinText, setDavAbMinText] = useState("");
   /** 备份保留上限输入缓冲（配置页，2026-12-09）：同字体大小输入模式 */
   const [bkKeepText, setBkKeepText] = useState("");
   /** WebDAV 云端备份（配置页，2026-12-12）：密码输入缓冲（失焦提交到
@@ -1417,16 +1419,63 @@ export function SettingsPanel() {
             <div className="np-set-area">
             <div className="np-set-area-title">{t("云端备份设置")}</div>
             <div className="np-set-area-note">
-              {t("开启后手动与定时备份同步上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复、删除与轮换；可与本地备份同时启用，互不影响。")}
+              {t("开启后手动与定时备份上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复、删除与轮换；可与本地备份同时启用，互不影响。")}
             </div>
             <SetRow
               label={t("云端备份")}
-              desc={t("手动与定时备份同步上传云端（升级/恢复前快照仅本地）；默认关闭")}
+              desc={t("手动与本地定时备份产出时顺路上传云端（升级/恢复前快照仅本地；开启下方「云端自动备份」后定时上传由其接管）；默认关闭")}
             >
               <Switch
                 checked={s.webDavEnabled}
                 onChange={(e) => s.update({ webDavEnabled: e.currentTarget.checked })}
               />
+            </SetRow>
+            {/* 云端定时备份（2026-12-13 用户需求「云端备份也要支持设置自动备份
+                和间隔时间」）：独立于本地自动备份的计时器，到期先在本地产出
+                auto 备份再上传（与本地共用保留上限轮换）；需云端备份开关与
+                凭据在场，缺失时调度轮空 */}
+            <SetRow
+              label={t("云端自动备份")}
+              desc={t("开启后按下方间隔自动创建备份并上传云端（先在本地产出备份再上传，计入备份保留上限轮换）；需先开启云端备份并配置账号密码；默认关闭")}
+            >
+              <Switch
+                checked={s.cloudAutoBackupEnabled}
+                onChange={(e) => s.update({ cloudAutoBackupEnabled: e.currentTarget.checked })}
+              />
+            </SetRow>
+            <SetRow
+              label={t("云端自动备份间隔")}
+              desc={t("云端自动备份的间隔分钟数（180 分钟 = 3 小时；最小 3 分钟，最大 1440 分钟 = 24 小时）；改动即时生效，应用运行期间计时")}
+              className={s.cloudAutoBackupEnabled ? undefined : "is-off"}
+            >
+              <div className="np-fontsz">
+                <input
+                  className="bp6-input np-fontsz-input"
+                  inputMode="numeric"
+                  disabled={!s.cloudAutoBackupEnabled}
+                  value={davAbMinText}
+                  placeholder={String(s.cloudAutoBackupMinutes)}
+                  aria-label={t("云端自动备份间隔（分钟）")}
+                  data-tip={t("输入 3–1440 的分钟数（180 分钟 = 3 小时），回车或失焦生效")}
+                  onChange={(e) => setDavAbMinText(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  onFocus={(e) => {
+                    setDavAbMinText(String(s.cloudAutoBackupMinutes));
+                    e.target.select();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  }}
+                  onBlur={(e) => {
+                    const v = Number.parseInt(e.target.value, 10);
+                    s.update({
+                      cloudAutoBackupMinutes:
+                        Number.isFinite(v) && v >= 3 && v <= 1440 ? v : 180,
+                    });
+                    setDavAbMinText("");
+                  }}
+                />
+                <span className="np-fontsz-unit">{t("分钟")}</span>
+              </div>
             </SetRow>
             <SetRow label={t("服务器地址")} desc={t("WebDAV 端点；坚果云为 https://dav.jianguoyun.com/dav/（已预填），其他网盘按其帮助页填写")}>
               <input

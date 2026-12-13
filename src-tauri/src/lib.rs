@@ -128,9 +128,11 @@ pub fn run() {
         env!("CARGO_PKG_VERSION"),
         config_backup::max_keep_pref(),
     );
-    // 本地自动备份调度器（2026-12-12 用户需求「支持设置启动 xdir 后每隔多久
-    // 备份一次，默认 3 小时」）：常驻线程 30s 切片读偏好，默认关闭、开启后
-    // 按 autoBackupMinutes 间隔在运行期间定时产出 auto 备份（计入同一轮换）
+    // 本地+云端自动备份调度器（2026-12-12 用户需求「支持设置启动 xdir 后每
+    // 隔多久备份一次」+ 2026-12-13「云端备份也要支持设置自动备份和间隔时间」）：
+    // 常驻线程 30s 切片读偏好，两组独立计时器——本地按 autoBackupMinutes 间
+    // 隔定时产出 auto 备份（计入同一轮换），云端按 cloudAutoBackupMinutes 间
+    // 隔定时产出并上传（默认均关闭）
     config_backup::spawn_auto_backup_scheduler(config::config_root());
     // 便携化：WebView2 用户数据目录指向程序本地（必须先于 WebView2 环境创建，§6.9）
     if let Some(dir) = std::env::current_exe()

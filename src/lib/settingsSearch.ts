@@ -82,6 +82,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "config", title: "自动备份" },
   { tab: "config", title: "自动备份间隔" },
   { tab: "config", title: "云端备份" },
+  { tab: "config", title: "云端自动备份" },
+  { tab: "config", title: "云端自动备份间隔" },
   { tab: "config", title: "服务器地址" },
   { tab: "config", title: "账号" },
   { tab: "config", title: "应用密码" },
