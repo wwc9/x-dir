@@ -371,8 +371,16 @@ export const useUi = create<UiStore>()((set, get) => ({
   },
 
   openGlobalSearch() {
-    // 整页互斥（2026-10-16 定案）：打开全盘搜索即退出其余整页
-    set({ globalSearch: true, menuPage: false, calendarOpen: false, statsOpen: false });
+    // 整页互斥（2026-10-16 定案）：打开全盘搜索即退出其余整页；zoomPaneId
+    // 一并还原（2026-12-13：放大窗格 fixed z 80 盖住整页页面，开页必须退出
+    // 放大态，否则页面在窗格后不可见）
+    set({
+      globalSearch: true,
+      menuPage: false,
+      calendarOpen: false,
+      statsOpen: false,
+      zoomPaneId: null,
+    });
   },
 
   closeGlobalSearch() {
@@ -381,11 +389,18 @@ export const useUi = create<UiStore>()((set, get) => ({
 
   /** 退出全部整页（全盘搜索/定制/工作日历/使用统计互斥）：顶栏主界面类按钮先回主界面再执行动作 */
   exitPages() {
-    set({ menuPage: false, globalSearch: false, calendarOpen: false, statsOpen: false });
+    set({
+      menuPage: false,
+      globalSearch: false,
+      calendarOpen: false,
+      statsOpen: false,
+      zoomPaneId: null,
+    });
   },
 
   openSettings(tab) {
-    set({ settingsTab: tab });
+    // 开设置浮窗同样退出放大态（同 openGlobalSearch 的层级契约注释）
+    set({ settingsTab: tab, zoomPaneId: null });
   },
 
   closeSettings() {
@@ -393,8 +408,14 @@ export const useUi = create<UiStore>()((set, get) => ({
   },
 
   openMenuPage() {
-    // 整页互斥：打开定制即退出其余整页
-    set({ menuPage: true, globalSearch: false, calendarOpen: false, statsOpen: false });
+    // 整页互斥：打开定制即退出其余整页（zoomPaneId 开页即还原，同上）
+    set({
+      menuPage: true,
+      globalSearch: false,
+      calendarOpen: false,
+      statsOpen: false,
+      zoomPaneId: null,
+    });
   },
 
   closeMenuPage() {
@@ -409,6 +430,7 @@ export const useUi = create<UiStore>()((set, get) => ({
       globalSearch: false,
       menuPage: false,
       statsOpen: false,
+      zoomPaneId: null,
       calendarTodayReq: get().calendarTodayReq + 1,
     });
   },
@@ -419,7 +441,13 @@ export const useUi = create<UiStore>()((set, get) => ({
 
   openStatsPage() {
     // 整页互斥：打开使用统计即退出其余整页
-    set({ statsOpen: true, globalSearch: false, menuPage: false, calendarOpen: false });
+    set({
+      statsOpen: true,
+      globalSearch: false,
+      menuPage: false,
+      calendarOpen: false,
+      zoomPaneId: null,
+    });
   },
 
   closeStatsPage() {

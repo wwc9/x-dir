@@ -1956,14 +1956,16 @@ body:has(
 }
 /* 回执展笺（2026-11-17 方案 A 定案，design/toast-proposal-a-island.html）：
    超长回执悬停岛胶囊向下展开全文（锚定岛下方，与任务面板同锚点语义）；
-   浮层规范（surface + radius-lg + shadow，§4.7），tone 色指示条随 ok/fail/info */
+   浮层规范（surface + radius-lg + shadow，§4.7），tone 色指示条随 ok/fail/info；
+   z 85 = 高于窗格临时放大 80（2026-12-13 修复：放大态内复制/移动等回执被
+   放大窗格压住不可见——同层 80 时 DOM 序顶栏在前仍输），低于命令面板 90 */
 .np-island-sheet {
   position: absolute;
   top: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
   width: min(560px, 58vw);
-  z-index: 80;
+  z-index: 85;
   background: var(--np-surface);
   border: 1px solid var(--np-hairline);
   border-radius: var(--np-radius-lg);
@@ -2951,7 +2953,10 @@ html.nofx-anim .np-tree-chev svg {
 
 /* 窗格临时放大（2026-12-08「选择某个工作区暂时放大，放最顶层，Esc 关闭」）：
    DOM 原位提升为 fixed 铺满整窗——组件不重挂，列表/选中/滚动状态全保；
-   z 80 = 压过顶栏与全部分栏（对话框/菜单等 portal 浮层仍在其上） */
+   z 80 = 压过顶栏与全部分栏。**层级契约（2026-12-13 右键菜单遮挡修复时
+   补定，改任何浮层 z 前先对表）**：放大窗格 80 < island 回执 85 < 功能库
+   面板 90 < 右键菜单 mask 90 / 菜单本体 95 < 对话框与门户弹层
+   bp6-overlay 100 < 拖拽幽灵 np-rfloat 1000 < tooltip / 窗缘盖板巨值 */
 .np-pane.np-pane-zoom {
   position: fixed;
   inset: var(--np-gutter);
@@ -10417,7 +10422,9 @@ html.nofx-anim .np-row {
    左上角；定位钳制后箭头也常偏离锚位，装饰收益不抵瑕疵）═══ */
 .np-palette {
   position: fixed;
-  z-index: 45;
+  /* z 90 = 高于窗格临时放大 80（2026-12-13 修复：放大态唤起功能库面板被
+     压在窗格后），低于对话框 bp6-overlay 100 */
+  z-index: 90;
   display: flex;
   flex-direction: column;
   border-radius: var(--np-radius-lg);

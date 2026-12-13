@@ -71,8 +71,11 @@ export function ContextMenu() {
 
   return (
     <>
+      {/* 层级契约（2026-12-13 修复右键菜单被「窗格临时放大」遮挡）：mask 90 /
+          菜单 95 = 高于放大窗格 80（放大态内右键必须可见可点），仍低于
+          bp6-overlay 100（对话框/门户弹层压过菜单，与既有浮层序一致） */}
       <div
-        className="fixed inset-0 z-30"
+        className="fixed inset-0 z-[90]"
         onMouseDown={close}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -82,7 +85,7 @@ export function ContextMenu() {
       {/* np-ctx = 玻璃拟态作用域（index.css「霜」方案），只承载右键菜单 */}
       <div
         ref={boxRef}
-        className="fixed z-40 np-ctx"
+        className="fixed z-[95] np-ctx"
         style={{ left: pos ? pos.x : menu.x, top: pos ? pos.y : menu.y }}
       >
         {/* 超视口高的长菜单限高滚动：overflow 收在玻璃卡（.bp6-menu）本体，
