@@ -16,6 +16,29 @@ export interface UpdateHistoryEntry {
 /** 全部已发布版本，新版本在前 */
 export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
+    version: "v0.8.0",
+    date: "2026-12-13",
+    notes: [
+      { zh: "✨ 新增 WebDAV 云端备份 WebDAV Cloud Backup —— 通用 WebDAV 云端备份：坚果云等任意 WebDAV 服务填上地址即可用，配置与工作日历自动同步上云；云端不限数量、完整保留全部备份历史，本地仍按保留上限轮换", en: "✨ Added WebDAV Cloud Backup — Generic WebDAV cloud backup works with any WebDAV server such as Jianguoyun; config and the work calendar sync to the cloud, where backups are kept in full with no count limit — local rotation limits don't apply" },
+      { zh: "✨ 新增 定时自动备份 Scheduled Auto Backup —— 本地与云端备份都支持定时自动执行：默认关闭，间隔 3 分钟到 24 小时自由设定，两种备份可同时运行", en: "✨ Added Scheduled Auto Backup — Both local and cloud backups can run on a schedule — off by default, with intervals from 3 minutes to 24 hours, and the two can run side by side" },
+      { zh: "✨ 新增 备份管理 Backup Manager —— 备份明细收进独立对话框：清单、恢复、删除、立即备份一站式管理，本地与云端同一入口", en: "✨ Added Backup Manager — A dedicated dialog now manages backups — list, restore, delete and back up now, one entry for both local and cloud" },
+      { zh: "✨ 新增 ZIP 备份包 ZIP Backup Archives —— 配置备份改为单个 ZIP 压缩包，方便云同步与转移；旧版的文件夹式备份完全兼容，照常恢复", en: "✨ Added ZIP Backup Archives — Config backups are now a single ZIP archive; legacy folder-style backups remain fully compatible and restorable" },
+      { zh: "✨ 新增 文件同步角标 Shell Overlay Badges —— 打通 Explorer 同款角标通道：各云盘软件的同步角标按系统规则出现在文件图标上，与资源管理器所见完全一致", en: "✨ Added Shell Overlay Badges — The Explorer-style overlay channel is in: cloud sync badges appear on file icons exactly as Windows Explorer shows them" },
+      { zh: "✨ 新增 占用锁定徽章 Occupied Lock Badge（感谢@小老头） —— 文件被 Excel / Word 等程序占用时状态列出现金色锁定（与坚果云一致），文件关闭后约 2 秒内自动消失", en: "✨ Added Occupied Lock Badge (Thanks @小老头) — A gold lock appears in the Status column when a file is held by apps like Excel or Word, and it clears within about two seconds after the file closes" },
+      { zh: "✨ 新增 面包屑同步状态 Breadcrumb Sync Status —— 地址栏首位显示云盘同步状态芯片：提供商本地化文案与图标（「同步已完成」等）一目了然", en: "✨ Added Breadcrumb Sync Status — The breadcrumb leads with a sync chip showing the provider's own label and icon — e.g. \"Up to date\" — at a glance" },
+      { zh: "✨ 新增 置顶文件拖拽排序 Pinned Reorder（感谢@雪之下 路漫漫） —— 置顶文件之间随意拖拽调序：图钉即握把，幽灵胶囊跟手，落定即时生效", en: "✨ Added Pinned Reorder (Thanks @雪之下 路漫漫) — Pinned files can be freely reordered by dragging their pin — ghost-pill animation included, persisted instantly" },
+      { zh: "✨ 新增 收藏夹分组拖拽 Favorites Group Drag（感谢@雪之下 路漫漫） —— 从文件列表把文件拖到收藏夹的指定分组即直接入组，回执带分组名；分组之间也能拖拽排序", en: "✨ Added Favorites Group Drag (Thanks @雪之下 路漫漫) — Drag files from the list straight into a specific favorites group — receipts name the group — and reorder groups themselves by drag" },
+      { zh: "⚡ 改进 备份瘦身 Lean Backups —— 备份不再夹带剪贴板数据库 WAL/SHM 边车，体积从数 MB 降到 KB 级；旧备份恢复时同样自动过滤，防止污染剪贴板历史", en: "⚡ Improved Lean Backups — Backups no longer carry clipboard-database WAL/SHM sidecars, shrinking from megabytes to kilobytes; restores also filter them out of legacy backups" },
+      { zh: "⚡ 改进 状态列全面对齐 Explorer Explorer-Grade Status —— 状态列组合渲染与 Explorer 同源（绿勾与金锁并排等高），且不再限于云盘目录：公司加密盘、SVN 工作副本等有认领的场景自动出现", en: "⚡ Improved Explorer Explorer-Grade Status — The Status column renders composite states exactly like Explorer and now appears wherever providers claim files — encrypted shares, SVN working copies and more — not just cloud roots" },
+      { zh: "⚡ 改进 日历拖拽胶囊 Calendar Drag Capsule —— 日历格子拖拽改期新增胶囊动效：源任务塌缩、胶囊跟随指针、松手飞抵目标格，取消自动弹回", en: "⚡ Improved Calendar Drag Capsule — Dragging a task between calendar days now animates a ghost capsule that follows the pointer and flies into the target cell, springing back on cancel" },
+      { zh: "⚡ 改进 预览紧凑档 Compact Quick Preview —— 无具体内容的预览（dll/exe/ini 详情卡、文件夹信息）自动收成紧凑浮层，高度随内容不再撑大", en: "⚡ Improved Compact Quick Preview — Content-less previews — DLL/EXE/INI detail cards and folder info — collapse into a compact overlay sized to their content" },
+      { zh: "⚡ 改进 窗格交换预览随行 Dock Follows Swap（感谢@雪之下 路漫漫） —— 窗格右侧停靠预览后，拖拽交换窗格时预览栏跟着窗格一起走", en: "⚡ Improved Dock Follows Swap (Thanks @雪之下 路漫漫) — A docked preview column now follows its pane when you swap panes by drag" },
+      { zh: "🐛 修复 放大窗格遮挡浮层 Zoom Layering（感谢@李二） —— 双击临时放大窗格后，右键菜单、功能库面板、灵动岛回执不再被窗格遮挡；打开新页面自动退出放大态", en: "🐛 Fixed Zoom Layering (Thanks @李二) — Context menus, the command palette and island receipts are no longer hidden behind a temporarily zoomed pane; opening any page exits zoom automatically" },
+      { zh: "🐛 修复 右键二级菜单展开 Context Submenus —— 「更多系统选项」中 WinRAR、坚果云等扩展的二级菜单恢复正常展开（补齐 Explorer 同款消息转发）", en: "🐛 Fixed Context Submenus — Second-level submenus from shell extensions like WinRAR and Jianguoyun expand correctly again, matching Explorer's message forwarding" },
+      { zh: "🐛 修复 重命名误报占用 Rename Busy —— 启动瞬间重命名偶发「文件正被占用」：对瞬时占用自动短退避重试（Explorer 同款），真锁死时才明确报错", en: "🐛 Fixed Rename Busy — The sporadic \"file in use\" error when renaming right after launch is fixed: transient conflicts retry with Explorer-style backoff, real locks still report clearly" },
+    ],
+  },
+  {
     version: "v0.7.0",
     date: "2026-12-10",
     notes: [
