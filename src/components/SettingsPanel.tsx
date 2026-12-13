@@ -1323,7 +1323,7 @@ export function SettingsPanel() {
             {/* 保留上限 = 本地/云端共性配置（2026-12-09 用户需求「默认 20 份，
                 可以在设置中修改」；2026-12-12 移入通用区）：存 settings.json
                 backupMaxKeep，Rust 端备份发生时读档同口径钳制 */}
-            <SetRow label={t("备份保留上限")} desc={t("备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；本地与云端备份各自按此上限轮换")}>
+            <SetRow label={t("备份保留上限")} desc={t("本地备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；云端备份不限数量，完整保留历史")}>
               <div className="np-fontsz">
                 <input
                   className="bp6-input np-fontsz-input"
@@ -1419,7 +1419,7 @@ export function SettingsPanel() {
             <div className="np-set-area">
             <div className="np-set-area-title">{t("云端备份设置")}</div>
             <div className="np-set-area-note">
-              {t("开启后手动与定时备份上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复、删除与轮换；可与本地备份同时启用，互不影响。")}
+              {t("开启后手动与定时备份上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复与删除，云端不限数量、完整保留历史；可与本地备份同时启用，互不影响。")}
             </div>
             <SetRow
               label={t("云端备份")}
@@ -1432,11 +1432,11 @@ export function SettingsPanel() {
             </SetRow>
             {/* 云端定时备份（2026-12-13 用户需求「云端备份也要支持设置自动备份
                 和间隔时间」）：独立于本地自动备份的计时器，到期先在本地产出
-                auto 备份再上传（与本地共用保留上限轮换）；需云端备份开关与
-                凭据在场，缺失时调度轮空 */}
+                auto 备份再上传（本地份计入本地保留上限轮换；云端不限数量）；
+                需云端备份开关与凭据在场，缺失时调度轮空 */}
             <SetRow
               label={t("云端自动备份")}
-              desc={t("开启后按下方间隔自动创建备份并上传云端（先在本地产出备份再上传，计入备份保留上限轮换）；需先开启云端备份并配置账号密码；默认关闭")}
+              desc={t("开启后按下方间隔自动创建备份并上传云端（先在本地产出备份再上传；云端不限数量，本地份计入保留上限轮换）；需先开启云端备份并配置账号密码；默认关闭")}
             >
               <Switch
                 checked={s.cloudAutoBackupEnabled}
@@ -1557,7 +1557,7 @@ export function SettingsPanel() {
                 )}
               </div>
             </SetRow>
-            <SetRow label={t("云端备份管理")} desc={t("查看云端备份清单，恢复 / 删除云端副本（备份保留上限与本地共用，在通用区设置）")}>
+            <SetRow label={t("云端备份管理")} desc={t("查看云端备份清单与数量，恢复 / 删除云端副本（云端不限数量；本地轮换上限在通用区设置）")}>
               <Button minimal size="small" onClick={() => useUi.getState().openDialog({ type: "cloudBackupManager" })}>
                 {t("云端备份管理…")}
               </Button>

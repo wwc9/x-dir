@@ -2,8 +2,9 @@
 // WebDAV 云端备份的功能」+「对坚果云这个备份文件夹的备份文件进行管理，包括
 // 管理它的备份上限、删除、恢复等」）：云端清单（PROPFIND 远端备份文件夹，
 // 与本地同名同法解析）集中管理——恢复（下载 + 本地恢复链）/ 删除（远端
-// DELETE，本地副本不受影响）/ 立即备份（本地创建 + 云同步）/ 计数与保留上
-// 限回显。样式复用 np-bkmgr 家族（与本地备份管理同语言）。
+// DELETE，本地副本不受影响）/ 立即备份（本地创建 + 云同步）/ 计数回显。
+// 云端不限数量（2026-12-13 用户定案「不限云端备份数量限制没有什么用」），
+// 不再回显保留上限；样式复用 np-bkmgr 家族（与本地备份管理同语言）。
 import { useEffect, useState } from "react";
 import { t } from "../lib/i18n";
 import { Button, Dialog, DialogBody } from "@blueprintjs/core";
@@ -22,7 +23,6 @@ import {
 export function CloudBackupManagerDialog({ onClose }: { onClose: () => void }) {
   const [list, setList] = useState<ConfigBackupInfo[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [maxKeep, setMaxKeep] = useState<number>(20);
 
   const refresh = () => {
     setErr(null);
@@ -37,11 +37,6 @@ export function CloudBackupManagerDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     refresh();
-    // 保留上限回显（只读一次即可；云端与本地共用同一上限）
-    import("../stores/settings").then(({ useSettings }) => {
-      const st = useSettings.getState();
-      if (st.loaded) setMaxKeep(st.backupMaxKeep);
-    });
   }, []);
 
   const busy = async (fn: () => Promise<void>) => {
@@ -61,7 +56,6 @@ export function CloudBackupManagerDialog({ onClose }: { onClose: () => void }) {
         <div className="np-bkmgr-toolbar">
           <span className="np-bkmgr-count">
             {list ? t("{n} 份云端备份", { n: list.length }) : ""}
-            {list ? t("（保留上限 {n} 份）", { n: maxKeep }) : ""}
           </span>
           <span className="np-bkmgr-toolbar-spacer" />
           <Button
@@ -128,7 +122,7 @@ export function CloudBackupManagerDialog({ onClose }: { onClose: () => void }) {
         </div>
         <div className="np-bkmgr-note">
           {t(
-            "恢复会从云端下载备份并覆盖当前设置与布局方案（恢复前自动备份当前配置）；删除仅移除云端副本，本地备份不受影响。",
+            "恢复会从云端下载备份并覆盖当前设置与布局方案（恢复前自动备份当前配置）；删除仅移除云端副本，本地备份不受影响；云端备份不限数量、完整保留历史，本地备份按通用区的保留上限轮换。",
           )}
         </div>
       </DialogBody>

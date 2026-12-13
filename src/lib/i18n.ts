@@ -723,8 +723,8 @@ export const EN: Record<string, string> = {
   "导出配置文件": "Export config file",
   "配置备份": "Config backups",
   "备份保留上限": "Backup retention limit",
-  "备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；本地与云端备份各自按此上限轮换":
-    "When backups exceed this number the oldest are removed (1–100, default 20); empty or invalid input falls back to 20; local and cloud backups each rotate against this limit",
+  "本地备份超过该数量时自动淘汰最旧（1–100，默认 20）；留空或非法值回落 20；云端备份不限数量，完整保留历史":
+    "Local backups beyond this number are removed oldest-first (1–100, default 20); empty or invalid input falls back to 20; cloud backups are unlimited and keep the full history",
   "通用备份设置": "General backup",
   "备份内容：settings.json（全部设置项、右键菜单/工具栏定制、日历分类与定期任务模板等设置、统计、收藏夹）· workspaces 布局方案 · 工作日志 worklog.json（工作日历全部条目，含轮换备份）；不含剪贴板历史库、全盘索引、日志与云端备份凭据":
     "Contents: settings.json (all settings, context-menu/toolbar customizations, calendar categories & recurring-task templates, stats, favorites) · workspaces layout schemes · worklog.json (all work-calendar entries, incl. rotation backups); excludes the clipboard history database, full-disk index, logs and the cloud backup credential",
@@ -742,13 +742,13 @@ export const EN: Record<string, string> = {
   "定时": "Scheduled",
   "分钟": "Minutes",
   "云端备份": "Cloud backup",
-  "开启后手动与定时备份上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复、删除与轮换；可与本地备份同时启用，互不影响。":
-    "When on, manual and scheduled backups are uploaded to any WebDAV cloud drive (Nutstore / Synology / InfiniCloud etc.); cloud copies are restored, deleted and rotated in “Cloud backup manager”; runs alongside local backups without interfering.",
+  "开启后手动与定时备份上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复与删除，云端不限数量、完整保留历史；可与本地备份同时启用，互不影响。":
+    "When on, manual and scheduled backups are uploaded to any WebDAV cloud drive (Nutstore / Synology / InfiniCloud etc.); cloud copies are restored and deleted in “Cloud backup manager”, cloud keeps the full unlimited history; runs alongside local backups without interfering.",
   "手动与本地定时备份产出时顺路上传云端（升级/恢复前快照仅本地；开启下方「云端自动备份」后定时上传由其接管）；默认关闭":
     "Manual and local scheduled backups are uploaded to the cloud as they are created (upgrade/pre-restore snapshots stay local; with “Cloud auto backup” below on, scheduled uploads are handled by it); off by default",
   "云端自动备份": "Cloud auto backup",
-  "开启后按下方间隔自动创建备份并上传云端（先在本地产出备份再上传，计入备份保留上限轮换）；需先开启云端备份并配置账号密码；默认关闭":
-    "When on, a backup is created and uploaded to the cloud automatically at the interval below (the backup is produced locally first and counts toward the retention limit); requires cloud backup on with account and password configured; off by default",
+  "开启后按下方间隔自动创建备份并上传云端（先在本地产出备份再上传；云端不限数量，本地份计入保留上限轮换）；需先开启云端备份并配置账号密码；默认关闭":
+    "When on, a backup is created and uploaded to the cloud automatically at the interval below (produced locally first; cloud keeps unlimited history, the local copy counts toward the local retention limit); requires cloud backup on with account and password configured; off by default",
   "云端自动备份间隔": "Cloud auto backup interval",
   "云端自动备份的间隔分钟数（180 分钟 = 3 小时；最小 3 分钟，最大 1440 分钟 = 24 小时）；改动即时生效，应用运行期间计时":
     "Interval in minutes between cloud auto backups (180 min = 3 hours; minimum 3 minutes, maximum 1440 minutes = 24 hours); changes apply immediately, the timer counts while the app runs",
@@ -773,8 +773,8 @@ export const EN: Record<string, string> = {
   "测试中…": "Testing…",
   "连接成功": "Connected",
   "云端备份管理": "Cloud backup manager",
-  "查看云端备份清单，恢复 / 删除云端副本（备份保留上限与本地共用，在通用区设置）":
-    "View the cloud backup list, restore or delete cloud copies (retention limit is shared with local backups, set in General backup)",
+  "查看云端备份清单与数量，恢复 / 删除云端副本（云端不限数量；本地轮换上限在通用区设置）":
+    "View the cloud backup list and count, restore or delete cloud copies (cloud is unlimited; the local rotation limit is set in General backup)",
   "云端备份管理…": "Cloud backups…",
   "备份管理": "Backup manager",
   "备份管理…": "Backup manager…",
@@ -787,8 +787,8 @@ export const EN: Record<string, string> = {
     "Download this cloud backup and overwrite the current config (current config is backed up first)",
   "删除这份云端备份副本（本地备份不受影响，不可恢复）":
     "Delete this cloud copy (local backups unaffected; cannot be undone)",
-  "恢复会从云端下载备份并覆盖当前设置与布局方案（恢复前自动备份当前配置）；删除仅移除云端副本，本地备份不受影响。":
-    "Restoring downloads the backup from the cloud and overwrites current settings & layout schemes (current config is backed up first); deleting only removes the cloud copy — local backups are unaffected.",
+  "恢复会从云端下载备份并覆盖当前设置与布局方案（恢复前自动备份当前配置）；删除仅移除云端副本，本地备份不受影响；云端备份不限数量、完整保留历史，本地备份按通用区的保留上限轮换。":
+    "Restoring downloads the backup from the cloud and overwrites current settings & layout schemes (current config is backed up first); deleting only removes the cloud copy — local backups are unaffected; cloud backups are unlimited and keep the full history, local backups rotate against the retention limit in General backup.",
   "已创建备份并同步云端（{time}）": "Backup created and synced to cloud ({time})",
   "本地备份已创建，云端同步失败：{e}": "Local backup created, but cloud sync failed: {e}",
   "恢复云端备份": "Restore cloud backup",

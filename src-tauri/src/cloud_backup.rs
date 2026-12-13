@@ -20,13 +20,15 @@
 //! 也要支持设置自动备份和间隔时间」，settings.json `cloudAutoBackupEnabled`
 //! / `cloudAutoBackupMinutes`）由调度线程到期触发 `auto_cloud_backup_tick`：
 //! 最新 auto 备份在复用窗口内产出（= 本地定时备份同切片刚完成）直接上传
-//! 该份避免重复产出，否则新产出一份再上传。云端与本地各自按同一保留上限
-//! 轮换（互不影响）；恢复 = 云端下载 → 复用本地 restore_zip 流程（含
-//! prerestore 安全快照）。
+//! 该份避免重复产出，否则新产出一份再上传。**云端不限数量（2026-12-13 同
+//! 日用户定案「不限云端备份数量限制没有什么用」）**：上传后不做远端轮换，
+//! 完整保留全部云端历史（配置级小体量 zip，容量可忽略；清理走管理对话框
+//! 手动删除），本地备份仍按 `backupMaxKeep` 独立轮换；恢复 = 云端下载 →
+//! 复用本地 restore_zip 流程（含 prerestore 安全快照）。
 //!
 //! **纯逻辑测试**：URL 拼接与百分号编码 / PROPFIND XML 解析（多命名空间前
-//! 缀 + CJK href 解码）/ 备份名解析与清单排序 / 轮换淘汰；网络面走真实
-//! DAV 服务器人工 + CDP 验收，单测不触网。
+//! 缀 + CJK href 解码）/ 备份名解析与清单排序；网络面走真实 DAV 服务器
+//! 人工 + CDP 验收，单测不触网。
 
 use crate::config_backup::BackupMeta;
 use base64::Engine as _;
@@ -445,15 +447,6 @@ pub fn cloud_meta(name: &str, bytes: u64) -> Option<BackupMeta> {
     })
 }
 
-/// 轮换淘汰纯函数：按 (时间戳, 名字) 升序 = 旧到新，返回应淘汰的最旧
-/// (len - max_keep) 个名字（时间戳空串排最前 = 不可解析名最先淘汰，与本地
-/// prune 口径一致）
-pub fn select_stale(mut keyed: Vec<(String, String)>, max_keep: usize) -> Vec<String> {
-    keyed.sort();
-    let stale = keyed.len().saturating_sub(max_keep);
-    keyed.drain(..stale).map(|(_, name)| name).collect()
-}
-
 /// 备份名合法性（上传/恢复/删除共用）：sanitize 逐字相等 + 必须可解析为
 /// 备份名（防路径注入与 DAV URL 穿越）
 fn valid_backup_name(name: &str) -> bool {
@@ -468,7 +461,9 @@ fn valid_backup_name(name: &str) -> bool {
 // ── 高层操作流 ──
 
 /// 上传一份本地备份到云端（设置「立即备份」云同步 / 本地管理对话框共用）：
-/// 名字校验 → 读本地 zip → 目录在位 → PUT → 远端轮换。返回上传字节数。
+/// 名字校验 → 读本地 zip → 目录在位 → PUT。云端不限数量，不做远端轮换
+/// （2026-12-13 用户定案「不限云端备份数量限制没有什么用」；清理走管理
+/// 对话框手动删除）。返回上传字节数。
 pub fn upload_backup(root: &Path, name: &str) -> Result<u64, String> {
     let cfg = dav_config_at(root)
         .ok_or_else(|| "云端备份未启用或配置不全（需开启开关并填写账号、密码）".to_string())?;
@@ -484,10 +479,6 @@ pub fn upload_backup(root: &Path, name: &str) -> Result<u64, String> {
     let bytes = std::fs::read(&src).map_err(|e| format!("备份文件读取失败：{e}"))?;
     ensure_dir(&cfg)?;
     dav_put(&cfg, name, &bytes)?;
-    // 远端轮换 best-effort：失败不影响「上传已成功」的事实
-    if let Err(e) = prune_cloud(root) {
-        log::warn!("[cloudbak] 远端轮换失败：{e}");
-    }
     Ok(bytes.len() as u64)
 }
 
@@ -634,7 +625,7 @@ fn newest_auto_backup(root: &Path) -> Option<BackupMeta> {
 /// 云端定时备份到期触发（调度线程 30s 切片调用）：云端已配置才动作——
 /// 最新 auto 类别本地备份在复用窗口内产出（本地定时备份同切片刚完成）直接
 /// 上传该份避免重复产出，否则本地产出一份 auto 备份（与本地备份共用保留
-/// 上限轮换）再上传（远端轮换在 upload_backup 内）。任一步失败仅 log 不打
+/// 上限轮换）再上传。任一步失败仅 log 不打
 /// 断调度循环（本地已产出的事实不因上传失败否定，云端下次到期重试）。
 pub fn auto_cloud_backup_tick(root: &Path, current: &str) {
     if dav_config_at(root).is_none() {
@@ -673,27 +664,6 @@ pub fn auto_cloud_backup_tick(root: &Path, current: &str) {
         Ok(n) => log::info!("[cloudbak] 云端定时备份完成：{name}（{n}B）"),
         Err(e) => log::warn!("[cloudbak] 云端定时备份上传失败（下次到期重试）：{e}"),
     }
-}
-
-/// 上传后的远端轮换：与本地同上限（backupMaxKeep），淘汰远端最旧副本
-pub fn prune_cloud(root: &Path) -> Result<(), String> {
-    let cfg = match dav_config_at(root) {
-        Some(c) => c,
-        None => return Ok(()),
-    };
-    let max_keep = crate::config_backup::max_keep_pref_at(root);
-    let items = dav_list_dir(&cfg)?;
-    let keyed: Vec<(String, String)> = items
-        .into_iter()
-        .filter_map(|i| cloud_meta(&i.name, i.bytes).map(|m| (m.stamp, m.name)))
-        .collect();
-    for name in select_stale(keyed, max_keep) {
-        let url = object_url(&cfg.url, &cfg.dir, &name);
-        if let Ok(resp) = dav_request(&cfg, "DELETE", &url, None, None) {
-            let _ = resp.error_for_status();
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -858,46 +828,6 @@ mod tests {
         // 垃圾名拒绝
         assert!(cloud_meta("random-file.zip", 1).is_none());
         assert!(cloud_meta("manual_0.7.0.zip", 1).is_none());
-    }
-
-    #[test]
-    fn select_stale_prunes_oldest_by_stamp() {
-        let keyed = vec![
-            (
-                "20261201-000001".to_string(),
-                "manual_0.7.0_20261201-000001.zip".to_string(),
-            ),
-            (
-                "20261203-000001".to_string(),
-                "auto_0.7.0_20261203-000001.zip".to_string(),
-            ),
-            (
-                "20261205-000001".to_string(),
-                "manual_0.7.0_20261205-000001.zip".to_string(),
-            ),
-            (
-                "20261207-000001".to_string(),
-                "auto_0.7.0_20261207-000001.zip".to_string(),
-            ),
-        ];
-        // 保留 2 份 → 淘汰最旧 2 份（1201/1203）
-        let stale = select_stale(keyed.clone(), 2);
-        assert_eq!(stale.len(), 2);
-        assert!(stale[0].contains("20261201"));
-        assert!(stale[1].contains("20261203"));
-        // 未超上限 = 零淘汰
-        assert!(select_stale(keyed.clone(), 4).is_empty());
-        assert!(select_stale(keyed, 10).is_empty());
-        // 不可解析时间戳（空串）排最前最先淘汰
-        let mixed = vec![
-            (String::new(), "unknown-name.zip".to_string()),
-            (
-                "20261201-000001".to_string(),
-                "manual_0.7.0_20261201-000001.zip".to_string(),
-            ),
-        ];
-        let stale = select_stale(mixed, 1);
-        assert_eq!(stale, vec!["unknown-name.zip".to_string()]);
     }
 
     // ── 备份名合法性 ──
