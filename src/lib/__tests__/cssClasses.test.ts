@@ -11,6 +11,10 @@ const ALLOWLIST = new Set<string>([
   // np-dialog 已于 2026-11-10 移出：`.np-dialog .bp6-checkbox` 字号紧凑化
   // （§4.7 Blueprint 控件文案对齐两档字号）起它成为合法样式宿主，不再纯钩子
   "np-search-type-pop", // JS 查询钩子（Pane 搜索外点退出豁免：类型下拉弹层内容卡标记，经 NpSelect popoverClassName 透传），不参与样式
+  // np-ctx-mask（2026-12-14）：JS 查询钩子（Pane 搜索外点退出豁免：右键菜单
+  // 全屏 mask 标记——按 mask 关菜单属菜单自身交互不退搜索；此按下时菜单已被
+  // React 同步关闭，store 判不到，只能靠类识别），不参与样式
+  "np-ctx-mask",
   // np-pop-trigger 已于 2026-12-08 移出样式：旧「≤780 组收」规则被逐钮收纳
   // （TB_HIDE_AT / data-tb=tb-*）取代后无样式规则；类保留 = 顶栏 mousedown
   // 外点关弹层的查询豁免钩子（按在触发钮上交给按钮自身 toggle，TitleBar.tsx）

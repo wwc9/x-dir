@@ -556,6 +556,14 @@ export function Pane({ pane }: { pane: PaneNode }) {
       // queue 清空——上面的 queue 守卫因此拦不住（实测遮罩一点搜索即被误退），
       // 2026-10-22 起点名 backdrop 放行：关预览归关预览，搜索结果原地不动
       if (t.closest(".bp6-overlay-backdrop")) return;
+      // 右键菜单存续期间的按下都是菜单自身交互：点菜单本体/子菜单 = 执行行操作
+      // （mousedown 先于 click，此刻 menu 仍在），点 mask = 仅关菜单——均不属于
+      // "去别处操作"，不退搜索。否则搜索结果右键「复制」：mousedown 先外点退
+      // 搜索并连选中清空（setSearch 置 selected: []），click 时动作拿空选中落空
+      // （2026-12-14 用户报告）。mask 按下时 React 已同步 closeMenu（离散事件
+      // 同步刷新，store 已空且节点已摘除），closest 在游离节点上仍可命中，靠
+      // mask 自身标记类识别
+      if (useUi.getState().menu || t.closest(".np-ctx-mask")) return;
       if (t.closest(".np-search-anchor") || t.closest(".np-search-pop")) return;
       // 类型选择下拉（portal 弹层）的点击属于搜索操作，不退出搜索
       if (t.closest(".np-search-type-pop")) return;

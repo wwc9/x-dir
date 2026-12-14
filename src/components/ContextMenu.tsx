@@ -73,9 +73,11 @@ export function ContextMenu() {
     <>
       {/* 层级契约（2026-12-13 修复右键菜单被「窗格临时放大」遮挡）：mask 90 /
           菜单 95 = 高于放大窗格 80（放大态内右键必须可见可点），仍低于
-          bp6-overlay 100（对话框/门户弹层压过菜单，与既有浮层序一致） */}
+          bp6-overlay 100（对话框/门户弹层压过菜单，与既有浮层序一致）。
+          np-ctx-mask = JS 查询钩子（Pane 搜索外点退出豁免：按下 mask 关菜单
+          属菜单自身交互，不退搜索；离散事件下菜单已同步关闭，store 判不到） */}
       <div
-        className="fixed inset-0 z-[90]"
+        className="np-ctx-mask fixed inset-0 z-[90]"
         onMouseDown={close}
         onContextMenu={(e) => {
           e.preventDefault();
