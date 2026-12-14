@@ -130,7 +130,7 @@ const C = (cond: Partial<MenuCond>): MenuCond => ({
  *  （校验值/校验核对/时间属性/NTFS 链接/分割合并）+ 路径变体 + 行尾转换） */
 export const BUILTIN_FNS: BuiltinFn[] = [
   // ── 文件（含剪贴板操作）：打开/互传 → 重命名 → 删除 → 属性 ──
-  { key: "open", label: "打开", desc: "用系统默认程序打开", group: "文件", icon: ExternalLink, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ maxCount: 1 }) },
+  { key: "open", label: "打开", desc: "用系统默认程序打开（多选全开）", group: "文件", icon: ExternalLink, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   { key: "openTab", label: "在新标签打开", desc: "在当前窗格新标签页打开此文件夹", group: "文件", icon: FolderOpen, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ target: "dir", maxCount: 1 }) },
   { key: "cut", label: "剪切", desc: "剪切选中项到剪贴板", group: "文件", icon: Scissors, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   { key: "copy", label: "复制", desc: "复制选中项到剪贴板", group: "文件", icon: Copy, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },

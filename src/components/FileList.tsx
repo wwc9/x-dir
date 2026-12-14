@@ -1817,7 +1817,11 @@ export function FileList({
           },
         };
       case "open":
-        return { label: t("打开"), action: () => openEntry(entry0) };
+        // 多选全开（2026-12-14 用户需求）：与 Enter 键同语义（2026-11-06 定案
+        // Explorer 同款）——文件逐个调默认程序打开；文件夹逐个导航（多夹连续
+        // 导航到最后一项，窗格内导航语义只有「一个当前目录」）。功能库面板与
+        // 右键菜单共用本执行器，行为随此对齐
+        return { label: t("打开"), action: () => { for (const e of sel) openEntry(e); } };
       case "openTab":
         return {
           label: t("在新标签打开"),

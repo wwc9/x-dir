@@ -98,8 +98,9 @@ describe("菜单条目条件（entryVisible）", () => {
 
 describe("出厂菜单布局（defaultMenuEntries）", () => {
   it("内置功能默认条件（防回归）：拖入功能库即带合理约束", () => {
-    // 执行器只处理首项的功能限单选；批量类功能限 ≥2
-    expect(builtinByKey("open")?.cond.maxCount).toBe(1);
+    // 执行器只处理首项的功能限单选；批量类功能限 ≥2。
+    // 打开 2026-12-14 起多选全开（与 Enter 键路径同语义，用户需求），不再限单选
+    expect(builtinByKey("open")?.cond.maxCount).toBe(0);
     expect(builtinByKey("rename")?.cond.maxCount).toBe(1);
     expect(builtinByKey("properties")?.cond.maxCount).toBe(1);
     expect(builtinByKey("openTab")?.cond).toMatchObject({ target: "dir", maxCount: 1 });

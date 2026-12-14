@@ -295,7 +295,7 @@ export const EN: Record<string, string> = {
   "文件合并": "Combine parts",
   "导出文件清单": "Export file list",
   // 描述（顺序同注册表；en 悬停提示，zh 源串即文案）
-  "用系统默认程序打开": "Open with the default app",
+  "用系统默认程序打开（多选全开）": "Open with the default app (opens all selected)",
   "在当前窗格新标签页打开此文件夹": "Open this folder in a new tab",
   "剪切选中项到剪贴板": "Cut selection to clipboard",
   "复制选中项到剪贴板": "Copy selection to clipboard",
