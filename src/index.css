@@ -280,7 +280,10 @@ body,
 body {
   background: var(--np-bg);
   color: var(--np-fg);
-  font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  /* 字体族（2026-12-14 界面友好度批）：设置 → 外观「字体族」预设经
+     --np-font-face-user 内联覆写，default 档无变量回落本字面量
+     （lib/fonts default.stack 同源，改一处必须改另一处） */
+  font-family: var(--np-font-face-user, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif);
   font-size: var(--np-font-ui);
   overflow: hidden;
 }
@@ -770,7 +773,8 @@ html.glasswin .np-rs-clspanel,
 html.glasswin .np-island-sheet,
 html.glasswin .np-typeahead,
 html.glasswin .np-pv-pdf-jump,
-html.glasswin .np-bench-fps {
+html.glasswin .np-bench-fps,
+html.glasswin .np-cheatsheet-card {
   background: var(--np-surface-glass-strong);
   border-color: var(--np-glass-ring);
   box-shadow: var(--np-glass-shadow);
@@ -1442,21 +1446,35 @@ html.nofx-anim .bp6-button:not(:disabled):active {
   mix-blend-mode: normal;
 }
 /* 全局焦点态（2026-10-12 定案「按钮不画焦点框」；2026-11-24 用户扩展
-   「所有组件不需要点击后的边框样式」收敛为全局）：全部元素 :focus /
-   :focus-visible 一律 outline:none。Blueprint blueprint.css 自带全局
-   :focus 2px 蓝环（浅 :focus (0,1,0) / 深 .bp6-dark :focus (0,2,0)），
-   本规则同特异性但本文件加载在后故压过——此前仅覆盖按钮，MenuItem（a
-   元素）等漏网：右键菜单项点击后残留蓝环（2026-11-24 用户截图）。
-   不再依赖 :focus-visible 启发式做区分——Chromium 在脚本回流焦点/连续
-   交互时会误匹配（实测交换钮点选目标后残留蓝环）。状态反馈由控件自身
-   的激活/悬停/填充态承担：输入框聚焦 ring 走 box-shadow 不受影响，
-   Switch 开合靠轨道变色，Checkbox/Radio 靠勾选态本身；np-shelf.on 等
-   虚线 outline 是拖拽悬停指示（class 驱动）非焦点态，不在本口径内 */
+   「所有组件不需要点击后的边框样式」收敛为全局；2026-12-14 界面友好度批
+   修订 = 键盘焦点环回归）：鼠标路径维持 outline:none——Blueprint
+   blueprint.css 自带全局 :focus 2px 蓝环（浅 :focus (0,1,0) / 深
+   .bp6-dark :focus (0,2,0)），本规则同特异性但本文件加载在后故压过。
+   纯键盘路径放开 :focus-visible 细 accent 环：Chromium 启发式只在键盘
+   导航（Tab）时命中，鼠标点击不命中——鼠标观感零变化，键盘用户（含
+   辅助技术）能看到 Tab 焦点落点，功能性缺失修复。两类例外：
+   ① 文本输入框——按规范恒匹配 :focus-visible（含鼠标点击），且已有
+   光标 + box-shadow ring 双重指示，outline 免重叠维持 none；
+   ② Switch/Checkbox/Radio 的隐藏 input——环画不到看不见的元素上，
+   经 :has() 转画到指示器上（键盘切换可见落点）。状态反馈由控件自身的
+   激活/悬停/填充态承担的既有口径不变（输入框聚焦 ring 走 box-shadow
+   不受影响，np-shelf.on 等虚线 outline 是拖拽悬停指示非焦点态） */
 :focus,
-:focus-visible,
-.bp6-dark :focus,
-.bp6-dark :focus-visible {
+.bp6-dark :focus {
   outline: none;
+}
+:focus-visible,
+.bp6-dark :focus-visible {
+  outline: 1px solid var(--np-accent);
+  outline-offset: 1px;
+}
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+.bp6-control:has(> input:focus-visible) .bp6-control-indicator {
+  outline: 1px solid var(--np-accent);
+  outline-offset: 1px;
 }
 /* 全局 Switch 无描边（2026-11-24 用户需求「切换组件不要加边框」）：旋钮退役
    Blueprint 默认深灰圈（0 0 0 1px rgba(17,20,24,.5)），焦点退役默认蓝色
@@ -1467,7 +1485,7 @@ html.nofx-anim .bp6-button:not(:disabled):active {
 .bp6-control.bp6-switch .bp6-control-indicator::before {
   box-shadow: none;
 }
-.bp6-control.bp6-switch input:focus ~ .bp6-control-indicator {
+.bp6-control.bp6-switch input:focus:not(:focus-visible) ~ .bp6-control-indicator {
   outline: none;
 }
 /* OFF 轨道实底深轨（2026-11-27 用户报告「关闭状态下太不明显」三案比选定案 A，
@@ -12257,6 +12275,191 @@ button.np-cal-ym:hover {
     opacity: 1;
   }
 }
+/* ── 快捷键速查浮层（2026-12-14 界面友好度批，Ctrl+/ 呼出）：全屏遮罩 +
+   居中卡片。z 落浮层契约 90 档（功能库面板同档）；glasswin 下卡片已入
+   强霜浮层家族（上方家族规则，frostFamily.test.ts 名单锁定），普通模式
+   实底 surface 脸 + pop-ring 环（§4.1 二级浮层环 token 口径）── */
+.np-cheatsheet {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--np-overlay);
+}
+.np-cheatsheet-card {
+  width: min(860px, 92vw);
+  max-height: min(72vh, 640px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--np-radius-pane);
+  background: var(--np-surface);
+  border: 1px solid var(--np-pop-ring);
+  box-shadow: var(--np-shadow);
+  animation: np-drop-panel-in var(--np-dur-med) var(--np-ease-out);
+}
+.np-cheatsheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--np-gutter);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--np-hairline);
+}
+.np-cheatsheet-title {
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+  flex: 1;
+}
+.np-cheatsheet-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.np-cheatsheet-hint-t {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  margin-left: 2px;
+}
+.np-cheatsheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--np-ctl-h);
+  height: var(--np-ctl-h);
+  border-radius: var(--np-radius);
+  color: var(--np-fg);
+}
+.np-cheatsheet-close:hover {
+  background: var(--np-hover);
+}
+.np-cheatsheet-body {
+  overflow-y: auto;
+  padding: 10px 14px 14px;
+  columns: 2;
+  column-gap: 18px;
+}
+.np-cheatsheet-group {
+  break-inside: avoid;
+  padding-bottom: 10px;
+}
+.np-cheatsheet-gtitle {
+  font-size: var(--np-font-ui);
+  font-weight: 600;
+  color: var(--np-fg);
+  padding: 2px 0 4px;
+}
+.np-cheatsheet-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+}
+.np-cheatsheet-label {
+  font-size: var(--np-font-ui);
+  color: var(--np-muted);
+  min-width: 0;
+}
+/* 进场动效入统一守卫（性能模式/减弱动效禁用） */
+html.nofx-anim .np-cheatsheet-card {
+  animation: none !important;
+}
+
+/* ── 目录加载骨架屏（2026-12-14 界面友好度批）：换目录/搜索在途的加载窗口
+   期占位——骨架行 = 纯静态占位 DOM（固定条数，不落数据，性能铁律不破）。
+   shimmer 扫光属加载指示（§4.12 功能性指示口径：进度扫光同族，不在禁用
+   之列），时长 1.4s 为循环周期非过渡时长（motion token 三档为过渡设立）；
+   仍守卫减弱动效——reduce 下骨架静止呈现 ── */
+.np-list-skel {
+  padding: 6px 10px;
+}
+.np-list-skel.is-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.np-skl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--np-row-h);
+}
+.np-skl-row.is-cols3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+.np-skl-ic {
+  width: var(--np-realicon);
+  height: var(--np-realicon);
+  border-radius: var(--np-radius);
+  flex: none;
+}
+.np-skl-th {
+  width: 44%;
+  aspect-ratio: 1;
+  border-radius: var(--np-radius);
+}
+.np-skl-bar {
+  height: 9px;
+  border-radius: var(--np-radius-pill);
+}
+.np-skel-face {
+  background:
+    linear-gradient(
+      100deg,
+      var(--np-surface-2) 40%,
+      var(--np-hover) 50%,
+      var(--np-surface-2) 60%
+    )
+    var(--np-surface-2);
+  background-size: 240% 100%;
+  animation: np-skel-sweep 1.4s linear infinite;
+}
+@keyframes np-skel-sweep {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-skel-face {
+    animation: none;
+    background: var(--np-surface-2);
+  }
+}
+/* 各槽位宽度（名称/元信息三档 + 偶数行收缩 = 仿真实列表的参差；
+   网格态单元内名称条收窄居中） */
+.np-skl-nm {
+  width: 38%;
+  max-width: 200px;
+}
+.np-skl-md {
+  width: 18%;
+}
+.np-skl-xs {
+  width: 11%;
+}
+.np-skl-row:nth-child(even) .np-skl-nm {
+  width: 30%;
+}
+.np-skl-row:nth-child(even) .np-skl-md {
+  width: 14%;
+}
+.np-skl-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.np-skl-cell .np-skl-nm {
+  width: 64%;
+}
+
 /* ── 上述进场动效统一守卫：性能模式与系统减弱动效一律禁用（!important
    压过 PreviewBody 行内重播样式）── */
 html.nofx-anim .np-island,
@@ -12266,6 +12469,7 @@ html.nofx-anim .np-job-row,
 html.nofx-anim .np-palette,
 html.nofx-anim .np-drop-badge,
 html.nofx-anim .np-rename,
+html.nofx-anim .np-cheatsheet-card,
 html.nofx-anim .np-pv-body {
   animation: none !important;
 }
@@ -12277,6 +12481,7 @@ html.nofx-anim .np-pv-body {
   .np-palette,
   .np-drop-badge,
   .np-rename,
+  .np-cheatsheet-card,
   .np-pv-body {
     animation: none !important;
   }

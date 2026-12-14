@@ -125,6 +125,11 @@ const FREE_CACHE_MAX = 200;
 /** 单击改名延迟 = Win32 ListView 同款：名称区松开等双击窗过去再进编辑态
  *  （Windows GetDoubleClickTime 出厂默认 500ms），双击永远优先开项 */
 const RENAME_DELAY_MS = 500;
+/** 加载骨架屏条数（2026-12-14 界面友好度批）：覆盖常见视口高度的最小静态
+ *  占位量（行高 28px × 14 行 ≈ 392px；网格 104px 高 × 18 格）；固定常量
+ *  不随目录大小——骨架是窗口期示意，不是数据 */
+const SKEL_ROWS = 14;
+const SKEL_CELLS = 18;
 /** 颜色标记选项（键 = index.css --np-tag-* token） */
 const TAG_COLORS: { key: TagColor; label: string }[] = [
   { key: "red", label: t("红") },
@@ -2922,6 +2927,18 @@ export function FileList({
         className={`np-rows ${viewMode === "details" && contentW > width ? "np-scroll-x" : ""} ${dropHover ? "np-drop-hover" : ""}`}
         onScroll={syncHeadX}
         onMouseDown={startMarquee}
+        onDoubleClick={(e) => {
+          // 双击空白处返回上级（2026-12-14 界面友好度批，TC/OneCommander 惯例）：
+          // 与空白框选（mousedown）不冲突——双击是独立的第二手势。仅常规目录
+          // 视图生效：此电脑/回收站无上级语义，搜索/过滤是视图态（退出即还原，
+          // 导航会丢上下文），加载失败时由空态逃生口承担返回。行上双击 = 打开
+          // （行内 onDoubleClick 自己处理，closest 收口），这里天然只收空白；
+          // 新建合成行/行内重命名进行中不抢——框选起手已让位改名，双击同理
+          if ((e.target as HTMLElement).closest(".np-row")) return;
+          if (isThisPc || isRecycleBin || searchActive || filterActive || error) return;
+          if (pendingNew || editing) return;
+          usePanes.getState().up(tabId);
+        }}
         onContextMenu={(e) => {
           if ((e.target as HTMLElement).closest(".np-row")) return;
           e.preventDefault();
@@ -3013,6 +3030,41 @@ export function FileList({
                 {t("打开此电脑")}
               </button>
             </div>
+          </div>
+        ) : !loaded && count === 0 && !isThisPc && !isRecycleBin ? (
+          // 加载骨架屏（2026-12-14 界面友好度批）：换目录/过滤/搜索在途的窗口期
+          // 占位，首页到达即让位真实列表（软刷新不清 loaded，不闪骨架；此前的
+          // 纯文本「正在加载…」在搜索在途时会被下方空态分支抢先成「没有匹配的
+          // 结果」——骨架分支置于空态之前顺带修复）。固定条数纯静态占位 DOM，
+          // 不落数据（性能铁律）；形态随当前视图
+          <div className={`np-list-skel ${viewMode === "grid" ? "is-grid" : ""}`} aria-hidden="true">
+            {viewMode === "grid"
+              ? Array.from({ length: SKEL_CELLS }, (_, i) => (
+                  <div
+                    key={i}
+                    className="np-skl-cell"
+                    style={{ width: DENSITY.cellWGrid, height: DENSITY.rowHGrid }}
+                  >
+                    <div className="np-skel-face np-skl-th" />
+                    <div className="np-skel-face np-skl-bar np-skl-nm" />
+                  </div>
+                ))
+              : viewMode === "list"
+                ? Array.from({ length: SKEL_ROWS }, (_, i) => (
+                    <div key={i} className="np-skl-row is-cols3">
+                      <div className="np-skel-face np-skl-bar np-skl-nm" />
+                      <div className="np-skel-face np-skl-bar np-skl-md" />
+                      <div className="np-skel-face np-skl-bar np-skl-nm" />
+                    </div>
+                  ))
+                : Array.from({ length: SKEL_ROWS }, (_, i) => (
+                    <div key={i} className="np-skl-row">
+                      <div className="np-skel-face np-skl-ic" />
+                      <div className="np-skel-face np-skl-bar np-skl-nm" />
+                      <div className="np-skel-face np-skl-bar np-skl-md" />
+                      <div className="np-skel-face np-skl-bar np-skl-xs" />
+                    </div>
+                  ))}
           </div>
         ) : count === 0 ? (
           <div className="np-list-empty">

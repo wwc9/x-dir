@@ -24,6 +24,7 @@ export const TAG_COLORS: { key: TagColor; label: string }[] = [
   { key: "purple", label: "紫" },
 ];
 import { ACCENT_PRESETS, DEFAULT_ACCENT_ID, resolveAccent } from "../lib/accent";
+import { DEFAULT_FONT_ID, FONT_PRESETS, resolveFont } from "../lib/fonts";
 import {
   clampGsPreviewW,
   clampPvDockW,
@@ -134,6 +135,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     colorRules: s.colorRules,
     uiZoom: s.uiZoom,
     fontUi: s.fontUi,
+    fontFace: s.fontFace,
     pinnedFiles: s.pinnedFiles,
     schemeStripVisible: s.schemeStripVisible,
     sidebarWidth: s.sidebarWidth,
@@ -458,6 +460,16 @@ export function applyFontScale(fontUi: number) {
   else root.setProperty("--np-font-scale", String(fontUi / FONT_UI.def));
 }
 
+/** 字体族预设下发（2026-12-14 界面友好度批，外观 tab）：内联写
+ *  --np-font-face-user，index.css body 的 font-family 走 var() 回退链消费，
+ *  全界面文字（含 Blueprint 控件，皆继承 body）联动；default = 移除覆盖
+ *  回落回退链字面量（首帧无跳变，同 applyAccent 口径） */
+export function applyFontFace(id: string) {
+  const root = document.documentElement.style;
+  if (id === DEFAULT_FONT_ID) root.removeProperty("--np-font-face-user");
+  else root.setProperty("--np-font-face-user", resolveFont(id).stack);
+}
+
 /** 强调色预设下发（2026-11-25 外观 tab）：内联写 --np-accent-user（浅色块
  *  消费）/ --np-accent-user-dark（深色块消费）两个用户变量——index.css 的
  *  --np-accent 走 var() 回退链，--np-sel/--np-glass-hover 已改 accent 派生，
@@ -652,6 +664,12 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       !ACCENT_PRESETS.some((p) => p.id === merged.accent)
     )
       merged.accent = DEFAULT_ACCENT_ID;
+    // 字体族预设（2026-12-14）：未知 id 回落系统默认（同 accent 口径）
+    if (
+      typeof merged.fontFace !== "string" ||
+      !FONT_PRESETS.some((p) => p.id === merged.fontFace)
+    )
+      merged.fontFace = DEFAULT_FONT_ID;
     // 欢迎引导（2026-11-25）：非布尔脏档回落「未看过」
     if (typeof merged.welcomeSeen !== "boolean") merged.welcomeSeen = false;
     // 工具使用统计（2026-12-03）：开关脏档回落开；保留天数取白名单档（0 = 永久）
@@ -819,6 +837,7 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     applyZoom(get().uiZoom);
     applyMetrics(get().uiRadius, get().uiGap);
     applyFontScale(get().fontUi);
+    applyFontFace(get().fontFace);
     applyPerfFx(get().fxGlass, get().fxAnim);
     applyWindowGlass(get().windowGlass);
     applyGlassBg(
@@ -868,6 +887,7 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     if (p.theme) applyTheme(p.theme);
     if (p.uiZoom !== undefined) applyZoom(p.uiZoom);
     if (p.fontUi !== undefined) applyFontScale(p.fontUi);
+    if (p.fontFace !== undefined) applyFontFace(p.fontFace);
     if (p.uiRadius !== undefined || p.uiGap !== undefined)
       applyMetrics(get().uiRadius, get().uiGap);
     if (p.accent !== undefined) applyAccent(p.accent);

@@ -231,11 +231,25 @@ describe("出厂菜单布局（defaultMenuEntries）", () => {
         BUILTIN_FNS.filter((x) => x.group === f.group).length,
       );
     });
-    // 仅工具栏能力位（双 false）= 窗格工具八键——「窗格」组不再区分两面，
+    // 仅工具栏能力位（双 false）= 窗格工具十键——「窗格」组不再区分两面，
     // 能力位语义改按 key 集合锁定（2026-11-09 分组合并后分组名不承载能力信息）
     // view 归「新建与视图」组（2026-11-25）：注册表位置前移至新建与视图区，
-    // 双 false 过滤序 = [view, up, addr, ...]；zoomPane 入列（2026-12-08）
-    const TOOLBAR_ONLY = ["view", "up", "addr", "search", "splitH", "splitV", "swap", "zoomPane"];
+    // 双 false 过滤序 = [view, up, ...]；zoomPane 入列（2026-12-08）；
+    // navBack/navFwd 入列（2026-12-14 界面友好度批：标签历史后退/前进入库为
+    // 窗格工具——2026-10-11 工具栏精简撤掉默认按钮后注册表无条目，用户想拖
+    // 回工具栏都拖不了，入库补齐「可定制的上限」，紧跟 up 同组连续）
+    const TOOLBAR_ONLY = [
+      "view",
+      "up",
+      "navBack",
+      "navFwd",
+      "addr",
+      "search",
+      "splitH",
+      "splitV",
+      "swap",
+      "zoomPane",
+    ];
     expect(
       BUILTIN_FNS.filter((x) => !x.supportsSel && !x.supportsBlank).map((x) => x.key),
     ).toEqual(TOOLBAR_ONLY);
@@ -255,6 +269,9 @@ describe("出厂菜单布局（defaultMenuEntries）", () => {
     expect(builtinToolbarEntry("addr").area).toBe("blank");
     expect(builtinToolbarEntry("copyPath").area).toBe("blank");
     expect(builtinToolbarEntry("openTerminal").area).toBe("blank");
+    // 后退/前进（2026-12-14 入库）：文件夹作用域恒可用（无选中语义）
+    expect(builtinToolbarEntry("navBack").area).toBe("blank");
+    expect(builtinToolbarEntry("navFwd").area).toBe("blank");
     expect(builtinToolbarEntry("pdfMerge").area).toBe("sel");
     expect(builtinToolbarEntry("pdfMerge").cond).toMatchObject({
       target: "file",

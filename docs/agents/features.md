@@ -295,6 +295,10 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 
 **瞬态行轮询保鲜（2026-12-11 二十三轮，用户问「占用锁定可以在检测到文件关闭之后主动刷新消失吗」；同日用户实测「关闭文件之后金锁大概 5 秒才消失」当场收紧）**：关闭文件句柄**不产生任何目录事件**（watch 链路收不到，~$ 锁文件增删是 Office 特例），提供商上传完成（Pending 认领消失）更是零本地事件——Explorer 的新鲜度来自提供商进程主动 `SHChangeNotify`（私有内部通知），x-dir 等价通道 = **FileList 对可见瞬态行 800ms 稳态轮询双通道复探**：瞬态集 = 可见行中 `occupied === true`（占用锁定）∨ `states` 非空（提供商认领瞬态，Pending/Syncing 等；UpToDate 是 Skip 不入集），集合非空才起 interval、为空零开销、窗口隐藏跳过、换目录即弃补丁。占用通道走新命令 `probe_occupied`（`{path, isDir}[] → {path, occupied}[]`，复用 `fs::cloud::probe_occupied` 的 DELETE+全共享 CreateFileW 微秒级探测，spawn_blocking 与 list_dir enrich 同款）；认领通道走既有 `revalidateBadges` 强制重问（IsMemberOf 毫秒级，overlays store 自更新）。复探结果回写 `occPatch` 本地补丁表（**只留偏差**：探测值回落 attrs 原值即删键，无变化不 setState 不重渲染），渲染处 occupied 读补丁覆盖值——文件关闭后占用锁一拍内消失、坚果云 Pending 金锁随上传完成的重问消失，免手动刷新。**5s 体感两病根（实绩）**：①首版 effect 依赖 `transient` 对象身份（useMemo 产物），occPatch/角标每更新一次 interval 销毁重建、倒计时归零，关闭瞬间的连锁更新把 2s 拍距拉到 4s+——节拍必须只随「有无瞬态行」布尔启停，数据更新走 `transientRef`/`occPatchRef` 不触碰计时器；②setState updater 是渲染期才执行，回调内读不到最新补丁——补丁用 ref 同步结转 + 整值 setState。另:占用翻 false = 文件刚关，对释放路径**立即重问认领**（无需上传的 Pending 当拍撤锁）。残差 = 坚果云自身探测关闭+完成上传的时长（Explorer 对同一文件同款等待，不可压缩）。零新增 token、零新增依赖。
 
+### 2.14 加载骨架屏与双击空白返回上级（2026-12-14 界面友好度批）
+
+- **加载骨架屏（np-list-skel/np-skl-*，shimmer 单源 index.css）**：换目录/过滤/搜索在途的窗口期占位取代纯文本「正在加载…」——分支置于空态之前（顺带修复搜索在途被下方「没有匹配的结果」抢先的旧闪态），`!loaded && count === 0 && 非此电脑/回收站` 触发；首页到达即让位（软刷新不清 `loaded`，不闪骨架）。**固定条数纯静态占位 DOM**（SKEL_ROWS 14 / SKEL_CELLS 18，不落数据——性能铁律不破）；形态随视图三档（details 图标+名称+双元信息条 / list 三列名称条 / grid DENSITY.cellWGrid×rowHGrid 单元），槽位宽度类三档 + 偶数行收缩（纯 CSS，禁 JSX 裸值）。shimmer = 加载指示（§4.12 功能性指示口径，进度扫光同族），循环周期 1.4s 非过渡时长；`prefers-reduced-motion` 下静止呈现。
+- **双击空白处返回上级（TC/OneCommander 惯例）**：np-rows 容器 `onDoubleClick` 收口——`closest(".np-row")` 行上双击 = 打开（行内处理器自理，这里天然只收空白）；守卫 = 此电脑/回收站（无上级语义）、搜索/过滤态（视图态导航丢上下文）、加载失败（空态逃生口承担）、`pendingNew`/`editing`（新建合成行与行内改名进行中不抢——框选起手让位改名的同口径）；动作走 `panes.up`（历史补种语义同 Backspace/Alt+↑）。
 
 ## 3. 右键菜单与定制
 
@@ -329,8 +333,8 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 
 **组件与模块**：`BUILTIN_FNS` 统一注册表 + `settings.toolbarEntries`（load 迁移旧 paneTools + `ensureToolbarAddr` 归一化）+ Pane 目录驱动渲染。
 
-- **全部内置功能均可入工具栏，无能力位**（窗格工具 up/view/addr/search/splitH/splitV/swap 仅工具栏；其余菜单+工具栏两面共享）。
-- 默认布局 = 定版 8 键（2026-11-12 现用方案收编：上一级/新建文件夹/刷新/地址框/复制路径/搜索当前文件夹/横向分裂/纵向分裂；初版 addFavorite/openTerminal 移除，功能库入口可拖入）。
+- **全部内置功能均可入工具栏，无能力位**（窗格工具 up/navBack/navFwd/view/addr/search/splitH/splitV/swap/zoomPane 仅工具栏；其余菜单+工具栏两面共享。navBack/navFwd = 2026-12-14 界面友好度批入库的标签历史后退/前进——2026-10-11 精简决策撤掉默认按钮，但注册表无条目 = 想拖回工具栏都拖不了；入库后定制页可拖入，Pane runTool 原生执行 `panes.back/forward`，无历史可退/进时按 `historyIndex` 实时置灰，键帽 Alt+←/→ 与 `shortcuts.ts` nav-back-fwd 同源）。
+- 默认布局 = 定版 8 键（2026-11-12 现用方案收编：上一级/新建文件夹/刷新/地址框/复制路径/搜索当前文件夹/横向分裂/纵向分裂；初版 addFavorite/openTerminal 移除，功能库入口可拖入；navBack/navFwd 不入默认布局，精简默认不变、可定制的上限补齐）。
 - 条目默认作用域：文件夹作用域键 =「当前文件夹」恒可用，其余 =「依赖选中项」+ 注册表默认条件；**条件判定 = 当前窗格选中项完整判定**（`entryVisible`，未满足置灰 `.np-tool-off`）。
 - 编辑条带模拟窗格导航栏 np-nav（图标+标题文本按钮 + 地址框占位同排，左缘竖线 = 插入指示）；点击条目弹条件编辑浮层、拖入启用/排序、拖出卡片移除；**投放区 = 整张工具栏卡**（分割线拖入红染弹回）。
 - **地址框 = 固定条目**（`builtin:addr`，不可移除/清空、可排序，`ensureToolbarAddr` 保证常驻第 4 位）。
@@ -753,6 +757,20 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 - **上报口径（契约 §2/§7）**：每日一次（UTC 日期桶 = 服务端同口径，与 stats::today_str 本地时区刻意不同）、启动延迟 15s 错峰、5s 超时失败静默不重试（成功才 RMW 写 `telemetryLastDay`，失败下次启动自然重试）；字段仅 `installId`/`appVersion`（CARGO_PKG_VERSION）/`os`（std::env::consts::OS），无任何路径与隐私数据。
 - **写权分界**：`telemetryId`/`telemetryLastDay` = Rust 独有写权（PATCH_OWNED_KEYS 防前端整对象保存回滚，安装 ID 落不了盘则不发送防每次启动换 ID 污染统计）；`telemetryEnabled` 归前端（对话框/设置页写入）。接口验证七项全过（204/400×3/405/404/未知字段兼容）+ 限流护栏实测（单 IP 每秒 >2 即 429）。
 - **依赖合规**：reqwest（blocking + rustls-no-provider）与 uuid（v4）均 MIT/Apache-2.0 且已在依赖树（TLS 组合镜像 tauri-plugin-updater：rustls 0.23 ring provider 进程级幂等安装——reqwest 0.13 的 `rustls` 特性默认绑 aws-lc-sys 需 cmake/NASM 构建不采用；Cargo.lock 零新增 crate，opensource.md §3.2 台账已录）；CSS 仅新增 `.np-welcome-tel` 布局块，披露清单复用 `np-dialog-note`，零新 token。
+
+### 12.13 快捷键速查浮层（2026-12-14 界面友好度批）
+
+**组件与模块**：`components/ShortcutSheet.tsx`（App 常驻挂载，`useUi.shortcutsOpen` 驱动）+ `lib/keyboard.ts` 路由。
+
+- **数据同源**：渲染 `lib/shortcuts.ts` SHORTCUT_GROUPS 全量（与设置 → 快捷键页同一清单，键帽 np-kbds/np-kbd 同款结构）——清单单一来源，改一处两处同步；新增快捷键仍走「先改清单再实现」既有铁律。
+- **触发**：Ctrl+/ 呼出（清单 id `shortcuts-sheet`，scope global）、再按关闭、Esc 关闭、点空白遮罩关闭；路由在模态守卫**之前**（浮层开着时守卫拦下其余全局键不路由背后列表，开关本身穿透），但呼出尊重其余模态——对话框/整页/菜单/功能库面板在场不呼出（浮层 z 落契约 90 档低于对话框 100，开在下面不可见）。keyboard.test.ts 用例锁定（开关/守卫互斥/Esc）。
+- **层级与玻璃**：z 90（功能库面板同档，ui-standards §4.7 浮层层级契约）；glasswin 下卡片入强霜浮层家族（index.css 家族规则 + frostFamily.test.ts 名单锁定），普通模式 surface 实底 + pop-ring 环；进场动画复用 np-drop-panel-in keyframes（时长 token，动效统一守卫双清单已收录）。
+- **双列布局**（columns: 2，组 break-inside: avoid），标题行带 Ctrl+/ 与 Esc 键帽提示。
+
+### 12.14 字体族预设（2026-12-14 界面友好度批，设置 → 外观）
+
+- **预设四档 + 系统默认**（`lib/fonts.ts` FONT_PRESETS）：系统默认 / 微软雅黑 / Segoe UI / 思源黑体 / 宋体——中文用户对字体观感差异敏感的高频诉求；不做任意字体名输入（白名单外字体未安装时静默回落，暴露输入框只会制造「选了没反应」的困惑）。
+- **下发链同 accent 预设口径**：`settings.fontFace`（default = 不覆盖）→ `applyFontFace` 内联写 `--np-font-face-user` → index.css body font-family `var()` 回退链消费（default.stack 与 CSS 字面量同源，改一处必须改另一处）——全界面文字含 Blueprint 控件（继承 body）即时联动，首帧无跳变。load 脏档守卫回落 default；`toPlain` 持久化；settingsSearch 索引「字体族」；预设标签 i18n EN 收录。零新增 CSS token（复用 accent 用户变量回退链模式）。
 
 ## 13. 横切改造记录（跨功能域批量改造，按时间倒序）
 

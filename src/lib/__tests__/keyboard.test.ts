@@ -29,6 +29,7 @@ vi.mock("../../stores/ui", async () => {
     globalSearch: boolean;
     menuPage: boolean;
     calendarOpen: boolean;
+    shortcutsOpen: boolean;
     swapFrom: string | null;
     zoomPaneId: string | null;
     typeAhead: { buf: string; hit: string | null } | null;
@@ -38,6 +39,8 @@ vi.mock("../../stores/ui", async () => {
     openMenuPage(): void;
     closeMenuPage(): void;
     closeCalendar(): void;
+    openShortcuts(): void;
+    closeShortcuts(): void;
     cancelSwap(): void;
     closeZoomPane(): void;
     toggleZoomPane(paneId: string): void;
@@ -51,6 +54,7 @@ vi.mock("../../stores/ui", async () => {
     globalSearch: false,
     menuPage: false,
     calendarOpen: false,
+    shortcutsOpen: false,
     swapFrom: null,
     zoomPaneId: null,
     typeAhead: null,
@@ -61,6 +65,8 @@ vi.mock("../../stores/ui", async () => {
     openMenuPage: () => set({ menuPage: true, globalSearch: false }),
     closeMenuPage: () => set({ menuPage: false }),
     closeCalendar: () => set({ calendarOpen: false }),
+    openShortcuts: () => set({ shortcutsOpen: true }),
+    closeShortcuts: () => set({ shortcutsOpen: false }),
     cancelSwap: () => set({ swapFrom: null }),
     closeZoomPane: () => set({ zoomPaneId: null }),
     toggleZoomPane: (paneId) =>
@@ -180,6 +186,7 @@ beforeEach(() => {
     dialogResolve: null,
     menu: null,
     globalSearch: false,
+    shortcutsOpen: false,
     swapFrom: null,
   });
   usePreview.setState({ queue: [], index: 0 });
@@ -200,6 +207,26 @@ describe("全局守卫", () => {
     expect(fire({ key: "Escape" }).prevented).toBe(true);
     expect(useUi.getState().menu).toBeNull();
     covered.add("menu-close");
+  });
+
+  it("shortcuts-sheet：Ctrl+/ 呼出速查浮层，再按 / Esc 关闭；其余模态在场不呼出", () => {
+    expect(fire({ key: "/", ctrl: true }).prevented).toBe(true);
+    expect(useUi.getState().shortcutsOpen).toBe(true);
+    // 再按 = 关闭（开关在模态守卫之前，浮层开着也能穿透）
+    expect(fire({ key: "/", ctrl: true }).prevented).toBe(true);
+    expect(useUi.getState().shortcutsOpen).toBe(false);
+    fire({ key: "/", ctrl: true });
+    expect(useUi.getState().shortcutsOpen).toBe(true);
+    // 浮层开着时其余全局键被模态守卫拦下，不路由到背后列表
+    expect(fire({ key: "t", ctrl: true }).prevented).toBe(false);
+    expect(h.onNewFolder).not.toHaveBeenCalled();
+    expect(fire({ key: "Escape" }).prevented).toBe(true);
+    expect(useUi.getState().shortcutsOpen).toBe(false);
+    // 对话框在场不呼出：浮层 z 落契约 90 档低于对话框，开在下面不可见
+    useUi.setState({ dialog: { type: "alert", message: "x" } });
+    expect(fire({ key: "/", ctrl: true }).prevented).toBe(false);
+    expect(useUi.getState().shortcutsOpen).toBe(false);
+    covered.add("shortcuts-sheet");
   });
 
   it("menu-page-close：右键菜单页打开时 Esc 关闭；输入框内先失焦", () => {

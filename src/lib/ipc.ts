@@ -589,6 +589,10 @@ export interface Settings {
    *  经 --np-font-scale 根变量只缩放文字 token（--np-font-ui/sm），不放大
    *  窗口与控件（区别于界面缩放的等比全局放大） */
   fontUi: number;
+  /** 字体族预设（2026-12-14 界面友好度批）：id = lib/fonts FONT_PRESETS 成员；
+   *  default = 不覆盖（index.css body 回退链字面量），其余经 applyFontFace
+   *  内联下发 --np-font-face-user。脏档回落 default */
+  fontFace: string;
   /** 收藏分组注册表（2026-12-08 方案 D3）：分组名清单（顺序 = 展示序，命名
    *  分组节头按此渲染）；条目的 group 字段引用此处名称，空分组可存在 */
   favGroups: string[];
@@ -910,6 +914,9 @@ export const DEFAULT_SETTINGS: Settings = {
   // 正文字号默认 13px（2026-12-08「只放大字体」）：与 index.css --np-font-ui
   // 基准值同源，改默认必须两处同改
   fontUi: 13,
+  // 字体族默认 = 系统默认（2026-12-14 界面友好度批）：不内联覆写，body 走
+  // index.css 回退链字面量（lib/fonts DEFAULT_FONT_ID 同源）
+  fontFace: "default",
   pinnedFiles: [],
   // 收藏分组默认空（2026-12-08 方案 D3：卡头「新增分组」钮创建）
   favGroups: [],

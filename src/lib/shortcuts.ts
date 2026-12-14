@@ -37,6 +37,14 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         label: "界面缩放：放大 / 缩小 / 重置 100%",
         scope: "global",
       },
+      {
+        // 快捷键速查浮层（2026-12-14 界面友好度批）：设置 → 快捷键页同一份
+        // 清单渲染为随时可呼出的浮层——只躺在设置页里的清单等于没有清单
+        id: "shortcuts-sheet",
+        keys: ["Ctrl+/"],
+        label: "快捷键速查浮层（再按 Ctrl+/ 或 Esc 关闭）",
+        scope: "global",
+      },
       { id: "menu-close", keys: ["Esc"], label: "关闭右键菜单", scope: "global" },
       {
         id: "menu-page-close",

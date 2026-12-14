@@ -143,6 +143,34 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
+  // ── 快捷键速查浮层（2026-12-14 界面友好度批，清单 id shortcuts-sheet）：
+  //    Ctrl+/ 呼出、再按关闭；Esc 关闭。置于模态守卫之前——浮层开着时守卫
+  //    拦截其余全局键（不路由到背后列表），但开关本身要能穿透。呼出仍尊重
+  //    其余模态（对话框/整页/菜单/功能库面板在场时不呼出）：浮层 z 落契约
+  //    90 档低于对话框 100，开在对话框下面等于不可见，不如不开 ──
+  const sheetUi = useUi.getState();
+  if (
+    ctrl0 &&
+    !e.altKey &&
+    !e.shiftKey &&
+    k0 === "/" &&
+    !sheetUi.dialog &&
+    !sheetUi.globalSearch &&
+    !sheetUi.menu &&
+    !sheetUi.menuPage &&
+    !sheetUi.palette &&
+    !sheetUi.calendarOpen &&
+    !sheetUi.statsOpen
+  ) {
+    sheetUi.shortcutsOpen ? sheetUi.closeShortcuts() : sheetUi.openShortcuts();
+    e.preventDefault();
+    return;
+  }
+  if (k0 === "Escape" && sheetUi.shortcutsOpen) {
+    sheetUi.closeShortcuts();
+    e.preventDefault();
+    return;
+  }
   // 独立页（右键菜单编辑页 / 全盘搜索页 / 工作日历页，占满顶栏以下整区）：Esc 关闭；
   // 输入框内先失焦（菜单页/日历页语义）/ 由页面自带 onKeyDown 关闭（搜索页两处
   // 输入框均 stopPropagation，不落到这里）。设置已是浮窗 Dialog，Esc 由 Blueprint 处理。
@@ -182,6 +210,7 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     ui.menu ||
     ui.menuPage ||
     ui.palette ||
+    ui.shortcutsOpen ||
     ui.calendarOpen ||
     ui.statsOpen
   )

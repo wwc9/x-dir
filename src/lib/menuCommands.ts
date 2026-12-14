@@ -5,7 +5,9 @@
 import {
   Archive,
   ArchiveRestore,
+  ArrowLeft,
   ArrowLeftRight,
+  ArrowRight,
   ArrowRightToLine,
   ArrowUp,
   Bookmark,
@@ -165,6 +167,11 @@ export const BUILTIN_FNS: BuiltinFn[] = [
   // 无选中语义，supportsSel/Blank 双 false 使其不可拖入右键菜单；
   // 工具栏条目默认「当前文件夹」恒可用（见 builtinToolbarEntry 的作用域区分）
   { key: "up", label: "上一级", desc: "回到上一级目录", group: "窗格", icon: ArrowUp, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
+  // 后退/前进（2026-12-14 界面友好度批）：标签历史导航入库为窗格工具——
+  // 2026-10-11 工具栏精简决策撤掉了默认按钮，但注册表无条目 = 用户想加回来
+  // 都加不了；入库后可在定制页拖入工具栏（执行器在 Pane runTool）
+  { key: "navBack", label: "后退", desc: "退回本标签上一个目录（Alt+← 同效）", group: "窗格", icon: ArrowLeft, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
+  { key: "navFwd", label: "前进", desc: "前进到本标签下一个目录（Alt+→ 同效）", group: "窗格", icon: ArrowRight, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   { key: "addr", label: "地址框", desc: "显示地址栏（固定条目）", group: "窗格", icon: PanelTop, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   { key: "search", label: "搜索当前文件夹", desc: "在当前文件夹范围内搜索", group: "窗格", icon: Search, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
   { key: "splitH", label: "横向分裂", desc: "横向分裂出新窗格", group: "窗格", icon: Columns2, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
@@ -297,6 +304,8 @@ export const TOOLBAR_DEFAULT_KEYS = [
  *  布局的功能拖入工具栏时作用域判定不变 */
 const TOOLBAR_FOLDER_KEYS = new Set<string>([
   "up",
+  "navBack",
+  "navFwd",
   "view",
   "addr",
   "search",

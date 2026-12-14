@@ -2322,6 +2322,23 @@ export const EN: Record<string, string> = {
   "运行失败：{e}": "Run failed: {e}",
   // ── 2026-12-08 用户需求批：字号 / 置顶 / 收藏夹卡 / 方案条带 / 窗格放大 ──
   "字体大小": "Font size",
+  // ── 2026-12-14 界面友好度批：字体族 / 快捷键速查浮层 / 后退前进入库 ──
+  "字体族": "Font family",
+  "界面字体预设，切换即时生效；未安装的字体自动回落系统默认":
+    "Interface font preset; applies instantly. Missing fonts fall back to the system default",
+  "系统默认": "System default",
+  "微软雅黑": "Microsoft YaHei",
+  "Segoe UI": "Segoe UI",
+  "思源黑体": "Source Han Sans",
+  "宋体": "SimSun",
+  "快捷键速查": "Keyboard Shortcuts",
+  "快捷键速查浮层（再按 Ctrl+/ 或 Esc 关闭）": "Shortcut cheat sheet (press Ctrl+/ again or Esc to close)",
+  "呼出 / 关闭": "Open / Close",
+  "关闭速查": "Close cheat sheet",
+  "后退": "Back",
+  "前进": "Forward",
+  "退回本标签上一个目录（Alt+← 同效）": "Go back to the previous folder in this tab (same as Alt+←)",
+  "前进到本标签下一个目录（Alt+→ 同效）": "Go forward to the next folder in this tab (same as Alt+→)",
   "只放大界面文字（11–18，默认 13），窗口与控件尺寸不变；留空或非法值回落 13":
     "Scales interface text only (11–18, default 13) while window and control sizes stay unchanged; empty or invalid input falls back to 13",
   "正文字号（px）": "Body font size (px)",

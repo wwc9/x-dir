@@ -39,6 +39,7 @@ import { AboutDialog } from "./components/AboutDialog";
 import { WelcomeDialog } from "./components/WelcomeDialog";
 import { ContextMenu } from "./components/ContextMenu";
 import { CommandPalette } from "./components/CommandPalette";
+import { ShortcutSheet } from "./components/ShortcutSheet";
 import { DialogHost } from "./components/DialogHost";
 import { GlobalSearchPage } from "./components/GlobalSearch";
 import { LayoutView } from "./components/LayoutView";
@@ -454,6 +455,8 @@ export default function App() {
       <ContextMenu />
       {/* 功能库快速命令面板（2026-11-11 方案 C）：右键菜单「功能库…」唤起，常驻挂载 */}
       <CommandPalette />
+      {/* 快捷键速查浮层（2026-12-14 友好度批）：Ctrl+/ 唤起，常驻挂载（同 90 档浮层契约） */}
+      <ShortcutSheet />
       {benchMode && <BenchFps />}
     </div>
   );

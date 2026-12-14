@@ -138,6 +138,8 @@ const NAV_HIDE_AT: Record<string, number> = {
  *  selectAll=Ctrl+A / preview=Space / copyToPane·moveToPane=Ctrl+Shift+C/X */
 const TOOL_KBD: Record<string, string> = {
   up: "Backspace",
+  navBack: "Alt+←",
+  navFwd: "Alt+→",
   newFolder: "Ctrl+Shift+N",
   search: "Ctrl+F",
   refresh: "F5",
@@ -446,6 +448,8 @@ export function Pane({ pane }: { pane: PaneNode }) {
   /** 窗格原生执行的功能键（其余内置功能走 FileList 菜单执行器，按选中项执行） */
   const NATIVE_TOOL_KEYS = new Set([
     "up",
+    "navBack",
+    "navFwd",
     "newFolder",
     "refresh",
     "search",
@@ -465,7 +469,16 @@ export function Pane({ pane }: { pane: PaneNode }) {
       key === "copyPath" ||
       key === "addFavorite" ||
       key === "openTerminal";
-    return (needsPath && path === THIS_PC) || (key === "up" && path.length <= 3);
+    if (needsPath && path === THIS_PC) return true;
+    if (key === "up" && path.length <= 3) return true;
+    // 后退/前进（2026-12-14 入库的窗格工具）：无历史可退/可进时置灰——
+    // ui 随 panes store 订阅（history/historyIndex 变化即重渲染）
+    if (key === "navBack") return (ui?.historyIndex ?? 0) <= 0;
+    if (key === "navFwd") {
+      const hist = ui?.history.length ?? 0;
+      return hist <= (ui?.historyIndex ?? 0) + 1;
+    }
+    return false;
   };
   /** 功能库面板（2026-11-12 builtin:palette 入库）：工具栏入口按按钮锚位直开，
    *  不走 FileList 执行器（其锚位语义是右键菜单落点） */
@@ -482,6 +495,13 @@ export function Pane({ pane }: { pane: PaneNode }) {
         break;
       case "up":
         usePanes.getState().up(tabId);
+        break;
+      case "navBack":
+        // 后退/前进（2026-12-14 入库窗格工具）：与 Alt+←/→ 同源同语义
+        usePanes.getState().back(tabId);
+        break;
+      case "navFwd":
+        usePanes.getState().forward(tabId);
         break;
       case "newFolder":
         // Explorer 式（2026-11-11 用户定案）：乐观插入合成行立即上屏 + 行内

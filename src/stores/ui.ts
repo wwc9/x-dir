@@ -192,6 +192,10 @@ interface UiStore {
    *  唤起，吸附右键菜单锚位；tabId+sel = 右键现场（触发窗格标签 + 选中条目），
    *  执行时经 listRegistry.builtinMenuItem 随功能传入 */
   palette: { x: number; y: number; tabId: string; sel: FileEntry[] } | null;
+  /** 快捷键速查浮层（2026-12-14 界面友好度批）：Ctrl+/ 呼出、Esc/点空白关闭；
+   *  数据 = lib/shortcuts SHORTCUT_GROUPS 与设置 → 快捷键页同源。层级落
+   *  浮层契约 90 档（与功能库面板同档），模态守卫互斥见 keyboard.ts */
+  shortcutsOpen: boolean;
   /** 全盘搜索面板（Everything 式，Ctrl+Shift+F / 顶栏按钮唤起） */
   globalSearch: boolean;
   /** 设置浮窗（Dialog，2026-10-14 回归浮窗样式）：null = 关闭；非空 = 当前分类 id */
@@ -257,6 +261,8 @@ interface UiStore {
   /** 唤起功能库面板（同时收起右键菜单——面板吸附其锚位） */
   openPalette(pos: { x: number; y: number; tabId: string; sel: FileEntry[] }): void;
   closePalette(): void;
+  openShortcuts(): void;
+  closeShortcuts(): void;
   openGlobalSearch(): void;
   closeGlobalSearch(): void;
   /** 退出全部整页（全盘搜索/定制互斥）：顶栏主界面类按钮先回主界面再执行动作 */
@@ -286,6 +292,7 @@ export const useUi = create<UiStore>()((set, get) => ({
   dialogResolve: null,
   menu: null,
   palette: null,
+  shortcutsOpen: false,
   globalSearch: false,
   settingsTab: null,
   menuPage: false,
@@ -368,6 +375,14 @@ export const useUi = create<UiStore>()((set, get) => ({
 
   closePalette() {
     set({ palette: null });
+  },
+
+  openShortcuts() {
+    set({ shortcutsOpen: true });
+  },
+
+  closeShortcuts() {
+    set({ shortcutsOpen: false });
   },
 
   openGlobalSearch() {
