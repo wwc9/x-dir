@@ -758,7 +758,6 @@ html.glasswin.bp6-dark .np-schemestrip {
    双重霜。弹窗已升级染色极光玻璃（下方独立规则），不再共用本段。
    ⚠ 家族成员资格由 frostFamily.test.ts 锁定（新浮层必须入族） */
 html.glasswin .bp6-menu,
-html.glasswin .np-tip,
 html.glasswin .np-sugg,
 html.glasswin .np-cal-jump,
 html.glasswin .np-cal-hits,
@@ -780,6 +779,18 @@ html.glasswin .np-bench-fps {
      参数低于 ~15 时浮层仍 8 */
   -webkit-backdrop-filter: blur(max(calc(var(--np-glass-pop-blur, 20px) * 0.55), 8px)) saturate(1.4);
   backdrop-filter: blur(max(calc(var(--np-glass-pop-blur, 20px) * 0.55), 8px)) saturate(1.4);
+}
+/* 悬浮提示轻霜专项（2026-12-14 用户反馈「悬浮收藏条目时，模糊的宽度太大」定档）：
+   小尺寸瞬态气泡的糊面宽度比菜单档（0.55 → 11px）更收敛——0.3 比例
+   （默认 20 → 6px）+ 4px 下限。仍入强霜家族（半透明面有 blur：背景文字呈
+   柔化短尾而非锐利穿透，穿透病口径不破；下限低于家族 8px 档属气泡专项
+   收敛，已补记 ui-standards §4.10）。家族成员资格由 frostFamily.test.ts 锁定 */
+html.glasswin .np-tip {
+  background: var(--np-surface-glass-strong);
+  border-color: var(--np-glass-ring);
+  box-shadow: var(--np-glass-shadow);
+  -webkit-backdrop-filter: blur(max(calc(var(--np-glass-pop-blur, 20px) * 0.3), 4px)) saturate(1.4);
+  backdrop-filter: blur(max(calc(var(--np-glass-pop-blur, 20px) * 0.3), 4px)) saturate(1.4);
 }
 /* ⚠ Blueprint Popover 霜面载体 = transition 容器（2026-12-09 用户报告日历快速
    添加分类下拉无磨玻璃）：popper 定位 transform 内联在 .bp6-popover-transition-
