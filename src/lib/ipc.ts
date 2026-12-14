@@ -395,6 +395,14 @@ export interface CloudRootInfo {
   custom: boolean;
 }
 
+/** 系统字体族（Rust commands/fonts.rs SysFont 镜像，DirectWrite 枚举）：
+ *  name = CSS font-family 直用家族名（en 名优先，跨 UI 语言稳定）；
+ *  display = 界面展示名（zh 本地化名优先，如「微软雅黑」） */
+export interface SysFont {
+  name: string;
+  display: string;
+}
+
 /** 云占位项 pin 批量回执（Rust commands/files.rs CloudPinOutcome 镜像）：
  *  pinned = 本次设置方向；ok = 成功数；failed = 失败项「文件名：原因」 */
 export interface CloudPinOutcome {
@@ -589,9 +597,10 @@ export interface Settings {
    *  经 --np-font-scale 根变量只缩放文字 token（--np-font-ui/sm），不放大
    *  窗口与控件（区别于界面缩放的等比全局放大） */
   fontUi: number;
-  /** 字体族预设（2026-12-14 界面友好度批）：id = lib/fonts FONT_PRESETS 成员；
-   *  default = 不覆盖（index.css body 回退链字面量），其余经 applyFontFace
-   *  内联下发 --np-font-face-user。脏档回落 default */
+  /** 字体族（2026-12-14 界面友好度批）：值 = "default"（不覆盖，body 走
+   *  index.css 回退链字面量）或字体家族名（DirectWrite 枚举的系统已装
+   *  字体 name；经 applyFontFace 内联下发 --np-font-face-user）。旧五档
+   *  预设 id（yahei/simsun 等）由 lib/fonts sanitizeFontFace 迁移为家族名 */
   fontFace: string;
   /** 收藏分组注册表（2026-12-08 方案 D3）：分组名清单（顺序 = 展示序，命名
    *  分组节头按此渲染）；条目的 group 字段引用此处名称，空分组可存在 */
@@ -1544,6 +1553,8 @@ export const api = {
    *  提供商状态文案+图标，非同步根 = null（Rust 15s TTL 缓存） */
   getSyncRootStatus: (path: string) =>
     cmd<SyncRootStatus | null>("get_sync_root_status", { path }),
+  /** 系统已装字体全量家族（DirectWrite；字体设置选择器数据源，会话级缓存在前端） */
+  listSystemFonts: () => cmd<SysFont[]>("list_system_fonts", {}),
   /** paths + 呼出点（自定义菜单锚位，CSS 像素）：系统二级菜单锚定最初右键位置 */
   showContextMenu: (paths: string[], x?: number, y?: number) =>
     cmd<void>("show_context_menu", { paths, x, y }),

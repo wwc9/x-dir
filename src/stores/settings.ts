@@ -24,7 +24,7 @@ export const TAG_COLORS: { key: TagColor; label: string }[] = [
   { key: "purple", label: "紫" },
 ];
 import { ACCENT_PRESETS, DEFAULT_ACCENT_ID, resolveAccent } from "../lib/accent";
-import { DEFAULT_FONT_ID, FONT_PRESETS, resolveFont } from "../lib/fonts";
+import { buildFontStack, isDefaultFontFace, sanitizeFontFace } from "../lib/fonts";
 import {
   clampGsPreviewW,
   clampPvDockW,
@@ -460,14 +460,15 @@ export function applyFontScale(fontUi: number) {
   else root.setProperty("--np-font-scale", String(fontUi / FONT_UI.def));
 }
 
-/** 字体族预设下发（2026-12-14 界面友好度批，外观 tab）：内联写
- *  --np-font-face-user，index.css body 的 font-family 走 var() 回退链消费，
- *  全界面文字（含 Blueprint 控件，皆继承 body）联动；default = 移除覆盖
- *  回落回退链字面量（首帧无跳变，同 applyAccent 口径） */
-export function applyFontFace(id: string) {
+/** 字体族下发（2026-12-14 界面友好度批，外观 tab；同日增强为系统已装字体
+ *  全量可选）：内联写 --np-font-face-user，index.css body 的 font-family 走
+ *  var() 回退链消费，全界面文字（含 Blueprint 控件，皆继承 body）联动；
+ *  default = 移除覆盖回落回退链字面量（首帧无跳变，同 applyAccent 口径）。
+ *  值 = 家族名（fonts.buildFontStack 构栈：雅黑 CJK 兜底 + 系统兜底） */
+export function applyFontFace(fontFace: string) {
   const root = document.documentElement.style;
-  if (id === DEFAULT_FONT_ID) root.removeProperty("--np-font-face-user");
-  else root.setProperty("--np-font-face-user", resolveFont(id).stack);
+  if (isDefaultFontFace(fontFace)) root.removeProperty("--np-font-face-user");
+  else root.setProperty("--np-font-face-user", buildFontStack(fontFace));
 }
 
 /** 强调色预设下发（2026-11-25 外观 tab）：内联写 --np-accent-user（浅色块
@@ -664,12 +665,8 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       !ACCENT_PRESETS.some((p) => p.id === merged.accent)
     )
       merged.accent = DEFAULT_ACCENT_ID;
-    // 字体族预设（2026-12-14）：未知 id 回落系统默认（同 accent 口径）
-    if (
-      typeof merged.fontFace !== "string" ||
-      !FONT_PRESETS.some((p) => p.id === merged.fontFace)
-    )
-      merged.fontFace = DEFAULT_FONT_ID;
+    // 字体族（2026-12-14）：旧预设 id 迁移为家族名，空/非法回落系统默认
+    merged.fontFace = sanitizeFontFace(merged.fontFace);
     // 欢迎引导（2026-11-25）：非布尔脏档回落「未看过」
     if (typeof merged.welcomeSeen !== "boolean") merged.welcomeSeen = false;
     // 工具使用统计（2026-12-03）：开关脏档回落开；保留天数取白名单档（0 = 永久）

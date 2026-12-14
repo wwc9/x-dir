@@ -2324,13 +2324,19 @@ export const EN: Record<string, string> = {
   "字体大小": "Font size",
   // ── 2026-12-14 界面友好度批：字体族 / 快捷键速查浮层 / 后退前进入库 ──
   "字体族": "Font family",
-  "界面字体预设，切换即时生效；未安装的字体自动回落系统默认":
-    "Interface font preset; applies instantly. Missing fonts fall back to the system default",
   "系统默认": "System default",
   "微软雅黑": "Microsoft YaHei",
   "Segoe UI": "Segoe UI",
   "思源黑体": "Source Han Sans",
   "宋体": "SimSun",
+  "界面字体（含系统已装字体全量，可搜索预览）；未安装的字体自动回落系统默认":
+    "Interface font (all installed system fonts, searchable with live preview); missing fonts fall back to the system default",
+  "搜索字体…": "Search fonts…",
+  "常用": "Common",
+  "全部字体": "All fonts",
+  "正在读取系统字体…": "Reading system fonts…",
+  "没有匹配的字体": "No matching fonts",
+  "仅显示前 {n} 项，请继续输入筛选": "Showing first {n} results; keep typing to narrow down",
   "快捷键速查": "Keyboard Shortcuts",
   "快捷键速查浮层（再按 Ctrl+/ 或 Esc 关闭）": "Shortcut cheat sheet (press Ctrl+/ again or Esc to close)",
   "呼出 / 关闭": "Open / Close",

@@ -767,10 +767,12 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 - **层级与玻璃**：z 90（功能库面板同档，ui-standards §4.7 浮层层级契约）；glasswin 下卡片入强霜浮层家族（index.css 家族规则 + frostFamily.test.ts 名单锁定），普通模式 surface 实底 + pop-ring 环；进场动画复用 np-drop-panel-in keyframes（时长 token，动效统一守卫双清单已收录）。
 - **双列布局**（columns: 2，组 break-inside: avoid），标题行带 Ctrl+/ 与 Esc 键帽提示。
 
-### 12.14 字体族预设（2026-12-14 界面友好度批，设置 → 外观）
+### 12.14 字体族（2026-12-14 界面友好度批；同日增强「直接加载电脑已有字体」）
 
-- **预设四档 + 系统默认**（`lib/fonts.ts` FONT_PRESETS）：系统默认 / 微软雅黑 / Segoe UI / 思源黑体 / 宋体——中文用户对字体观感差异敏感的高频诉求；不做任意字体名输入（白名单外字体未安装时静默回落，暴露输入框只会制造「选了没反应」的困惑）。
-- **下发链同 accent 预设口径**：`settings.fontFace`（default = 不覆盖）→ `applyFontFace` 内联写 `--np-font-face-user` → index.css body font-family `var()` 回退链消费（default.stack 与 CSS 字面量同源，改一处必须改另一处）——全界面文字含 Blueprint 控件（继承 body）即时联动，首帧无跳变。load 脏档守卫回落 default；`toPlain` 持久化；settingsSearch 索引「字体族」；预设标签 i18n EN 收录。零新增 CSS token（复用 accent 用户变量回退链模式）。
+- **取值语义 = "default" 或家族名**（`lib/fonts.ts`）：`settings.fontFace` 存 `"default"`（不覆盖，body 走 index.css 回退链字面量）或 CSS font-family 直用的家族名（DirectWrite 枚举 `list_system_fonts` 的 name）；初版五档预设 id（yahei/simsun 等）经 `sanitizeFontFace` 迁移为家族名（LEGACY_FONT_IDS 表），未知值原样透传（未安装字体在 font-family 链静默回落系统默认——清洗不回改，避免「重启后选项丢失」体感），空/非法/仅引号回落 default、超长截断 80。
+- **下发链同 accent 预设口径**：`applyFontFace` 内联写 `--np-font-face-user` → index.css body font-family `var()` 回退链消费（default = CSS 字面量，首帧无跳变）——全界面文字含 Blueprint 控件（继承 body）即时联动。栈构造 `buildFontStack` = 所选字体主名 + "Microsoft YaHei"（CJK 兜底，纯 Latin 字体也能渲染中文）+ system-ui 兜底。
+- **数据源（Rust `commands/fonts.rs`）**：DirectWrite `GetSystemFontCollection` 全量家族（含每用户安装与 Store 分发字体，比注册表 Fonts 键口径全），每族两名——`name`（en 名优先，CSS 直用跨 UI 语言稳定）/ `display`（zh 本地化名优先，界面显示「微软雅黑」而非 English）；`prefer_name` 纯函数配 cargo test（zh 优先/en 回落/首项兜底/大小写不敏感）+ 真机探针（空集合环境自然跳过）。单族枚举失败静默跳过；按 display 排序。windows crate 加 `Win32_Graphics_DirectWrite` feature（同 crate 零新增依赖）。
+- **FontPicker（设置 → 外观「字体族」行）**：NpSelect 同款触发钮语言 + PopoverNext bottom-end 弹层（载体已入强霜家族，内容面自理）——搜索框（display/en 名大小写不敏感过滤）+ 滚动清单，**每项以自身字体渲染预览**（内联 font-family，选前见实际观感）；预设 + 系统默认保留为「常用」快选区，全量字体区单次渲染上限 200（超限截断引导继续输入）；清单数据前端会话级模块缓存（字体是静态安装集，多次开合不打 IPC）。
 
 ## 13. 横切改造记录（跨功能域批量改造，按时间倒序）
 

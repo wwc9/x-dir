@@ -12460,6 +12460,68 @@ html.nofx-anim .np-cheatsheet-card {
   width: 64%;
 }
 
+/* ── 字体族选择器（2026-12-14 界面友好度批「直接加载电脑已有字体」）：
+   PopoverNext 弹层（载体已入强霜家族）内的搜索 + 滚动清单；每项以自身
+   字体预览（np-font-item-face 内联 font-family），选中 Check + 淡染 ── */
+.np-fontpick {
+  width: 320px;
+}
+.np-fontpick-search {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--np-hairline);
+}
+.np-fontpick-search .bp6-input {
+  width: 100%;
+  height: var(--np-ctl-h);
+  min-height: var(--np-ctl-h);
+  line-height: var(--np-ctl-h);
+}
+.np-fontpick-list {
+  max-height: 320px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 4px 6px 6px;
+}
+.np-fontpick-gtitle {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  padding: 4px 6px 2px;
+}
+.np-fontpick-note {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  padding: 8px 6px;
+}
+.np-font-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--np-row-h);
+  padding: 2px 6px;
+  border-radius: var(--np-radius);
+  text-align: left;
+}
+.np-font-item:hover {
+  background: var(--np-hover);
+}
+.np-font-item.is-on {
+  background: var(--np-sel);
+}
+.np-font-item-face {
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.np-font-item-check {
+  flex: none;
+  color: var(--np-accent);
+}
+
 /* ── 上述进场动效统一守卫：性能模式与系统减弱动效一律禁用（!important
    压过 PreviewBody 行内重播样式）── */
 html.nofx-anim .np-island,

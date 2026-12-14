@@ -8,6 +8,7 @@ pub mod drive_watch;
 pub mod drives;
 pub mod files;
 pub mod filetools_cmds;
+pub mod fonts;
 pub mod hotkeys;
 pub mod icons;
 pub mod img_cmds;

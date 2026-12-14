@@ -86,7 +86,7 @@ import { HotkeyRecorder } from "./HotkeyRecorder";
 import { Seg } from "./ImgDialogs";
 import { PERF_TABLE, detectTier, type PerfTier } from "../lib/perf";
 import { ACCENT_PRESETS } from "../lib/accent";
-import { FONT_PRESETS } from "../lib/fonts";
+import { FontPicker } from "./FontPicker";
 import { searchSettings } from "../lib/settingsSearch";
 import { NpSelect } from "./NpSelect";
 import { GLASS_BGS, FONT_UI, TAG_COLORS, BACKUP_KEEP } from "../stores/settings";
@@ -523,15 +523,11 @@ export function SettingsPanel() {
                 <span className="np-fontsz-unit">px</span>
               </div>
             </SetRow>
-            {/* 字体族（2026-12-14 界面友好度批）：预设四档一键切界面字体——
-                雅黑/思源/宋体的观感差异是中文用户高频诉求；经 --np-font-face-user
-                内联覆写 body 回退链，全界面即时联动 */}
-            <SetRow label={t("字体族")} desc={t("界面字体预设，切换即时生效；未安装的字体自动回落系统默认")}>
-              <NpSelect
-                value={s.fontFace}
-                options={FONT_PRESETS.map((p) => ({ value: p.id, label: t(p.label) }))}
-                onChange={(id) => s.update({ fontFace: id })}
-              />
+            {/* 字体族（2026-12-14 界面友好度批；同日增强「直接加载电脑已有字体」）：
+                DirectWrite 枚举系统已装字体全量，可搜索 + 逐项自身字体预览，
+                预设保留为常用快选位；经 --np-font-face-user 内联覆写 body 回退链 */}
+            <SetRow label={t("字体族")} desc={t("界面字体（含系统已装字体全量，可搜索预览）；未安装的字体自动回落系统默认")}>
+              <FontPicker value={s.fontFace} onChange={(v) => s.update({ fontFace: v })} />
             </SetRow>
             <SetRow label={t("真实文件图标")} desc={t("提取文件关联的系统图标，替代内置线性图标")}>
               <Switch
