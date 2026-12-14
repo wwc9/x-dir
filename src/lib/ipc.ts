@@ -397,10 +397,12 @@ export interface CloudRootInfo {
 
 /** 系统字体族（Rust commands/fonts.rs SysFont 镜像，DirectWrite 枚举）：
  *  name = CSS font-family 直用家族名（en 名优先，跨 UI 语言稳定）；
- *  display = 界面展示名（zh 本地化名优先，如「微软雅黑」） */
+ *  display = 界面展示名（zh 本地化名优先，如「微软雅黑」）；
+ *  cjk = 是否支持中文（三汉字探针，含简体特有字——日韩字体排除） */
 export interface SysFont {
   name: string;
   display: string;
+  cjk: boolean;
 }
 
 /** 云占位项 pin 批量回执（Rust commands/files.rs CloudPinOutcome 镜像）：

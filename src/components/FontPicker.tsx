@@ -1,9 +1,11 @@
-// 字体族选择器（2026-12-14「直接加载电脑已有字体」）：数据 = DirectWrite
-// 枚举的系统已装字体全量（api.listSystemFonts，会话级模块缓存——字体是静态
-// 安装集），搜索框过滤（display/en 名大小写不敏感），每项以自身字体渲染
-// （选前见实际观感，Word/Files 同款）。预设四档 + 系统默认保留为「常用」
-// 快速选择位；触发钮与弹层骨架复用 NpSelect 同款语言（np-select 填充钮 +
-// PopoverNext bottom-end 弹层，弹层载体已入强霜家族，内容面无需自理）。
+// 字体族选择器（2026-12-14「直接加载电脑已有字体」；2026-12-15 用户需求
+// 「只要展示同时支持中英文的字体」收敛清单）：数据 = DirectWrite 枚举的
+// 系统已装字体（api.listSystemFonts，会话级模块缓存——字体是静态安装集），
+// 「支持中文的字体」区只列 cjk 命中族（三汉字探针含简体特有字，纯 Latin
+// 与纯日韩字体排除），搜索框过滤（display/en 名大小写不敏感），每项以自身
+// 字体渲染（选前见实际观感，Word/Files 同款）。预设四档 + 系统默认保留为
+// 「常用」快速选择位；触发钮与弹层骨架复用 NpSelect 同款语言（np-select
+// 填充钮 + PopoverNext bottom-end 弹层，弹层载体已入强霜家族）。
 import { useState } from "react";
 import { Button, PopoverNext } from "@blueprintjs/core";
 import { Check, ChevronDown } from "lucide-react";
@@ -48,8 +50,13 @@ export function FontPicker({
   };
 
   const q = query.trim().toLowerCase();
+  // 只列支持中文的字体（2026-12-15 用户需求「只要展示同时支持中英文的字体」）：
+  // cjk = Rust 端 HasCharacter 三汉字探针（含简体特有字，日韩字体排除）——
+  // CJK 字体必然含 Latin，命中即「中英双语」
   const hits = (fonts ?? []).filter(
-    (f) => !q || f.display.toLowerCase().includes(q) || f.name.toLowerCase().includes(q),
+    (f) =>
+      f.cjk &&
+      (!q || f.display.toLowerCase().includes(q) || f.name.toLowerCase().includes(q)),
   );
   const current =
     fonts?.find((f) => f.name === value)?.display ??
@@ -120,7 +127,7 @@ export function FontPicker({
                         (p.family ?? "default") === value,
                       ),
                     )}
-                    <div className="np-fontpick-gtitle">{t("全部字体")}</div>
+                    <div className="np-fontpick-gtitle">{t("支持中文的字体")}</div>
                   </>
                 )}
                 {hits.length === 0 && q ? (

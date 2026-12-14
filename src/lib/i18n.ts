@@ -2329,11 +2329,11 @@ export const EN: Record<string, string> = {
   "Segoe UI": "Segoe UI",
   "思源黑体": "Source Han Sans",
   "宋体": "SimSun",
-  "界面字体（含系统已装字体全量，可搜索预览）；未安装的字体自动回落系统默认":
-    "Interface font (all installed system fonts, searchable with live preview); missing fonts fall back to the system default",
+  "界面字体（系统已装、支持中文的字体，可搜索预览）；切换即时生效":
+    "Interface font (Chinese-capable system fonts, searchable with live preview); applies instantly",
   "搜索字体…": "Search fonts…",
   "常用": "Common",
-  "全部字体": "All fonts",
+  "支持中文的字体": "Fonts with Chinese support",
   "正在读取系统字体…": "Reading system fonts…",
   "没有匹配的字体": "No matching fonts",
   "仅显示前 {n} 项，请继续输入筛选": "Showing first {n} results; keep typing to narrow down",

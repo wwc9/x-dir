@@ -523,10 +523,11 @@ export function SettingsPanel() {
                 <span className="np-fontsz-unit">px</span>
               </div>
             </SetRow>
-            {/* 字体族（2026-12-14 界面友好度批；同日增强「直接加载电脑已有字体」）：
-                DirectWrite 枚举系统已装字体全量，可搜索 + 逐项自身字体预览，
-                预设保留为常用快选位；经 --np-font-face-user 内联覆写 body 回退链 */}
-            <SetRow label={t("字体族")} desc={t("界面字体（含系统已装字体全量，可搜索预览）；未安装的字体自动回落系统默认")}>
+            {/* 字体族（2026-12-14 界面友好度批；2026-12-15 用户需求「只要展示
+                同时支持中英文的字体」）：DirectWrite 枚举系统字体，清单只列
+                cjk 探针命中的中英双语字体（含简体特有字探针，日韩字体排除）；
+                经 --np-font-face-user 内联覆写 body 回退链 */}
+            <SetRow label={t("字体族")} desc={t("界面字体（系统已装、支持中文的字体，可搜索预览）；切换即时生效")}>
               <FontPicker value={s.fontFace} onChange={(v) => s.update({ fontFace: v })} />
             </SetRow>
             <SetRow label={t("真实文件图标")} desc={t("提取文件关联的系统图标，替代内置线性图标")}>
