@@ -248,7 +248,16 @@ pub fn try_search_indexed(
 /// 窗格递归搜索的索引通道：root 所在盘有新鲜索引时，整卷名称扫描 + 路径前缀过滤。
 /// 任何不适用/不可用情形都返回 Ok(None) 静默回退遍历（流式+取消兜底体验已足够）；
 /// 命中触护栏（溢出）同样回退——保证大范围查询的结果完整性。
-pub fn try_search_dir_indexed(
+/// 目录范围索引搜索的核心（给定视图；可用性 gates 由调用方判定）。
+/// 返回 None = 不可信/不适用，调用方回退遍历。两类不可信（2026-12-15 用户
+/// 实测「窗格搜索开启穿透后反而无结果」定位——遍历通道 deep ⊇ shallow 数学上
+/// 不可能空，空结果只能来自索引通道的「成功空返回」被当作权威下发）：
+/// ① 整卷命中触护栏（结果不完整）；
+/// ② 前缀过滤后零命中，或前缀命中的路径全部元数据取数失败——「真无匹配」与
+///    「索引子树缺失/路径过期」（守护 USN 增量链路存在静默丢档位面）不可区分，
+///    宁可回退遍历：范围仅限该目录子树、代价可控且流式可取消，正确性优先。
+fn scoped_search_view(
+    view: &store::IndexView,
     root: &str,
     query: &Query,
     tf: TypeFilter,
@@ -256,6 +265,88 @@ pub fn try_search_dir_indexed(
     cancel: &AtomicBool,
 ) -> Option<crate::fs::search::SearchResult> {
     let start = Instant::now();
+    // 前缀归一："E:\a\b" → "e:\a\b\"（drive 根 "E:\" 保持自身）
+    let mut root_lower = root.trim_end_matches('\\').to_lowercase();
+    if root_lower.ends_with(':') {
+        root_lower.push('\\');
+    }
+    let prefix = if root_lower.ends_with('\\') {
+        root_lower.clone()
+    } else {
+        format!("{root_lower}\\")
+    };
+
+    let out = scan::scan_view(view, query, tf, cancel, scan::SCOPED_OVER_COLLECT);
+    if out.overflow {
+        return None; // 整卷命中过多 → 遍历兜底保证目录范围的完整性
+    }
+    struct Hit {
+        path: String,
+        name: String,
+        is_dir: bool,
+    }
+    let mut all: Vec<Hit> = Vec::new();
+    for idx in &out.hits {
+        let e = &view.entries()[*idx as usize];
+        let Some(path) = view.path_of(*idx as usize) else {
+            continue; // 孤儿条目
+        };
+        let path_lower = path.to_lowercase();
+        // 严格在 root 之下（root 自身不算命中，与遍历语义一致）
+        if path_lower != root_lower && path_lower.starts_with(&prefix) {
+            all.push(Hit {
+                name: view.entry_name_string(e),
+                path,
+                is_dir: store::IndexView::is_dir(e),
+            });
+        }
+    }
+    if all.is_empty() {
+        return None; // 目录范围零命中：索引可能缺失该子树 → 遍历兜底
+    }
+    // 与遍历同序：文件夹恒在前 + 名称自然序；体积/时间过滤词在元数据补全时判定
+    all.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| natural_cmp(&a.name, &b.name))
+    });
+    let mut entries: Vec<FileEntry> = Vec::new();
+    let mut meta_fail = 0usize;
+    for h in &all {
+        let Some(e) = meta::file_entry_from_path(&h.path) else {
+            meta_fail += 1;
+            continue;
+        };
+        if !query.attr_allows_meta(&e) {
+            continue;
+        }
+        entries.push(e);
+        if entries.len() >= max_results {
+            break;
+        }
+    }
+    if entries.is_empty() && meta_fail > 0 {
+        return None; // 前缀命中但路径全部取属性失败 = 路径已过期 → 遍历兜底
+    }
+    Some(crate::fs::search::SearchResult {
+        entries,
+        truncated: false,
+        scanned: 0, // 索引通道无"已扫描"语义，前端按引擎标识展示
+        elapsed_ms: start.elapsed().as_millis() as u64,
+        engine: "index",
+    })
+}
+
+/// 窗格递归搜索的索引通道：root 所在盘有新鲜索引时，整卷名称扫描 + 路径前缀过滤。
+/// 任何不适用/不可用情形都返回 Ok(None) 静默回退遍历（流式+取消兜底体验已足够）；
+/// 命中触护栏（溢出）同样回退——保证大范围查询的结果完整性。
+pub fn try_search_dir_indexed(
+    root: &str,
+    query: &Query,
+    tf: TypeFilter,
+    max_results: usize,
+    cancel: &AtomicBool,
+) -> Option<crate::fs::search::SearchResult> {
     if !index_ready() || (query.name_terms().is_empty() && !query.has_ext_terms()) {
         return None;
     }
@@ -281,69 +372,7 @@ pub fn try_search_dir_indexed(
         return None;
     }
     let view = cached_view(letter)?;
-
-    // 前缀归一："E:\a\b" → "e:\a\b\"（drive 根 "E:\" 保持自身）
-    let mut root_lower = root.trim_end_matches('\\').to_lowercase();
-    if root_lower.ends_with(':') {
-        root_lower.push('\\');
-    }
-    let prefix = if root_lower.ends_with('\\') {
-        root_lower.clone()
-    } else {
-        format!("{root_lower}\\")
-    };
-
-    let out = scan::scan_view(&view, query, tf, cancel, scan::SCOPED_OVER_COLLECT);
-    if out.overflow {
-        return None; // 整卷命中过多 → 遍历兜底保证目录范围的完整性
-    }
-    struct Hit {
-        path: String,
-        name: String,
-        is_dir: bool,
-    }
-    let mut all: Vec<Hit> = Vec::new();
-    for idx in out.hits {
-        let e = &view.entries()[idx as usize];
-        let Some(path) = view.path_of(idx as usize) else {
-            continue; // 孤儿条目
-        };
-        let path_lower = path.to_lowercase();
-        // 严格在 root 之下（root 自身不算命中，与遍历语义一致）
-        if path_lower != root_lower && path_lower.starts_with(&prefix) {
-            all.push(Hit {
-                name: view.entry_name_string(e),
-                path,
-                is_dir: store::IndexView::is_dir(e),
-            });
-        }
-    }
-    // 与遍历同序：文件夹恒在前 + 名称自然序；体积/时间过滤词在元数据补全时判定
-    all.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| natural_cmp(&a.name, &b.name))
-    });
-    let mut entries: Vec<FileEntry> = Vec::new();
-    for h in &all {
-        let Some(e) = meta::file_entry_from_path(&h.path) else {
-            continue;
-        };
-        if !query.attr_allows_meta(&e) {
-            continue;
-        }
-        entries.push(e);
-        if entries.len() >= max_results {
-            break;
-        }
-    }
-    Some(crate::fs::search::SearchResult {
-        entries,
-        truncated: false,
-        scanned: 0, // 索引通道无"已扫描"语义，前端按引擎标识展示
-        elapsed_ms: start.elapsed().as_millis() as u64,
-        engine: "index",
-    })
+    scoped_search_view(&view, root, query, tf, max_results, cancel)
 }
 
 /// 文件 SHA-256（守护副本完整性校验用）
@@ -594,6 +623,131 @@ mod tests {
                 t3.elapsed(),
                 scoped
             );
+        }
+    }
+
+    /// 目录范围索引搜索核心（窗格穿透通道）回归：构造「子树缺失/路径过期」
+    /// 两类坏索引态，锁定 2026-12-15 用户实测「开启穿透后反而无结果」的兜底
+    /// 语义——零命中/元数据全失败必须回退遍历（None），不得以空结果冒充权威。
+    mod scoped_tests {
+        use super::*;
+        use crate::index::store::{VolumeMeta, save};
+        use crate::index::table::NameTable;
+
+        fn tempdir(tag: &str) -> std::path::PathBuf {
+            let d = std::env::temp_dir().join(format!("xdir-scoped-{}-{tag}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            d
+        }
+
+        /// 绝对路径逐组件登记进名表（合成父链 FRN，卷根 = 5）；`base_frn` =
+        /// 本链 FRN 区段起点（不同链取不同区段，避免公共祖先组件撞号互覆）。
+        /// 名表父链必须镜像真实磁盘组件序列，path_of 重建出的路径才能与
+        /// 真实路径逐字一致（前缀过滤的比对基准）。
+        fn upsert_path(t: &mut NameTable, abs: &std::path::Path, is_dir: bool, base_frn: u64) {
+            let comps: Vec<String> = abs
+                .components()
+                .filter_map(|c| match c {
+                    std::path::Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
+                    _ => None,
+                })
+                .collect();
+            let mut parent = 5u64; // NTFS 卷根固定 FRN
+            let mut frn = base_frn;
+            for (i, name) in comps.iter().enumerate() {
+                let is_last = i + 1 == comps.len();
+                t.upsert(frn, parent, name, if is_last { is_dir } else { true });
+                parent = frn;
+                frn += 1;
+            }
+        }
+
+        /// 表 + 磁盘同构建库：{dir}\目标\{快报A.txt, 快报B.txt}、
+        /// {dir}\其他\快报C.txt（范围外对照组）
+        fn build(dir: &std::path::Path, with_target_subtree: bool) {
+            let mut t = NameTable::new(5);
+            if with_target_subtree {
+                upsert_path(&mut t, &dir.join("目标"), true, 100);
+                upsert_path(&mut t, &dir.join("目标").join("快报A.txt"), false, 200);
+                upsert_path(&mut t, &dir.join("目标").join("快报B.txt"), false, 300);
+            }
+            upsert_path(&mut t, &dir.join("其他"), true, 400);
+            upsert_path(&mut t, &dir.join("其他").join("快报C.txt"), false, 500);
+            save(
+                dir,
+                b'C',
+                &t,
+                VolumeMeta {
+                    volume_serial: 1,
+                    journal_id: 1,
+                    next_usn: 1,
+                },
+            )
+            .unwrap();
+            let target = dir.join("目标");
+            if with_target_subtree {
+                std::fs::create_dir_all(&target).unwrap();
+                std::fs::write(target.join("快报A.txt"), b"a").unwrap();
+                std::fs::write(target.join("快报B.txt"), b"b").unwrap();
+            }
+            let other = dir.join("其他");
+            std::fs::create_dir_all(&other).unwrap();
+            std::fs::write(other.join("快报C.txt"), b"c").unwrap();
+        }
+
+        fn scoped(root: &str, view: &store::IndexView) -> Option<crate::fs::search::SearchResult> {
+            scoped_search_view(
+                view,
+                root,
+                &Query::parse("快报"),
+                TypeFilter::All,
+                100,
+                &AtomicBool::new(false),
+            )
+        }
+
+        #[test]
+        fn scoped_returns_subtree_hits() {
+            let dir = tempdir("hits");
+            build(&dir, true);
+            let view = store::IndexView::open(&store::index_path(&dir, b'C')).unwrap();
+            let root = dir.join("目标");
+            let r = scoped(root.to_str().unwrap(), &view).expect("子树命中必须走索引通道");
+            assert_eq!(r.engine, "index");
+            let names: Vec<&str> = r.entries.iter().map(|e| e.name.as_str()).collect();
+            assert_eq!(names, vec!["快报A.txt", "快报B.txt"]); // 范围外快报C 不入结果
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+
+        #[test]
+        fn scoped_zero_prefix_hits_falls_back() {
+            // 表里只有范围外命中（其他\快报C.txt），目标子树整体缺失——
+            // 修复前 = Some(空)（「成功空返回」冒充权威，用户看到无结果）；
+            // 修复后 = None 回退遍历兜底
+            let dir = tempdir("zeroscope");
+            build(&dir, false);
+            let view = store::IndexView::open(&store::index_path(&dir, b'C')).unwrap();
+            let root = dir.join("目标");
+            assert!(scoped(root.to_str().unwrap(), &view).is_none());
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+
+        #[test]
+        fn scoped_stale_paths_fall_back() {
+            // 表里有子树但磁盘文件已删（路径过期）：前缀命中全部元数据取数
+            // 失败 → None 回退遍历，不得以空结果冒充权威
+            let dir = tempdir("stale");
+            build(&dir, true);
+            // 先落盘索引再删磁盘文件：表与磁盘失配
+            let idx = store::index_path(&dir, b'C');
+            let bytes = std::fs::read(&idx).unwrap();
+            std::fs::remove_dir_all(dir.join("目标")).unwrap();
+            std::fs::write(&idx, &bytes).unwrap();
+            let view = store::IndexView::open(&idx).unwrap();
+            let root = dir.join("目标");
+            assert!(scoped(root.to_str().unwrap(), &view).is_none());
+            std::fs::remove_dir_all(&dir).unwrap();
         }
     }
 }
