@@ -374,6 +374,20 @@ export function calMoveEntry(
   return out;
 }
 
+/** 昨日未完成顺延（2026-12-15 用户需求「直接把昨天未完成的工作移动到今天」）：
+ *  from 清单中未完成（todo）条目整体搬到 to 清单末尾（保持原序，分类 /
+ *  定期溯源 gen 字段原样随迁），已完成条目留在原地；返回 null = 无可搬
+ *  条目（调用方不动两日数据，顺延钮不出现） */
+export function carryOverUnfinished(
+  from: WorkEntry[],
+  to: WorkEntry[],
+): { from: WorkEntry[]; to: WorkEntry[]; moved: number } | null {
+  const move = from.filter((e) => e.status === "todo");
+  if (!move.length) return null;
+  const rest = from.filter((e) => e.status !== "todo");
+  return { from: rest, to: [...to, ...move], moved: move.length };
+}
+
 /** 快速添加日期前缀解析（滴答清单惯例，2026-12-08 用户需求「参考滴答清单
  *  添加界面逻辑」）：「今天 / 明天 / 后天 / 大后天 / M月D日」前缀指定目标日
  *  （中文无空格习惯，前缀后直接接任务文本），其余为任务文本；无前缀回落

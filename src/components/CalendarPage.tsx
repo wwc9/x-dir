@@ -2,7 +2,8 @@
 // 拖拽改期 / 条目右键轻菜单 / Ctrl-C·V·Delete 键盘补全 / 年视图热力图 /
 // 定期任务入口）。占满顶栏以下区域（np-menupage 壳，与定制页/全盘搜索页
 // 同构，整页互斥）。左 = 月视图（首行单行收纳 日期+农历/节日+班休徽标，
-// 条目摘要 ≤2 行带状态竖条）或年视图热力图；右 = 当日条目编辑面板。
+// 条目摘要 ≤2 行带状态竖条）或年视图热力图；右 = 当日条目编辑面板（含
+// 「把昨天未完成移到今天」顺延钮，2026-12-15：今天选中且昨天有待办时出现）。
 // 数据在 Rust 端 config/worklog.json（铁律 3：按月下发，前端不囤全量）。
 // 键盘：方向键移格 / Enter 新增 / T 今天 / PgUp PgDn 翻月 / Ctrl-C·V 跨日
 // 复制粘贴 / Delete 删除选中条目。
@@ -14,6 +15,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FastForward,
   Pencil,
   Plus,
   Search,
@@ -29,6 +31,7 @@ import { api, type TagColor, type WorkEntry, type WorklogHit } from "../lib/ipc"
 import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import {
   calMoveEntry,
+  carryOverUnfinished,
   dateKey,
   dayKind,
   holidayOf,
@@ -1098,6 +1101,24 @@ export function CalendarPage() {
 
   const hitList = hits;
 
+  // ── 昨日未完成顺延（2026-12-15 用户需求「直接把昨天未完成的工作移动到
+  //    今天」）：选中日 = 今天且昨天存在待办条目时，快速添加卡与清单之间
+  //    出现整行顺延钮——一键把昨天全部 todo 搬到今天末尾（保序，分类/定期
+  //    溯源 gen 字段随迁），已完成条目留在昨天；搬完无可搬条目即自行消失。
+  //    昨日数据随月窗口按需拉取，打开页面时初始窗口（今天 ±2 月）已覆盖
+  //    昨天（含今天为 1 号跨月的场景）──
+  const yestKey = offsetKey(TODAY_KEY, -1);
+  const carry = carryOverUnfinished(worklog[yestKey] ?? [], worklog[TODAY_KEY] ?? []);
+  const carryOver = () => {
+    const res = carryOverUnfinished(
+      worklogRef.current[yestKey] ?? [],
+      worklogRef.current[TODAY_KEY] ?? [],
+    );
+    if (!res) return;
+    mutate(yestKey, res.from);
+    mutate(TODAY_KEY, res.to);
+  };
+
   return (
     <section className="np-menupage" onKeyDown={onPageKeyDown}>
       <header className="np-menupage-head">
@@ -1561,6 +1582,18 @@ export function CalendarPage() {
                     </Button>
                   </div>
                 </div>
+                {/* 昨日未完成顺延钮（2026-12-15 用户需求「直接把昨天未完成的
+                    工作移动到今天」）：仅今天选中且昨天有待办时出现 */}
+                {sel === TODAY_KEY && carry && (
+                  <button
+                    className="np-cal-carry"
+                    data-tip={t("仅移动待办条目，已完成保留在昨天")}
+                    onClick={carryOver}
+                  >
+                    <AppIcon icon={FastForward} />
+                    <span>{t("把昨天 {n} 条未完成移到今天", { n: carry.moved })}</span>
+                  </button>
+                )}
                 <div className="np-cal-elist">
                   {selEntries.length === 0 && (
                     <div className="np-cal-empty">

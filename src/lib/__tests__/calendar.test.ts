@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildExport,
+  carryOverUnfinished,
   dayKind,
   dueDatesInRange,
   exportFileName,
@@ -198,6 +199,36 @@ describe("calMoveEntry（右栏任务行移动/跨组拖拽）", () => {
   it("目标行为自身 / from 越界 = 原样返回", () => {
     expect(calMoveEntry(wl, 1, { kind: "row", index: 1 })).toBe(wl);
     expect(calMoveEntry(wl, 9, { kind: "row", index: 0 })).toBe(wl);
+  });
+});
+
+describe("carryOverUnfinished（昨日未完成顺延到今天）", () => {
+  it("todo 整体搬到 to 末尾（保序），done 留在原地，分类/gen 字段随迁", () => {
+    const from: WorkEntry[] = [
+      { text: "已收尾", status: "done" },
+      { text: "写周报", status: "todo" },
+      { text: "核对底稿", status: "todo", category: "work", gen: "rt_1" },
+    ];
+    const res = carryOverUnfinished(from, [{ text: "今日新任务", status: "todo" }]);
+    expect(res).not.toBeNull();
+    expect(res!.moved).toBe(2);
+    expect(res!.from).toEqual([{ text: "已收尾", status: "done" }]);
+    expect(res!.to).toEqual([
+      { text: "今日新任务", status: "todo" },
+      { text: "写周报", status: "todo" },
+      { text: "核对底稿", status: "todo", category: "work", gen: "rt_1" },
+    ]);
+  });
+  it("无可搬条目（全 done / 空清单）= null，调用方不动数据", () => {
+    expect(carryOverUnfinished([{ text: "已收尾", status: "done" }], [])).toBeNull();
+    expect(carryOverUnfinished([], [])).toBeNull();
+  });
+  it("纯函数：不改入参两数组", () => {
+    const from: WorkEntry[] = [{ text: "b", status: "todo" }];
+    const to: WorkEntry[] = [];
+    carryOverUnfinished(from, to);
+    expect(from).toEqual([{ text: "b", status: "todo" }]);
+    expect(to).toEqual([]);
   });
 });
 

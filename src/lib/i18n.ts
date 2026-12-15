@@ -2100,6 +2100,8 @@ export const EN: Record<string, string> = {
   "日期（yyyy-MM-dd）": "Date (yyyy-MM-dd)",
   "格式 yyyy-MM-dd": "Format yyyy-MM-dd",
   "添加定期任务…": "Add a recurring task…",
+  "把昨天 {n} 条未完成移到今天": "Move {n} unfinished from yesterday to today",
+  "仅移动待办条目，已完成保留在昨天": "Moves pending items only; done items stay on yesterday",
   "粘贴 {n} 条": "Paste {n} entries",
   "已复制 {n} 条，点目标格子右键粘贴": "Copied {n} entries — right-click a target cell to paste",
   "任务分类": "Task category",

@@ -10999,6 +10999,30 @@ html.nofx-anim .np-row {
 .np-cal-quickadd {
   margin-left: auto;
 }
+/* 昨日未完成顺延钮（2026-12-15 用户需求「直接把昨天未完成的工作移动到
+   今天」）：右栏快速添加卡与任务清单之间的整行动作条——选中今天且昨天有
+   待办条目时出现，一键把昨天 todo 搬到今天末尾（已完成留在昨天），搬完即
+   消失；语言 = surface-2 填充条 + accent 文字（主操作档，同 NpSelect 触发
+   钮填充基形），行高 28 档、控件圆角档；与两侧的间距由 np-cal-detail 的
+   gap 供给 */
+.np-cal-carry {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--np-row-h);
+  border: 0;
+  border-radius: var(--np-radius);
+  background: var(--np-surface-2);
+  color: var(--np-accent);
+  font-family: inherit;
+  font-size: var(--np-font-ui);
+  cursor: pointer;
+}
+.np-cal-carry:hover {
+  background: var(--np-hover);
+}
 /* 分组头（右栏任务清单按分类分组，2026-12-08）：折叠箭头 + 分类名 + 计数；
    字号与任务文本一致（2026-12-08 用户需求，层级靠 muted 色区分）；整行点击
    折叠/展开（持久化 settings.calendarCollapsedCats）；跨组拖拽落点 = 悬停
