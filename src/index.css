@@ -1842,10 +1842,26 @@ body:has(
   transform: translateX(-50%);
   width: min(336px, 40vw);
   padding: 0;
-  border-radius: var(--np-radius-lg);
+  /* 面板圆角档（随设置「面板圆角」联动——展开卡是面板级浮层，非组件小档） */
+  border-radius: var(--np-radius-pane);
   background: var(--np-surface);
   box-shadow: var(--np-shadow);
   z-index: 5;
+}
+/* 展开卡悬浮不透明（2026-12-16 用户实机反馈）：胶囊 hover 规则把背景换成
+   半透明 --np-hover，命中展开卡 = 卡面穿透；展开态恒实底 surface */
+.np-island.is-expanded.is-clickable:hover,
+.np-island.is-expanded:hover {
+  background: var(--np-surface);
+}
+/* glasswin 下展开卡入强霜浮层（弹窗/展笺同族）：glasswin 作用域把
+   --np-surface token 覆写为半透霜面，实底 surface 在毛玻璃下 = 半透明
+   穿透（用户实机反馈「鼠标悬浮时透明了」的另一根因）——强霜面 +
+   blur 双保险，非毛玻璃模式不受此规则影响保持实底 */
+html.glasswin .np-island.is-expanded,
+html.glasswin .np-island.is-expanded:hover {
+  background: var(--np-surface-glass-strong);
+  backdrop-filter: blur(var(--np-glass-pop-blur)) saturate(1.4);
 }
 /* 岛展开卡随顶栏整体浮到方案条带之上（浮层层级契约 45 档，见
    .np-pane-zoom 注释块）：glasswin 下 .np-titlebar 的 backdrop-filter 使其
