@@ -583,8 +583,11 @@ export function Pane({ pane }: { pane: PaneNode }) {
       // 搜索并连选中清空（setSearch 置 selected: []），click 时动作拿空选中落空
       // （2026-12-14 用户报告）。mask 按下时 React 已同步 closeMenu（离散事件
       // 同步刷新，store 已空且节点已摘除），closest 在游离节点上仍可命中，靠
-      // mask 自身标记类识别
-      if (useUi.getState().menu || t.closest(".np-ctx-mask")) return;
+      // mask 自身标记类识别；.np-ctx（菜单玻璃卡）/.np-ctx-pop（子菜单 portal）
+      // 同理做纯 DOM 豁免——store 判定在离散事件时序下不可独靠（2026-12-16
+      // CDP 真机鼠标矩阵回归后加固，菜单面一律以 DOM 标记兜底）
+      if (useUi.getState().menu) return;
+      if (t.closest(".np-ctx-mask") || t.closest(".np-ctx") || t.closest(".np-ctx-pop")) return;
       if (t.closest(".np-search-anchor") || t.closest(".np-search-pop")) return;
       // 类型选择下拉（portal 弹层）的点击属于搜索操作，不退出搜索
       if (t.closest(".np-search-type-pop")) return;
