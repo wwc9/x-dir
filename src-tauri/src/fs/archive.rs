@@ -816,7 +816,11 @@ fn extract_via_7z(
         ];
         let r = run_7z(exe, &xargs, cancel, on_progress);
         match r {
-            Ok((SevenZipOutcome::Ok, _)) => Ok(Some(out_dir)),
+            // 终值收口：7z 收尾不保证补发 100%，Ok = 全部声明字节已解出
+            Ok((SevenZipOutcome::Ok, _)) => {
+                prog.done_bytes = base + declared;
+                Ok(Some(out_dir))
+            }
             Ok((SevenZipOutcome::Warning(m), _)) => Err((format!("部分条目未解出：{m}"), false)),
             Ok((SevenZipOutcome::NeedPassword, _)) => Err(("需要密码".into(), true)),
             Ok((SevenZipOutcome::Failed(m), _)) => Err((m, false)),
@@ -845,7 +849,10 @@ fn extract_via_7z(
             std::fs::remove_dir_all(to_extended(w)).ok();
         };
         match r {
-            Ok((SevenZipOutcome::Ok, _)) => {}
+            // 终值收口同上（单文件流 Ok）
+            Ok((SevenZipOutcome::Ok, _)) => {
+                prog.done_bytes = base + declared;
+            }
             Ok((SevenZipOutcome::Warning(m), _)) | Ok((SevenZipOutcome::Failed(m), _)) => {
                 cleanup(&wrapper);
                 return Err((m, false));
@@ -1989,6 +1996,7 @@ mod tests {
             &exe,
             &AtomicBool::new(false),
             &mut p,
+            &mut em(),
             &mut failed,
         );
         assert!(failed.is_empty(), "7z 压缩应零失败：{failed:?}");

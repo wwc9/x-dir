@@ -246,7 +246,8 @@ fn zip_mtime(meta: &std::fs::Metadata) -> Option<zip::DateTime> {
 /// 递归写入一个源到 zip 流（文件 = 顶层条目；文件夹 = 顶层目录 + 内部相对路径）。
 /// 返回 true = 已取消（调用方停止整包并清半成品）。条目显式带源 mtime（修复
 /// 1980 纪元）；已压缩扩展名 Store；64KB 分块拷贝 = 单大文件内可取消 +
-/// done_bytes 细粒度
+/// done_bytes 细粒度；逐块 em 上报 + 逐文件 current_path（2026-12-16 用户反馈
+/// 「压缩无具体百分比」：此前只在每个源完成后发事件，单大文件全程 0%）
 #[allow(clippy::too_many_arguments)] // 递归树遍历语义完整口径，不宜拆
 fn add_path_to_zip<W: Write + Seek>(
     out: &mut zip::ZipWriter<W>,
@@ -256,6 +257,7 @@ fn add_path_to_zip<W: Write + Seek>(
     password: Option<&str>,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
+    em: &mut impl ProgressSink,
     failed: &mut Vec<FailItem>,
 ) -> bool {
     let full = to_extended(path);
@@ -319,6 +321,7 @@ fn add_path_to_zip<W: Write + Seek>(
                 password,
                 cancel,
                 prog,
+                em,
                 failed,
             ) {
                 return true;
@@ -337,6 +340,7 @@ fn add_path_to_zip<W: Write + Seek>(
             return false;
         }
     };
+    prog.current_path = path.to_string();
     let method = if is_store_ext(&file_name_of(path)) {
         zip::CompressionMethod::Stored
     } else {
@@ -366,6 +370,7 @@ fn add_path_to_zip<W: Write + Seek>(
         return false;
     }
     // 64KB 分块：取消即时生效（旧 io::copy 一锤子大文件中途不可停）+ 字节进度
+    // + 逐块上报（EmitterState 100ms 节流）
     let mut buf = [0u8; 64 * 1024];
     loop {
         if is_cancelled(cancel) {
@@ -384,6 +389,7 @@ fn add_path_to_zip<W: Write + Seek>(
                     return false;
                 }
                 prog.done_bytes += n as u64;
+                em.progress(prog);
             }
             Err(e) => {
                 failed.push(FailItem {
@@ -446,6 +452,7 @@ pub(crate) fn run_zip(
             password,
             cancel,
             prog,
+            em,
             failed,
         );
         if cancelled {
@@ -477,15 +484,35 @@ pub(crate) fn run_zip(
     }
 }
 
+/// 逐块读取包装（tar.gz 进度上报）：tar::Builder::append_data 内部读 reader 时
+/// 计入 done_bytes 并节流上报——此前 gzip 压缩只在每个源完成后发事件，单大
+/// 文件（也是整个包的绝大头）全程 0%（2026-12-16 用户反馈同 zip 侧）
+struct ProgReader<'a, R: Read, S: ProgressSink> {
+    inner: std::io::Take<R>,
+    prog: &'a mut JobProgress,
+    em: &'a mut S,
+}
+
+impl<R: Read, S: ProgressSink> Read for ProgReader<'_, R, S> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.prog.done_bytes += n as u64;
+        self.em.progress(self.prog);
+        Ok(n)
+    }
+}
+
 /// 递归写入一个源到 tar 流（镜像 add_path_to_zip：目录递归、mtime 由
-/// set_metadata_from_path 自带、64KB 分块取消 + done_bytes）。返回 true = 取消。
-/// append_data 内部按名设路径并补 cksum，目录头用 EntryType::Directory + 空 payload
+/// set_metadata_from_path 自带、64KB 分块取消 + done_bytes 逐块 em 上报）。
+/// 返回 true = 取消。append_data 内部按名设路径并补 cksum，目录头用
+/// EntryType::Directory + 空 payload
 fn add_path_to_tar<W: Write>(
     b: &mut tar::Builder<W>,
     path: &str,
     arc_name: &str,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
+    em: &mut impl ProgressSink,
     failed: &mut Vec<FailItem>,
 ) -> bool {
     let full = to_extended(path);
@@ -554,6 +581,7 @@ fn add_path_to_tar<W: Write>(
                 &format!("{arc_name}/{name}"),
                 cancel,
                 prog,
+                em,
                 failed,
             ) {
                 return true;
@@ -573,12 +601,14 @@ fn add_path_to_tar<W: Write>(
         }
     };
     let mut h = header(meta.len(), false);
-    let mut counted = f.take(meta.len());
+    prog.current_path = path.to_string();
+    let mut counted = ProgReader {
+        inner: f.take(meta.len()),
+        prog,
+        em,
+    };
     match b.append_data(&mut h, arc_name, &mut counted) {
-        Ok(()) => {
-            prog.done_bytes += meta.len();
-            false
-        }
+        Ok(()) => false,
         Err(e) => {
             failed.push(FailItem {
                 path: path.to_string(),
@@ -630,7 +660,7 @@ pub(crate) fn run_zip_targz(
             break;
         }
         prog.current_path = p.clone();
-        cancelled = add_path_to_tar(&mut b, p, &file_name_of(p), cancel, prog, failed);
+        cancelled = add_path_to_tar(&mut b, p, &file_name_of(p), cancel, prog, em, failed);
         if cancelled {
             break;
         }
@@ -668,8 +698,10 @@ pub(crate) fn run_zip_targz(
 }
 
 /// 经内嵌 7z.exe 压缩为 7z（LZMA2）：清单预扫源字节求分母 → `-bsp1` 百分比
-/// 映射 done_bytes；可选 AES-256 密码（-p）+ 加密文件名（-mhe=on）。
-/// 半成品写 `<output>.tmp`（-t7z 显式定格式，扩展名无关），成功原子改名
+/// 映射 done_bytes 并直发事件（2026-12-16 用户反馈「压缩无具体百分比」：
+/// 此前只更新计数不发事件，前端全程 0%）；可选 AES-256 密码（-p）+
+/// 加密文件名（-mhe=on）。半成品写 `<output>.tmp`（-t7z 显式定格式，
+/// 扩展名无关），成功原子改名
 #[allow(clippy::too_many_arguments)] // 引擎参数表 = 任务语义完整口径，不宜拆
 pub(crate) fn run_zip_7z(
     paths: &[String],
@@ -679,6 +711,7 @@ pub(crate) fn run_zip_7z(
     exe: &Path,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
+    em: &mut impl ProgressSink,
     failed: &mut Vec<FailItem>,
 ) {
     prog.total_files = paths.len() as u64;
@@ -687,6 +720,8 @@ pub(crate) fn run_zip_7z(
         crate::jobs::walk_stats(p, &mut 0u64, &mut total_bytes);
     }
     prog.total_bytes = total_bytes;
+    prog.current_path = paths.first().cloned().unwrap_or_default();
+    em.progress(prog);
     let tmp = format!("{output}.tmp");
     let mut args: Vec<String> = vec![
         "a".into(),
@@ -706,10 +741,14 @@ pub(crate) fn run_zip_7z(
     let on_progress = |p: u8| {
         if total_bytes > 0 {
             prog.done_bytes = base + (total_bytes * p as u64) / 100;
+            em.progress(prog);
         }
     };
     match crate::fs::sevenzip::run_7z(exe, &args, cancel, on_progress) {
         Ok((crate::fs::sevenzip::SevenZipOutcome::Ok, _)) => {
+            // 终值收口：7z 收尾不保证补发 100%（实测 99% + 空格清行），
+            // Ok = 全部源字节已入包，进度直接封顶到分母
+            prog.done_bytes = prog.total_bytes;
             if let Err(e) = std::fs::rename(to_extended(&tmp), to_extended(output)) {
                 failed.push(FailItem {
                     path: output.to_string(),
@@ -783,6 +822,7 @@ pub(crate) fn run_create(
                 exe,
                 cancel,
                 prog,
+                em,
                 failed,
             ),
             None => failed.push(FailItem {
@@ -809,6 +849,12 @@ fn zip_names(data: &[u8]) -> Vec<String> {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    /// 进度静默收口（filetools::ProgressSink 单测实现；zip/tar 加器直调测试共用）
+    struct QuietSink;
+    impl crate::fs::filetools::ProgressSink for QuietSink {
+        fn progress(&mut self, _p: &JobProgress) {}
+    }
 
     #[test]
     fn zip_skips_junction_loop() {
@@ -855,6 +901,7 @@ mod tests {
             None,
             &cancel,
             &mut prog,
+            &mut QuietSink,
             &mut failed,
         );
         out.finish().unwrap();
@@ -940,6 +987,7 @@ mod tests {
             Some("pw123"),
             &cancel,
             &mut prog,
+            &mut QuietSink,
             &mut failed,
         ));
         out.finish().unwrap();
@@ -1044,6 +1092,7 @@ mod tests {
             "src",
             &cancel,
             &mut prog,
+            &mut QuietSink,
             &mut failed
         ));
         b.into_inner().unwrap().finish().unwrap();
@@ -1053,10 +1102,6 @@ mod tests {
         std::fs::create_dir_all(&dest).unwrap();
         let mut p2 = crate::jobs::JobProgress { ..prog };
         let mut skipped = 0u64;
-        struct QuietSink;
-        impl crate::fs::filetools::ProgressSink for QuietSink {
-            fn progress(&mut self, _p: &crate::jobs::JobProgress) {}
-        }
         crate::fs::archive::extract_targz(
             tgz.to_str().unwrap(),
             dest.to_str().unwrap(),
@@ -1120,6 +1165,7 @@ mod tests {
             None,
             &cancel,
             &mut prog,
+            &mut QuietSink,
             &mut failed,
         );
         out.finish().unwrap();
@@ -1127,5 +1173,310 @@ mod tests {
         let names = zip_names(&buf.into_inner());
         assert_eq!(names, vec!["sub/", "sub/b.txt"]);
         std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    /// 进度事件收集（逐块上报回归：记录每次回调的 done_bytes/current_path）
+    struct CountingSink {
+        events: Vec<(u64, String)>,
+    }
+    impl crate::fs::filetools::ProgressSink for CountingSink {
+        fn progress(&mut self, p: &JobProgress) {
+            self.events.push((p.done_bytes, p.current_path.clone()));
+        }
+    }
+
+    /// 造可压文本文件（行式选词重复，size 字节封顶）
+    fn make_text_file(path: &std::path::Path, size: usize) {
+        let words = ["绩效", "balance", "底稿", "adjust", "凭证", "column"];
+        let mut seed = 0x1234_5678_9ABC_DEF0u64;
+        let mut line: Vec<u8> = Vec::new();
+        for _ in 0..1024 {
+            for _ in 0..16 {
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                line.extend_from_slice(words[(seed >> 33) as usize % words.len()].as_bytes());
+                line.push(b' ');
+            }
+            line.push(b'\n');
+        }
+        let mut data = Vec::with_capacity(size);
+        while data.len() < size {
+            data.extend_from_slice(&line);
+        }
+        data.truncate(size);
+        std::fs::write(path, &data).unwrap();
+    }
+
+    /// zip 压缩逐块进度上报（2026-12-16 用户反馈「压缩无具体百分比」回归：
+    /// 此前只在每个源完成后发事件，单大文件全程 0%）——单大文件压缩途中须有
+    /// done_bytes 严格递增的中间事件，且逐文件 current_path 跟进
+    #[test]
+    fn zip_compress_emits_chunked_progress() {
+        let tmp = std::env::temp_dir().join(format!("xdir-zipprog-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let big = tmp.join("big.txt");
+        make_text_file(&big, 2 << 20); // 2MB = 32 个 64KB 块
+        let mut sink = CountingSink { events: Vec::new() };
+        let mut failed = Vec::new();
+        let mut prog = bench_prog();
+        run_zip(
+            &[big.to_str().unwrap().to_string()],
+            tmp.join("out.zip").to_str().unwrap(),
+            None,
+            &std::sync::atomic::AtomicBool::new(false),
+            &mut prog,
+            &mut sink,
+            &mut failed,
+        );
+        assert!(failed.is_empty(), "{failed:?}");
+        let total = 2 << 20;
+        assert_eq!(prog.total_bytes, total, "预扫分母 = 源字节");
+        assert_eq!(prog.done_bytes, total, "完成后计数应到顶");
+        // 中间事件：>1 条且 done_bytes 单调不减；存在严格中间值（0 < x < total）
+        let by: Vec<u64> = sink.events.iter().map(|(d, _)| *d).collect();
+        assert!(
+            by.len() > 4,
+            "2MB 单文件应有大量逐块事件，实得 {}",
+            by.len()
+        );
+        assert!(
+            by.windows(2).all(|w| w[0] <= w[1]),
+            "done_bytes 应单调不减：{by:?}"
+        );
+        assert!(
+            by.iter().any(|d| *d > 0 && *d < total),
+            "应存在压缩途中的中间进度事件：{by:?}"
+        );
+        // 逐文件 current_path 跟进（任务卡显示当前文件名）
+        assert!(
+            sink.events.iter().any(|(_, p)| p.ends_with("big.txt")),
+            "current_path 应指向内层文件"
+        );
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// tar.gz 压缩逐块进度上报（ProgReader：append_data 读取途中发事件，
+    /// 回归口径同 zip 侧）
+    #[test]
+    fn targz_compress_emits_chunked_progress() {
+        let tmp = std::env::temp_dir().join(format!("xdir-tgzprog-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let big = tmp.join("big.txt");
+        make_text_file(&big, 2 << 20);
+        let mut sink = CountingSink { events: Vec::new() };
+        let mut failed = Vec::new();
+        let mut prog = bench_prog();
+        run_zip_targz(
+            &[big.to_str().unwrap().to_string()],
+            tmp.join("out.tar.gz").to_str().unwrap(),
+            &std::sync::atomic::AtomicBool::new(false),
+            &mut prog,
+            &mut sink,
+            &mut failed,
+        );
+        assert!(failed.is_empty(), "{failed:?}");
+        let total = 2 << 20;
+        assert_eq!(prog.done_bytes, total);
+        let by: Vec<u64> = sink.events.iter().map(|(d, _)| *d).collect();
+        assert!(
+            by.len() > 4,
+            "append_data 读取途中应有逐块事件，实得 {}",
+            by.len()
+        );
+        assert!(by.windows(2).all(|w| w[0] <= w[1]), "应单调不减：{by:?}");
+        assert!(
+            by.iter().any(|d| *d > 0 && *d < total),
+            "应存在压缩途中的中间进度事件：{by:?}"
+        );
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// 7z 压缩百分比直发（2026-12-16 用户反馈回归：此前 -bsp1 百分比只回写
+    /// done_bytes 不发事件，前端全程 0%）——启动分母事件 + 至少一条百分比回调
+    /// 事件，计数单调不减（依赖内嵌 7z.exe，缺失跳过）
+    #[test]
+    fn zip7z_compress_emits_percent_progress() {
+        let Some(exe) = crate::fs::sevenzip::sevenzip_exe_dev() else {
+            eprintln!("skip: 内嵌 7-Zip 未下载（tools/get-7zip.ps1）");
+            return;
+        };
+        let tmp = std::env::temp_dir().join(format!("xdir-7zprog-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let big = tmp.join("big.txt");
+        make_text_file(&big, 16 << 20);
+        let mut sink = CountingSink { events: Vec::new() };
+        let mut failed = Vec::new();
+        let mut prog = bench_prog();
+        run_zip_7z(
+            &[big.to_str().unwrap().to_string()],
+            tmp.join("out.7z").to_str().unwrap(),
+            None,
+            false,
+            &exe,
+            &std::sync::atomic::AtomicBool::new(false),
+            &mut prog,
+            &mut sink,
+            &mut failed,
+        );
+        assert!(failed.is_empty(), "{failed:?}");
+        // 回调终值不保证 100%（7z 收尾以「99% + 空格清行」结束，是否补发
+        // 100% 取决于时序；终值收口由成功出口负责），放宽 ≥90%
+        assert!(
+            prog.done_bytes >= (16 << 20) / 10 * 9,
+            "百分比映射应接近分母，实得 {}",
+            prog.done_bytes
+        );
+        let by: Vec<u64> = sink.events.iter().map(|(d, _)| *d).collect();
+        assert!(
+            by.len() >= 2,
+            "应有启动分母事件 + 百分比回调事件，实得 {by:?}"
+        );
+        assert!(by.windows(2).all(|w| w[0] <= w[1]), "应单调不减：{by:?}");
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// 压缩速度基准（`cargo test --release -p x-dir bench_compress_speed -- --ignored --nocapture`
+    /// 手动跑，不进 CI——计时断言在共享 CI 上抖动）：32 × 2MB 可压文本 + 1 × 8MB
+    /// mp4 名直存文件，分别计时 run_zip（进程内 Deflate）与内嵌 7z.exe
+    /// `-tzip` / `-t7z` 默认参数，打印耗时与产物大小供引擎选型/调档参考
+    #[test]
+    #[ignore]
+    fn bench_compress_speed() {
+        let dir = std::env::temp_dir().join(format!("xdir-bench-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let payload = dir.join("payload");
+        std::fs::create_dir_all(&payload).unwrap();
+        // xorshift 伪随机选词造行 → 可压但不平凡重复的文本
+        let words: Vec<&str> = (0..64)
+            .map(|i| match i % 8 {
+                0 => "绩效",
+                1 => "balance",
+                2 => "底稿",
+                3 => "adjust",
+                4 => "凭证",
+                5 => "column",
+                6 => "审核",
+                _ => "value",
+            })
+            .collect();
+        let mut seed = 0x2545F4914F6CDD1Du64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut line: Vec<u8> = Vec::new();
+        for _ in 0..2048 {
+            for _ in 0..24 {
+                line.extend_from_slice(words[(next() % 64) as usize].as_bytes());
+                line.push(b' ');
+            }
+            line.push(b'\n');
+        }
+        // 32 × 2MB 文本
+        for i in 0..32 {
+            let mut data = Vec::with_capacity(2 << 20);
+            while data.len() < 2 << 20 {
+                data.extend_from_slice(&line);
+            }
+            data.truncate(2 << 20);
+            std::fs::write(payload.join(format!("doc{i:02}.txt")), &data).unwrap();
+        }
+        // 1 × 8MB 伪随机 mp4（直存命中，不参与压缩耗时）
+        let mut rnd: Vec<u8> = Vec::with_capacity(8 << 20);
+        for _ in 0..(8 << 20) / 8 {
+            rnd.extend_from_slice(&next().to_le_bytes());
+        }
+        std::fs::write(payload.join("video.mp4"), &rnd).unwrap();
+        let total_mb = 72;
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut prog = bench_prog();
+        let mut failed = Vec::new();
+        let mut sink = BenchQuietSink;
+        let t0 = std::time::Instant::now();
+        run_zip(
+            &[payload.to_str().unwrap().to_string()],
+            dir.join("x.zip").to_str().unwrap(),
+            None,
+            &cancel,
+            &mut prog,
+            &mut sink,
+            &mut failed,
+        );
+        let t_zip = t0.elapsed();
+        assert!(failed.is_empty(), "{failed:?}");
+        let zip_size = std::fs::metadata(dir.join("x.zip")).unwrap().len();
+        let args = |v: Vec<&str>| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let Some(exe) = crate::fs::sevenzip::sevenzip_exe_dev() else {
+            eprintln!("skip: 内嵌 7-Zip 未下载");
+            return;
+        };
+        let t1 = std::time::Instant::now();
+        let (o1, _) = crate::fs::sevenzip::run_7z(
+            &exe,
+            &args(vec![
+                "a",
+                "-tzip",
+                dir.join("s.zip").to_str().unwrap(),
+                payload.to_str().unwrap(),
+                "-bso0",
+                "-bsp0",
+            ]),
+            &cancel,
+            |_| {},
+        )
+        .unwrap();
+        let t_7z_zip = t1.elapsed();
+        assert_eq!(o1, crate::fs::sevenzip::SevenZipOutcome::Ok);
+        let sz_size = std::fs::metadata(dir.join("s.zip")).unwrap().len();
+        let t2 = std::time::Instant::now();
+        let (o2, _) = crate::fs::sevenzip::run_7z(
+            &exe,
+            &args(vec![
+                "a",
+                "-t7z",
+                dir.join("s.7z").to_str().unwrap(),
+                payload.to_str().unwrap(),
+                "-bso0",
+                "-bsp0",
+            ]),
+            &cancel,
+            |_| {},
+        )
+        .unwrap();
+        let t_7z_7z = t2.elapsed();
+        assert_eq!(o2, crate::fs::sevenzip::SevenZipOutcome::Ok);
+        let s7_size = std::fs::metadata(dir.join("s.7z")).unwrap().len();
+        println!(
+            "payload {total_mb}MB → 进程内 zip {t_zip:?}（{}MB/s，{zip_size}B）| 7z -tzip {t_7z_zip:?}（{}MB/s，{sz_size}B）| 7z -t7z {t_7z_7z:?}（{}MB/s，{s7_size}B）",
+            total_mb as f64 / t_zip.as_secs_f64().max(0.001),
+            total_mb as f64 / t_7z_zip.as_secs_f64().max(0.001),
+            total_mb as f64 / t_7z_7z.as_secs_f64().max(0.001),
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 基准用进度静默收口（模块级，与 tar_gz 测试内局部定义互不影响）
+    struct BenchQuietSink;
+    impl crate::fs::filetools::ProgressSink for BenchQuietSink {
+        fn progress(&mut self, _p: &JobProgress) {}
+    }
+
+    fn bench_prog() -> JobProgress {
+        JobProgress {
+            job_id: 0,
+            phase: "running",
+            total_files: 0,
+            done_files: 0,
+            total_bytes: 0,
+            done_bytes: 0,
+            current_path: String::new(),
+            note: None,
+        }
     }
 }

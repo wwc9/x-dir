@@ -101,6 +101,20 @@ pub(crate) enum SevenZipError {
     Failed(String),
 }
 
+/// 单行分拣（纯逻辑）：进度行回调 on_progress；非进度非空行入清单
+/// （l -slt 的 Path/Size 块才是解析目标）
+fn feed_line(raw: &[u8], on_progress: &mut impl FnMut(u8), stdout_lines: &mut Vec<String>) {
+    let trimmed = String::from_utf8_lossy(raw)
+        .trim_end_matches(['\r', '\n'])
+        .to_string();
+    if let Some(p) = parse_progress_percent(&trimmed) {
+        on_progress(p);
+    }
+    if parse_progress_percent(&trimmed).is_none() && !trimmed.is_empty() {
+        stdout_lines.push(trimmed);
+    }
+}
+
 /// 运行一次 7z.exe（args 含子命令与全部参数，密码用 password_arg）：
 /// stdout 逐行解析进度回调（0-100 百分比），stderr 由独立线程收尾读取
 /// （防管道写满死锁）；cancel 置位即杀进程树返回 Cancelled。stdin 恒 null
@@ -147,29 +161,42 @@ pub(crate) fn run_7z(
     let mut cancelled = false;
     let mut buf: Vec<u8> = Vec::new();
     let mut stdout_lines: Vec<String> = Vec::new();
+    // 行分隔 = \n 或 \r（2026-12-16 实测：7z.exe 进度输出用 \r 原地刷新，
+    // pipe 下整段无 \n——只按 \n 切行则全部进度行滞留到进程结束一次返回，
+    // 百分比回调全程不触发，7z 压缩与 rar/xz/bz2 解压进度恒 0）。字节行
+    // 手工组装：7z.exe 输出跟随系统码页（缺省 GBK，-sccUTF-8 已强制 UTF-8），
+    // String::read_line 对非法 UTF-8 行直接 Err → 整个清单静默清空（zip
+    // 密码测试实测踩坑）
     loop {
         if is_cancelled(cancel) {
             cancelled = true;
             break;
         }
-        buf.clear();
-        // 按字节读行：7z.exe 输出跟随系统码页（中文系统 = GBK），String::read_line
-        // 对非法 UTF-8 行直接 Err → 整个清单静默清空（zip 密码测试实测踩坑）
-        match reader.read_until(b'\n', &mut buf) {
-            Ok(0) => break,
-            Ok(_) => {
-                let trimmed = String::from_utf8_lossy(&buf)
-                    .trim_end_matches(['\r', '\n'])
-                    .to_string();
-                if let Some(p) = parse_progress_percent(&trimmed) {
-                    on_progress(p);
-                }
-                // 进度行不入清单（l -slt 的 Path/Size 块才是解析目标）
-                if parse_progress_percent(&trimmed).is_none() && !trimmed.is_empty() {
-                    stdout_lines.push(trimmed);
-                }
-            }
+        let available = match reader.fill_buf() {
+            Ok(a) => a,
             Err(_) => break,
+        };
+        if available.is_empty() {
+            // EOF：无换行结尾的残尾按一行处理
+            if !buf.is_empty() {
+                feed_line(&buf, &mut on_progress, &mut stdout_lines);
+            }
+            break;
+        }
+        let mut consumed = 0usize;
+        let mut hit_delim = false;
+        for &b in available {
+            consumed += 1;
+            if b == b'\n' || b == b'\r' {
+                hit_delim = true;
+                break;
+            }
+            buf.push(b);
+        }
+        reader.consume(consumed);
+        if hit_delim {
+            feed_line(&buf, &mut on_progress, &mut stdout_lines);
+            buf.clear();
         }
     }
     if cancelled {
@@ -205,6 +232,23 @@ mod tests {
         assert_eq!(parse_progress_percent("abc% 5"), None);
         assert_eq!(parse_progress_percent("1234% 1 + x"), None);
         assert_eq!(parse_progress_percent("101%"), None);
+    }
+
+    /// 单行分拣（2026-12-16 \r 切行修复配套）：进度行回调、清单行入列、空行丢弃
+    #[test]
+    fn feed_line_routes_progress_and_listing() {
+        let mut seen = Vec::new();
+        let mut lines: Vec<String> = Vec::new();
+        let mut sink = |p: u8| seen.push(p);
+        feed_line(b"  66% 20 + prog\\f28.bin", &mut sink, &mut lines);
+        feed_line(b"Path = a.txt", &mut sink, &mut lines);
+        feed_line(b"", &mut sink, &mut lines);
+        feed_line(b"Size = 234", &mut sink, &mut lines);
+        assert_eq!(seen, vec![66]);
+        assert_eq!(
+            lines,
+            vec!["Path = a.txt".to_string(), "Size = 234".to_string()]
+        );
     }
 
     #[test]
