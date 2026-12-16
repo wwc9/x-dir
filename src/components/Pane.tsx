@@ -559,13 +559,14 @@ export function Pane({ pane }: { pane: PaneNode }) {
         }
     }
   };
-  // 搜索浮层的外点退出：豁免仅限搜索框本体与窗格内的结果行/表头（排序、列宽
-  // 属于搜索结果的操作）；其余一律退出——含本窗格空白处（如「此电脑」页面）。
-  // 结果行/表头豁免仅在确有搜索内容时生效（有关键词，或选了文件/文件夹类型
-  // 过滤）：空输入的搜索还没产生结果集，列表渲染的就是本目录常态内容
-  // （FileList 空查询不触发递归扫描），窗格内任意点击即退出（2026-10-22）。
-  // 快速预览打开期间暂停外点退出：关闭预览/点预览遮罩的按下不属于"去别处操作"，
-  // 不该退掉搜索结果（2026-10-17；预览关闭后恢复监听）
+  // 搜索浮层的退出判定（2026-12-16 收敛为「仅本窗格内操作退出」，用户反馈
+  // 「点击其他窗格时不要自动退出窗格内搜索」）：窗外按下（其他窗格/侧栏）
+  // 一律不退——结果集驻留供跨窗格比对/拖拽参照；本窗格内结果行/表头（排序、
+  // 列宽属于搜索结果的操作）在确有搜索内容时豁免（有关键词，或选了文件/
+  // 文件夹类型过滤）：空输入的搜索还没产生结果集，列表渲染的就是本目录常态
+  // 内容（FileList 空查询不触发递归扫描），窗格内任意点击即退出
+  // （2026-10-22）。快速预览打开期间暂停外点退出：关闭预览/点预览遮罩的按下
+  // 不属于"去别处操作"，不该退掉搜索结果（2026-10-17；预览关闭后恢复监听）
   useEffect(() => {
     if (!searching) return;
     const onDown = (e: MouseEvent) => {
@@ -591,12 +592,16 @@ export function Pane({ pane }: { pane: PaneNode }) {
       if (t.closest(".np-search-anchor") || t.closest(".np-search-pop")) return;
       // 类型选择下拉（portal 弹层）的点击属于搜索操作，不退出搜索
       if (t.closest(".np-search-type-pop")) return;
+      // 窗外按下（其他窗格/侧栏等）不退搜索（2026-12-16）：退出只由本窗格
+      // 内的操作触发；搜索弹层/类型下拉/菜单等 body portal 已在上方豁免
+      const inPane = !!t.closest(`[data-pane-id="${pane.id}"]`);
+      if (!inPane) return;
       // getState 现取现判，不进依赖：输入/类型变化不重挂监听
       const st = usePanes.getState().tabs[tabId];
       const hasContent =
         !!(st?.search ?? "").trim() || (st?.searchType ?? "all") !== "all";
-      const inPane = !!t.closest(`[data-pane-id="${pane.id}"]`);
-      if (hasContent && inPane && (t.closest(".np-row") || t.closest(".np-head-clip"))) return;
+      // 结果行/表头豁免仅本窗格内判定（窗外已提前返回）
+      if (hasContent && (t.closest(".np-row") || t.closest(".np-head-clip"))) return;
       usePanes.getState().setSearch(tabId, null);
     };
     window.addEventListener("mousedown", onDown);
