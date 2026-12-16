@@ -374,8 +374,6 @@ export function IslandPill({ path }: { path: string }) {
           <span className="np-island-sheet-line" aria-hidden />
         </div>
       )}
-      {/* 任务面板：锚定岛下方，展开开关与 pill 点击共享（stores/jobs.expanded） */}
-      {expanded && view.kind === "job" && <JobList />}
     </span>
   );
 }
