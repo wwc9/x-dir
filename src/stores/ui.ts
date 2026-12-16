@@ -41,7 +41,12 @@ export type DialogSpec =
       mask?: boolean;
       validate?(v: string): string | null;
     }
-  | { type: "conflict"; items: string[] }
+  | {
+      type: "conflict";
+      /** 冲突项（checkConflicts 回执直传，顺序 = sources 顺序）：
+       *  name 唯一键 / existingIsDir+existingSize 供逐项比对展示 */
+      items: { name: string; existingIsDir: boolean; existingSize: number }[];
+    }
   /** 任务失败项清单（灵动岛失败回执「查看详情」入口）：数据从 jobs store 读 */
   | { type: "jobFailures" }
   /** 属性：单选 entry / 多选聚合 entries（Explorer 口径，>1 项走聚合面板） */

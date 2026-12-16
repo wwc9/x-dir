@@ -3,7 +3,7 @@
 
 import { dfsPanes } from "./layoutTree";
 import { usePanes } from "../stores/panes";
-import type { ViewMode } from "./ipc";
+import type { ViewMode, FileEntry } from "./ipc";
 import { THIS_PC } from "./ipc";
 import { getList } from "./listRegistry";
 import { recordRecentFile } from "./recentFiles";
@@ -494,8 +494,36 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
+  // Ctrl+K：功能库面板（2026-12-16 用户友好度批）——74+ 内置功能可搜索直接
+  // 执行，右键菜单入口外补全局键提升可发现性。锚位 = 活动窗格导航栏下方
+  // 左上（越界由 clampPalettePos 收口）；选中上下文与右键菜单同源
+  if (ctrl && !e.shiftKey && !e.altKey && lower === "k" && tabId) {
+    const snap = list?.getSnapshot();
+    const selPaths = snap?.selected ?? [];
+    const byPath = new Map((snap?.entries ?? []).map((en) => [en.path, en]));
+    const sel = selPaths
+      .map((p) => byPath.get(p))
+      .filter((en): en is FileEntry => !!en);
+    const paneEl = document.querySelector(`[data-pane-id="${activePaneId}"]`);
+    const r = paneEl?.getBoundingClientRect();
+    useUi.getState().openPalette({
+      x: (r?.left ?? 0) + 12,
+      y: (r?.top ?? 0) + 40,
+      tabId,
+      sel,
+    });
+    e.preventDefault();
+    return;
+  }
   // 无 Shift 的字母键 e.key 为小写（Ctrl+T → "t"），一律比对 lower——
   // 比对大写原值会让快捷键在真实键盘上永不命中
+  // Ctrl+Shift+T：恢复最近关闭的标签（浏览器惯例；先于 Ctrl+T 判定——
+  // 无 Shift 字母 e.key 为小写，两分支都命中 "t"，靠 shiftKey 区分）
+  if (ctrl && e.shiftKey && lower === "t") {
+    useLayout.getState().reopenClosedTab();
+    e.preventDefault();
+    return;
+  }
   if (ctrl && lower === "t") {
     useLayout.getState().newTab(activePaneId);
     e.preventDefault();

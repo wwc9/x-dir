@@ -62,6 +62,7 @@ pub fn pdf_merge(
                 None,
                 Policy::Skip,
                 false,
+                false,
                 app,
             ),
         });
@@ -77,6 +78,7 @@ pub fn pdf_merge(
             paths,
             None,
             Policy::Skip,
+            false,
             false,
             app,
         ),
@@ -146,6 +148,7 @@ pub fn pdf_split(
             None,
             Policy::Skip,
             false,
+            false,
             app,
         ),
     })
@@ -207,6 +210,7 @@ pub fn pdf_watermark(
             None,
             Policy::Skip,
             false,
+            false,
             app,
         ),
     })
@@ -243,6 +247,7 @@ pub fn pdf_extract_pages(
             None,
             Policy::Skip,
             false,
+            false,
             app,
         ),
     })
@@ -263,6 +268,7 @@ pub fn pdf_remove_pages(
             vec![path],
             None,
             Policy::Skip,
+            false,
             false,
             app,
         ),
@@ -290,6 +296,7 @@ pub fn pdf_rotate(
             None,
             Policy::Skip,
             false,
+            false,
             app,
         ),
     })
@@ -303,9 +310,15 @@ pub fn pdf_compress(
 ) -> Result<JobId, AppError> {
     reject_not_pdf(&paths)?;
     Ok(JobId {
-        job_id: state
-            .jobs
-            .enqueue(JobKind::PdfCompress, paths, None, Policy::Skip, false, app),
+        job_id: state.jobs.enqueue(
+            JobKind::PdfCompress,
+            paths,
+            None,
+            Policy::Skip,
+            false,
+            false,
+            app,
+        ),
     })
 }
 
@@ -344,6 +357,7 @@ pub fn pdf_insert_blank(
             paths,
             None,
             Policy::Skip,
+            false,
             false,
             app,
         ),
@@ -387,6 +401,7 @@ pub fn pdf_encrypt(
             None,
             Policy::Skip,
             false,
+            false,
             app,
         ),
     })
@@ -413,6 +428,7 @@ pub fn pdf_decrypt(
             paths,
             None,
             Policy::Skip,
+            false,
             false,
             app,
         ),

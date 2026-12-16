@@ -78,6 +78,22 @@ interface LayoutStore {
    *  「上次会话」1s 防抖自动保存兜底落盘，同窗格列宽口径）。max = 动态上限
    *  （拖拽起点实测窗格宽 80%），缺省回落绝对上限 560 */
   setPanePvDockW(paneId: string, w: number, max?: number): void;
+  /** 恢复最近关闭的标签（Ctrl+Shift+T；栈空返回 false 不动作）。
+   *  在当前活动窗格末尾新开并激活；可重复按依次恢复更早关闭的 */
+  reopenClosedTab(): boolean;
+}
+
+/** 已关闭标签路径栈（会话级，不持久化；浏览器 Ctrl+Shift+T 语义）。
+ *  关闭标签/关闭其他/关闭右侧/关闭窗格四处收口统一入栈，栈顶 = 最近关闭 */
+const CLOSED_TABS_MAX = 50;
+let closedTabs: string[] = [];
+
+function recordClosedTabPaths(paths: string[]): void {
+  for (const p of paths) {
+    if (!p) continue;
+    closedTabs.unshift(p);
+  }
+  if (closedTabs.length > CLOSED_TABS_MAX) closedTabs.length = CLOSED_TABS_MAX;
 }
 
 export const useLayout = create<LayoutStore>()((set, get) => ({
@@ -86,6 +102,8 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
   paneTargets: {},
 
   init(tree) {
+    // 新会话：关闭标签栈一并清空（测试经 init 复位，免跨用例残留）
+    closedTabs = [];
     set({ tree, activePaneId: dfsPanes(tree)[0]?.id ?? null });
   },
 
@@ -140,8 +158,11 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     if (dfsPanes(tree).length <= 1) return; // 根唯一窗格禁止关闭
     const before = dfsPanes(tree).map((p) => p.id);
     const idx = before.indexOf(paneId);
+    const victim = dfsPanes(tree).find((p) => p.id === paneId);
     const next = closePane(tree, paneId);
     const after = dfsPanes(next);
+    // 关窗格 = 其全部标签一并关闭：逆序入栈（栈顶 = 末位标签，Ctrl+Shift+T 逐个恢复）
+    if (victim) recordClosedTabPaths([...victim.tabs].reverse().map((t) => t.path));
     set({
       tree: next,
       activePaneId: after[Math.min(Math.max(idx, 0), after.length - 1)]?.id ?? null,
@@ -211,7 +232,7 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     if (!pane) return;
     if (pane.tabs.length <= 1) {
       if (dfsPanes(tree).length <= 1) {
-        // 唯一窗格的唯一标签：导航到"此电脑"而非关闭
+        // 唯一窗格的唯一标签：导航到"此电脑"而非关闭（导航语义，不入关闭栈）
         set({
           tree: updatePane(tree, paneId, (p) => ({
             ...p,
@@ -223,6 +244,7 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
       }
       return;
     }
+    recordClosedTabPaths([pane.tabs[tabIndex]?.path ?? ""]);
     set({
       tree: updatePane(tree, paneId, (p) => {
         const tabs = p.tabs.filter((_, i) => i !== tabIndex);
@@ -241,6 +263,9 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     const pane = dfsPanes(tree).find((p) => p.id === paneId);
     const keep = pane?.tabs[keepIndex];
     if (!pane || !keep) return;
+    recordClosedTabPaths(
+      pane.tabs.filter((_, i) => i !== keepIndex).reverse().map((t) => t.path),
+    );
     set({
       tree: updatePane(tree, paneId, (p) => ({
         ...p,
@@ -253,6 +278,12 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
   closeTabsRight(paneId, fromIndex) {
     const { tree } = get();
     if (!tree) return;
+    const pane = dfsPanes(tree).find((p) => p.id === paneId);
+    if (pane) {
+      recordClosedTabPaths(
+        pane.tabs.slice(fromIndex + 1).reverse().map((t) => t.path),
+      );
+    }
     set({
       tree: updatePane(tree, paneId, (p) => {
         const tabs = p.tabs.slice(0, fromIndex + 1);
@@ -325,5 +356,18 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     const { tree } = get();
     if (!tree) return;
     set({ tree: treeSetPanePvDockW(tree, paneId, clampPvDockW(w, max)) });
+  },
+
+  reopenClosedTab() {
+    const path = closedTabs.shift();
+    if (!path) return false;
+    const { activePaneId } = get();
+    if (!activePaneId) {
+      // 无活动窗格（理论不可达）：路径塞回栈顶待下次恢复
+      closedTabs.unshift(path);
+      return false;
+    }
+    get().newTab(activePaneId, path);
+    return true;
   },
 }));

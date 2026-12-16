@@ -33,6 +33,7 @@ vi.mock("../../stores/ui", async () => {
     swapFrom: string | null;
     zoomPaneId: string | null;
     typeAhead: { buf: string; hit: string | null } | null;
+    palette: { x: number; y: number; tabId: string; sel: unknown[] } | null;
     closeMenu(): void;
     openGlobalSearch(): void;
     closeGlobalSearch(): void;
@@ -46,6 +47,7 @@ vi.mock("../../stores/ui", async () => {
     toggleZoomPane(paneId: string): void;
     firePaneFx(kind: string, ids: string[]): void;
     setTypeAhead(t: { buf: string; hit: string | null } | null): void;
+    openPalette(pos: { x: number; y: number; tabId: string; sel: unknown[] }): void;
     toast(text: string, kind?: "info" | "error"): void;
   }>()((set) => ({
     dialog: null,
@@ -58,6 +60,7 @@ vi.mock("../../stores/ui", async () => {
     swapFrom: null,
     zoomPaneId: null,
     typeAhead: null,
+    palette: null,
     closeMenu: () => set({ menu: null }),
     openGlobalSearch: () => set({ globalSearch: true, menuPage: false }),
     closeGlobalSearch: () => set({ globalSearch: false }),
@@ -73,6 +76,7 @@ vi.mock("../../stores/ui", async () => {
       set((s) => ({ zoomPaneId: s.zoomPaneId === paneId ? null : paneId })),
     firePaneFx: () => undefined,
     setTypeAhead: (t) => set({ typeAhead: t }),
+    openPalette: (pos) => set({ palette: pos }),
     toast: () => undefined,
   }));
   return { useUi, closePaneConfirmed: uiFns.closePaneConfirmed };
@@ -187,6 +191,7 @@ beforeEach(() => {
     menu: null,
     globalSearch: false,
     shortcutsOpen: false,
+    palette: null,
     swapFrom: null,
   });
   usePreview.setState({ queue: [], index: 0 });
@@ -227,6 +232,23 @@ describe("全局守卫", () => {
     expect(fire({ key: "/", ctrl: true }).prevented).toBe(false);
     expect(useUi.getState().shortcutsOpen).toBe(false);
     covered.add("shortcuts-sheet");
+  });
+
+  it("palette-open：Ctrl+K 呼出功能库面板（锚定活动窗格，携带选中条目）", () => {
+    h.getSnapshot.mockReturnValueOnce({
+      entries: [FILE_A],
+      selected: ["C:\\a.txt"],
+    });
+    expect(fire({ key: "k", ctrl: true }).prevented).toBe(true);
+    const pal = useUi.getState().palette;
+    expect(pal).not.toBeNull();
+    expect(pal!.tabId).toBe(tabId);
+    expect(pal!.sel).toHaveLength(1);
+    expect((pal!.sel[0] as FileEntry).path).toBe("C:\\a.txt");
+    // 面板开着（palette 模态）时再按 Ctrl+K 被模态守卫拦截，不重复呼出
+    expect(fire({ key: "k", ctrl: true }).prevented).toBe(false);
+    expect(useUi.getState().palette).not.toBeNull();
+    covered.add("palette-open");
   });
 
   it("menu-page-close：右键菜单页打开时 Esc 关闭；输入框内先失焦", () => {
@@ -437,6 +459,29 @@ describe("标签页", () => {
     fire({ key: "Tab", ctrl: true, shift: true });
     expect(dfsPanes(useLayout.getState().tree!)[0].activeTab).toBe(1);
     covered.add("tab-cycle");
+  });
+
+  it("tab-reopen：Ctrl+Shift+T 恢复最近关闭的标签（逐次恢复，栈空不动）", () => {
+    // 关两个标签（继承路径 newTab + 指定路径），Ctrl+W 各关一次
+    useLayout.getState().newTab(useLayout.getState().activePaneId!, "C:\\one");
+    useLayout.getState().newTab(useLayout.getState().activePaneId!, "C:\\two");
+    fire({ key: "w", ctrl: true }); // 关 "C:\\two"
+    fire({ key: "w", ctrl: true }); // 关 "C:\\one"
+    const pane0 = () => dfsPanes(useLayout.getState().tree!)[0];
+    expect(pane0().tabs.length).toBe(1);
+    // 逐次恢复：栈顶（最近关闭的 "C:\\one"）先回来并激活
+    fire({ key: "t", ctrl: true, shift: true });
+    expect(pane0().tabs.length).toBe(2);
+    expect(pane0().tabs[1].path).toBe("C:\\one");
+    expect(pane0().activeTab).toBe(1);
+    fire({ key: "t", ctrl: true, shift: true });
+    expect(pane0().tabs.length).toBe(3);
+    expect(pane0().tabs[2].path).toBe("C:\\two");
+    // 栈空：按键不再动作（标签数不变），仍不落下穿到列表路由
+    const n = pane0().tabs.length;
+    expect(fire({ key: "t", ctrl: true, shift: true }).prevented).toBe(true);
+    expect(pane0().tabs.length).toBe(n);
+    covered.add("tab-reopen");
   });
 });
 

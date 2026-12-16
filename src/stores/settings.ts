@@ -131,6 +131,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     realIcons: s.realIcons,
     overlayBadges: s.overlayBadges,
     nativeFileOps: s.nativeFileOps,
+    overwriteToRecycleBin: s.overwriteToRecycleBin,
     colorTags: s.colorTags,
     colorRules: s.colorRules,
     uiZoom: s.uiZoom,

@@ -47,6 +47,14 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       },
       { id: "menu-close", keys: ["Esc"], label: "关闭右键菜单", scope: "global" },
       {
+        id: "palette-open",
+        // 2026-12-16 用户友好度批：功能库（可搜索执行全部内置功能）全局键——
+        // 右键菜单入口外的主入口，面板锚定活动窗格；Esc 关闭
+        keys: ["Ctrl+K"],
+        label: "功能库面板：搜索并直接执行全部内置功能（Esc 关闭）",
+        scope: "global",
+      },
+      {
         id: "menu-page-close",
         keys: ["Esc"],
         label: "关闭右键菜单编辑页（输入框内先失焦）",
@@ -115,6 +123,14 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     items: [
       { id: "tab-new", keys: ["Ctrl+T"], label: "新建标签", scope: "global" },
       { id: "tab-close", keys: ["Ctrl+W"], label: "关闭当前标签", scope: "global" },
+      {
+        id: "tab-reopen",
+        // 2026-12-16 用户友好度批：浏览器/VS Code 惯例——误关标签一键找回；
+        // 关闭标签/关闭其他/关闭右侧/关闭窗格四处统一入栈，Ctrl+Shift+T 逐个恢复
+        keys: ["Ctrl+Shift+T"],
+        label: "恢复最近关闭的标签（可重复按依次恢复更早关闭的）",
+        scope: "global",
+      },
       { id: "tab-cycle", keys: ["Ctrl+Tab", "Ctrl+Shift+Tab"], label: "标签右移 / 左移（活动窗格内）", scope: "global" },
     ],
   },

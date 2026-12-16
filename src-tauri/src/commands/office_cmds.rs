@@ -43,9 +43,15 @@ pub fn office_to_pdf(
         ));
     }
     Ok(JobId {
-        job_id: state
-            .jobs
-            .enqueue(JobKind::OfficeToPdf, paths, None, Policy::Skip, false, app),
+        job_id: state.jobs.enqueue(
+            JobKind::OfficeToPdf,
+            paths,
+            None,
+            Policy::Skip,
+            false,
+            false,
+            app,
+        ),
     })
 }
 
@@ -63,6 +69,7 @@ pub fn clean_office_meta(
             paths,
             None,
             Policy::Skip,
+            false,
             false,
             app,
         ),
@@ -90,8 +97,14 @@ pub fn office_to_text(
         ));
     }
     Ok(JobId {
-        job_id: state
-            .jobs
-            .enqueue(JobKind::OfficeToText, paths, None, Policy::Skip, false, app),
+        job_id: state.jobs.enqueue(
+            JobKind::OfficeToText,
+            paths,
+            None,
+            Policy::Skip,
+            false,
+            false,
+            app,
+        ),
     })
 }

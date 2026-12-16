@@ -341,6 +341,7 @@ impl JobManager {
         }
     }
 
+    #[allow(clippy::too_many_arguments)] // 任务上下文贯穿（native/overwrite_trash/取消/进度/回执）
     pub fn enqueue(
         &self,
         kind: JobKind,
@@ -348,6 +349,7 @@ impl JobManager {
         dest: Option<String>,
         policy: Policy,
         native: bool,
+        overwrite_trash: bool,
         app: AppHandle,
     ) -> u32 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
@@ -498,6 +500,7 @@ impl JobManager {
                                 &todo,
                                 &dest,
                                 policy,
+                                overwrite_trash,
                                 &cancel,
                                 &mut prog,
                                 &mut em,
@@ -1428,6 +1431,7 @@ fn run_transfer(
     sources: &[String],
     dest: &str,
     policy: Policy,
+    overwrite_trash: bool,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
     em: &mut EmitterState,
@@ -1455,10 +1459,20 @@ fn run_transfer(
         maybe_wait_paused(prog, em);
         let name = file_name_of(src);
         let target = join_name(dest, &name);
-        let Some(target) = resolve_conflict(&target, policy) else {
+        let Some(target) = resolve_conflict(&target, policy, overwrite_trash) else {
             continue; // Skip：跳过该冲突项（未产生新物，不记 items）
         };
-        if copy_or_move_path(is_move, src, &target, policy, cancel, prog, em, failed) {
+        if copy_or_move_path(
+            is_move,
+            src,
+            &target,
+            policy,
+            overwrite_trash,
+            cancel,
+            prog,
+            em,
+            failed,
+        ) {
             items.push(TransferPair {
                 from: src.clone(),
                 to: target.clone(),
@@ -1471,15 +1485,33 @@ fn dest_ok_same_volume(src: &str, dest: &str) -> bool {
     is_same_volume(src, dest)
 }
 
-/// 冲突判定：返回实际应使用的目标路径；None = 跳过（§6.7 冲突流程）
-fn resolve_conflict(target: &str, policy: Policy) -> Option<String> {
+/// 目标是否为目录（覆盖安全网只对文件目标生效；目录覆盖 = copy_dir 合并语义）
+fn target_is_dir(target: &str) -> bool {
+    std::fs::metadata(to_extended(target))
+        .map(|m| m.is_dir())
+        .unwrap_or(false)
+}
+
+/// 冲突判定：返回实际应使用的目标路径；None = 跳过（§6.7 冲突流程）。
+/// overwrite_trash（2026-12-16 覆盖安全网）= 设置「覆盖前旧文件移入回收站」：
+/// Overwrite 命中已有**文件**目标时先移入回收站再落新文件——覆盖不再不可逆。
+/// 仅文件目标（目录 = 合并语义，子项在递归中逐个走本判定；目录/文件类型互撞
+/// 保持既有报错路径，绝不误回收整目录）；回收站不可用（组策略禁用等）时
+/// 静默回落直接覆盖，不阻断传输。
+fn resolve_conflict(target: &str, policy: Policy, overwrite_trash: bool) -> Option<String> {
     if !path_exists(target) {
         return Some(target.to_string());
     }
     match policy {
         Policy::Skip => None,
         Policy::Rename => Some(pick::available_name(target)),
-        Policy::Overwrite => Some(target.to_string()),
+        Policy::Overwrite => {
+            if overwrite_trash && !target_is_dir(target) {
+                clear_readonly_if_set(target);
+                let _ = trash::delete(to_extended(target));
+            }
+            Some(target.to_string())
+        }
     }
 }
 
@@ -1493,6 +1525,7 @@ fn copy_or_move_path(
     src: &str,
     target: &str,
     policy: Policy,
+    overwrite_trash: bool,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
     em: &mut EmitterState,
@@ -1534,7 +1567,16 @@ fn copy_or_move_path(
             return true;
         }
         // 目录复制 / 跨卷移动 / 同卷覆盖合并：递归复制
-        copy_dir(src, target, policy, cancel, prog, em, failed);
+        copy_dir(
+            src,
+            target,
+            policy,
+            overwrite_trash,
+            cancel,
+            prog,
+            em,
+            failed,
+        );
         if is_move && failed.len() == fail_before && !is_cancelled(cancel) {
             // 删源失败必须报出（2026-11-01：曾被 let _ = 吞掉——用户以为移动
             // 完成，实际源残留，无从感知）
@@ -1663,10 +1705,12 @@ fn copy_file_chunked(
 
 /// 递归复制目录（覆盖 = 合并，逐项应用 policy）。
 /// 枚举失败必须计入 failed：move 流程据此判定"未完整复制"，绝不删除源目录。
+#[allow(clippy::too_many_arguments)] // 任务上下文贯穿（同 run_transfer）
 fn copy_dir(
     src: &str,
     dst: &str,
     policy: Policy,
+    overwrite_trash: bool,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
     em: &mut EmitterState,
@@ -1698,10 +1742,18 @@ fn copy_dir(
         maybe_wait_paused(prog, em);
         let name = entry.file_name().to_string_lossy().into_owned();
         let child_src = join_name(src, &name);
-        let child_dst = resolve_conflict(&join_name(dst, &name), policy);
+        let child_dst = resolve_conflict(&join_name(dst, &name), policy, overwrite_trash);
         let Some(child_dst) = child_dst else { continue };
         copy_or_move_path(
-            false, &child_src, &child_dst, policy, cancel, prog, em, failed,
+            false,
+            &child_src,
+            &child_dst,
+            policy,
+            overwrite_trash,
+            cancel,
+            prog,
+            em,
+            failed,
         );
     }
 }
@@ -1786,16 +1838,48 @@ mod tests {
         std::fs::write(&existing, "old").unwrap();
         let target = existing.to_str().unwrap();
         assert_eq!(
-            resolve_conflict(target, Policy::Overwrite),
+            resolve_conflict(target, Policy::Overwrite, false),
             Some(target.to_string())
         );
-        assert_eq!(resolve_conflict(target, Policy::Skip), None);
-        let renamed = resolve_conflict(target, Policy::Rename).unwrap();
+        assert_eq!(resolve_conflict(target, Policy::Skip, false), None);
+        let renamed = resolve_conflict(target, Policy::Rename, false).unwrap();
         assert!(renamed.ends_with("x (2).txt"));
         assert_eq!(
-            resolve_conflict(&tmp.join("absent.txt").to_string_lossy(), Policy::Skip).unwrap(),
+            resolve_conflict(
+                &tmp.join("absent.txt").to_string_lossy(),
+                Policy::Skip,
+                false
+            )
+            .unwrap(),
             tmp.join("absent.txt").to_string_lossy()
         );
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn overwrite_trash_removes_target_file_only() {
+        // 覆盖安全网（2026-12-16）：overwrite_trash=true 时 Overwrite 命中已有
+        // 文件目标 → 旧文件被移走（进回收站由系统保证，此处断言原位消失），
+        // 目标位空出可落新文件；目录目标不回收（合并语义）；Skip/Rename 不受影响
+        let tmp = std::env::temp_dir().join(format!("xdir-otrash-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let f = tmp.join("y.txt");
+        std::fs::write(&f, "old").unwrap();
+        let target = f.to_str().unwrap().to_string();
+        assert_eq!(
+            resolve_conflict(&target, Policy::Overwrite, true),
+            Some(target.clone())
+        );
+        assert!(!f.exists(), "旧文件应已离开原位（移入回收站）");
+        // 目录目标：不回收（返回原路径交 copy_dir 合并）
+        let d = tmp.join("sub");
+        std::fs::create_dir_all(&d).unwrap();
+        let dpath = d.to_str().unwrap().to_string();
+        assert_eq!(
+            resolve_conflict(&dpath, Policy::Overwrite, true),
+            Some(dpath.clone())
+        );
+        assert!(d.exists(), "目录目标必须保留");
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

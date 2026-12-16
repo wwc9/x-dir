@@ -921,6 +921,15 @@ export function SettingsPanel() {
                 onChange={(e) => s.update({ nativeFileOps: e.currentTarget.checked })}
               />
             </SetRow>
+            <SetRow
+              label={t("覆盖前旧文件移入回收站")}
+              desc={t("覆盖同名文件前先把目标位置的旧文件移入回收站，误覆盖可从回收站找回；开启后传输走应用内引擎使本设置生效")}
+            >
+              <Switch
+                checked={s.overwriteToRecycleBin}
+                onChange={(e) => s.update({ overwriteToRecycleBin: e.currentTarget.checked })}
+              />
+            </SetRow>
           </>
         )}
         {tab === "search" && (

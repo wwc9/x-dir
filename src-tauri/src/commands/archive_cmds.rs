@@ -41,6 +41,7 @@ pub fn extract_archives(
             Some(dest_dir),
             Policy::Skip,
             false,
+            false,
             app,
         ),
     })

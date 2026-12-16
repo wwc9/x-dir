@@ -587,6 +587,10 @@ export interface Settings {
   statusTextVisible: boolean;
   /** V2：复制/移动走 IFileOperation 原生引擎（系统进度与冲突对话框） */
   nativeFileOps: boolean;
+  /** 覆盖安全网（2026-12-16 用户友好度批）：开启 = 覆盖同名文件前旧文件先移入
+   *  回收站再落新文件（覆盖不再不可逆，可在回收站页找回）；传输同时改走内置
+   *  引擎使本设置生效（原生引擎的覆盖语义由系统决定，无法介入）。默认关 */
+  overwriteToRecycleBin: boolean;
   /** V2：手动颜色标记（路径 → 色） */
   colorTags: Record<string, TagColor>;
   /** 窗格工具栏布局（定制页共享功能库：有序 MenuEntry，条件按窗格选中项判定） */
@@ -919,6 +923,8 @@ export const DEFAULT_SETTINGS: Settings = {
   // 2026-10-15 定案：默认走内置引擎（灵动岛字节级进度 + 应用内冲突框）；
   // 原生 IFileOperation 的进度/冲突交系统 UI 且快操作不弹窗，改为可选开启
   nativeFileOps: false,
+  // 覆盖安全网默认关（2026-12-16）：显式选择不改变 Explorer 惯例语义
+  overwriteToRecycleBin: false,
   colorTags: {},
   colorRules: [],
   uiZoom: 1,
@@ -1340,10 +1346,10 @@ export const api = {
     cmd<string[]>("suggest_paths", { input, limit }),
   checkConflicts: (sources: string[], destDir: string) =>
     cmd<ConflictInfo[]>("check_conflicts", { sources, destDir }),
-  copyItems: (sources: string[], destDir: string, policy: Policy, native: boolean) =>
-    cmd<{ jobId: number }>("copy_items", { sources, destDir, policy, native }),
-  moveItems: (sources: string[], destDir: string, policy: Policy, native: boolean) =>
-    cmd<{ jobId: number }>("move_items", { sources, destDir, policy, native }),
+  copyItems: (sources: string[], destDir: string, policy: Policy, native: boolean, overwriteTrash = false) =>
+    cmd<{ jobId: number }>("copy_items", { sources, destDir, policy, native, overwriteTrash }),
+  moveItems: (sources: string[], destDir: string, policy: Policy, native: boolean, overwriteTrash = false) =>
+    cmd<{ jobId: number }>("move_items", { sources, destDir, policy, native, overwriteTrash }),
   deleteItems: (paths: string[], permanent = false) =>
     cmd<{ jobId: number }>("delete_items", { paths, permanent }),
   /** 解除占用（2026-11-01）：查询一批路径的占用进程（排除本应用自身） */

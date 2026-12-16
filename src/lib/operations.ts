@@ -42,8 +42,14 @@ export async function transfer(
     return false;
   }
   try {
-    const native = useSettings.getState().nativeFileOps;
+    // 覆盖安全网（2026-12-16）：开启时传输改走内置引擎（原生 IFileOperation
+    // 的覆盖语义由系统决定无法介入），旧文件回收在 Rust resolve_conflict 落地
+    const trashOverwrite = useSettings.getState().overwriteToRecycleBin;
+    const native = useSettings.getState().nativeFileOps && !trashOverwrite;
     let policy: Policy = native ? "rename" : "skip";
+    /** 逐项策略覆盖（2026-12-16 冲突框逐项选择）：sourceName → 有效策略，
+     *  仅覆盖与统一策略不同的项；入队按有效策略分组（≤3 组） */
+    let overrides: Record<string, Policy> = {};
     if (!native) {
       const conflicts = await api.checkConflicts(sources, destDir);
       if (conflicts.length) {
@@ -53,49 +59,75 @@ export async function transfer(
           const result = await useUi.getState().openDialog<{
             action: Policy;
             remember: boolean;
+            overrides: Record<string, Policy>;
           } | null>({
             type: "conflict",
-            items: conflicts.map((c) => c.sourceName),
+            items: conflicts.map((c) => ({
+              name: c.sourceName,
+              existingIsDir: c.existingIsDir,
+              existingSize: c.existingSize,
+            })),
           });
           if (!result) return false; // 用户取消冲突框：调用方保留剪贴板现场
           policy = result.action;
-          if (result.remember) sessionConflictPolicy = result.action;
+          overrides = result.overrides ?? {};
+          // 会话记忆仅统一策略语义：存在逐项覆盖时无单一策略可记忆，忽略
+          if (result.remember && !Object.keys(overrides).length) {
+            sessionConflictPolicy = policy;
+          }
         }
       }
     }
-    const { jobId } =
-      mode === "copy"
-        ? await api.copyItems(sources, destDir, policy, native)
-        : await api.moveItems(sources, destDir, policy, native);
-    const sourceParents = sources
-      .map((s) => parentPath(s))
-      .filter((p): p is string => !!p);
-    // 撤销入栈（2026-11-06 精确化）：job-done 的 items 携带成功项的精确
-    // from→to 路径对（rename 策略 "(2)" 落点名、skip 排除项都对得上）——
-    // copy 撤销 = 删除 to 副本、move 撤销 = to 移回 from 父目录；native
-    // （IFileOperation）与部分成功无 items 时不入栈：宁可不可撤销不可错撤销
-    const onDone = ({
-      ok,
-      cancelled,
-      items,
-    }: {
-      ok: boolean;
-      cancelled: boolean;
-      items?: { from: string; to: string }[];
-    }) => {
-      if (!ok || cancelled || !items?.length) return;
-      if (mode === "copy") {
-        useUndo.getState().push({
-          kind: "copy",
-          sources,
-          destDir,
-          copies: items.map((i) => i.to),
-        });
-      } else {
-        useUndo.getState().push({ kind: "move", destDir, pairs: items });
-      }
+    // 按有效策略分组入队（2026-12-16 逐项选择）：冲突项按逐项策略、非冲突项
+    // 落统一策略组（无冲突时策略不参与判定，落哪组行为一致）。skip 项仍随组
+    // 下发（Rust resolve_conflict 命中冲突自会跳过，与旧单批语义一致）
+    const groups = new Map<Policy, string[]>();
+    const conflictNames = new Set(overrides ? Object.keys(overrides) : []);
+    for (const s of sources) {
+      const name = fileNameOf(s);
+      const p: Policy = conflictNames.has(name) ? overrides[name] : policy;
+      const list = groups.get(p);
+      if (list) list.push(s);
+      else groups.set(p, [s]);
+    }
+    const enqueueGroup = async (groupSources: string[], groupPolicy: Policy) => {
+      const { jobId } =
+        mode === "copy"
+          ? await api.copyItems(groupSources, destDir, groupPolicy, native, trashOverwrite)
+          : await api.moveItems(groupSources, destDir, groupPolicy, native, trashOverwrite);
+      const sourceParents = groupSources
+        .map((s) => parentPath(s))
+        .filter((p): p is string => !!p);
+      // 撤销入栈（2026-11-06 精确化）：job-done 的 items 携带成功项的精确
+      // from→to 路径对（rename 策略 "(2)" 落点名、skip 排除项都对得上）——
+      // copy 撤销 = 删除 to 副本、move 撤销 = to 移回 from 父目录；native
+      // （IFileOperation）与部分成功无 items 时不入栈：宁可不可撤销不可错撤销
+      const onDone = ({
+        ok,
+        cancelled,
+        items,
+      }: {
+        ok: boolean;
+        cancelled: boolean;
+        items?: { from: string; to: string }[];
+      }) => {
+        if (!ok || cancelled || !items?.length) return;
+        if (mode === "copy") {
+          useUndo.getState().push({
+            kind: "copy",
+            sources: groupSources,
+            destDir,
+            copies: items.map((i) => i.to),
+          });
+        } else {
+          useUndo.getState().push({ kind: "move", destDir, pairs: items });
+        }
+      };
+      useJobs.getState().register(jobId, mode, destDir, sourceParents, onDone);
     };
-    useJobs.getState().register(jobId, mode, destDir, sourceParents, onDone);
+    for (const [groupPolicy, groupSources] of groups) {
+      await enqueueGroup(groupSources, groupPolicy);
+    }
     return true;
   } catch (e) {
     useUi.getState().toast(t("操作失败：{e}", { e: String(e) }), "error");

@@ -159,6 +159,7 @@ const TOOL_KBD: Record<string, string> = {
   preview: "Space",
   copyToPane: "Ctrl+Shift+C",
   moveToPane: "Ctrl+Shift+X",
+  palette: "Ctrl+K",
 };
 
 export function Pane({ pane }: { pane: PaneNode }) {

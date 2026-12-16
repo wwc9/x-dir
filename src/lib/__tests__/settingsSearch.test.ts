@@ -27,7 +27,8 @@ describe("设置页搜索（lib/settingsSearch，2026-11-25）", () => {
     expect(hits.length).toBeGreaterThanOrEqual(3);
     expect(hits.every((h) => h.title.includes("热键") || h.title.includes("快捷键"))).toBe(true);
     // 英文大小写：中文源串不含英文时仅分类标签参与
-    expect(searchSettings("回收", LABELS)).toEqual([]);
+    // 「回收」现命中「覆盖前旧文件移入回收站」（回收站语义合法收录）
+    expect(searchSettings("打印", LABELS)).toEqual([]);
   });
 
   it("分类名匹配：查「外观」返回外观页全部行", () => {

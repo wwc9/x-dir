@@ -5210,6 +5210,33 @@ html.nofx-anim .np-row {
 .np-conflict-remember {
   margin-top: 8px;
 }
+/* 逐项策略行（2026-12-16 冲突框逐项选择）：名称 13px 正文 + 体积/类型 11px
+   辅助 + 行尾三分段策略；列表行高 28 档，控件高 24 档（§4.7 字号口径） */
+.np-conflict-list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+}
+.np-conflict-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--np-row-h);
+}
+.np-conflict-row .np-seg {
+  flex: none;
+}
+.np-conflict-name {
+  flex: 1;
+  min-width: 0;
+}
+.np-conflict-meta {
+  flex: none;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+}
 
 /* ── 目录分析对话框（重复文件 / 空间分析 / 文件夹比较，§4.7 内嵌列表）── */
 .np-dup-list,

@@ -569,27 +569,61 @@ function ConflictDialog({
   items,
   onDone,
 }: {
-  items: string[];
-  onDone(v: { action: "overwrite" | "skip" | "rename"; remember: boolean } | null): void;
+  items: { name: string; existingIsDir: boolean; existingSize: number }[];
+  onDone(
+    v: {
+      action: "overwrite" | "skip" | "rename";
+      remember: boolean;
+      overrides: Record<string, "overwrite" | "skip" | "rename">;
+    } | null,
+  ): void;
 }) {
-  const [action, setAction] = useState<"overwrite" | "skip" | "rename">("skip");
+  type P = "overwrite" | "skip" | "rename";
+  const [action, setAction] = useState<P>("skip");
+  // 逐项策略（2026-12-16）：默认随统一策略；改动项与统一策略的差集 = 覆盖
+  const [decisions, setDecisions] = useState<Record<string, P>>({});
   const [remember, setRemember] = useState(false);
+  const effOf = (name: string): P => decisions[name] ?? action;
+  const overridden = items.filter((it) => effOf(it.name) !== action);
+  const setAll = (p: P) => {
+    setAction(p);
+    setDecisions({});
+  };
+  const SEG_OPTS: { value: P; label: string }[] = [
+    { value: "overwrite", label: t("覆盖") },
+    { value: "skip", label: t("跳过") },
+    { value: "rename", label: t("保留两者") },
+  ];
   return (
     <>
       <DialogBody>
-        <div className="np-conflict-list">
-          {items.map((n, i) => (
-            <div key={i} className="np-ellipsis">
-              · {n}
+        <div className="np-conflict-list np-conflict-list-rows">
+          {items.map((it) => (
+            <div key={it.name} className="np-conflict-row">
+              <span className="np-conflict-name np-ellipsis" title={it.name}>
+                {it.name}
+              </span>
+              <span className="np-conflict-meta">
+                {it.existingIsDir ? t("文件夹") : formatBytes(it.existingSize)}
+              </span>
+              <Seg<P>
+                value={effOf(it.name)}
+                options={SEG_OPTS}
+                onChange={(v) => setDecisions((d) => ({ ...d, [it.name]: v }))}
+              />
             </div>
           ))}
         </div>
         {items.length > 1 && (
-          <div className="np-dialog-muted">{t("共 {n} 个冲突（将应用同一策略）", { n: items.length })}</div>
+          <div className="np-dialog-muted">
+            {overridden.length
+              ? t("{n} 项已单独指定策略，其余按下方统一策略执行", { n: overridden.length })
+              : t("共 {n} 个冲突（将应用同一策略，可逐项调整）", { n: items.length })}
+          </div>
         )}
         <RadioGroup
           selectedValue={action}
-          onChange={(e) => setAction(e.currentTarget.value as typeof action)}
+          onChange={(e) => setAll(e.currentTarget.value as P)}
           className="np-conflict-radios"
         >
           <Radio value="overwrite" label={t("覆盖目标文件")} />
@@ -599,7 +633,12 @@ function ConflictDialog({
         <Switch
           className="np-conflict-remember"
           checked={remember}
-          label={t("本会话内不再询问（后续冲突直接套用该策略）")}
+          disabled={overridden.length > 0}
+          label={
+            overridden.length
+              ? t("存在逐项策略，本会话记忆不生效")
+              : t("本会话内不再询问（后续冲突直接套用该策略）")
+          }
           onChange={(e) => setRemember(e.currentTarget.checked)}
         />
       </DialogBody>
@@ -613,9 +652,17 @@ function ConflictDialog({
               size="small"
               intent="primary"
               autoFocus
-              onClick={() => onDone({ action, remember })}
+              onClick={() =>
+                onDone({
+                  action,
+                  remember,
+                  overrides: Object.fromEntries(
+                    overridden.map((it) => [it.name, effOf(it.name)]),
+                  ),
+                })
+              }
             >
-              {t("确定")}
+              {t("继续传输")}
             </Button>
           </>
         }

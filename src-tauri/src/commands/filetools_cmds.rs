@@ -206,6 +206,7 @@ pub fn split_file(
             None,
             Policy::Skip,
             false,
+            false,
             app,
         ),
     })
@@ -232,9 +233,15 @@ pub fn combine_parts(
         ));
     }
     Ok(JobId {
-        job_id: state
-            .jobs
-            .enqueue(JobKind::CombineParts, paths, None, Policy::Skip, false, app),
+        job_id: state.jobs.enqueue(
+            JobKind::CombineParts,
+            paths,
+            None,
+            Policy::Skip,
+            false,
+            false,
+            app,
+        ),
     })
 }
 
@@ -264,6 +271,7 @@ pub fn convert_eol(
             paths,
             None,
             Policy::Skip,
+            false,
             false,
             app,
         ),

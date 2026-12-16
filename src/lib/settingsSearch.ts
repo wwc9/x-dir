@@ -44,6 +44,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "ops", title: "删除前确认" },
   { tab: "ops", title: "关闭窗格前确认" },
   { tab: "ops", title: "系统进度与冲突框" },
+  { tab: "ops", title: "覆盖前旧文件移入回收站" },
   // ── 全盘搜索 ──
   { tab: "search", title: "呼出热键（自定义）" },
   { tab: "search", title: "预览面板" },

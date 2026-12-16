@@ -41,6 +41,7 @@ pub async fn copy_items(
     dest_dir: String,
     policy: String,
     native: Option<bool>,
+    overwrite_trash: Option<bool>,
 ) -> Result<JobId, AppError> {
     // 预检在 blocking 线程：reject_missing 逐源 path_exists，网络路径单次
     // 可达秒级（2026-11-01：同步命令在主线程跑会冻住全部窗口）
@@ -66,6 +67,7 @@ pub async fn copy_items(
                 Some(dest_dir),
                 Policy::parse(&policy),
                 native.unwrap_or(false),
+                overwrite_trash.unwrap_or(false),
                 app.clone(),
             ),
         })
@@ -81,6 +83,7 @@ pub async fn move_items(
     dest_dir: String,
     policy: String,
     native: Option<bool>,
+    overwrite_trash: Option<bool>,
 ) -> Result<JobId, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         check_dest(&dest_dir)?;
@@ -104,6 +107,7 @@ pub async fn move_items(
                 Some(dest_dir),
                 Policy::parse(&policy),
                 native.unwrap_or(false),
+                overwrite_trash.unwrap_or(false),
                 app.clone(),
             ),
         })
@@ -160,6 +164,7 @@ pub async fn delete_items(
                 paths,
                 None,
                 Policy::Skip,
+                false,
                 false,
                 app.clone(),
             ),
