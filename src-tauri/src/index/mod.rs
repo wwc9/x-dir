@@ -654,12 +654,12 @@ mod tests {
                 })
                 .collect();
             let mut parent = 5u64; // NTFS 卷根固定 FRN
-            let mut frn = base_frn;
+            let n = comps.len();
             for (i, name) in comps.iter().enumerate() {
-                let is_last = i + 1 == comps.len();
+                let frn = base_frn + i as u64;
+                let is_last = i + 1 == n;
                 t.upsert(frn, parent, name, if is_last { is_dir } else { true });
                 parent = frn;
-                frn += 1;
             }
         }
 

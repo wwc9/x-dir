@@ -8,8 +8,9 @@ use std::sync::atomic::AtomicBool;
 
 use zip::write::SimpleFileOptions;
 
+use crate::fs::filetools::ProgressSink;
 use crate::fs::path::{file_name_of, join_name, parent_of, to_extended};
-use crate::jobs::{EmitterState, FailItem, JobProgress, is_cancelled};
+use crate::jobs::{FailItem, JobProgress, is_cancelled};
 
 const UTF8_BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
 
@@ -73,7 +74,7 @@ pub(crate) fn run_convert_encoding(
     target: EncTarget,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
-    em: &mut EmitterState,
+    em: &mut impl ProgressSink,
     failed: &mut Vec<FailItem>,
 ) {
     prog.total_files = paths.len() as u64;
@@ -156,7 +157,7 @@ pub(crate) fn merge_documents(
     plain_concat: bool,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
-    em: &mut EmitterState,
+    em: &mut impl ProgressSink,
     failed: &mut Vec<FailItem>,
 ) {
     prog.total_files = paths.len() as u64;
@@ -407,7 +408,7 @@ pub(crate) fn run_zip(
     password: Option<&str>,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
-    em: &mut EmitterState,
+    em: &mut impl ProgressSink,
     failed: &mut Vec<FailItem>,
 ) {
     prog.total_files = paths.len() as u64;
@@ -596,7 +597,7 @@ pub(crate) fn run_zip_targz(
     output: &str,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
-    em: &mut EmitterState,
+    em: &mut impl ProgressSink,
     failed: &mut Vec<FailItem>,
 ) {
     prog.total_files = paths.len() as u64;
@@ -767,7 +768,7 @@ pub(crate) fn run_create(
     sz_exe: Option<&Path>,
     cancel: &AtomicBool,
     prog: &mut JobProgress,
-    em: &mut EmitterState,
+    em: &mut impl ProgressSink,
     failed: &mut Vec<FailItem>,
 ) {
     match format {
@@ -1013,6 +1014,7 @@ mod tests {
     #[test]
     fn tar_gz_roundtrip_preserves_mtime() {
         let dir = std::env::temp_dir().join(format!("xdir-tgz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let src = dir.join("src");
         std::fs::create_dir_all(src.join("sub")).unwrap();
         std::fs::write(src.join("a.txt"), b"t1").unwrap();
@@ -1051,11 +1053,16 @@ mod tests {
         std::fs::create_dir_all(&dest).unwrap();
         let mut p2 = crate::jobs::JobProgress { ..prog };
         let mut skipped = 0u64;
+        struct QuietSink;
+        impl crate::fs::filetools::ProgressSink for QuietSink {
+            fn progress(&mut self, _p: &crate::jobs::JobProgress) {}
+        }
         crate::fs::archive::extract_targz(
             tgz.to_str().unwrap(),
             dest.to_str().unwrap(),
             &cancel,
             &mut p2,
+            &mut QuietSink,
             &mut skipped,
         )
         .unwrap();

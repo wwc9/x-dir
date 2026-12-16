@@ -2,11 +2,12 @@
 // 共用的跨列表定位编排——① 所在目录已打开 = 直接 revealEntry；② 跨目录 = navigate
 // → 选中先行（不依赖分页加载）→ 条目随分页到达后补滚动；③ 3s 未到放弃，保留选中。
 // 真实 zustand store（layout/panes/history）+ 注册表替身列表 + fake timers。
+// pickRevealTabIds = 压缩/解压任务收尾窗格定位（revealJobOutputs）的落点选取纯函数。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mkPane } from "../layoutTree";
 import { registerList, type ListHandlers } from "../listRegistry";
-import { revealInActivePane } from "../reveal";
+import { pickRevealTabIds, revealInActivePane } from "../reveal";
 import type { FileEntry } from "../ipc";
 import { useLayout } from "../../stores/layout";
 import { usePanes } from "../../stores/panes";
@@ -110,5 +111,30 @@ describe("revealInActivePane", () => {
     vi.advanceTimersByTime(3200);
     expect(revealed).toEqual([]);
     expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\work\\a.txt"]);
+  });
+});
+
+describe("pickRevealTabIds（压缩/解压收尾窗格定位落点选取）", () => {
+  const tabs = [
+    { id: "t1", path: "C:\\Data\\Out" },
+    { id: "t2", path: "c:\\data\\out\\" }, // normKey：大小写 + 尾反斜杠归一同键
+    { id: "t3", path: "D:\\其他" },
+    { id: "t4", path: null }, // 本机/无路径标签不参与
+  ];
+
+  it("正在浏览目标目录的窗格全部入选（大小写/尾反斜杠归一）", () => {
+    expect(pickRevealTabIds(tabs, "C:\\DATA\\Out", "t3")).toEqual(["t1", "t2"]);
+  });
+
+  it("没有窗格浏览目标目录 → 活动窗格导航过去", () => {
+    expect(pickRevealTabIds(tabs, "E:\\别处", "t3")).toEqual(["t3"]);
+  });
+
+  it("无浏览窗格且无活动窗格 → 空落点（不定位）", () => {
+    expect(pickRevealTabIds(tabs, "E:\\别处", null)).toEqual([]);
+  });
+
+  it("空目标目录不定位", () => {
+    expect(pickRevealTabIds(tabs, "", "t3")).toEqual([]);
   });
 });

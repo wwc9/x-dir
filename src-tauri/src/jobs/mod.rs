@@ -787,6 +787,15 @@ impl JobManager {
                             &mut em,
                             &mut failed,
                         );
+                        // 压缩产物路径回传（JobDone.items → 前端完成后窗格定位
+                        // 输出包，2026-12-16）：仅零失败回传——7z 失败路径输出
+                        // 已删、zip 部分归档交由失败回执交代；取消无产物不回传
+                        if failed.is_empty() && !cancel.load(Ordering::SeqCst) {
+                            items.push(TransferPair {
+                                from: sources.first().cloned().unwrap_or_default(),
+                                to: output.clone(),
+                            });
+                        }
                     }
                     JobKind::MergeXlsx { mode, output, opts } => {
                         if let Some(par) = parent_of(output) {
@@ -852,7 +861,9 @@ impl JobManager {
                                 password.as_deref(),
                                 &cancel,
                                 &mut prog,
+                                &mut em,
                                 &mut failed,
+                                &mut items,
                             );
                         }
                     }

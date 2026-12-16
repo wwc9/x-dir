@@ -11,6 +11,7 @@ import { useLayout } from "./layout";
 import { useUi } from "./ui";
 import { dfsPanes, currentPath } from "../lib/layoutTree";
 import { normKey } from "../lib/path";
+import { revealJobOutputs } from "../lib/reveal";
 
 export interface JobInfo {
   jobId: number;
@@ -267,6 +268,7 @@ export const useJobs = create<JobsStore>()((set, get) => ({
           const reg = get().jobs[d.jobId];
           if (!reg) return; // register 从未到达（无从知道受影响目录）——留待后端无补
           bumpAffectedOf(reg);
+          revealArchiveResults(reg, late.items);
           set((s) => ({
             jobs: Object.fromEntries(
               Object.entries(s.jobs).filter(([id]) => Number(id) !== d.jobId),
@@ -277,6 +279,7 @@ export const useJobs = create<JobsStore>()((set, get) => ({
         return;
       }
       bumpAffectedOf(info);
+      revealArchiveResults(info, d.items);
     });
     // 目录监控脏标记（§6.8）：对应路径的可见窗格自动重拉
     const l3 = await listen<{ path: string }>("dir-changed", (e) => {
@@ -327,6 +330,7 @@ export const useJobs = create<JobsStore>()((set, get) => ({
       const info = get().jobs[jobId];
       if (info) {
         bumpAffectedOf(info);
+        revealArchiveResults(info, d.items);
         set((s) => ({
           jobs: Object.fromEntries(
             Object.entries(s.jobs).filter(([id]) => Number(id) !== jobId),
@@ -571,4 +575,19 @@ function bumpAffectedOf(info: JobInfo) {
       if (ids.length) useUi.getState().firePaneFx("receive", ids);
     }
   }
+}
+
+/** 压缩/解压收尾的窗格定位（2026-12-16 用户需求「成功之后窗格直接定位到结果
+ *  文件」）：后端 JobDone.items 回传产物路径（to = 输出包 / 包目录 / 旁写文件）。
+ *  只在非取消时定位；zip 带失败项不定位（7z 失败路径输出已删、zip 部分归档
+ *  交由失败回执交代），解压部分失败仍定位成功的产物。落点选取见
+ *  reveal.pickRevealTabIds（浏览目标目录的窗格，否则活动窗格导航过去） */
+function revealArchiveResults(
+  info: JobInfo,
+  items?: { from: string; to: string }[],
+) {
+  if (!items?.length) return;
+  if (info.mode !== "zip" && info.mode !== "extract") return;
+  if (!info.destDir) return;
+  revealJobOutputs(info.destDir, items.map((i) => i.to));
 }
