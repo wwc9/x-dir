@@ -1782,6 +1782,8 @@ body:has(
   align-items: center;
   justify-content: center;
   padding: 0 10px;
+  /* 岛展开态（.np-island.is-expanded absolute）的定位上下文 */
+  position: relative;
 }
 .np-tb-fill {
   flex: 1 1 0;
@@ -1830,8 +1832,15 @@ body:has(
    顶栏容器无裁剪故不截断；z 压过顶栏相邻图标（中段 ≤1000 已整段撤收，
    实际无重叠面） */
 .np-island.is-expanded {
+  /* 锚定顶栏内顶缘向下生长（2026-12-16 截图验收修正：旧居中对称生长
+     上下各溢 20px+，上缘压窗口顶缘观感 = 浮错位置的卡片；iOS 语义 =
+     贴顶向下长）。absolute 脱离流（tb-mid 已 relative），收起回流居中，
+     垂直 3px 级差被回缩动画掩盖；高度 = 卡内容自适应（FLIP 驱动） */
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
   width: min(336px, 40vw);
-  min-height: 62px;
   padding: 0;
   border-radius: var(--np-radius-lg);
   background: var(--np-surface);
@@ -1857,6 +1866,7 @@ body:has(
    与胶囊淡出交叉，无空白帧 */
 .np-island-card {
   display: block;
+  width: 100%;
   min-width: 0;
   opacity: 0;
   transform: scale(0.96);
