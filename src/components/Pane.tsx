@@ -559,14 +559,15 @@ export function Pane({ pane }: { pane: PaneNode }) {
         }
     }
   };
-  // 搜索浮层的退出判定（2026-12-16 收敛为「仅本窗格内操作退出」，用户反馈
-  // 「点击其他窗格时不要自动退出窗格内搜索」）：窗外按下（其他窗格/侧栏）
-  // 一律不退——结果集驻留供跨窗格比对/拖拽参照；本窗格内结果行/表头（排序、
-  // 列宽属于搜索结果的操作）在确有搜索内容时豁免（有关键词，或选了文件/
-  // 文件夹类型过滤）：空输入的搜索还没产生结果集，列表渲染的就是本目录常态
-  // 内容（FileList 空查询不触发递归扫描），窗格内任意点击即退出
-  // （2026-10-22）。快速预览打开期间暂停外点退出：关闭预览/点预览遮罩的按下
-  // 不属于"去别处操作"，不该退掉搜索结果（2026-10-17；预览关闭后恢复监听）
+  // 搜索浮层的自动退出收敛（2026-12-16 两轮，用户反馈「点击其他窗格时不要
+  // 自动退出窗格内搜索」→「点本窗格空白处也保留搜索」）：有内容的搜索
+  // （有关键词，或选了文件/文件夹类型过滤）不再因任何按下退出——结果集
+  // 驻留供跨窗格比对/拖拽参照，退出只走 Esc / 搜索键再按 / 浮层 ×；
+  // 仍自动退出的仅剩空输入浮层的窗格内点击（2026-10-22：空查询列表渲染的
+  // 就是本目录常态内容——FileList 空查询不触发递归扫描，空浮层无驻留价值）。
+  // 豁免链（预览/对话框遮罩/右键菜单/搜索弹层/类型下拉）为空浮层场景保留。
+  // 快速预览打开期间暂停退出判定：关闭预览/点预览遮罩的按下不属于"去别处
+  // 操作"，不该退掉搜索结果（2026-10-17；预览关闭后恢复监听）
   useEffect(() => {
     if (!searching) return;
     const onDown = (e: MouseEvent) => {
@@ -600,9 +601,11 @@ export function Pane({ pane }: { pane: PaneNode }) {
       const st = usePanes.getState().tabs[tabId];
       const hasContent =
         !!(st?.search ?? "").trim() || (st?.searchType ?? "all") !== "all";
-      // 结果行/表头豁免仅本窗格内判定（窗外已提前返回）
-      if (hasContent && (t.closest(".np-row") || t.closest(".np-head-clip"))) return;
-      usePanes.getState().setSearch(tabId, null);
+      // 有内容的搜索：窗格内任意按下（含空白处）均保留（2026-12-16 用户
+      // 反馈「点本窗格空白处也保留搜索」）——退出只走 Esc / 搜索键再按 /
+      // 浮层 ×；空输入浮层仍窗格内点击即退出（2026-10-22：空查询列表是
+      // 本目录常态内容，空浮层无驻留价值）
+      if (!hasContent) usePanes.getState().setSearch(tabId, null);
     };
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
