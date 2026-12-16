@@ -466,6 +466,9 @@ export function FileList({
   const viewMode = ui?.viewMode ?? "details";
   const sort = ui?.sort ?? { key: "name", dir: "asc" as const };
   const selected = ui?.selected ?? [];
+  // 派生 Set（2026-12-16 大目录性能）：行渲染选中判定 O(1)——万级选中时
+  // 逐行 includes 是 O(可见行数 × 选中数)/渲染（一次渲染数十万次字符串比较）
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
   const refreshTick = ui?.refreshTick ?? 0;
   const editing = ui?.editing ?? null;
   const pendingNew = ui?.pendingNew ?? null;
@@ -527,12 +530,10 @@ export function FileList({
     x1: number;
     y1: number;
   } | null>(null);
-  const [band, setBand] = useState<{
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null>(null);
+  // 框选矩形走指令式 style（2026-12-16 大目录性能）：矩形每帧都变，若走
+  // state 每帧触发整列表重渲染（万级选中叠加行判定开销必卡）；FadeInIcon
+  // 同款「命令式不进 React diff」手法——React 不持有 left/top，重渲染不覆盖
+  const bandElRef = useRef<HTMLDivElement | null>(null);
   // 单击改名延迟裁决（2026-12-10 二轮，用户反馈「当前的效果和双击有重叠，
   // 双击文件夹会失败」）：Win32 ListView 同款——名称区松开不立即进编辑态，
   // 等双击窗（RENAME_DELAY_MS）内无后续按下才进；窗内任何按下（双击第二下/
@@ -1699,7 +1700,10 @@ export function FileList({
 
   /** 框选多选（rubber band）：列表空白处按住左键拖拽，带内可见行实时选中。
    *  命中判定取可见行真实矩形（对 CSS 间距零假设）；Ctrl 拖 = 在原选中上累加；
-   *  指针贴近上下缘自动滚动（内容坐标锚定，带随内容滚动不漂移）。 */
+   *  指针贴近上下缘自动滚动（内容坐标锚定，带随内容滚动不漂移）。
+   *  2026-12-16 大目录性能三件套：mousemove → rAF 合帧（高轮询鼠标 125Hz+
+   *  事件流压到每帧一次）；矩形指令式 style（不进 React 状态，拖选零重渲染）；
+   *  选中无变化帧跳过 setSelected（静止/缓移不再整表重渲染） */
   function startMarquee(e: React.MouseEvent<HTMLDivElement>) {
     if (e.button !== 0) return;
     const sc = e.currentTarget;
@@ -1724,7 +1728,11 @@ export function FileList({
     };
     if (!additive) usePanes.getState().setSelected(tabId, [], null);
 
-    const onMove = (ev: MouseEvent) => {
+    let rafId = 0;
+    let lastEv: MouseEvent | null = null;
+    let lastSel: string[] | null = null; // 上一帧下发结果（同帧恒等跳过下发）
+    let lastAnchor: string | null = null;
+    const applyMove = (ev: MouseEvent) => {
       const b = bandRef.current;
       const innerNow = innerRef.current?.getBoundingClientRect();
       const scNow = scrollRef.current;
@@ -1735,18 +1743,18 @@ export function FileList({
       else if (ev.clientY > scb.bottom - 28) scNow.scrollTop += 14;
       const x2 = ev.clientX - innerNow.left;
       const y2 = ev.clientY - innerNow.top;
-      setBand({
+      const rect = {
         left: Math.min(b.x1, x2),
         top: Math.min(b.y1, y2),
         width: Math.abs(x2 - b.x1),
         height: Math.abs(y2 - b.y1),
-      });
+      };
       // 带矩形（视口坐标）与可见行矩形求交
       const bandView = {
-        left: Math.min(b.x1, x2) + innerNow.left,
-        right: Math.max(b.x1, x2) + innerNow.left,
-        top: Math.min(b.y1, y2) + innerNow.top,
-        bottom: Math.max(b.y1, y2) + innerNow.top,
+        left: rect.left + innerNow.left,
+        right: rect.left + rect.width + innerNow.left,
+        top: rect.top + innerNow.top,
+        bottom: rect.top + rect.height + innerNow.top,
       };
       const paths: string[] = [];
       scNow.querySelectorAll<HTMLElement>(".np-row[data-idx]").forEach((el) => {
@@ -1755,16 +1763,42 @@ export function FileList({
         const en = entryAt(Number(el.dataset.idx));
         if (en) paths.push(en.path);
       });
-      const merged = b.additive
-        ? [...new Set([...b.base, ...paths])]
-        : paths;
-      usePanes
-        .getState()
-        .setSelected(tabId, merged, b.additive ? b.anchor : (paths[0] ?? null));
+      const merged = b.additive ? [...new Set([...b.base, ...paths])] : paths;
+      const anchor = b.additive ? b.anchor : (paths[0] ?? null);
+      // 选中无变化帧跳过：静止或 1px 内抖动不再下发（anchor 未变可安全略过）
+      const unchanged =
+        lastSel !== null &&
+        lastSel.length === merged.length &&
+        lastAnchor === anchor &&
+        lastSel.every((p, i) => p === merged[i]);
+      if (!unchanged) {
+        lastSel = merged;
+        lastAnchor = anchor;
+        usePanes.getState().setSelected(tabId, merged, anchor);
+      }
+      // 矩形指令式跟手（每帧必有位移，直接写 style 不触发渲染）
+      const el = bandElRef.current;
+      if (el) {
+        el.style.display = "block";
+        el.style.left = `${rect.left}px`;
+        el.style.top = `${rect.top}px`;
+        el.style.width = `${rect.width}px`;
+        el.style.height = `${rect.height}px`;
+      }
+    };
+    const onMove = (ev: MouseEvent) => {
+      lastEv = ev;
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        if (lastEv && bandRef.current) applyMove(lastEv);
+      });
     };
     const onUp = () => {
       bandRef.current = null;
-      setBand(null);
+      if (rafId) cancelAnimationFrame(rafId);
+      const el = bandElRef.current;
+      if (el) el.style.display = "none";
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
     };
@@ -2821,14 +2855,15 @@ export function FileList({
 
   // 状态条计数 = 当前视图命中的选中（2026-11-27 幽灵选中修复）：已删除 /
   // 被过滤出视图的路径不再计入「选中 N 项」，与 Delete 的实际作用域
-  // （selectedPaths() = selected ∩ entries）保持一致
+  // （selectedPaths() = selected ∩ entries）保持一致。命中判定复用
+  // pathIndex（2026-12-16：不再每次重建全量路径 Set——万级条目 × 每次改选
+  // 少付一次 O(n) Set 构造）
   const visibleSelCount = useMemo(() => {
     if (!selected.length) return 0;
-    const set_ = new Set(entries.map((e) => e.path));
     let n = 0;
-    for (const p of selected) if (set_.has(p)) n += 1;
+    for (const p of selected) if (pathIndex.has(p)) n += 1;
     return n;
-  }, [selected, entries]);
+  }, [selected, pathIndex]);
 
   const sortArrow = (key: SortKey) =>
     sort.key === key ? (sort.dir === "asc" ? " ↑" : " ↓") : "";
@@ -3141,17 +3176,9 @@ export function FileList({
               minWidth: innerMinW,
             }}
           >
-            {band && (
-              <div
-                className="np-marquee"
-                style={{
-                  left: band.left,
-                  top: band.top,
-                  width: band.width,
-                  height: band.height,
-                }}
-              />
-            )}
+            {/* 框选矩形：常驻节点指令式驱动（display 切换），不走 React 状态
+                ——拖选路径零重渲染（np-marquee 语义标记类，cssClasses 白名单） */}
+            <div ref={bandElRef} className="np-marquee" style={{ display: "none" }} />
             {rows.map((row) => (
               <div
                 key={row.key}
@@ -3162,7 +3189,7 @@ export function FileList({
                   const idx = row.index * perRow + col;
                   const entry = entryAt(idx);
                   if (!entry) return <div key={col} className="flex-1" />;
-                  const sel = selected.includes(entry.path);
+                  const sel = selectedSet.has(entry.path);
                   const cut = !!cutPaths?.has(entry.path);
                   const editingThis = editing === entry.path;
                   const tag = tagColorOf(entry);

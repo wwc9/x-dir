@@ -416,8 +416,14 @@ pub fn pinyin_initials(name: &str) -> Option<String> {
 /// - 每字最多取前 2 个首字母（第三读法起极罕见，掐掉防组合爆炸）
 /// - 变体按读音优先序展开（截断保前缀多样性），封顶 cap
 ///
-/// 无汉字返回 None。
+/// 无汉字返回 None。纯 ASCII 名快路径（2026-12-16 大目录优化）：旧实现先逐字
+/// 构建 lowercase 变体串、末尾再被 has_hanzi 闸丢弃——万级纯英文名目录每次
+/// 重扫白付上万次字符串分配；is_ascii 整串位检查零分配一步短路（非 ASCII
+/// 字符照走原路径，返回值逐字节不变）
 pub fn pinyin_initial_variants(name: &str, cap: usize) -> Option<Vec<String>> {
+    if name.is_ascii() {
+        return None;
+    }
     const PER_CHAR_INITS: usize = 2;
     let mut variants: Vec<String> = vec![String::with_capacity(name.len())];
     let mut has_hanzi = false;

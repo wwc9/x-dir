@@ -188,8 +188,15 @@ pub fn enrich_occupied_locks(entries: &mut [FileEntry]) {
 /// 属性零提供商依赖）。仅查目录（目录是共享主单元，文件共享罕见且省查询）；
 /// 查询失败静默 false。与 enrich 同款属性存储链路（FILE_READ_ATTRIBUTES 级
 /// 查询绝不触发按需水合）
+///
+/// TTL 缓存（2026-12-16 大目录分页优化）：单条 `SHCreateItemFromParsingName`
+/// 可达数百 ms（第三方 shell 扩展 DLL 注入查询链），旧路径每次翻页对同批
+/// 目录条目原样重查——10 子目录 ×20 页 = 200 次 COM 级查询。命中窗口（15s，
+/// 与人类操作共享状态的频率对齐）内翻页直接复用；`fresh`（用户显式刷新，
+/// force=true）绕过缓存现查。缓存读写均不持任何其他锁，绝不与全局快照锁
+/// 互嵌（无死锁面）
 #[cfg(windows)]
-pub fn enrich_shared_marks(entries: &mut [FileEntry]) {
+pub fn enrich_shared_marks(entries: &mut [FileEntry], fresh: bool) {
     use windows::Win32::Foundation::PROPERTYKEY;
     use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
     use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
@@ -204,27 +211,110 @@ pub fn enrich_shared_marks(entries: &mut [FileEntry]) {
             .expect("PSGetPropertyKeyFromName(System.IsShared)");
         k
     });
-    for e in entries.iter_mut() {
-        if !e.is_dir {
-            continue;
+    let now = std::time::Instant::now();
+    // 阶段一（缓存锁内纯查表）：命中的直接答题，只有未命中目录条目进查询清单
+    let mut misses: Vec<(usize, String)> = Vec::new();
+    {
+        let mut cache = shared_marks_cache()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        for (i, e) in entries.iter_mut().enumerate() {
+            if !e.is_dir {
+                continue;
+            }
+            match cache.lookup(&e.path, now, fresh) {
+                Some(v) => e.attrs.shared = v,
+                None => misses.push((i, e.path.clone())),
+            }
         }
-        let w = pw(&e.path);
-        let shared = unsafe {
-            SHCreateItemFromParsingName::<
-                windows::core::PCWSTR,
-                Option<&windows::Win32::System::Com::IBindCtx>,
-                IShellItem2,
-            >(PCWSTR::from_raw(w.as_ptr()), None)
-            .ok()
-            .and_then(|item| item.GetBool(&key).ok())
+    }
+    if misses.is_empty() {
+        return;
+    }
+    // 阶段二：COM 查询在缓存锁外逐条执行（单条可达数百 ms，锁内执行会把
+    // 翻页路径串行化），随后回写条目与缓存
+    let results: Vec<bool> = misses
+        .iter()
+        .map(|(_, p)| {
+            let w = pw(p);
+            unsafe {
+                SHCreateItemFromParsingName::<
+                    windows::core::PCWSTR,
+                    Option<&windows::Win32::System::Com::IBindCtx>,
+                    IShellItem2,
+                >(PCWSTR::from_raw(w.as_ptr()), None)
+                .ok()
+                .and_then(|item| item.GetBool(&key).ok())
+            }
+            .is_some_and(|b| b.as_bool())
+        })
+        .collect();
+    let mut cache = shared_marks_cache()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    for ((i, p), v) in misses.iter().zip(results) {
+        entries[*i].attrs.shared = v;
+        cache.store(p, v, now);
+    }
+}
+
+#[cfg(windows)]
+fn shared_marks_cache() -> &'static std::sync::Mutex<SharedMarksCache> {
+    static C: std::sync::OnceLock<std::sync::Mutex<SharedMarksCache>> = std::sync::OnceLock::new();
+    C.get_or_init(|| std::sync::Mutex::new(SharedMarksCache::default()))
+}
+
+/// 共享标记 TTL 缓存（进程级，键 = 路径小写）：窗口 15s——共享状态由人操作
+/// SMB/网络发现驱动，变更频率以分钟计；显式刷新（fresh）即绕过。条目上限
+/// 4096 LRU（万级目录的子目录集亦能整批常驻，内存 ≈ 每条 ~100 B 量级）
+#[cfg(windows)]
+#[derive(Default)]
+struct SharedMarksCache {
+    map: std::collections::HashMap<String, (std::time::Instant, bool)>,
+    order: std::collections::VecDeque<String>,
+}
+
+#[cfg(windows)]
+const SHARED_TTL: std::time::Duration = std::time::Duration::from_secs(15);
+#[cfg(windows)]
+const SHARED_CAP: usize = 4096;
+
+#[cfg(windows)]
+impl SharedMarksCache {
+    fn lookup(&mut self, path: &str, now: std::time::Instant, fresh: bool) -> Option<bool> {
+        if fresh {
+            return None; // 显式刷新：一律现查（结果仍回写）
+        }
+        let key = path.to_lowercase();
+        let v = match self.map.get(&key) {
+            Some((at, v)) if now.duration_since(*at) < SHARED_TTL => Some(*v),
+            _ => None,
         };
-        e.attrs.shared = shared.is_some_and(|b| b.as_bool());
+        if v.is_some() {
+            self.order.retain(|k| k != &key);
+            self.order.push_back(key);
+        }
+        v
+    }
+
+    fn store(&mut self, path: &str, shared: bool, now: std::time::Instant) {
+        let key = path.to_lowercase();
+        self.order.retain(|k| k != &key);
+        self.map.insert(key.clone(), (now, shared));
+        self.order.push_back(key);
+        while self.order.len() > SHARED_CAP {
+            if let Some(old) = self.order.pop_front() {
+                self.map.remove(&old);
+            } else {
+                break; // 两集合失配（理论不可达）：让出而非空转
+            }
+        }
     }
 }
 
 #[cfg(not(windows))]
-pub fn enrich_shared_marks(entries: &mut [FileEntry]) {
-    let _ = entries;
+pub fn enrich_shared_marks(_entries: &mut [FileEntry], _fresh: bool) {
+    let _ = _entries;
 }
 
 /// 云占位项 pin 状态设置（2026-12-10 用户需求「右键文件进行离线保存或者
@@ -392,5 +482,68 @@ mod tests {
         assert_eq!(probe_occupied(&probe_dir, true), Some(false));
 
         std::fs::remove_dir_all(&tmp).unwrap();
+    }
+}
+
+#[cfg(all(test, windows))]
+mod shared_cache_tests {
+    use super::*;
+
+    #[test]
+    fn ttl_window_hits_then_expires() {
+        let mut c = SharedMarksCache::default();
+        let t0 = std::time::Instant::now();
+        c.store("C:/d", true, t0);
+        assert_eq!(c.lookup("c:/D", t0, false), Some(true)); // 大小写归一命中
+        assert_eq!(
+            c.lookup(
+                "C:/d",
+                t0 + SHARED_TTL - std::time::Duration::from_millis(1),
+                false
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            c.lookup(
+                "C:/d",
+                t0 + SHARED_TTL + std::time::Duration::from_millis(1),
+                false
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn fresh_bypasses_but_keeps_cache() {
+        let mut c = SharedMarksCache::default();
+        let t0 = std::time::Instant::now();
+        c.store("C:/d", true, t0);
+        assert_eq!(c.lookup("C:/d", t0, true), None); // 显式刷新绕过
+        assert_eq!(c.lookup("C:/d", t0, false), Some(true)); // 绕过不清缓存
+    }
+
+    #[test]
+    fn lru_cap_evicts_oldest() {
+        let mut c = SharedMarksCache::default();
+        let t0 = std::time::Instant::now();
+        for i in 0..SHARED_CAP as u32 {
+            c.store(&format!("C:/d/{i}"), true, t0);
+        }
+        c.store("C:/d/first", true, t0); // 再插一条挤掉最旧
+        let evicted = format!("C:/d/{}", 0);
+        let kept = format!("C:/d/{}", SHARED_CAP as u32 - 1);
+        assert_eq!(c.map.len(), SHARED_CAP);
+        assert!(c.lookup(&evicted, t0, false).is_none());
+        assert_eq!(c.lookup(&kept, t0, false), Some(true));
+    }
+
+    #[test]
+    fn store_updates_existing_without_dup_order() {
+        let mut c = SharedMarksCache::default();
+        let t0 = std::time::Instant::now();
+        c.store("C:/d", true, t0);
+        c.store("C:/D", false, t0); // 同键改值：order 不重复入队
+        assert_eq!(c.order.len(), 1);
+        assert_eq!(c.lookup("c:/d", t0, false), Some(false));
     }
 }

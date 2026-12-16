@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 
 use super::entry::FileEntry;
 
-#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum SortKey {
     Name,
@@ -15,7 +15,7 @@ pub enum SortKey {
     Type,
 }
 
-#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum SortDir {
     Asc,
@@ -145,7 +145,10 @@ pub fn entry_matches_terms(e: &FileEntry, terms: &[String]) -> bool {
     })
 }
 
-/// 过滤 + 置顶优先 + 排序 + 分页切片（铁律：Rust 端完成后分页下发，§4.3）。
+/// 构建视图索引（过滤 + 置顶优先 + 排序先行，输出 = 快照下标的位次，§4.3）：
+/// 大目录分页记忆化的基座（2026-12-16）——10 万条目录深滚翻 200 页的旧路径
+/// 每页全量重排（≈78 万次 StrCmpLogicalW/页 ×200），视图索引按
+/// (排序, 过滤, 置顶, 隐藏位) 键记忆化后排序只做一次，翻页退化为下标切片。
 /// `pinned` = 全局置顶路径（小写归一，调用方从 AppState 缓存取）：命中条目
 /// 恒排最前，组内按 `pinned` 数组序排列（2026-12-12 用户需求「置顶后能自己
 /// 随意调整置顶文件间的顺序」——前端拖拽重排写入 settings.pinnedFiles 数组，
@@ -153,58 +156,65 @@ pub fn entry_matches_terms(e: &FileEntry, terms: &[String]) -> bool {
 /// 磁盘——排序在 Rust 端完成，分页切片视图才与置顶序一致（前端分页协议无需
 /// 感知）
 #[allow(clippy::too_many_arguments)] // 参数表 = 分页切片视图契约，与调用方逐字对齐
-pub fn build_page(
+pub fn build_view(
     entries: &[FileEntry],
     sort: &SortSpec,
     pinned: &[String],
     ext_filter: Option<&[String]>,
     name_filter: Option<&str>,
     show_hidden: bool,
-    offset: usize,
-    limit: usize,
-) -> DirPage {
-    // 置顶位次预计算（数组下标 = 用户指定序；每条目一次小写分配，比较热路径
-    // 零分配）：pinned 已由调用方小写归一，此处键 = 条目完整路径小写；
-    // usize::MAX = 未置顶（恒排置顶组之后）
+) -> Vec<u32> {
+    // 置顶位次预计算（数组下标 = 用户指定序）：pinned 已由调用方小写归一，
+    // 此处键 = 条目完整路径小写；usize::MAX = 未置顶（恒排置顶组之后）。
+    // 位次/过滤词表全部构建期算一次——比较器热路径零分配（10 万条一次排序
+    // ≈340 万次比较，任何比较器内分配都是 2026-11-01 同款倒退）
     let pinned_rank: std::collections::HashMap<&str, usize> = pinned
         .iter()
         .enumerate()
         .map(|(i, s)| (s.as_str(), i))
         .collect();
-    let mut view: Vec<(usize, &FileEntry)> = entries
-        .iter()
-        .filter(|e| show_hidden || !(e.attrs.hidden || e.attrs.system))
-        .map(|e| {
-            (
-                pinned_rank
-                    .get(e.path.to_lowercase().as_str())
-                    .copied()
-                    .unwrap_or(usize::MAX),
-                e,
-            )
-        })
-        .collect();
-    if let Some(q) = name_filter {
-        let terms = name_filter_terms(q);
-        if !terms.is_empty() {
-            view.retain(|(_, e)| entry_matches_terms(e, &terms));
+    let terms = name_filter.map(name_filter_terms).unwrap_or_default();
+    let has_terms = !terms.is_empty();
+    let mut view: Vec<(usize, u32)> = Vec::with_capacity(entries.len());
+    for (i, e) in entries.iter().enumerate() {
+        if !show_hidden && (e.attrs.hidden || e.attrs.system) {
+            continue;
         }
-    }
-    if let Some(exts) = ext_filter
-        && !exts.is_empty()
-    {
-        view.retain(|(_, e)| {
-            e.is_dir || exts.iter().any(|x| x.eq_ignore_ascii_case(ext_of(&e.name)))
-        });
+        if has_terms && !entry_matches_terms(e, &terms) {
+            continue;
+        }
+        if let Some(exts) = ext_filter
+            && !exts.is_empty()
+            && !(e.is_dir || exts.iter().any(|x| x.eq_ignore_ascii_case(ext_of(&e.name))))
+        {
+            continue;
+        }
+        let rank = pinned_rank
+            .get(e.path.to_lowercase().as_str())
+            .copied()
+            .unwrap_or(usize::MAX);
+        view.push((rank, i as u32));
     }
     // 置顶位次升序（usize::MAX = 未置顶恒在后），未置顶组内沿用既有比较器
-    view.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| cmp_entries(a.1, b.1, sort)));
+    view.sort_unstable_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| cmp_entries(&entries[a.1 as usize], &entries[b.1 as usize], sort))
+    });
+    view.into_iter().map(|(_, i)| i).collect()
+}
+
+/// 从视图索引切片一页（翻页热路径：无过滤重跑、无排序，只有条目克隆）。
+/// `view` 必须构建于同一 `entries`（快照缓存层保证：视图随快照一体失效）
+pub fn page_from_view(entries: &[FileEntry], view: &[u32], offset: usize, limit: usize) -> DirPage {
     let total = view.len();
     let start = offset.min(total);
     let end = offset.saturating_add(limit).min(total);
     DirPage {
         total,
-        entries: view[start..end].iter().map(|(_, e)| (*e).clone()).collect(),
+        entries: view[start..end]
+            .iter()
+            .map(|&i| entries[i as usize].clone())
+            .collect(),
     }
 }
 
@@ -224,6 +234,24 @@ pub fn dir_names(entries: &[FileEntry], show_hidden: bool) -> Vec<String> {
 mod tests {
     use super::super::entry::FileAttrs;
     use super::*;
+
+    /// 一次性组合（记忆化路径 = build_view + page_from_view 经
+    /// SnapshotCache::with_page 组装，见 fs/cache.rs）；测试沿用旧签名
+    /// 覆盖过滤/置顶/排序/分页全语义
+    #[allow(clippy::too_many_arguments)]
+    fn build_page(
+        entries: &[FileEntry],
+        sort: &SortSpec,
+        pinned: &[String],
+        ext_filter: Option<&[String]>,
+        name_filter: Option<&str>,
+        show_hidden: bool,
+        offset: usize,
+        limit: usize,
+    ) -> DirPage {
+        let view = build_view(entries, sort, pinned, ext_filter, name_filter, show_hidden);
+        page_from_view(entries, &view, offset, limit)
+    }
 
     fn e(name: &str, is_dir: bool, size: u64) -> FileEntry {
         FileEntry {

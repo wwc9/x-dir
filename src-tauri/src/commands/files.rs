@@ -13,7 +13,7 @@ use crate::fs::entry::{FileEntry, name_exists_ci, path_exists};
 use crate::fs::path::{
     file_name_of, is_valid_name, join_name, norm_key, parent_of, same_name_ci, to_extended,
 };
-use crate::fs::sort::{DirPage, SortDir, SortKey, SortSpec, build_page};
+use crate::fs::sort::{DirPage, SortDir, SortKey, SortSpec};
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -89,31 +89,55 @@ pub async fn list_dir(
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone();
-        Ok(cache.with_entries(&path, |entries| {
-            let mut page = build_page(
-                entries,
-                &sort,
-                &pinned,
-                exts.as_deref(),
-                query.as_deref(),
-                show_hidden,
-                offset,
-                limit,
-            );
-            // 云根目录内：shell 属性存储批量补全占位状态（本地可用等
-            // 剥离视图不可见的状态，2026-12-10；坚果云文件夹两态判别同日
-            // 四轮补；每页 ≤500 次 COM 级查询，spawn_blocking 内执行）；
-            // 占位项逐条探测占用锁定（2026-12-11 十九轮，DELETE+全共享
-            // CreateFileW 微秒级）。共享标记（2026-12-11「一劳永逸包」2a）
-            // 不挑目录：任意分页的目录条目补 System.IsShared（Explorer 同款
-            // 共享角标数据源）
-            crate::fs::cloud::enrich_shared_marks(&mut page.entries);
-            if let Some(provider) = crate::commands::drives::cloud_provider_of(&path) {
-                crate::fs::cloud::enrich_cloud_states(provider, &mut page.entries);
-                crate::fs::cloud::enrich_occupied_locks(&mut page.entries);
+        let fresh = force.unwrap_or(false);
+        let sort_ref = &sort;
+        let pinned_ref = &pinned;
+        let exts_ref = exts.as_deref();
+        let query_ref = query.as_deref();
+        // 视图记忆化（2026-12-16 大目录分页优化）：同 (排序, 过滤, 置顶, 隐藏
+        // 位) 的翻页请求复用已排序索引，不再每页全量重排（10 万条目录深滚
+        // 旧路径每页 ≈78 万次比较器调用 × 200 页）
+        let vkey =
+            crate::fs::cache::ViewKey::new(sort_ref, show_hidden, exts_ref, query_ref, pinned_ref);
+        let mut page = cache.with_page(&path, vkey, |entries, view| match view {
+            // 命中：切片即得（锁内回调保持纯函数铁律）
+            Some(v) => (
+                Vec::new(),
+                crate::fs::sort::page_from_view(entries, v, offset, limit),
+            ),
+            None => {
+                let v = crate::fs::sort::build_view(
+                    entries,
+                    sort_ref,
+                    pinned_ref,
+                    exts_ref,
+                    query_ref,
+                    show_hidden,
+                );
+                let page = crate::fs::sort::page_from_view(entries, &v, offset, limit);
+                (v, page)
             }
-            page
-        }))
+        });
+        drop(cache);
+        // 云/shell 富集移出全局缓存锁（2026-12-16 大目录性能修复）：旧路径在
+        // 持有全局互斥期间逐条目 COM 查询（第三方 shell 扩展单查询可达数百
+        // ms），期间所有窗格的列目录、watcher 失效、任务收尾失效全部排队——
+        // 违反 fs/cache.rs「锁内回调必须纯」铁律，是 2026-11-01 锁外扫描修复
+        // 的漏网之鱼。page 是私有克隆，锁外补全不影响快照
+        // 云根目录内：shell 属性存储批量补全占位状态（本地可用等
+        // 剥离视图不可见的状态，2026-12-10；坚果云文件夹两态判别同日
+        // 四轮补；每页 ≤500 次 COM 级查询，spawn_blocking 内执行）；
+        // 占位项逐条探测占用锁定（2026-12-11 十九轮，DELETE+全共享
+        // CreateFileW 微秒级）。共享标记（2026-12-11「一劳永逸包」2a）
+        // 不挑目录：任意分页的目录条目补 System.IsShared（Explorer 同款
+        // 共享角标数据源）；TTL 缓存 + 显式刷新（force）绕过，翻页不再
+        // 重复查询同批目录条目
+        crate::fs::cloud::enrich_shared_marks(&mut page.entries, fresh);
+        if let Some(provider) = crate::commands::drives::cloud_provider_of(&path) {
+            crate::fs::cloud::enrich_cloud_states(provider, &mut page.entries);
+            crate::fs::cloud::enrich_occupied_locks(&mut page.entries);
+        }
+        Ok(page)
     })
     .await
     .map_err(|e| AppError::new("E_IO", format!("列目录线程失败：{e}")))?
@@ -384,8 +408,13 @@ fn rename_with_retry(from: &std::path::Path, to: &std::path::Path) -> std::io::R
     Err(last.expect("共享冲突重试耗尽必有 last"))
 }
 
-/// 单项改名共享体：校验/冲突语义见 rename_item；成功返回落点全路径
-fn rename_one(path: &str, new_name: &str) -> Result<String, String> {
+/// 单项改名共享体：校验/冲突语义见 rename_item；成功返回落点全路径。
+/// `ix` = 批量改名时的目录名索引（None = 单项现查目录，语义同旧路径）
+fn rename_one(
+    path: &str,
+    new_name: &str,
+    mut ix: Option<&mut DirNameIndex>,
+) -> Result<String, String> {
     if !is_valid_name(new_name) {
         return Err(format!("非法文件名：{new_name}"));
     }
@@ -393,8 +422,14 @@ fn rename_one(path: &str, new_name: &str) -> Result<String, String> {
         return Err("路径缺少父目录".into());
     };
     // 仅改大小写的重命名合法；折叠后与"其他"条目同名才冲突（§6.11）
-    if !same_name_ci(new_name, &file_name_of(path)) && name_exists_ci(&parent, new_name) {
-        return Err(format!("已存在同名项：{new_name}"));
+    if !same_name_ci(new_name, &file_name_of(path)) {
+        let exists = match &mut ix {
+            Some(index) => index.exists(&parent, new_name),
+            None => name_exists_ci(&parent, new_name),
+        };
+        if exists {
+            return Err(format!("已存在同名项：{new_name}"));
+        }
     }
     let target = join_name(&parent, new_name);
     rename_with_retry(
@@ -409,12 +444,55 @@ fn rename_one(path: &str, new_name: &str) -> Result<String, String> {
             format!("{name}：{e}")
         }
     })?;
+    if let Some(index) = &mut ix {
+        index.apply(&parent, &file_name_of(path), new_name);
+    }
     Ok(target)
+}
+
+/// 批量改名目录名索引（2026-12-16 大批量优化）：旧路径逐项 `name_exists_ci`
+/// = 每项一次整目录枚举（1 万项 × 万级目录 = 1 万次枚举、亿级字符比较）。
+/// 按目录懒建一次大写折叠名集合，改名成功后同步更新（源名移除、目标名加
+/// 入），同批冲突照旧逐项精确判出；目录不可读时回落 `path_exists` 直接探测
+/// （NTFS 默认大小写不敏感可隐式命中，与 name_exists_ci 同口径）
+#[derive(Default)]
+struct DirNameIndex {
+    dirs: HashMap<String, Option<std::collections::HashSet<String>>>,
+}
+
+impl DirNameIndex {
+    fn exists(&mut self, dir: &str, name: &str) -> bool {
+        let set = self
+            .dirs
+            .entry(dir.to_lowercase())
+            .or_insert_with(|| {
+                std::fs::read_dir(to_extended(dir)).ok().map(|rd| {
+                    rd.flatten()
+                        .map(|e| e.file_name().to_string_lossy().into_owned().to_uppercase())
+                        .collect::<std::collections::HashSet<String>>()
+                })
+            })
+            .as_ref();
+        match set {
+            Some(names) => names.contains(&name.to_uppercase()),
+            None => path_exists(&join_name(dir, name)), // 不可读回落直接探测
+        }
+    }
+
+    /// 改名成功后同步索引（批量内「a→x」成功后「c→x」仍会判冲突，与串行
+    /// 现查磁盘语义一致——Windows std rename 对已存在目标会覆盖，此处拦截）
+    fn apply(&mut self, dir: &str, old: &str, new: &str) {
+        let key = dir.to_lowercase();
+        if let Some(Some(set)) = self.dirs.get_mut(&key) {
+            set.remove(&old.to_uppercase());
+            set.insert(new.to_uppercase());
+        }
+    }
 }
 
 #[tauri::command]
 pub fn rename_item(path: String, new_name: String) -> Result<(), AppError> {
-    rename_one(&path, &new_name)
+    rename_one(&path, &new_name, None)
         .map(|_| ())
         .map_err(|e| AppError::new("E_INVALID_NAME", e))
 }
@@ -448,11 +526,14 @@ pub fn rename_items(items: Vec<RenamePair>) -> Result<Vec<RenameOutcome>, AppErr
     if items.len() > 10000 {
         return Err(AppError::new("E_INVALID_NAME", "单次上限 10000 项"));
     }
+    // 批量走目录名索引（2026-12-16）：同目录 1 万项从 1 万次整目录枚举收敛
+    // 为 1 次建索引 + 每次成功改名 O(1) 更新
+    let mut index = DirNameIndex::default();
     Ok(items
         .iter()
         .map(|it| {
             let name = file_name_of(&it.path);
-            match rename_one(&it.path, &it.new_name) {
+            match rename_one(&it.path, &it.new_name, Some(&mut index)) {
                 Ok(to) => RenameOutcome {
                     from: it.path.clone(),
                     name,
@@ -815,7 +896,7 @@ mod tests {
         let dir = tempdir();
         std::fs::write(join_name(&dir, "a.txt"), b"1").unwrap();
         std::fs::write(join_name(&dir, "b.txt"), b"2").unwrap();
-        let err = rename_one(&join_name(&dir, "a.txt"), "b.txt").unwrap_err();
+        let err = rename_one(&join_name(&dir, "a.txt"), "b.txt", None).unwrap_err();
         assert!(err.contains("已存在同名项"));
     }
 
@@ -1073,7 +1154,7 @@ mod office_template_tests {
         let err = rename_with_retry(&f, &f.with_extension("alt")).unwrap_err();
         assert_eq!(err.raw_os_error(), Some(32), "共享冲突应为 os error 32");
         // 单项改名路径（hold 仍开着 = 真锁死）：重试耗尽 + 失败信息附「被占用」提示
-        let msg = rename_one(f.to_str().unwrap(), "renamed.txt").unwrap_err();
+        let msg = rename_one(f.to_str().unwrap(), "renamed.txt", None).unwrap_err();
         assert!(msg.contains("被占用"), "应附被占用提示：{msg}");
         unsafe {
             let _ = windows::Win32::Foundation::CloseHandle(hold);

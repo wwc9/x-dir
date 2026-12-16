@@ -354,7 +354,10 @@ pub fn run() {
             Ok(())
         })
         .manage(AppState {
-            cache: Mutex::new(SnapshotCache::new(20)),
+            // LRU 64（2026-12-16 大目录调优，原 20）：多窗格 + 导航树 list_dirs
+            // 共用此缓存，20 个互挤频繁触发全量重扫；条目为轻量字符串结构，
+            // 64 个快照的内存上限仍受 LRU 约束在可控量级
+            cache: Mutex::new(SnapshotCache::new(64)),
             pinned: Mutex::new(commands::config_cmds::load_pinned_from_disk()),
             jobs: JobManager::new(),
             watches: WatchManager::new(),

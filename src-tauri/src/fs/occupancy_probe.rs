@@ -98,7 +98,7 @@ fn occupancy_channel_probe() {
     });
     step("03-共享标记", |f, d| {
         let mut es = [entry(f, false), entry(d, true)];
-        enrich_shared_marks(&mut es);
+        enrich_shared_marks(&mut es, true);
     });
     step("04-云占位状态", |f, d| {
         for provider in ["nutstore", "onedrive"] {
@@ -187,7 +187,7 @@ fn sync_root_probe() {
         let _ = file_icon_png(probe.to_str().unwrap(), false);
         let _ = thumbnail_png(probe.to_str().unwrap());
         let mut es = [entry(&probe, false)];
-        enrich_shared_marks(&mut es);
+        enrich_shared_marks(&mut es, true);
         for provider in ["nutstore", "onedrive"] {
             let mut es = [entry(&probe, false)];
             enrich_cloud_states(provider, &mut es);

@@ -64,8 +64,15 @@ export interface TabUi {
 /** 选择记忆条目上限（单标签）：防长会话无界增长，超出丢最旧 */
 export const SEL_MEMORY_MAX = 50;
 
-/** 写入选择记忆：旧条目靠后 = 最旧在前，超限丢头部；空选 = 清除该目录记忆 */
-function rememberSel(
+/** 单目录选中记忆路径数上限（2026-12-16 大目录内存护栏）：万级全选的路径
+ *  数组 ≈ 数 MB，50 目录 × 无界路径数可累积数百 MB；超出不记忆（回到该目录
+ *  = 清空，与无记忆同径），选中集本身仍完整存活于当前标签 */
+export const SEL_MEMORY_PATHS_MAX = 20_000;
+
+/** 写入选择记忆：旧条目靠后 = 最旧在前，超限丢头部；空选 = 清除该目录记忆；
+ *  超单目录路径数上限（SEL_MEMORY_PATHS_MAX）不记忆（大目录内存护栏）。
+ *  导出供 panes.selMemory 单测（纯函数，无 store 依赖） */
+export function rememberSel(
   memory: Record<string, { paths: string[]; anchor: string | null }>,
   path: string,
   selected: string[],
@@ -75,7 +82,7 @@ function rememberSel(
   for (const [k, v] of Object.entries(memory)) {
     if (k !== path) next[k] = v;
   }
-  if (!selected.length) return next;
+  if (!selected.length || selected.length > SEL_MEMORY_PATHS_MAX) return next;
   next[path] = { paths: selected, anchor };
   const keys = Object.keys(next);
   if (keys.length > SEL_MEMORY_MAX) {

@@ -1130,18 +1130,28 @@ fn clear_readonly_if_set(_path: &str) -> bool {
     false
 }
 
-/// 预统计文件数与字节（复制进度需要总量；目录算 0 字节）；联接目录不深入
+/// 预统计文件数与字节（复制进度需要总量；目录算 0 字节）；联接目录不深入。
+/// 2026-12-16 大批量修复：旧路径每条目 `symlink_metadata(entry.path())` 加
+/// is_reparse_dir 内再 stat 一次 = 每条目 2 次独立句柄级 IO（10 万文件树 =
+/// 20 万次），改为 DirEntry::metadata（Windows 复用 FindData 零额外系统调用）
+/// 与 reparse 位直接读自属性，语义逐位一致（std is_dir 对 reparse 的 symlink
+/// 口径、原始属性判定全保留）
 pub(crate) fn walk_stats(path: &str, files: &mut u64, bytes: &mut u64) {
     let md = match std::fs::symlink_metadata(to_extended(path)) {
         Ok(m) => m,
         Err(_) => return,
     };
-    if md.is_dir() && !is_reparse_dir(path) {
-        if let Ok(rd) = std::fs::read_dir(to_extended(path)) {
+    walk_stats_with(Path::new(&to_extended(path)), &md, files, bytes);
+}
+
+/// 带已取元数据的递归体（调用方持 metadata，避免入口再 stat）
+fn walk_stats_with(p: &Path, md: &std::fs::Metadata, files: &mut u64, bytes: &mut u64) {
+    if md.is_dir() && !md_is_reparse_dir(md) {
+        if let Ok(rd) = std::fs::read_dir(p) {
             for entry in rd.flatten() {
-                let p = entry.path();
-                let s = p.to_string_lossy().into_owned();
-                walk_stats(&s, files, bytes);
+                // Windows 下零额外系统调用（FindData 直出）；失败跳过不中断
+                let Ok(emd) = entry.metadata() else { continue };
+                walk_stats_with(&entry.path(), &emd, files, bytes);
             }
         }
         return;
@@ -1149,6 +1159,23 @@ pub(crate) fn walk_stats(path: &str, files: &mut u64, bytes: &mut u64) {
     if !md.is_dir() {
         *files += 1;
         *bytes += md.len();
+    }
+}
+
+/// is_reparse_dir 的元数据入参变体（遍历热路径复用已取 metadata，免二次 stat）：
+/// reparse 位 + 目录位原始属性判定（语义与 fs::path::is_reparse_dir 逐位一致）
+fn md_is_reparse_dir(md: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+        let a = md.file_attributes();
+        a & FILE_ATTRIBUTE_REPARSE_POINT != 0 && a & FILE_ATTRIBUTE_DIRECTORY != 0
+    }
+    #[cfg(not(windows))]
+    {
+        md.file_type().is_symlink()
     }
 }
 
