@@ -1614,6 +1614,29 @@ fn send_ctrl_v() -> bool {
 
 /// 写回执行体（命令层调用）：guard 登记 → 按 kind 写系统剪贴板 → 使用置顶。
 /// 返回 Err = 写入失败（前端 toast）；Ok(pasted) = 直接粘贴是否成功
+/// 剪贴板文件条目直投活动窗格（2026-12-16 §3.7 P1「x-dir 联动差异项」）：
+/// 呼出目标 = 主窗且条目是文件/文件夹时，不模拟 Ctrl+V——emit 事件交前端
+/// transfer() 直投活动窗格当前目录（复用冲突流程/撤销栈/任务卡/自动刷新），
+/// 系统剪贴板照常写入（跨应用粘贴语义不变）。纯函数配 test
+fn routes_to_pane_transfer(
+    kind: &str,
+    paste: bool,
+    main_hwnd: Option<isize>,
+    paste_target: isize,
+) -> bool {
+    paste
+        && matches!(kind, "files" | "dirs")
+        && paste_target != 0
+        && main_hwnd == Some(paste_target)
+}
+
+#[cfg(windows)]
+fn main_window_hwnd(app: &AppHandle) -> Option<isize> {
+    app.get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize)
+}
+
 #[cfg(windows)]
 pub fn write_back(
     app: &AppHandle,
@@ -1631,6 +1654,19 @@ pub fn write_back(
     // guard 先于写入登记（watcher 事件可能立即到达）
     *h.self_write.lock().unwrap_or_else(|p| p.into_inner()) =
         Some((item.hash.clone(), Instant::now()));
+    // 文件条目路径 + 直投判定（match 分支里取出，match 后统一消费）
+    let pane_paths: Vec<String> = match item.kind.as_str() {
+        "files" | "dirs" => {
+            serde_json::from_str(&item.files.unwrap_or_default()).unwrap_or_default()
+        }
+        _ => Vec::new(),
+    };
+    let to_main_pane = routes_to_pane_transfer(
+        &item.kind,
+        paste,
+        main_window_hwnd(app),
+        h.paste_target.load(Ordering::SeqCst),
+    );
     match item.kind.as_str() {
         "text" | "link" | "path" => {
             let t = item.text.clone().unwrap_or_default();
@@ -1642,9 +1678,7 @@ pub fn write_back(
             }
         }
         "files" | "dirs" => {
-            let paths: Vec<String> =
-                serde_json::from_str(&item.files.unwrap_or_default()).unwrap_or_default();
-            crate::clip::set_files(&paths, item.cut != 0)?;
+            crate::clip::set_files(&pane_paths, item.cut != 0)?;
         }
         "image" => {
             let bytes = item.image.unwrap_or_default();
@@ -1674,6 +1708,16 @@ pub fn write_back(
         if !CLIPHIST_PINNED.load(Ordering::SeqCst) {
             close_clip_window(app);
         }
+        return Ok(true);
+    }
+    if to_main_pane {
+        // 直投活动窗格：关浮窗（焦点自然回主窗）+ 事件交前端 transfer。
+        // 剪贴板已写入（上方 set_files），传输失败/伪页由前端人话提示
+        let _ = app.emit(
+            "cliphist-paste-files",
+            serde_json::json!({ "paths": pane_paths, "cut": item.cut != 0 }),
+        );
+        close_clip_window(app);
         return Ok(true);
     }
     Ok(paste_and_close(app, h))
@@ -2375,6 +2419,24 @@ MIIE...
         assert!(!app_excluded("keepass.exe", "explorer.exe"));
         assert!(!app_excluded("", "anything.exe"));
         assert!(!app_excluded("keepass.exe", ""));
+    }
+
+    /// 直投判定（2026-12-16 §3.7 P1）：仅「直接粘贴 + 文件/文件夹条目 +
+    /// 呼出目标恰为主窗」走窗格传输；文本/图片、仅复制、外部目标、目标
+    /// 未知（0）均维持模拟 Ctrl+V 语义
+    #[test]
+    fn pane_transfer_route_requires_files_paste_and_main_target() {
+        const MAIN: isize = 4321;
+        assert!(routes_to_pane_transfer("files", true, Some(MAIN), MAIN));
+        assert!(routes_to_pane_transfer("dirs", true, Some(MAIN), MAIN));
+        // 非文件条目：文本/图片永远走系统粘贴
+        assert!(!routes_to_pane_transfer("text", true, Some(MAIN), MAIN));
+        assert!(!routes_to_pane_transfer("image", true, Some(MAIN), MAIN));
+        // 仅复制不粘贴 / 呼出目标是外部窗口 / 目标句柄未知
+        assert!(!routes_to_pane_transfer("files", false, Some(MAIN), MAIN));
+        assert!(!routes_to_pane_transfer("files", true, Some(MAIN), 999));
+        assert!(!routes_to_pane_transfer("files", true, Some(MAIN), 0));
+        assert!(!routes_to_pane_transfer("files", true, None, MAIN));
     }
 
     #[test]

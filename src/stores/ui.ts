@@ -59,6 +59,8 @@ export type DialogSpec =
   | { type: "dirsizes"; dir: string }
   /** 文件夹比较（右键"文件夹比较"）：选中恰好 2 个目录 */
   | { type: "compare"; a: string; b: string }
+  /** 文件对比（2026-12-16 §3.3）：两个文本文件并排行级差异 */
+  | { type: "fileDiff"; a: string; b: string }
   /** 图片处理五件套（右键「图片处理」组，2026-10-15）：带选中图片入场 */
   | { type: "imgCompress"; entries: FileEntry[] }
   | { type: "imgWatermark"; entries: FileEntry[] }

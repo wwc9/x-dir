@@ -591,6 +591,9 @@ export interface Settings {
    *  回收站再落新文件（覆盖不再不可逆，可在回收站页找回）；传输同时改走内置
    *  引擎使本设置生效（原生引擎的覆盖语义由系统决定，无法介入）。默认关 */
   overwriteToRecycleBin: boolean;
+  /** 日历「显示已完成条目」开关（2026-12-16 §3.8 P2）：关 = 格子药丸与右栏
+   *  清单隐藏已完成条目（原索引保留，改期/勾选不受影响）。默认显示 */
+  calShowDone: boolean;
   /** V2：手动颜色标记（路径 → 色） */
   colorTags: Record<string, TagColor>;
   /** 窗格工具栏布局（定制页共享功能库：有序 MenuEntry，条件按窗格选中项判定） */
@@ -925,6 +928,8 @@ export const DEFAULT_SETTINGS: Settings = {
   nativeFileOps: false,
   // 覆盖安全网默认关（2026-12-16）：显式选择不改变 Explorer 惯例语义
   overwriteToRecycleBin: false,
+  // 日历默认显示已完成条目（开关是收起视图的显式动作）
+  calShowDone: true,
   colorTags: {},
   colorRules: [],
   uiZoom: 1,

@@ -3622,6 +3622,25 @@ html.bp6-dark .np-accent-dot {
   border-radius: var(--np-radius-pane);
   background: var(--np-surface-2);
 }
+/* 可点击演示卡（2026-12-16 点击即体验）：悬停浮起 + accent 描边提示可点，
+   键盘焦点环走全局 :focus-visible 口径 */
+.np-welcome-card.is-action {
+  cursor: pointer;
+  transition: background-color var(--np-dur-fast) ease, box-shadow var(--np-dur-fast) ease;
+}
+.np-welcome-card.is-action:hover {
+  background: var(--np-hover);
+  box-shadow: inset 0 0 0 1px var(--np-accent-border);
+}
+html.nofx-anim .np-welcome-card.is-action,
+.np-welcome-card.is-action:active {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-welcome-card.is-action {
+    transition: none;
+  }
+}
 .np-welcome-icon {
   display: inline-flex;
   padding: 6px;
@@ -5236,6 +5255,97 @@ html.nofx-anim .np-row {
   flex: none;
   font-size: var(--np-font-sm);
   color: var(--np-muted);
+}
+
+/* ── 文件对比对话框（2026-12-16 §3.3「窗格间文件对比」）：双栏行级差异，
+   行高 20 定档 + TanStack Virtual；染色 = success/danger color-mix 派生
+   （无裸值），mono 栈沿用 np-tip kbd 先例 ── */
+.np-diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-gutter);
+  min-height: 0;
+}
+.np-diff-heads {
+  display: flex;
+  gap: var(--np-gutter);
+}
+.np-diff-head {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius);
+  padding: 4px 8px;
+}
+.np-diff-tag {
+  flex: none;
+  font-size: var(--np-font-sm);
+  color: var(--np-fg);
+  background: color-mix(in srgb, var(--np-danger) 14%, transparent);
+  padding: 1px 6px;
+  border-radius: var(--np-radius-pill);
+}
+.np-diff-tag.is-b {
+  background: color-mix(in srgb, var(--np-success) 14%, transparent);
+}
+.np-diff-path {
+  font-size: var(--np-font-ui);
+  min-width: 0;
+}
+.np-diff-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--np-danger);
+  font-size: var(--np-font-ui);
+}
+.np-diff-body {
+  height: 46vh;
+  overflow: auto;
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: var(--np-font-sm);
+  scrollbar-gutter: stable;
+}
+.np-diff-row {
+  display: flex;
+  align-items: stretch;
+}
+.np-diff-no {
+  flex: none;
+  width: 38px;
+  padding: 0 6px;
+  color: var(--np-muted);
+  text-align: right;
+  user-select: none;
+}
+.np-diff-cell {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-diff-row.is-del .np-diff-cell:first-of-type,
+.np-diff-row.is-del .np-diff-no:nth-of-type(1) {
+  background: color-mix(in srgb, var(--np-danger) 14%, transparent);
+}
+.np-diff-row.is-add .np-diff-cell:last-of-type,
+.np-diff-row.is-add .np-diff-no:nth-of-type(2) {
+  background: color-mix(in srgb, var(--np-success) 14%, transparent);
+}
+.np-diff-row.is-mod .np-diff-no:nth-of-type(1),
+.np-diff-row.is-mod .np-diff-cell:nth-of-type(2) {
+  background: color-mix(in srgb, var(--np-danger) 10%, transparent);
+}
+.np-diff-row.is-mod .np-diff-no:nth-of-type(2),
+.np-diff-row.is-mod .np-diff-cell:nth-of-type(3) {
+  background: color-mix(in srgb, var(--np-success) 10%, transparent);
 }
 
 /* ── 目录分析对话框（重复文件 / 空间分析 / 文件夹比较，§4.7 内嵌列表）── */
@@ -11032,6 +11142,18 @@ html.nofx-anim .np-row {
    消失；语言 = surface-2 填充条 + accent 文字（主操作档，同 NpSelect 触发
    钮填充基形），行高 28 档、控件圆角档；与两侧的间距由 np-cal-detail 的
    gap 供给 */
+/* 显示已完成条目开关行（2026-12-16 §3.8 P2）：顺延钮与清单之间的紧凑一行，
+   Blueprint Switch 文案 13px 对齐（.np-dialog .bp6-switch 同款口径） */
+.np-cal-donerow {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: var(--np-row-h);
+}
+.np-cal-donerow .bp6-switch {
+  font-size: var(--np-font-ui);
+  color: var(--np-muted);
+}
 .np-cal-carry {
   flex: 0 0 auto;
   display: flex;

@@ -132,6 +132,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     overlayBadges: s.overlayBadges,
     nativeFileOps: s.nativeFileOps,
     overwriteToRecycleBin: s.overwriteToRecycleBin,
+    calShowDone: s.calShowDone,
     colorTags: s.colorTags,
     colorRules: s.colorRules,
     uiZoom: s.uiZoom,

@@ -199,6 +199,7 @@ export const BUILTIN_FNS: BuiltinFn[] = [
   { key: "findEmpty", label: "清理空文件/空文件夹", desc: "扫描空文件与空文件夹后勾删", group: "整理", icon: Eraser, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ target: "dir", maxCount: 1 }) },
   { key: "dirSizes", label: "空间分析", desc: "矩形树图逐层分析目录体积", group: "整理", icon: HardDrive, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ target: "dir", maxCount: 1 }) },
   { key: "compareFolders", label: "文件夹比较", desc: "对比两个文件夹的差异", group: "整理", icon: GitCompare, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ target: "dir", minCount: 2 }) },
+  { key: "compareFiles", label: "文件对比", desc: "并排对比两个文本文件的行级差异（本窗格选 2 个文件，或两个窗格各选 1 个文件）", group: "整理", icon: GitCompare, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ target: "file", minCount: 2, maxCount: 2 }) },
   // ── 工具（2026-11-09 新增，对标 TC Create/Verify Checksums、DOpus
   //    Set Attributes、XYplorer/TC Split & Combine、NTLinks 插件）──
   { key: "hashCalc", label: "计算校验值", desc: "计算 MD5/SHA-1/SHA-256/SHA-512", group: "工具", icon: Fingerprint, area: "sel", supportsSel: true, supportsBlank: false, cond: C({ target: "file" }) },

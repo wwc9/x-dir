@@ -28,7 +28,7 @@ import { useUndo } from "../lib/undo";
 import { rectsIntersect, rowDropDest } from "../lib/hitTest";
 import { movePinned } from "../lib/pinnedOrder";
 import { startReorder, type ReorderSession } from "../lib/reorderAnim";
-import { registerList } from "../lib/listRegistry";
+import { getList, registerList } from "../lib/listRegistry";
 import { useDnd } from "../stores/dnd";
 import { useDirSizes } from "../stores/dirSizes";
 import {
@@ -1316,6 +1316,31 @@ export function FileList({
     return entries.filter((e) => set_.has(e.path));
   };
   const selectedPaths = (): string[] => selectedEntries().map((e) => e.path);
+  /** 跨窗格对比对（2026-12-16 §3.3「窗格间文件对比」）：本窗格恰选 1 个文件
+   *  且恰好一个其他窗格恰选 1 个文件 → [本侧路径, 对侧路径]；多个窗格都各选
+   *  1 个时语义不明返回 null（不猜对象） */
+  const crossPaneDiffPair = (): [string, string] | null => {
+    const entries = selectedEntries();
+    if (entries.length !== 1 || entries[0].isDir) return null;
+    const { tree, activePaneId } = useLayout.getState();
+    if (!tree || !activePaneId) return null;
+    const mine = entries[0].path;
+    let found: string | null = null;
+    const paneTabs = usePanes.getState().tabs;
+    for (const p of dfsPanes(tree)) {
+      if (p.id === activePaneId) continue;
+      const tab = p.tabs[p.activeTab];
+      if (!tab) continue;
+      const selected = paneTabs[tab.id]?.selected ?? [];
+      if (selected.length !== 1) continue;
+      const snap = getList(tab.id)?.getSnapshot();
+      const en = snap?.entries.find((e) => e.path === selected[0]);
+      if (!en || en.isDir) continue;
+      if (found) return null;
+      found = selected[0];
+    }
+    return found ? [mine, found] : null;
+  };
 
   function openEntry(entry: FileEntry) {
     if (isRecycleBin) return; // $R 数据体不可打开：动作只经右键还原/删除
@@ -2215,6 +2240,27 @@ export function FileList({
           action: () =>
             void useUi.getState().openDialog({ type: "dirsizes", dir: entry0.path }),
         };
+      case "compareFiles":
+        // 同窗格选 2 文件 = 直接对比；跨窗格 1+1 = 另一侧取其他窗格唯一选中。
+        // 都不成立时人话提示（可见性已放行跨窗格路径，防御性兜底）
+        return {
+          label: t("文件对比"),
+          action: () => {
+            const cross = crossPaneDiffPair();
+            if (sel.length >= 2) {
+              const [x, y] = selectedPaths();
+              if (x && y) void useUi.getState().openDialog({ type: "fileDiff", a: x, b: y });
+            } else if (cross) {
+              void useUi
+                .getState()
+                .openDialog({ type: "fileDiff", a: cross[0], b: cross[1] });
+            } else {
+              useUi
+                .getState()
+                .toast(t("选中 2 个文件（或两个窗格各选 1 个）即可对比"), "error");
+            }
+          },
+        };
       case "compareFolders":
         return {
           label: t("文件夹比较"),
@@ -2392,7 +2438,11 @@ export function FileList({
       if (!fn) continue;
       if (area === "blank" && !fn.supportsBlank) continue;
       if (area === "sel" && !fn.supportsSel) continue;
-      if (!entryVisible(en.cond, area, area === "sel" ? sel : null)) continue;
+      if (!entryVisible(en.cond, area, area === "sel" ? sel : null)
+        // 文件对比特例（2026-12-16 §3.3）：跨窗格 1+1（本窗格 1 文件 + 恰好
+        // 一个其他窗格 1 文件）同样可见——cond 体系只表达本窗格选中条件
+        && !(en.id === "builtin:compareFiles" && area === "sel" && crossPaneDiffPair() !== null)
+      ) continue;
       const mi = builtinMenuItem(fn.key, sel);
       if (mi) items.push(mi);
     }
@@ -2921,7 +2971,7 @@ export function FileList({
 
       {/* 列表体（虚拟滚动）——外层 wrap 提供 relative 定位域：拖放徽标锚定
           内容区底部中央（方案 S2 淡染浮标，2026-11-11），不随滚动、不吃拖放 */}
-      <div className="np-rows-wrap">
+      <div className="np-rows-wrap" role="listbox" aria-multiselectable="true" aria-label={t("文件列表")}>
       <div
         ref={scrollRef}
         className={`np-rows ${viewMode === "details" && contentW > width ? "np-scroll-x" : ""} ${dropHover ? "np-drop-hover" : ""}`}
@@ -3184,7 +3234,7 @@ export function FileList({
                   // flex align-items:center 保证——内联文本流里的 svg 基线对齐
                   // 会把字形顶到行盒上方（实测实锤的错位根因）
                   const pinEl = pinnedSet.has(entry.path.toLowerCase()) ? (
-                    <span className="np-pin-mark" data-tip={t("已置顶 · 拖动调整顺序")}>
+                    <span className="np-pin-mark" data-tip={t("已置顶 · 拖动调整顺序")} role="button" aria-label={t("已置顶，拖动调整顺序")}>
                       <AppIcon icon={Pin} size={DENSITY.iconXs} />
                     </span>
                   ) : null;
@@ -3240,6 +3290,9 @@ export function FileList({
                         data-idx={idx}
                         data-path={entry.path}
                         data-dir={entry.isDir ? "1" : undefined}
+                        role="option"
+                        aria-selected={sel}
+                        aria-label={`${entry.name}、${t(typeName(entry.name, entry.isDir), { ext: extOf(entry.name).toUpperCase() })}、${sizeTextOf(entry)}`}
                         className={`np-row ${sel ? "is-sel" : ""} ${cut ? "is-cut" : ""} ${
                           entry.path === dropRowPath ? "is-drop" : ""
                         }`}
@@ -3357,6 +3410,9 @@ export function FileList({
                         data-idx={idx}
                         data-path={entry.path}
                         data-dir={entry.isDir ? "1" : undefined}
+                        role="option"
+                        aria-selected={sel}
+                        aria-label={`${entry.name}、${t(typeName(entry.name, entry.isDir), { ext: extOf(entry.name).toUpperCase() })}、${sizeTextOf(entry)}`}
                         className={`np-row np-cell-grid ${sel ? "is-sel" : ""} ${cut ? "is-cut" : ""} ${
                           entry.path === dropRowPath ? "is-drop" : ""
                         }`}
@@ -3405,6 +3461,9 @@ export function FileList({
                       data-idx={idx}
                       data-path={entry.path}
                       data-dir={entry.isDir ? "1" : undefined}
+                      role="option"
+                      aria-selected={sel}
+                      aria-label={`${entry.name}、${t(typeName(entry.name, entry.isDir), { ext: extOf(entry.name).toUpperCase() })}、${sizeTextOf(entry)}`}
                       className={`np-row ${sel ? "is-sel" : ""} ${
                         entry.path === dropRowPath ? "is-drop" : ""
                       }`}

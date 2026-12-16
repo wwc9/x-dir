@@ -26,10 +26,36 @@ import {
 } from "lucide-react";
 
 import { t } from "../lib/i18n";
+import { getList } from "../lib/listRegistry";
 import { DENSITY } from "../lib/tokens";
+import { useLayout } from "../stores/layout";
 import { settlePendingSave, useSettings } from "../stores/settings";
+import { usePreview } from "../stores/preview";
 import { useUi } from "../stores/ui";
 import { AppIcon, ic } from "./AppIcon";
+
+// 亮点卡点击即演示（2026-12-16 用户友好度批）：首次上手从「读说明」变「动手
+// 试」——每张卡可点击，关闭欢迎窗后立即执行对应动作（分裂/预览/搜索/定制页）；
+// 动作做不了（如列表无文件可预览）回落人话提示，不空转
+function demoSplitPane(): void {
+  const created = useLayout.getState().split("horizontal");
+  if (created) useUi.getState().firePaneFx("create", [created]);
+}
+
+function demoPreview(): void {
+  const pane = useLayout.getState().activePane();
+  const tabId = pane?.tabs[pane.activeTab]?.id;
+  const snap = tabId ? getList(tabId)?.getSnapshot() : null;
+  // 只取真实文件（文件夹/此电脑盘行走元信息卡会触发整树体积计算，不做演示对象）
+  const files = (snap?.entries ?? []).filter((e) => !e.isDir);
+  if (!files.length) {
+    useUi
+      .getState()
+      .toast(t("进入一个有文件的文件夹后，选中文件按空格即可预览"));
+    return;
+  }
+  usePreview.getState().openPreview(files, 0);
+}
 
 // 文案模块级 t() 定值（TAG_COLORS 同先例）：i18nCoverage 审计按字面量键扫描，
 // 动态键会漏翻；语言切换随重载生效
@@ -39,24 +65,28 @@ const HIGHLIGHTS = [
     title: t("多窗格自由分割"),
     desc: t("任意窗格横向 / 纵向分裂，布局方案一键切换"),
     kbd: "Ctrl+Shift+H / V",
+    run: demoSplitPane,
   },
   {
     icon: Eye,
     title: t("空格快速预览"),
     desc: t("选中文件按空格即看，Office / PDF / 表格等 40+ 格式"),
     kbd: "Space",
+    run: demoPreview,
   },
   {
     icon: Search,
     title: t("全盘秒搜"),
     desc: t("全盘文件名搜索，支持拼音与 ext: / size: / dm: 语法"),
     kbd: "Ctrl+Alt+F",
+    run: () => useUi.getState().openGlobalSearch(),
   },
   {
     icon: WandSparkles,
     title: t("右键菜单可定制"),
     desc: t("内置功能自由拖入右键菜单与窗格工具栏"),
     kbd: t("定制"),
+    run: () => useUi.getState().openMenuPage(),
   },
 ];
 
@@ -91,7 +121,24 @@ export function WelcomeDialog() {
         {showCards && (
           <div className="np-welcome-grid">
             {HIGHLIGHTS.map((h) => (
-              <div key={h.title} className="np-welcome-card">
+              <div
+                key={h.title}
+                className="np-welcome-card is-action"
+                role="button"
+                tabIndex={0}
+                aria-label={t("点击体验：{title}", { title: h.title })}
+                onClick={() => {
+                  close();
+                  h.run();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    close();
+                    h.run();
+                  }
+                }}
+              >
                 <span className="np-welcome-icon">
                   <AppIcon icon={h.icon} size={DENSITY.iconLg} />
                 </span>
@@ -126,7 +173,7 @@ export function WelcomeDialog() {
         )}
         {showCards && (
           <div className="np-welcome-hint">
-            {t("更多能力见右键「功能库…」与设置（快捷键清单、外观、性能模式一应俱全）")}
+            {t("点击任一亮点卡片立即体验 · 更多能力见右键「功能库…」与设置（快捷键清单、外观、性能模式一应俱全）")}
           </div>
         )}
       </DialogBody>

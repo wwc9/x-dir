@@ -1017,6 +1017,11 @@ export function CalendarPage() {
   const selParts = sel.split("-").map(Number);
   const selDt = new Date(selParts[0], selParts[1] - 1, selParts[2]);
   const selEntries = worklog[sel] ?? [];
+  // 显示已完成开关（2026-12-16 §3.8 P2）：关 = 格子药丸与右栏清单都隐藏
+  // 已完成条目（原索引随 filter 保留，改期/勾选等 mutate 仍按原始下标）；
+  // 偏好持久化 settings.calShowDone，默认显示
+  const showDone = useSettings((s) => s.calShowDone);
+  const doneCount = selEntries.filter((e) => e.status === "done").length;
   const monthPrefix = `${selParts[0]}-${String(selParts[1]).padStart(2, "0")}`;
   let monthDays = 0;
   let monthDone = 0;
@@ -1073,6 +1078,7 @@ export function CalendarPage() {
   const daySections = useMemo(() => {
     const map = new Map<string | null, Array<{ e: WorkEntry; idx: number }>>();
     selEntries.forEach((e, idx) => {
+      if (!showDone && e.status === "done") return;
       const c = e.category ?? null;
       if (!map.has(c)) map.set(c, []);
       map.get(c)!.push({ e, idx });
@@ -1090,7 +1096,7 @@ export function CalendarPage() {
     if (map.has(null) && map.get(null)!.length)
       out.push({ cat: null, catName: t("未分类"), items: map.get(null)! });
     return out;
-  }, [selEntries, categories, t]);
+  }, [selEntries, categories, t, showDone]);
 
   // ── 年视图年度一览（2026-12-08 用户参考图重构为 12 迷你月历，每行 4 或
   //    6 个月）：每日条目数驱动色阶，点击某日跳转月视图 ──
@@ -1466,7 +1472,10 @@ export function CalendarPage() {
                         {/* 全量渲染（2026-12-08 用户需求「行高根据这一行任务数量的
                             最大值决定」）：格子不再截断 2 条，周行高 = 行内最忙
                             格子的内容高（np-cal-grid auto 行高，见 index.css） */}
-                        {list.map((e, j) => (
+                        {list
+                          .map((e, j) => ({ e, j }))
+                          .filter(({ e }) => showDone || e.status !== "done")
+                          .map(({ e, j }) => (
                           <div
                             key={j}
                             className={`np-cal-log ${pillCls(e)}${
@@ -1496,7 +1505,7 @@ export function CalendarPage() {
                               <AppIcon icon={Check} size={DENSITY.iconXs} />
                             </button>
                           </div>
-                        ))}
+                          ))}
                       </div>
                     );
                   })}
@@ -1594,11 +1603,32 @@ export function CalendarPage() {
                     <span>{t("把昨天 {n} 条未完成移到今天", { n: carry.moved })}</span>
                   </button>
                 )}
+                {/* 显示已完成条目开关（2026-12-16 §3.8 P2）：当日存在已完成
+                    条目或处于隐藏态时出现，随 settings.calShowDone 持久化 */}
+                {(doneCount > 0 || (!showDone && selEntries.length > 0)) && (
+                  <div className="np-cal-donerow">
+                    <Switch
+                      checked={showDone}
+                      label={
+                        showDone
+                          ? t("已完成 {n} 条", { n: doneCount })
+                          : t("已隐藏 {n} 条已完成", { n: doneCount })
+                      }
+                      data-tip={t("切换已完成条目的显示（右栏与月历格子同步）")}
+                      onChange={(e) =>
+                        useSettings.getState().update({ calShowDone: e.currentTarget.checked })
+                      }
+                    />
+                  </div>
+                )}
                 <div className="np-cal-elist">
                   {selEntries.length === 0 && (
                     <div className="np-cal-empty">
                       {t("这一天还没有记录，在上方输入框回车即可添加。")}
                     </div>
+                  )}
+                  {!showDone && selEntries.length > 0 && daySections.length === 0 && (
+                    <div className="np-cal-empty">{t("已完成条目已隐藏")}</div>
                   )}
                   {daySections.map((sec) => {
                     const grouped = daySections.length > 1;

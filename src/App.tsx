@@ -28,6 +28,7 @@ let benchMode = false;
 import { useClipboard } from "./stores/clipboard";
 import { useDrives } from "./stores/drives";
 import { useJobs } from "./stores/jobs";
+import { transfer } from "./lib/operations";
 import { useLayout } from "./stores/layout";
 import { useUi } from "./stores/ui";
 import { useIsland } from "./stores/island";
@@ -79,6 +80,7 @@ export default function App() {
     let unsubOle: (() => void) | undefined;
     let unsubSettings: (() => void) | undefined;
     let unsubPastePane: (() => void) | undefined;
+    let unsubPasteFiles: (() => void) | undefined;
     let unsubCalendar: (() => void) | undefined;
     let unsubGsearch: (() => void) | undefined;
     let unsubCli: (() => void) | undefined;
@@ -255,14 +257,29 @@ export default function App() {
           const tabId = pane?.tabs[pane.activeTab]?.id ?? null;
           getList(tabId)?.onPaste();
         });
+        // 剪贴板文件条目直投活动窗格（2026-12-16 §3.7 P1）：呼出目标 = 主窗时
+        // Rust 不再模拟 Ctrl+V（焦点恢复失败降级/输入框焦点误吞/60ms 时序三处
+        // 脆弱面），直接 emit 事件交 transfer()——复用冲突流程/撤销栈/任务卡。
+        // 系统剪贴板已同步写入（Rust 侧 set_files），跨应用粘贴不受影响
+        const unPasteFiles = await listen<{ paths: string[]; cut: boolean }>(
+          "cliphist-paste-files",
+          ({ payload }) => {
+            const pane = useLayout.getState().activePane();
+            const dir = pane?.tabs[pane.activeTab]?.path;
+            if (!dir) return;
+            void transfer(payload.paths, dir, payload.cut ? "move" : "copy");
+          },
+        );
         if (disposed) {
           unSettings();
           unCalendar();
           unGsearch();
           unPastePane();
+          unPasteFiles();
         } else {
           unsubSettings = unSettings;
           unsubPastePane = unPastePane;
+          unsubPasteFiles = unPasteFiles;
           unsubCalendar = unCalendar;
           unsubGsearch = unGsearch;
         }
@@ -348,6 +365,7 @@ export default function App() {
       unsubOle?.();
       unsubSettings?.();
       unsubPastePane?.();
+      unsubPasteFiles?.();
       unsubCalendar?.();
       unsubGsearch?.();
       unsubCli?.();

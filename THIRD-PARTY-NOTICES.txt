@@ -9,7 +9,7 @@ X-Dir v0.8.0 · Copyright (c) 2026 wwwwwc · 本软件以 MIT 许可证发布（
 各条目按「名称 版本 — 许可证 — 仓库 — 版权人」列出；标准许可证全文统一收录于附录，
 条目不再逐个内嵌。非标准许可证（或未识别 SPDX）的条目在其下方内嵌原文。
 
-由 tools/gen-third-party-notices.mjs 生成于 2026-12-13；依赖变更后请重新生成。
+由 tools/gen-third-party-notices.mjs 生成于 2026-12-16；依赖变更后请重新生成。
 
 
 RUST CRATES（编译进 x-dir.exe）（475 项）
@@ -916,7 +916,7 @@ RUST CRATES（编译进 x-dir.exe）（475 项）
 · zune-jpeg 0.5.15 — MIT OR Apache-2.0 OR Zlib — https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
   Copyright caleb <etemesicaleb@gmail.com>
 
-NPM PACKAGES（打包进前端资源）（88 项）
+NPM PACKAGES（打包进前端资源）（89 项）
 ------------------------------------------------------------------------------------------------------------------------
 · @babel/runtime 7.29.10 — MIT — https://github.com/babel/babel.git
   Copyright (c) 2014-present Sebastian McKenzie and other contributors
@@ -993,6 +993,8 @@ NPM PACKAGES（打包进前端资源）（88 项）
   Copyright 2010-2026 Mike Bostock
 · decimal.js-light 2.5.1 — MIT — https://github.com/MikeMcl/decimal.js-light.git
   Copyright Michael Mclaughlin
+· diff 9.0.0 — BSD-3-Clause — https://github.com/kpdecker/jsdiff.git
+  Copyright (c) 2009-2015, Kevin Decker <kpdecker@gmail.com>
 · dom-helpers 5.2.1 — MIT — https://github.com/react-bootstrap/dom-helpers.git
   Copyright (c) 2015 Jason Quense
 · dompurify 3.4.17 — (MPL-2.0 OR Apache-2.0) — git://github.com/cure53/DOMPurify.git

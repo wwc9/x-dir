@@ -74,6 +74,7 @@ import {
   TouchDialog,
 } from "./FiletoolsDialogs";
 import { BackupManagerDialog } from "./BackupManagerDialog";
+import { FileDiffDialog } from "./FileDiffDialog";
 import { CloudBackupManagerDialog } from "./CloudBackupManagerDialog";
 import { WorklogExportDialog } from "./WorklogExportDialog";
 import { RecurrenceEditDialog } from "./RecurrenceEditDialog";
@@ -89,6 +90,7 @@ import { useUndo } from "../lib/undo";
 const WIDE_TYPES = new Set<string>([
   "duplicates",
   "dirsizes",
+  "fileDiff",
   "hashCalc",
   "hashVerify",
   "compare",
@@ -171,6 +173,8 @@ export function DialogHost() {
             ? t("空间分析")
             : dialog?.type === "compare"
               ? t("文件夹比较")
+              : dialog?.type === "fileDiff"
+                ? t("文件对比")
               : dialog?.type === "batchRename"
                 ? t("批量重命名")
                 : dialog?.type === "emptyScan"
@@ -328,6 +332,8 @@ export function DialogHost() {
       {dialog?.type === "dirsizes" && (
         <DirSizeDialog dir={dialog.dir} onDone={close} />
       )}
+
+      {dialog?.type === "fileDiff" && <FileDiffDialog a={dialog.a} b={dialog.b} />}
 
       {dialog?.type === "compare" && (
         <CompareDialog a={dialog.a} b={dialog.b} onDone={close} />
