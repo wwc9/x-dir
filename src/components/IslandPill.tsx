@@ -103,17 +103,26 @@ export function IslandPill({ path }: { path: string }) {
   const [cardMounted, setCardMounted] = useState(false);
   const mountFlipRef = useRef(false);
   const expandedJob = expanded && view.kind === "job";
+  // 回执大胶囊展开（2026-12-16 用户需求「报错文本较长/按钮确认文本点击胶囊
+  // 展开」）：长文本回执点击 = 展开切换（完整文本 + 确认按钮），短文本 =
+  // 消去（原语义）。组件本地态——回执过期即自然卸载
+  const [expandedReceipt, setExpandedReceipt] = useState(false);
+  const isReceipt = view.kind === "receipt";
+  const longReceipt = isReceipt && shouldExpandReceipt(view.receipt.text);
+  const expandedReceiptOn = isReceipt && longReceipt && expandedReceipt;
+  // 统一展开卡：任务详情（进度）或长回执（全文+按钮），同一大胶囊形态
+  const expandedCard = expandedJob || expandedReceiptOn;
   useLayoutEffect(() => {
     const el = islandRef.current;
     if (!el) return;
-    if (expandedJob === cardMounted) return;
+    if (expandedCard === cardMounted) return;
     // 翻转前锁当前盒（测量发生在 DOM 翻转前 = 上一帧 paint 的真实盒）
     mountFlipRef.current = true;
     el.style.width = `${el.offsetWidth}px`;
     el.style.height = `${el.offsetHeight}px`;
-    setCardMounted(expandedJob);
+    setCardMounted(expandedCard);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandedJob]);
+  }, [expandedCard]);
   useLayoutEffect(() => {
     if (!mountFlipRef.current) return;
     mountFlipRef.current = false;
@@ -154,7 +163,10 @@ export function IslandPill({ path }: { path: string }) {
         useUi.getState().openGlobalSearch();
         break;
       case "receipt":
-        useIsland.getState().dismissReceipt(view.receipt.id);
+        // 长文本 = 大胶囊展开切换（2026-12-16 用户需求「报错文本较长/按钮
+        // 确认文本点击胶囊展开」）；短文本 = 消去（原语义）
+        if (longReceipt) setExpandedReceipt((v) => !v);
+        else useIsland.getState().dismissReceipt(view.receipt.id);
         break;
     }
   }
@@ -164,12 +176,12 @@ export function IslandPill({ path }: { path: string }) {
     view.kind === "swap" ||
     view.kind === "gsearch" ||
     view.kind === "receipt";
-  // 展笺（2026-11-17 方案 A）：仅回执通道且文本超出胶囊单行容量时，悬停展开
-  const isReceipt = view.kind === "receipt";
-  const longReceipt = isReceipt && shouldExpandReceipt(view.receipt.text);
-  // 心跳闭包经 ref 读当前悬停回执 id（渲染期镜像；固定态永不过期无需续期）
+  // 心跳闭包经 ref 读当前悬停回执 id（渲染期镜像；固定态永不过期无需续期；
+  // 大胶囊展开期间同样续期——展示中不因自动过期中途消失）
   holdRef.current =
-    isReceipt && hover && !view.receipt.pinned ? view.receipt.id : null;
+    isReceipt && (hover || expandedReceiptOn) && !view.receipt.pinned
+      ? view.receipt.id
+      : null;
   // 原位生长（2026-12-16 方案 A）：任务卡在岛本体上 morph，expandedJob 且卡
   // 已挂载时岛呈展开卡面（类驱动表面/圆角/阴影，尺寸由 FLIP inline 驱动）
   const cls = [
@@ -179,7 +191,7 @@ export function IslandPill({ path }: { path: string }) {
     view.kind === "job" || view.kind === "swap" || view.kind === "gsearch"
       ? "is-live"
       : "",
-    expandedJob && cardMounted ? "is-expanded" : "",
+    expandedCard && cardMounted ? "is-expanded" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -302,7 +314,7 @@ export function IslandPill({ path }: { path: string }) {
             onClick();
           }
         }}
-        data-tip={longReceipt ? "" : islandTitle(view, expandedJob && cardMounted)}
+        data-tip={longReceipt ? "" : islandTitle(view, expandedCard && cardMounted)}
       >
         <span className="np-island-pill">{inner}</span>
         {/* 任务卡（原位生长方案 A）：随 expandedJob 挂载/延迟收起，FLIP 见上 */}
@@ -310,6 +322,60 @@ export function IslandPill({ path }: { path: string }) {
           <span className="np-island-card">
             <JobList />
           </span>
+        )}
+        {expandedReceiptOn && cardMounted && (
+          <span className="np-island-card">
+            {/* 长回执大胶囊：完整文本（可换行）+ 确认按钮 + 复制/收起 */}
+            <div className={`np-island-rec is-${view.receipt.tone}`}>
+                <div className="np-island-rec-text">
+                  <AppIcon
+                    icon={TONE_ICONS[view.receipt.tone].icon}
+                    size={DENSITY.iconSm}
+                    colorVar={TONE_ICONS[view.receipt.tone].colorVar}
+                  />
+                  <span>{view.receipt.text}</span>
+                </div>
+                <div className="np-island-rec-foot">
+                  {view.receipt.action && (
+                    <button
+                      className="np-island-act"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        view.receipt.action?.run();
+                        useIsland.getState().dismissReceipt(view.receipt.id);
+                      }}
+                    >
+                      {view.receipt.action.label}
+                    </button>
+                  )}
+                  <button
+                    className="np-island-sheet-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigator.clipboard
+                        .writeText(view.receipt.text)
+                        .then(() => useUi.getState().toast(t("已复制详情")))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    <AppIcon icon={Copy} size={DENSITY.iconXs} />
+                    {t("复制详情")}
+                  </button>
+                  <span style={{ flex: 1 }} />
+                  <button
+                    className="np-island-sheet-x"
+                    data-tip={t("收起")}
+                    aria-label={t("收起")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpandedReceipt(false);
+                    }}
+                  >
+                    <AppIcon icon={X} size={DENSITY.iconXs} />
+                  </button>
+                </div>
+              </div>
+            </span>
         )}
       </div>
       {/* 展笺：锚定岛下方（与任务面板同锚点语义），全文 + 复制/固定/消去。

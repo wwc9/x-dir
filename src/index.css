@@ -1840,10 +1840,12 @@ body:has(
   top: 5px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(336px, 40vw);
+  /* 大胶囊（2026-12-16 用户定案「展开时是直接从两侧放大的大胶囊，拉宽宽度、
+     稍微放大高度」）：宽 540 档 + 圆角全程 pill 恒定（形状不变、尺寸生长，
+     高度 = 内容自适应 24 → ~48「稍微放大」） */
+  width: min(540px, 46vw);
   padding: 0;
-  /* 面板圆角档（随设置「面板圆角」联动——展开卡是面板级浮层，非组件小档） */
-  border-radius: var(--np-radius-pane);
+  border-radius: var(--np-radius-pill);
   background: var(--np-surface);
   box-shadow: var(--np-shadow);
   z-index: 5;
@@ -1900,6 +1902,8 @@ html.glasswin .np-island.is-expanded:hover {
   display: block;
   width: 100%;
   min-width: 0;
+  /* 长回执全文可换行（岛本体胶囊 white-space:nowrap 的继承在这里恢复） */
+  white-space: normal;
   opacity: 0;
   transform: scale(0.96);
   transform-origin: center;
@@ -7697,12 +7701,50 @@ html.nofx-anim .np-row {
   min-width: 0;
   max-width: none;
   width: 100%;
-  padding: 10px 14px;
+  padding: 8px 24px;
   background: transparent;
   border: 0;
   border-radius: 0;
   box-shadow: none;
   animation: none;
+}
+/* 长回执大胶囊排版（2026-12-16 用户需求「报错文本较长时点击展开」）：
+   完整文本可换行（最多 6 行防超长，超出内滚）+ 底部按钮行（确认/复制/收起）；
+   文本行 = 图标（tone 色）+ 全文，行高 1.5 正文字号 */
+.np-island .np-island-rec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-gutter);
+  width: 100%;
+  padding: 8px 24px;
+}
+.np-island .np-island-rec-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+  line-height: 1.5;
+  max-height: calc(var(--np-font-ui) * 1.5 * 6);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.np-island .np-island-rec-text > svg,
+.np-island .np-island-rec-text > span[class*="np-icon"],
+.np-island .np-island-rec-text .np-icon {
+  flex: none;
+  margin-top: 2px;
+}
+.np-island .np-island-rec-text > span:last-child {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+.np-island .np-island-rec-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--np-gutter);
 }
 .np-job-row {
   display: flex;
