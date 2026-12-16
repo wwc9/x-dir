@@ -18,6 +18,7 @@ import { bumpTool } from "./toolStats";
 import { typeAheadCycle, typeAheadRematch, typeAheadStep, type TypeAheadMatch } from "./typeAhead";
 import { deletePaths } from "./operations";
 import { api } from "./ipc";
+import { lastMousePos } from "./cursor";
 
 type Dir = "up" | "down" | "left" | "right";
 
@@ -495,8 +496,10 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     return;
   }
   // Ctrl+K：功能库面板（2026-12-16 用户友好度批）——74+ 内置功能可搜索直接
-  // 执行，右键菜单入口外补全局键提升可发现性。锚位 = 活动窗格导航栏下方
-  // 左上（越界由 clampPalettePos 收口）；选中上下文与右键菜单同源
+  // 执行，右键菜单入口外补全局键提升可发现性。锚位跟随鼠标（2026-12-16 用户
+  // 需求：出现位置 = 最近光标处，与右键菜单同语义；越界由 clampPalettePos
+  // 收口）；纯键盘会话（无鼠标轨迹）回落活动窗格导航栏下方。选中上下文与
+  // 右键菜单同源
   if (ctrl && !e.shiftKey && !e.altKey && lower === "k" && tabId) {
     const snap = list?.getSnapshot();
     const selPaths = snap?.selected ?? [];
@@ -504,14 +507,19 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     const sel = selPaths
       .map((p) => byPath.get(p))
       .filter((en): en is FileEntry => !!en);
-    const paneEl = document.querySelector(`[data-pane-id="${activePaneId}"]`);
-    const r = paneEl?.getBoundingClientRect();
-    useUi.getState().openPalette({
-      x: (r?.left ?? 0) + 12,
-      y: (r?.top ?? 0) + 40,
-      tabId,
-      sel,
-    });
+    const mouse = lastMousePos();
+    let x: number;
+    let y: number;
+    if (mouse) {
+      x = mouse.x;
+      y = mouse.y;
+    } else {
+      const paneEl = document.querySelector(`[data-pane-id="${activePaneId}"]`);
+      const r = paneEl?.getBoundingClientRect();
+      x = (r?.left ?? 0) + 12;
+      y = (r?.top ?? 0) + 40;
+    }
+    useUi.getState().openPalette({ x, y, tabId, sel });
     e.preventDefault();
     return;
   }

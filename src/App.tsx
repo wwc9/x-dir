@@ -29,6 +29,7 @@ import { useClipboard } from "./stores/clipboard";
 import { useDrives } from "./stores/drives";
 import { useJobs } from "./stores/jobs";
 import { transfer } from "./lib/operations";
+import { initCursorTracking } from "./lib/cursor";
 import { useLayout } from "./stores/layout";
 import { useUi } from "./stores/ui";
 import { useIsland } from "./stores/island";
@@ -217,6 +218,8 @@ export default function App() {
             ui.openWelcome();
           }, 900);
         }
+        // 全局鼠标位置追踪（2026-12-16）：Ctrl+K 功能库面板「跟随鼠标」锚位
+        initCursorTracking();
         unsubJobs = await useJobs.getState().init();
         // 盘符插拔感知（2026-11-27）：drive_watch(WM_DEVICECHANGE) → 重拉
         // 盘符清单，导航树/收藏/面包屑卷标共享同一份 useDrives
