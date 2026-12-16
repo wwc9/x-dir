@@ -1582,6 +1582,10 @@ export const EN: Record<string, string> = {
   "永不清": "Never",
   "永久删除确认": "Delete permanently",
   "没有匹配的结果": "No matching results",
+  "已搜索当前目录及子文件夹，试试更换关键词":
+    "Searched this folder and subfolders — try different keywords",
+  "仅在当前目录搜索，打开「子文件夹」可扩大范围":
+    "Searched the current folder only — turn on “Subfolders” to widen the scope",
   "没有匹配过滤词的条目": "No entries match the filter",
   "没有可清理的条目": "Nothing to clear",
   "没有访问此位置的权限。": "You don’t have permission to access this location.",

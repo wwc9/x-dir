@@ -114,6 +114,7 @@ import {
   Monitor,
   Move,
   Pin,
+  SearchX,
   Trash2,
   Users,
 } from "lucide-react";
@@ -518,6 +519,11 @@ export function FileList({
   const dndPoint = useDnd((s) => s.point);
   const dragCtrl = useDragCtrl();
   const [searchRes, setSearchRes] = useState<SearchResult | null>(null);
+  // 搜索在途标记（2026-12-16 用户反馈「搜索无结果要有说明，不要一直在搜索
+  // 中的动效」）：骨架屏门闸此前只看 loaded——搜索模式加载 effect 置 false
+  // 后专用通道不回写，0 结果时骨架永驻。在途 = 骨架；终态（含 0 命中）让位
+  // 空态说明
+  const [searchBusy, setSearchBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -942,6 +948,7 @@ export function FileList({
     if (!searching || isThisPc || isRecycleBin) {
       cancelSearchReq();
       setSearchRes(null);
+      setSearchBusy(false);
       return;
     }
     const typeFilter =
@@ -951,6 +958,7 @@ export function FileList({
       // 无关键词且未选类型（all）：不触发递归搜索
       cancelSearchReq();
       setSearchRes(null);
+      setSearchBusy(false);
       return;
     }
     let stale = false;
@@ -959,6 +967,7 @@ export function FileList({
       const reqId = nextPaneSearchReq(paneId);
       searchReqRef.current = reqId;
       setSearchRes({ entries: [], truncated: false, scanned: 0, elapsedMs: 0, engine: "scan" });
+      setSearchBusy(true); // 在途：骨架屏门闸（终态在 then/catch 解除）
       // 新搜索发起前清错误态：主加载 effect 在搜索词变化（searchActive 已
       // true）时不重跑，上一次搜索失败的整页错误态不会被清除，成功结果
       // 永远被 error 短路
@@ -971,12 +980,14 @@ export function FileList({
           searchReqRef.current = null;
           setError(null);
           setSearchRes(r);
+          setSearchBusy(false); // 终态（含 0 命中）：空态说明让位骨架
           prefetchIcons(r.entries);
         })
         .catch((e) => {
           if (stale || searchReqRef.current !== reqId) return;
           searchReqRef.current = null;
           setError(e);
+          setSearchBusy(false);
           setSearchRes({ entries: [], truncated: false, scanned: 0, elapsedMs: 0, engine: "scan" });
         });
     }, 250);
@@ -3116,7 +3127,15 @@ export function FileList({
               </button>
             </div>
           </div>
-        ) : !loaded && count === 0 && !isThisPc && !isRecycleBin ? (
+        ) : !loaded &&
+          count === 0 &&
+          !isThisPc &&
+          !isRecycleBin &&
+          // 搜索终态豁免（2026-12-16）：在途才骨架；终态（含 0 命中）让位
+          // 下方空态说明——搜索模式 loaded 恒 false（专用取数通道不回写），
+          // 旧门闸让「无结果」永驻骨架动效。防抖窗口（请求未发/结果未清）
+          // 仍走骨架，避免抢先闪「没有匹配的结果」
+          !(searchActive && !searchBusy && searchRes !== null) ? (
           // 加载骨架屏（2026-12-14 界面友好度批）：换目录/过滤/搜索在途的窗口期
           // 占位，首页到达即让位真实列表（软刷新不清 loaded，不闪骨架；此前的
           // 纯文本「正在加载…」在搜索在途时会被下方空态分支抢先成「没有匹配的
@@ -3153,17 +3172,30 @@ export function FileList({
           </div>
         ) : count === 0 ? (
           <div className="np-list-empty">
-            {isThisPc
-              ? t("正在读取驱动器…")
-              : isRecycleBin
-                ? t("回收站是空的")
-                : searchActive
-                ? t("没有匹配的结果")
-                : filterActive
-                  ? t("没有匹配过滤词的条目")
-                  : loaded
-                    ? t("此文件夹为空")
-                    : t("正在加载…")}
+            {isThisPc ? (
+              t("正在读取驱动器…")
+            ) : isRecycleBin ? (
+              t("回收站是空的")
+            ) : searchActive ? (
+              // 搜索空态（2026-12-16 用户反馈「无结果要有说明」）：图标 +
+              // 结论 + 范围说明，与全盘搜索空态同构（np-gsearch-empty 同款
+              // 布局基方成员）；范围说明随「子文件夹」开关给出下一步指引
+              <div className="np-list-empty-search">
+                <AppIcon icon={SearchX} size={DENSITY.iconLg} />
+                <span>{t("没有匹配的结果")}</span>
+                <span className="np-cell-muted">
+                  {searchDeep
+                    ? t("已搜索当前目录及子文件夹，试试更换关键词")
+                    : t("仅在当前目录搜索，打开「子文件夹」可扩大范围")}
+                </span>
+              </div>
+            ) : filterActive ? (
+              t("没有匹配过滤词的条目")
+            ) : loaded ? (
+              t("此文件夹为空")
+            ) : (
+              t("正在加载…")
+            )}
           </div>
         ) : (
           <div

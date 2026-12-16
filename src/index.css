@@ -6360,6 +6360,17 @@ html.nofx-anim .np-row {
   gap: var(--np-gutter);
   height: 100%;
 }
+/* 列表搜索空态成员（np-list-empty 基方，2026-12-16 用户反馈「搜索无结果
+   要有说明」）：图标 + 结论 + 范围说明纵排居中，与 np-gsearch-empty 同构；
+   只补布局差异（不占满高，随内容自然高） */
+.np-list-empty-search {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--np-gutter);
+  padding: var(--np-gutter) 0;
+}
 .np-spin {
   display: inline-flex;
   animation: np-spin 0.9s linear infinite;
