@@ -1459,6 +1459,12 @@ fn run_transfer(
         maybe_wait_paused(prog, em);
         let name = file_name_of(src);
         let target = join_name(dest, &name);
+        // 源即目标（原地粘贴/拖放 + Overwrite）：no-op 跳过——必须先于
+        // resolve_conflict：覆盖安全网开启时其回收会把目标（= 源本身）移进
+        // 回收站，随后的 no-op 守卫拦不住已消失的文件（真机 E2E 实测暴露）
+        if src.eq_ignore_ascii_case(&target) {
+            continue;
+        }
         let Some(target) = resolve_conflict(&target, policy, overwrite_trash) else {
             continue; // Skip：跳过该冲突项（未产生新物，不记 items）
         };

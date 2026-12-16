@@ -882,7 +882,6 @@ export const EN: Record<string, string> = {
   "已完成条目已隐藏": "Completed items are hidden",
   "文件对比": "Compare files",
   "并排对比两个文本文件的行级差异（本窗格选 2 个文件，或两个窗格各选 1 个文件）": "Compare two text files side by side, line by line (pick 2 files in one pane, or 1 file in each of two panes)",
-  "旧": "Old",
   "二进制文件不支持文本对比": "Binary files cannot be compared as text",
   "正在读取文件…": "Reading files…",
   "共 {n} 行差异（{total} 行）": "{n} changed line(s) of {total}",

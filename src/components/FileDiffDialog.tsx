@@ -75,14 +75,15 @@ export function FileDiffDialog({ a, b }: { a: string; b: string }) {
   return (
     <div className="np-diff">
       <div className="np-diff-heads">
+        {/* A/B 中性标签（按选择序，非新旧语义——右侧对比无天然新旧顺序） */}
         <div className="np-diff-head">
-          <span className="np-diff-tag">{t("旧")}</span>
+          <span className="np-diff-tag">A</span>
           <span className="np-diff-path np-ellipsis" title={a}>
             {fileNameOf(a)}
           </span>
         </div>
         <div className="np-diff-head">
-          <span className="np-diff-tag is-b">{t("新")}</span>
+          <span className="np-diff-tag is-b">B</span>
           <span className="np-diff-path np-ellipsis" title={b}>
             {fileNameOf(b)}
           </span>
