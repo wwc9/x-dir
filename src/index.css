@@ -1847,6 +1847,22 @@ body:has(
   box-shadow: var(--np-shadow);
   z-index: 5;
 }
+/* 岛展开卡随顶栏整体浮到方案条带之上（浮层层级契约 45 档，见
+   .np-pane-zoom 注释块）：glasswin 下 .np-titlebar 的 backdrop-filter 使其
+   成为 stacking context，岛自身的 z-index 被锁死在顶栏内部层级——文档序
+   更靠后的方案条带（z auto）会盖住卡的下缘（实机「只见一条窄带」）。
+   顶栏 z 45 = 条带（auto 流）之上、对话框（100）之下；仅展开期间生效 */
+.np-titlebar:has(.np-island.is-expanded) {
+  position: relative;
+  z-index: 45;
+}
+/* 展开态锚定基准修正：.np-island-wrap 自带 position:relative 会成为岛
+   absolute 的包含块（top/left 相对 24px 胶囊盒而非顶栏）——展开期间把
+   wrap 静态化，包含块上移到 .np-tb-mid（relative）；回执展笺通道
+   （wrap 保持 relative）不受影响（两通道互斥不同时在场） */
+.np-island-wrap:has(> .np-island.is-expanded) {
+  position: static;
+}
 /* 胶囊内容层：展开时抽离文档流（absolute 原位）下沉淡出，卡面接管；
    收起反向淡入回流 */
 .np-island-pill {
@@ -3058,6 +3074,11 @@ html.nofx-anim .np-tree-chev svg {
    补定，改任何浮层 z 前先对表）**：放大窗格 80 < island 回执 85 < 功能库
    面板 90 < 右键菜单 mask 90 / 菜单本体 95 < 对话框与门户弹层
    bp6-overlay 100 < 拖拽幽灵 np-rfloat 1000 < tooltip / 窗缘盖板巨值 */
+/* 浮层层级契约（§4.7，权威清单）：窗格临时放大 80 < island 回执展笺 85 <
+   功能库面板 90 < 右键菜单 90/95 < 对话框 100 < 拖拽幽灵 1000；另补 45 档 =
+   岛展开期间顶栏整体（.np-titlebar:has(.np-island.is-expanded)，见 .np-island
+   段）——glasswin 下顶栏 backdrop-filter 成 stacking context 锁死岛自身 z，
+   展开卡必须随顶栏盖过方案条带（条带 z auto 文档序在后），低于窗格放大 80 */
 .np-pane.np-pane-zoom {
   position: fixed;
   inset: var(--np-gutter);
