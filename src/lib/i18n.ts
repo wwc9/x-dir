@@ -873,6 +873,7 @@ export const EN: Record<string, string> = {
   "恢复最近关闭的标签（可重复按依次恢复更早关闭的）": "Reopen recently closed tab (press repeatedly to restore earlier ones)",
   "功能库面板：搜索并直接执行全部内置功能（Esc 关闭）": "Function library panel: search and run any built-in function (Esc to close)",
   "点击体验：{title}": "Try it now: {title}",
+  "点击收起任务面板": "Click to collapse the task panel",
   "点击任一亮点卡片立即体验 · 更多能力见右键「功能库…」与设置（快捷键清单、外观、性能模式一应俱全）": "Click any highlight card to try it now · More in the right-click Function library and Settings (shortcut list, appearance, performance modes)",
   "进入一个有文件的文件夹后，选中文件按空格即可预览": "Open a folder with files, select one and press Space to preview",
   "文件列表": "File list",

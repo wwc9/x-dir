@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>灵动岛展开动效 · 三方案比选（2026-12-16）</title>
+<style>
+/* ── 预览页独立画布：取值镜像应用 np-* 浅色 token（--np-accent #3574f0 /
+   surface #fff / surface-2 浅灰 / radius-pane 10 / radius-pill 999）── */
+:root {
+  --d-canvas: #f3f4f6;
+  --d-surface: #ffffff;
+  --d-surface-2: #eceef2;
+  --d-hover: #e4e7ee;
+  --d-fg: #1c1e21;
+  --d-muted: #6f7680;
+  --d-accent: #3574f0;
+  --d-accent-soft: rgba(53, 116, 240, 0.12);
+  --d-success: #2e9e5b;
+  --d-danger: #d64545;
+  --d-hairline: rgba(0, 0, 0, 0.08);
+  --d-shadow: 0 6px 24px rgba(16, 24, 40, 0.14), 0 2px 6px rgba(16, 24, 40, 0.08);
+  --d-pane-r: 10px;
+  --d-pill-r: 999px;
+  /* 三种手感曲线 */
+  --ease-ios: cubic-bezier(0.34, 1.14, 0.24, 1);      /* A 弹簧轻过冲（iOS 手感近似） */
+  --ease-emph: cubic-bezier(0.2, 0, 0, 1);            /* B 强调标准（Material emphasized） */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);             /* C 进场出缓 */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--d-canvas);
+  color: var(--d-fg);
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 14px;
+  padding: 32px 40px 60px;
+}
+.page-h1 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+.page-sub { color: var(--d-muted); font-size: 13px; line-height: 1.7; max-width: 920px; }
+.page-sub b { color: var(--d-fg); }
+
+/* ── 现状对照条：两张独立表面并排 = 本次要解决的问题 ── */
+.now-wrap {
+  margin: 22px 0 8px;
+  background: var(--d-surface);
+  border-radius: var(--d-pane-r);
+  padding: 18px 22px;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+}
+.now-tag {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--d-danger);
+  background: rgba(214, 69, 69, 0.09);
+  border-radius: 999px;
+  padding: 2px 10px;
+  margin-bottom: 12px;
+}
+.now-demo {
+  position: relative;
+  height: 64px;
+  background: var(--d-surface-2);
+  border-radius: var(--d-pane-r);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.now-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 3px 16px;
+  border-radius: 999px;
+  background: var(--d-hover);
+  color: var(--d-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.now-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  min-width: 300px;
+  padding: 8px 14px;
+  border-radius: var(--d-pane-r);
+  background: var(--d-surface);
+  border: 1px solid var(--d-hairline);
+  box-shadow: var(--d-shadow);
+  font-size: 13px;
+}
+
+/* ── 方案卡 ── */
+.scheme {
+  margin-top: 34px;
+  background: var(--d-surface);
+  border-radius: var(--d-pane-r);
+  padding: 22px 26px 26px;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+}
+.scheme-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.scheme-name { font-size: 17px; font-weight: 600; }
+.scheme-en { color: var(--d-muted); font-size: 12px; }
+.scheme-desc { color: var(--d-muted); font-size: 13px; line-height: 1.75; margin: 10px 0 4px; max-width: 880px; }
+.scheme-desc b { color: var(--d-fg); }
+.scheme-refs { margin: 6px 0 0; font-size: 12px; color: var(--d-muted); }
+.scheme-refs span {
+  display: inline-block;
+  background: var(--d-surface-2);
+  border-radius: 999px;
+  padding: 2px 10px;
+  margin: 3px 6px 0 0;
+}
+
+/* ── 演示舞台 = 顶栏 mock（白卡 + 左 logo + 中央岛 + 右控制点） ── */
+.stage {
+  position: relative;
+  margin-top: 16px;
+  height: 200px;
+  border-radius: var(--d-pane-r);
+  background:
+    linear-gradient(180deg, #e8ecf3 0%, #dfe6ef 30%, #e9e2df 70%, #ece0e0 100%);
+  overflow: hidden;
+  cursor: default;
+}
+.stage::after {
+  /* 舞台底部内容剪影：模拟窗格区，衬托浮起层级 */
+  content: "";
+  position: absolute;
+  inset: 84px 60px -30px;
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: var(--d-pane-r);
+}
+.tb {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  height: 52px;
+  background: var(--d-surface);
+  border-radius: var(--d-pane-r);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  z-index: 2;
+}
+.tb-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #59a2ff, #3574f0 55%, #2b5fd9);
+  flex: none;
+}
+.tb-left, .tb-right { display: flex; gap: 8px; align-items: center; }
+.tb-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--d-surface-2);
+}
+.tb-mid {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  position: relative;
+  height: 100%;
+  align-items: center;
+}
+.tb-side { flex: none; width: 118px; display: flex; gap: 8px; justify-content: flex-end; }
+
+/* ── 岛胶囊（三方案通用基形）：真机口径 = 高 24·pill 圆角·surface-2·accent 字 ── */
+.island {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 16px;
+  border-radius: var(--d-pill-r);
+  background: var(--d-surface-2);
+  color: var(--d-accent);
+  font-size: 12px;
+  white-space: nowrap;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+.island .ico {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.island .bar {
+  width: 46px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--d-accent-soft);
+  overflow: hidden;
+  flex: none;
+}
+.island .bar > i {
+  display: block;
+  height: 100%;
+  width: 62%;
+  border-radius: 999px;
+  background: var(--d-accent);
+}
+
+/* ── 展开卡内容（三方案通用真机内容：Archive 图标 + 标题 + 进度 + 暂停/取消） ── */
+.card-content {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+.card-content .c-ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--d-accent);
+}
+.card-content .c-main { flex: 1; min-width: 0; }
+.card-content .c-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--d-fg);
+  white-space: nowrap;
+}
+.card-content .c-state { color: var(--d-muted); font-size: 12px; }
+.card-content .c-track {
+  margin-top: 6px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--d-accent-soft);
+  overflow: hidden;
+}
+.card-content .c-track > i {
+  display: block;
+  height: 100%;
+  width: 62%;
+  border-radius: 999px;
+  background: var(--d-accent);
+}
+.card-content .c-acts { display: flex; gap: 6px; flex: none; }
+.card-content .c-btn {
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 0;
+  background: var(--d-surface-2);
+  color: var(--d-fg);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.card-content .c-btn.is-x { color: var(--d-danger); }
+.card-content svg { display: block; }
+
+/* ════════ 方案 A · 原位生长（iOS 灵动岛同源：单一表面弹簧 morph） ════════ */
+/* 岛本体即卡片：宽高圆角一起弹簧生长，无第二表面无接缝。
+   胶囊内容下沉淡出 → 卡片内容上浮入场（自中心 0.94→1）。 */
+.a-stage .island {
+  transition:
+    width 0.46s var(--ease-ios),
+    height 0.46s var(--ease-ios),
+    border-radius 0.46s var(--ease-ios),
+    background-color 0.3s ease,
+    box-shadow 0.46s var(--ease-ios);
+  width: 158px;
+}
+.a-stage .island .pill-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.a-stage.open .island {
+  width: 336px;
+  height: 62px;
+  border-radius: 18px;
+  background: var(--d-surface);
+  box-shadow: var(--d-shadow);
+  cursor: default;
+}
+.a-stage.open .island .pill-inner {
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+}
+.a-stage .island .card-content {
+  inset: 0;
+  padding: 0 16px;
+  opacity: 0;
+  transform: scale(0.94);
+  transition: opacity 0.2s ease, transform 0.34s var(--ease-ios);
+  transition-delay: 0s;
+}
+.a-stage.open .island .card-content {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.24s ease 0.16s, transform 0.38s var(--ease-ios) 0.14s;
+}
+
+/* ════════ 方案 B · 容器变换（Material container transform + 内容级联） ════════ */
+/* 卡片从胶囊矩形出发 scale 展开（origin 于胶囊中心），胶囊同步淡出；
+   内容 40ms 级联 stagger：图标 → 标题 → 进度 → 操作钮。 */
+.b-stage .island {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  width: 158px;
+}
+.b-stage.open .island {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.6);
+  pointer-events: none;
+}
+.b-stage .card-content {
+  left: 50%;
+  top: 50%;
+  width: 336px;
+  height: 62px;
+  padding: 0 16px;
+  background: var(--d-surface);
+  border-radius: 18px;
+  box-shadow: var(--d-shadow);
+  transform: translate(-50%, -50%) scale(0.24, 0.42);
+  opacity: 0;
+  transition:
+    transform 0.4s var(--ease-emph),
+    opacity 0.2s ease;
+}
+.b-stage.open .card-content {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+  transition:
+    transform 0.44s var(--ease-emph),
+    opacity 0.22s ease;
+}
+/* 内容级联：默认整组下沉淡出，open 后逐项延迟入场 */
+.b-stage .card-content .c-ico,
+.b-stage .card-content .c-main,
+.b-stage .card-content .c-acts {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.18s ease, transform 0.26s var(--ease-out);
+}
+.b-stage.open .card-content .c-ico   { transition-delay: 0.16s; opacity: 1; transform: none; }
+.b-stage.open .card-content .c-main  { transition-delay: 0.2s;  opacity: 1; transform: none; }
+.b-stage.open .card-content .c-acts  { transition-delay: 0.26s; opacity: 1; transform: none; }
+
+/* ════════ 方案 C · 下挂抽屉（HyperOS 焦点通知 / iOS Live Activity 下挂） ════════ */
+/* 胶囊原地迷你化（文字淡出只留图标+进度点），面板自胶囊下缘 6px 呼吸隙
+   滑出下挂（translateY -8→0 + scale 0.96→1，origin top center）。 */
+.c-stage .island { width: 158px; transition: width 0.3s var(--ease-out); }
+.c-stage .island .pill-inner { transition: opacity 0.2s ease; }
+.c-stage.open .island {
+  width: 64px;
+  justify-content: center;
+  padding: 3px 12px;
+}
+.c-stage.open .island .pill-inner .pill-text,
+.c-stage.open .island .pill-inner .bar { opacity: 0; }
+.c-stage .island .pill-inner .pill-text,
+.c-stage .island .pill-inner .bar { transition: opacity 0.2s ease; }
+.c-stage .card-content {
+  left: 50%;
+  top: calc(50% + 19px);   /* 胶囊半高 13 + 呼吸隙 6 */
+  width: 336px;
+  height: 58px;
+  padding: 0 16px;
+  background: var(--d-surface);
+  border-radius: var(--d-pane-r);
+  box-shadow: var(--d-shadow);
+  transform: translate(-50%, 0) translateY(-8px) scale(0.96);
+  transform-origin: top center;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.34s var(--ease-out), opacity 0.24s ease;
+}
+.c-stage.open .card-content {
+  transform: translate(-50%, 0) translateY(0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+/* 下挂连接感：面板上缘中央一枚 6px 圆点呼吸（HyperOS 焦点通知同语言） */
+.c-stage .card-content::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--d-accent);
+  opacity: 0;
+  transition: opacity 0.2s ease 0.2s;
+}
+.c-stage.open .card-content::before { opacity: 0.4; }
+
+/* ── 播控 ── */
+.demo-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--d-muted);
+}
+.replay {
+  height: 26px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--d-hairline);
+  background: var(--d-surface);
+  color: var(--d-fg);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.replay:hover { background: var(--d-surface-2); }
+.state-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.state-chip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--d-muted);
+}
+.state-chip.on i { background: var(--d-accent); }
+</style>
+</head>
+<body>
+  <div class="page-h1">灵动岛展开动效 · 三方案比选</div>
+  <div class="page-sub">
+    现状问题：<b>任务面板是岛的行内兄弟节点</b>——展开时一张独立卡片直接排在胶囊<b>右侧</b>（两张表面并排、无空间关系），且撑动顶栏中段布局。
+    以下三套方案对标手机端成熟动效，各自演示「收起 → 展开 → 保持 → 收起」循环（点击岛可手动开合，「重播」恢复自动循环）。
+    三案展开后的卡片内容完全一致（真机同款：图标 + 压缩标题 + 进度条 + 暂停/取消），只比<b>出现方式与手感</b>。
+  </div>
+
+  <!-- 现状对照 -->
+  <div class="now-wrap">
+    <span class="now-tag">现状 · 侧挂双表面（对照基线）</span>
+    <div class="now-demo">
+      <span class="now-pill"><svg class="ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg><span>压缩 ×1 35%</span></span>
+      <span class="now-card">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--d-accent)"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>
+        <span>压缩 <b style="font-weight:500;color:var(--d-muted)">准备中…</b></span>
+        <span style="flex:1;height:5px;border-radius:999px;background:var(--d-accent-soft);overflow:hidden"><i style="display:block;height:100%;width:35%;background:var(--d-accent)"></i></span>
+      </span>
+    </div>
+  </div>
+
+  <!-- ═══ 方案 A ═══ -->
+  <div class="scheme" id="sA">
+    <div class="scheme-head">
+      <span class="scheme-name">方案 A · 原位生长</span>
+      <span class="scheme-en">iOS Dynamic Island 同源 · 单表面 morph</span>
+    </div>
+    <div class="scheme-desc">
+      <b>岛本体就是卡片</b>：胶囊从 158×26 弹簧长成 336×62，圆角全程连续（pill → 18px 圆角矩形），<b>全程只有一个表面</b>，不存在"第二张卡"。
+      胶囊内容下沉淡出、卡片内容自中心 0.94→1 上浮入场，弹簧曲线带一丝过冲（先冲过头再稳住 = iOS 手感）。
+      收起反向播放。顶栏中段始终居中，布局零挤动。
+    </div>
+    <div class="scheme-refs"><span>参考：iOS 灵动岛（来电/计时 Live Activity 展开）</span><span>手感：弹簧 · 过冲 6%</span><span>时长：0.46s 开 / 0.36s 收</span><span>实现映射：.np-island 自身宽高圆角过渡，JobList 内容移入岛内层渲染</span></div>
+    <div class="stage a-stage" id="stageA">
+      <div class="tb">
+        <div class="tb-logo"></div>
+        <div class="tb-left"><span class="tb-dot"></span><span class="tb-dot"></span><span class="tb-dot"></span></div>
+        <div class="tb-mid">
+          <div class="island" id="islA" role="button" tabindex="0">
+            <span class="pill-inner">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>
+              <span class="bar"><i></i></span>
+              <span>压缩 ×1 62%</span>
+            </span>
+            <span class="card-content">
+              <svg class="c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>
+              <span class="c-main">
+                <span class="c-line">压缩 <span class="c-state">62% · data.zip</span></span>
+                <span class="c-track"><i></i></span>
+              </span>
+              <span class="c-acts">
+                <button class="c-btn">暂停</button>
+                <button class="c-btn is-x">取消</button>
+              </span>
+            </span>
+          </div>
+        </div>
+        <div class="tb-side"><span class="tb-dot"></span><span class="tb-dot"></span><span class="tb-dot"></span></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      <button class="replay" data-for="stageA">重播</button>
+      <span class="state-chip" id="chipA"><i></i><span>自动循环中（点击岛手动开合）</span></span>
+    </div>
+  </div>
+
+  <!-- ═══ 方案 B ═══ -->
+  <div class="scheme" id="sB">
+    <div class="scheme-head">
+      <span class="scheme-name">方案 B · 容器变换</span>
+      <span class="scheme-en">Material Container Transform · 级联入场</span>
+    </div>
+    <div class="scheme-desc">
+      卡片<b>从胶囊的矩形出发</b>：初始为压扁的胶囊比例（scale 0.24×0.42）置于岛中心，展开时原位放大到全尺寸，胶囊同步缩小淡出——「胶囊变成了卡片」的空间叙事。
+      内容<b>三级级联</b>（图标 → 标题+进度 → 操作钮，每级 40ms 延迟），强调曲线无过冲、干净利落。
+      相比 A 层次感更强，适合展开卡内容较多的场景。
+    </div>
+    <div class="scheme-refs"><span>参考：Android Material You（Google 相册播放 chip → 展开卡）</span><span>手感：强调标准 · 无过冲</span><span>时长：0.44s 开 / 0.3s 收</span><span>实现映射：.np-joblist 以岛为 transform-origin 定位，胶囊淡出与面板 scale 并行</span></div>
+    <div class="stage b-stage" id="stageB">
+      <div class="tb">
+        <div class="tb-logo"></div>
+        <div class="tb-left"><span class="tb-dot"></span><span class="tb-dot"></span><span class="tb-dot"></span></div>
+        <div class="tb-mid">
+          <div class="island" id="islB" role="button" tabindex="0">
+            <span class="pill-inner">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>
+              <span class="bar"><i></i></span>
+              <span>压缩 ×1 62%</span>
+            </span>
+          </div>
+          <span class="card-content">
+            <svg class="c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>
+            <span class="c-main">
+              <span class="c-line">压缩 <span class="c-state">62% · data.zip</span></span>
+              <span class="c-track"><i></i></span>
+            </span>
+            <span class="c-acts">
+              <button class="c-btn">暂停</button>
+              <button class="c-btn is-x">取消</button>
+            </span>
+          </span>
+        </div>
+        <div class="tb-side"><span class="tb-dot"></span><span class="tb-dot"></span><span class="tb-dot"></span></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      <button class="replay" data-for="stageB">重播</button>
+      <span class="state-chip" id="chipB"><i></i><span>自动循环中（点击岛手动开合）</span></span>
+    </div>
+  </div>
+
+  <!-- ═══ 方案 C ═══ -->
+  <div class="scheme" id="sC">
+    <div class="scheme-head">
+      <span class="scheme-name">方案 C · 下挂抽屉</span>
+      <span class="scheme-en">HyperOS 焦点通知 / iOS Live Activity 下挂 · 锚定不挤动</span>
+    </div>
+    <div class="scheme-desc">
+      胶囊<b>原地不动</b>，展开期间收敛为迷你态（文字与进度条淡出，只留图标），面板自胶囊<b>下缘 6px 呼吸隙</b>滑出下挂（上滑 8px + 0.96→1 浮现，origin 于胶囊下缘）——手机灵动岛「点开看详情」的锚定语义：
+      岛是入口，详情在下方展开，<b>顶栏布局完全不被撑动</b>。面板上缘中央一枚 accent 呼吸点维系与岛的连接感。
+      三案中实现成本最低（面板定位改为锚定岛下方即可，动效纯 CSS）。
+    </div>
+    <div class="scheme-refs"><span>参考：小米 HyperOS 焦点通知 / iOS 灵动岛轻点展开</span><span>手感：滑出浮现 · 轻盈</span><span>时长：0.34s 开 / 0.24s 收</span><span>实现映射：JobList 绝对定位锚定岛下方（现 JobCenter 弹层同位），胶囊迷你化三行 CSS</span></div>
+    <div class="stage c-stage" id="stageC">
+      <div class="tb">
+        <div class="tb-logo"></div>
+        <div class="tb-left"><span class="tb-dot"></span><span class="tb-dot"></span><span class="tb-dot"></span></div>
+        <div class="tb-mid">
+          <div class="island" id="islC" role="button" tabindex="0">
+            <span class="pill-inner">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>
+              <span class="bar"><i></i></span>
+              <span class="pill-text">压缩 ×1 62%</span>
+            </span>
+          </div>
+          <span class="card-content">
+            <svg class="c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>
+            <span class="c-main">
+              <span class="c-line">压缩 <span class="c-state">62% · data.zip</span></span>
+              <span class="c-track"><i></i></span>
+            </span>
+            <span class="c-acts">
+              <button class="c-btn">暂停</button>
+              <button class="c-btn is-x">取消</button>
+            </span>
+          </span>
+        </div>
+        <div class="tb-side"><span class="tb-dot"></span><span class="tb-dot"></span><span class="tb-dot"></span></div>
+      </div>
+    </div>
+    <div class="demo-foot">
+      <button class="replay" data-for="stageC">重播</button>
+      <span class="state-chip" id="chipC"><i></i><span>自动循环中（点击岛手动开合）</span></span>
+    </div>
+  </div>
+
+<script>
+// 每个舞台独立状态机：1s 收起 → 展开 → 保持 2.4s → 收起 → 1.2s 后下一轮。
+// 点击岛 = 手动开合并暂停该舞台自动循环（chip 变灰）；重播 = 恢复自动循环。
+function setup(stageId, islandId, chipId) {
+  const stage = document.getElementById(stageId);
+  const island = document.getElementById(islandId);
+  const chip = document.getElementById(chipId);
+  let auto = true;
+  let timer = null;
+  const chipSync = () => chip.classList.toggle("on", auto);
+  const set = (open) => stage.classList.toggle("open", open);
+  function loop() {
+    clearTimeout(timer);
+    if (!auto) return;
+    timer = setTimeout(() => {
+      set(true);
+      timer = setTimeout(() => {
+        set(false);
+        timer = setTimeout(loop, 1300);
+      }, 2400);
+    }, 1000);
+  }
+  island.addEventListener("click", (e) => {
+    e.stopPropagation();
+    auto = false;
+    clearTimeout(timer);
+    chipSync();
+    set(!stage.classList.contains("open"));
+  });
+  stage.addEventListener("dblclick", () => set(false));
+  document.querySelector(`.replay[data-for="${stageId}"]`).addEventListener("click", () => {
+    set(false);
+    auto = true;
+    chipSync();
+    loop();
+  });
+  chipSync();
+  loop();
+}
+setup("stageA", "islA", "chipA");
+setup("stageB", "islB", "chipB");
+setup("stageC", "islC", "chipC");
+</script>
+</body>
+</html>

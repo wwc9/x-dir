@@ -126,11 +126,12 @@ function JobRow({ job }: { job: JobInfo }) {
         <button
           className="np-job-cancel"
           data-tip={t(job.phase === "paused" ? "继续任务" : "暂停任务")}
-          onClick={() =>
+          onClick={(e) => {
+            e.stopPropagation(); // 岛内嵌套（方案 A）：冒泡会误触岛的点击=收起
             job.phase === "paused"
               ? useJobs.getState().resume(job.jobId)
-              : useJobs.getState().pause(job.jobId)
-          }
+              : useJobs.getState().pause(job.jobId);
+          }}
         >
           <AppIcon icon={job.phase === "paused" ? Play : Pause} size={DENSITY.iconXs} />
         </button>
@@ -138,7 +139,10 @@ function JobRow({ job }: { job: JobInfo }) {
       <button
         className="np-job-cancel"
         data-tip={t("取消任务")}
-        onClick={() => useJobs.getState().cancel(job.jobId)}
+        onClick={(e) => {
+          e.stopPropagation(); // 同上：不冒泡到岛
+          useJobs.getState().cancel(job.jobId);
+        }}
       >
         <AppIcon icon={X} size={DENSITY.iconXs} />
       </button>

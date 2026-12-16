@@ -3,7 +3,7 @@
 // 任务 → 展开任务面板（进度条 + 暂停/继续 + 取消，原 JobCenter 已并入）；
 // 交换模式 → 取消；全盘搜索 → 唤起面板；回执 → 点击消去。
 // 剪贴板持有为纯指示（不响应点击，粘贴仍走 Ctrl+V / 右键菜单）。
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../lib/i18n";
 import {
   ArrowLeftRight,
@@ -93,6 +93,54 @@ export function IslandPill({ path }: { path: string }) {
     selected,
   });
 
+  // ── 任务卡挂载 + 原位生长 FLIP（2026-12-16 方案 A「原位生长」定案）──
+  // 卡随 expanded 条件挂载（mountFlipRef 区分翻转来源）；宽高 auto↔固定值
+  // 不可过渡，FLIP 双帧驱动：翻转 commit 先锁旧盒 inline（上一帧 paint 的
+  // 盒），卡挂载/卸载后的下一帧测新盒 → 从旧盒过渡到新盒，transitionend 交
+  // 还自适应（后续进度重渲染/多任务增减不被锁死）。宽度目标由
+  // .np-island.is-expanded 的 width 提供（清 inline 后按类测量）
+  const islandRef = useRef<HTMLDivElement | null>(null);
+  const [cardMounted, setCardMounted] = useState(false);
+  const mountFlipRef = useRef(false);
+  const expandedJob = expanded && view.kind === "job";
+  useLayoutEffect(() => {
+    const el = islandRef.current;
+    if (!el) return;
+    if (expandedJob === cardMounted) return;
+    // 翻转前锁当前盒（测量发生在 DOM 翻转前 = 上一帧 paint 的真实盒）
+    mountFlipRef.current = true;
+    el.style.width = `${el.offsetWidth}px`;
+    el.style.height = `${el.offsetHeight}px`;
+    setCardMounted(expandedJob);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedJob]);
+  useLayoutEffect(() => {
+    if (!mountFlipRef.current) return;
+    mountFlipRef.current = false;
+    const el = islandRef.current;
+    if (!el) return;
+    // 同帧 FLIP（两个 layout effect 同一 React 任务内先后执行，paint 前完成
+    // 全部重排）：起点 = 上一帧 paint 的旧盒（inline 锁），终点 = 翻转后内容
+    // 的自适应盒（类已切换——展开按 is-expanded 的宽度上限测，胶囊按内容收缩）
+    const w0 = el.style.width;
+    const h0 = el.style.height;
+    el.style.width = "";
+    el.style.height = "";
+    const w1 = `${el.offsetWidth}px`;
+    const h1 = `${el.offsetHeight}px`;
+    el.style.width = w0;
+    el.style.height = h0;
+    el.offsetWidth; // 强制 reflow：确立过渡起点
+    el.style.width = w1;
+    el.style.height = h1;
+    // 动画终点交还自适应：进度重渲染/任务增减不被锁死（0.46s morph + 余量）
+    const t = window.setTimeout(() => {
+      el.style.width = "";
+      el.style.height = "";
+    }, 520);
+    return () => window.clearTimeout(t);
+  }, [cardMounted]);
+
   // 各通道的点击行为（path/clipboard 默认态为静态，事件透传给外层拖拽区拖动窗口）
   function onClick() {
     switch (view.kind) {
@@ -122,6 +170,8 @@ export function IslandPill({ path }: { path: string }) {
   // 心跳闭包经 ref 读当前悬停回执 id（渲染期镜像；固定态永不过期无需续期）
   holdRef.current =
     isReceipt && hover && !view.receipt.pinned ? view.receipt.id : null;
+  // 原位生长（2026-12-16 方案 A）：任务卡在岛本体上 morph，expandedJob 且卡
+  // 已挂载时岛呈展开卡面（类驱动表面/圆角/阴影，尺寸由 FLIP inline 驱动）
   const cls = [
     "np-island",
     interactive ? "is-clickable" : "is-static",
@@ -129,6 +179,7 @@ export function IslandPill({ path }: { path: string }) {
     view.kind === "job" || view.kind === "swap" || view.kind === "gsearch"
       ? "is-live"
       : "",
+    expandedJob && cardMounted ? "is-expanded" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -236,15 +287,31 @@ export function IslandPill({ path }: { path: string }) {
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <button
-        type="button"
+      {/* 岛本体 div（原 button）：任务卡内嵌 JobRow 的操作按钮后 button 嵌套
+          非法会被浏览器解析器拆散——div role=button + Enter/Space 键处理等价 */}
+      <div
+        ref={islandRef}
+        role="button"
+        tabIndex={0}
         key={channelKey}
         className={cls}
         onClick={onClick}
-        data-tip={longReceipt ? "" : islandTitle(view)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onClick();
+          }
+        }}
+        data-tip={longReceipt ? "" : islandTitle(view, expandedJob && cardMounted)}
       >
-        {inner}
-      </button>
+        <span className="np-island-pill">{inner}</span>
+        {/* 任务卡（原位生长方案 A）：随 expandedJob 挂载/延迟收起，FLIP 见上 */}
+        {expandedJob && cardMounted && (
+          <span className="np-island-card">
+            <JobList />
+          </span>
+        )}
+      </div>
       {/* 展笺：锚定岛下方（与任务面板同锚点语义），全文 + 复制/固定/消去。
           仅回执通道且长文本、悬停期间渲染；固定后展笺随时可再展开查看 */}
       {isReceipt && longReceipt && hover && (
@@ -313,10 +380,12 @@ export function IslandPill({ path }: { path: string }) {
   );
 }
 
-function islandTitle(view: IslandView): string {
+function islandTitle(view: IslandView, expanded = false): string {
   switch (view.kind) {
     case "job":
-      return t("点击展开任务面板（暂停/继续/取消）");
+      return expanded
+        ? t("点击收起任务面板")
+        : t("点击展开任务面板（暂停/继续/取消）");
     case "swap":
       return t("点击取消交换（Esc 同效）");
     case "gsearch":

@@ -166,6 +166,11 @@
   --np-dur-fast: 0.15s;
   --np-dur-med: 0.18s;
   --np-dur-slow: 0.26s;
+  /* 岛 morph 档（2026-12-16 方案 A「原位生长」）：结构变形（宽高圆角同时
+     生长）比页面级进场更慢一档，弹簧缓动带轻过冲（iOS 灵动岛手感近似）；
+     仅岛展开/收起与同类结构变形动效使用 */
+  --np-dur-morph: 0.46s;
+  --np-ease-spring: cubic-bezier(0.34, 1.14, 0.24, 1);
   --np-ease-std: cubic-bezier(0.4, 0, 0.2, 1);
   --np-ease-out: cubic-bezier(0.2, 0, 0, 1);
 
@@ -1804,6 +1809,63 @@ body:has(
   font-size: var(--np-font-sm);
   overflow: hidden;
   white-space: nowrap;
+  /* 原位生长 morph（2026-12-16 方案 A 定案，用户需求「展开效果优雅 + UI
+     统一性」）：任务面板不再侧挂（旧行内兄弟 = 两张独立表面并排撑动顶栏），
+     岛本体自身长成任务卡——全程单表面无接缝（iOS 灵动岛同源语义）。
+     宽高/圆角/内距/阴影统一弹簧 morph（token 见 ：root morph 段），尺寸由
+     IslandPill 的 FLIP 双帧锁盒驱动（auto↔固定值不可过渡，JS 测量旧盒锁
+     inline → 挂载卡 → 测新盒 → 过渡）。绝对定位上下文供胶囊内容抽离淡出 */
+  position: relative;
+  transition:
+    width var(--np-dur-morph) var(--np-ease-spring),
+    height var(--np-dur-morph) var(--np-ease-spring),
+    padding var(--np-dur-morph) var(--np-ease-spring),
+    border-radius var(--np-dur-morph) var(--np-ease-spring),
+    background-color var(--np-dur-fast) ease,
+    box-shadow var(--np-dur-morph) var(--np-ease-spring);
+}
+/* 展开卡面：统一浮层语言（surface 面 + --np-shadow + 瞬态圆角档
+   --np-radius-lg），胶囊态 surface-2 子面 → 卡面 surface 浮层的升级。
+   居中对称生长：岛原位向上/向下溢出顶栏卡边界 = 浮层盖桌面语义（iOS 同款），
+   顶栏容器无裁剪故不截断；z 压过顶栏相邻图标（中段 ≤1000 已整段撤收，
+   实际无重叠面） */
+.np-island.is-expanded {
+  width: min(336px, 40vw);
+  min-height: 62px;
+  padding: 0;
+  border-radius: var(--np-radius-lg);
+  background: var(--np-surface);
+  box-shadow: var(--np-shadow);
+  z-index: 5;
+}
+/* 胶囊内容层：展开时抽离文档流（absolute 原位）下沉淡出，卡面接管；
+   收起反向淡入回流 */
+.np-island-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.np-island.is-expanded .np-island-pill {
+  position: absolute;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+}
+/* 卡内容层：延迟上浮入场（等岛 morph 起势，0.16s 后 0.96→1 浮现）——
+   与胶囊淡出交叉，无空白帧 */
+.np-island-card {
+  display: block;
+  min-width: 0;
+  opacity: 0;
+  transform: scale(0.96);
+  transform-origin: center;
+  animation: np-island-card-in 0.26s var(--np-ease-out) 0.16s forwards;
+}
+@keyframes np-island-card-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
 }
 /* 顶栏渐进收纳（容器查询，宽度 = 顶栏实际 CSS 宽）。2026-11-18 用户定案：
    左段图标收纳后并入「更多」聚合钮（TSX 条件渲染，档位常量 TB_HIDE_AT 与
@@ -7580,6 +7642,21 @@ html.nofx-anim .np-row {
   max-height: min(46vh, 420px);
   overflow: auto;
 }
+/* 岛内嵌套模式（2026-12-16 方案 A「原位生长」）：JobList 移入岛本体渲染，
+   独立表面全部退役（边框/阴影/底色/圆角由岛 morph 面承担 = 单表面统一），
+   drop-panel-in 弹层入场退役（morph 承担，行入场 np-row-in 保留）；行内
+   取消/暂停钮点击冒泡到岛会误触收起（TSX 侧 stopPropagation，此处只管观感） */
+.np-island .np-joblist {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+  padding: 10px 14px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
 .np-job-row {
   display: flex;
   align-items: center;
@@ -12708,6 +12785,12 @@ html.nofx-anim .np-cheatsheet-card,
 html.nofx-anim .np-pv-body {
   animation: none !important;
 }
+/* 岛 morph 是 transition 驱动（非 animation）：守卫须断 transition 才真正
+   直切（FLIP 锁盒仍工作，只是盒值瞬变无过渡） */
+html.nofx-anim .np-island,
+html.nofx-anim .np-island-pill {
+  transition: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .np-island,
   .np-island-sheet,
@@ -12719,6 +12802,10 @@ html.nofx-anim .np-pv-body {
   .np-cheatsheet-card,
   .np-pv-body {
     animation: none !important;
+  }
+  .np-island,
+  .np-island-pill {
+    transition: none !important;
   }
 }
 
