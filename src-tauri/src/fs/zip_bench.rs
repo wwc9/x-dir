@@ -60,6 +60,17 @@ fn mb_s(bytes: u64, ms: f64) -> String {
     format!("{:.0} MiB/s", bytes as f64 / 1048576.0 / (ms / 1000.0))
 }
 
+fn humans(bytes: u64) -> String {
+    let units = ["B", "KiB", "MiB", "GiB"];
+    let mut v = bytes as f64;
+    let mut u = 0;
+    while v >= 1024.0 && u + 1 < units.len() {
+        v /= 1024.0;
+        u += 1;
+    }
+    format!("{v:.0} {}", units[u])
+}
+
 fn zip_len(path: &std::path::Path) -> (usize, u64) {
     let f = std::fs::File::open(path).unwrap();
     let mut ar = zip::ZipArchive::new(f).unwrap();
@@ -91,7 +102,12 @@ fn bench_zip_real_sources() {
     for s in &sources {
         assert!(std::path::Path::new(s).exists(), "源不存在：{s}");
     }
-    let out_dir = temp_out();
+    let out_dir = std::env::var("XDIR_ZIP_BENCH_OUT")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(temp_out);
+    let _ = std::fs::create_dir_all(&out_dir);
     let events = Arc::new(AtomicU64::new(0));
     let cancel = AtomicBool::new(false);
 
@@ -100,6 +116,20 @@ fn bench_zip_real_sources() {
     // ── x-dir 进程内 zip ──
     let out = out_dir.join("xdir.zip");
     let _ = std::fs::remove_file(&out);
+    // 产物体积看门狗（2s 采样）：观察「进度 100% 但产物不再增长」的停滞形态
+    let watch = {
+        let tmp = out.with_extension("zip.tmp");
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop2 = stop.clone();
+        std::thread::spawn(move || {
+            while !stop2.load(Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                let sz = std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
+                println!("    [watch] tmp = {}", humans(sz));
+            }
+        });
+        stop
+    };
     let mut p = prog();
     let mut failed: Vec<FailItem> = Vec::new();
     let t = Instant::now();
@@ -112,6 +142,7 @@ fn bench_zip_real_sources() {
         &mut CountingSink(events.clone()),
         &mut failed,
     );
+    watch.store(true, Ordering::Relaxed);
     let ms = t.elapsed().as_secs_f64() * 1000.0;
     let (entries, total) = zip_len(&out);
     println!(

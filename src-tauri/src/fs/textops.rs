@@ -461,7 +461,7 @@ fn run_zip_seq(
             return;
         }
     };
-    let mut out = zip::ZipWriter::new(std::io::BufWriter::with_capacity(1024 * 1024, file));
+    let mut out = zip::ZipWriter::new(std::io::BufWriter::with_capacity(4 * 1024 * 1024, file));
     let mut done = 0u64;
     let mut cancelled = false;
     for p in paths {
@@ -669,14 +669,15 @@ enum EntryBuffer {
     Cancelled,
 }
 
-/// worker：单条目压成内存 zip（单条目 64KB 分块读源，取消即时退出）
+/// worker：单条目压成内存 zip（单条目 64KB 分块读源，取消即时退出）；
+/// 字节计数归写线程（合并侧记账，进度百分比 = 真实落盘进度，producer 抢跑
+/// 不再提前显示 100%——2026-12-17 用户实测「压缩 100% 卡住」主因之二）
 fn zip_entry_to_buffer(
     path: &str,
     arc: &str,
     opt: zip::write::FileOptions<'_, ()>,
     cancel: &AtomicBool,
     stop: &AtomicBool,
-    done: &std::sync::atomic::AtomicU64,
 ) -> EntryBuffer {
     let mut f = match std::fs::File::open(to_extended(path)) {
         Ok(f) => f,
@@ -697,7 +698,6 @@ fn zip_entry_to_buffer(
                 if let Err(e) = w.write_all(&buf[..n]) {
                     return EntryBuffer::Failed(e.to_string());
                 }
-                done.fetch_add(n as u64, std::sync::atomic::Ordering::SeqCst);
             }
             Err(e) => return EntryBuffer::Failed(e.to_string()),
         }
@@ -758,6 +758,19 @@ fn stream_entry_into<W: Write + Seek, S: ProgressSink>(
     }
 }
 
+/// 并行管线轨迹开关（XDIR_ZIP_TRACE=1 走 stderr；排障用，常驻零成本）
+fn zip_trace(msg: std::fmt::Arguments<'_>) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var("XDIR_ZIP_TRACE").is_ok()) {
+        static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let t = T0
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_secs_f32();
+        eprintln!("[zip {t:7.2}] {msg}");
+    }
+}
+
 /// 进度对账：worker/内联的原子字节计数 → JobProgress + 节流上报
 fn sync_progress<S: ProgressSink>(
     prog: &mut JobProgress,
@@ -795,7 +808,7 @@ fn run_zip_parallel(
             return;
         }
     };
-    let mut out = zip::ZipWriter::new(std::io::BufWriter::with_capacity(1024 * 1024, file));
+    let mut out = zip::ZipWriter::new(std::io::BufWriter::with_capacity(4 * 1024 * 1024, file));
     let done = std::sync::atomic::AtomicU64::new(0);
     let mut cancelled = false;
     let mut merge_err = false;
@@ -834,7 +847,7 @@ fn run_zip_parallel(
                         arc,
                         mtime,
                         store,
-                        size: _,
+                        size,
                     } = task
                     else {
                         continue;
@@ -843,6 +856,9 @@ fn run_zip_parallel(
                     // 被远离合并点的产出撑爆；head 推进必然 notify）
                     {
                         let mut h = head.lock().unwrap();
+                        if idx >= *h + lookahead {
+                            zip_trace(format_args!("w{idx:05} 等窗 head={h}"));
+                        }
                         while idx >= *h + lookahead
                             && !stop.load(std::sync::atomic::Ordering::SeqCst)
                             && !is_cancelled(cancel)
@@ -853,13 +869,28 @@ fn run_zip_parallel(
                             break;
                         }
                     }
+                    // 大文件（>inline_max）留给写线程内联流式：worker 入内存
+                    // 队列会把 GB 级产物整驻 RAM 且与写线程内联双倍压缩
+                    // （2026-12-17 用户实测「压缩 100% 卡住」主因之一）
+                    if *size > inline_max {
+                        continue;
+                    }
+                    zip_trace(format_args!("w{idx:05} 压缩开始 {}", path));
                     let opt = zip_entry_options(*mtime, *store, None);
                     // catch_unwind：单条目压缩 panic（压缩库理论缺陷面）降级为
                     // 该条目失败回执，不拖垮整包与写线程（结果缺失 = 写线程死等）
                     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        zip_entry_to_buffer(path, arc, opt, cancel, &stop, &done)
+                        zip_entry_to_buffer(path, arc, opt, cancel, &stop)
                     }))
                     .unwrap_or_else(|_| EntryBuffer::Failed("条目压缩线程异常".into()));
+                    zip_trace(format_args!(
+                        "w{idx:05} 产出 {}",
+                        match &r {
+                            EntryBuffer::Done(b) => format!("{}B", b.len()),
+                            EntryBuffer::Failed(m) => format!("失败 {m}"),
+                            EntryBuffer::Cancelled => "取消".into(),
+                        }
+                    ));
                     results.lock().unwrap().insert(idx, r);
                     cv.notify_all();
                 }
@@ -880,6 +911,14 @@ fn run_zip_parallel(
             // head 推进到当前任务：窗口随之平移（含本任务 = 本任务产出不被阻塞）
             *head.lock().unwrap() = idx;
             cv.notify_all();
+            zip_trace(format_args!(
+                "写线程 {idx:05} {}",
+                if matches!(task, ZipTask::Dir { .. }) {
+                    "目录"
+                } else {
+                    "文件"
+                }
+            ));
             match task {
                 ZipTask::Dir { arc } => {
                     if let Err(e) = out.add_directory(arc.clone(), SimpleFileOptions::default()) {
@@ -899,64 +938,103 @@ fn run_zip_parallel(
                     size,
                 } => {
                     prog.current_path = path.clone();
-                    if *size > inline_max {
-                        let opt = zip_entry_options(*mtime, *store, None);
-                        match stream_entry_into(&mut out, path, arc, opt, cancel, &done, prog, em) {
-                            Ok(true) => {}
-                            Ok(false) => cancelled = true,
-                            Err(e) => failed.push(FailItem {
+                    // 先收已产出的缓冲（worker 产完但写线程还没轮到的情形）：
+                    // 有缓冲一律合并，绝不先内联再合并（同条目双写）
+                    let preset = results.lock().unwrap().remove(&idx);
+                    let merged = match preset {
+                        Some(EntryBuffer::Done(buf)) => {
+                            cv.notify_all();
+                            Some(merge_entry_buffer(&mut out, buf, arc))
+                        }
+                        Some(EntryBuffer::Failed(m)) => {
+                            cv.notify_all();
+                            failed.push(FailItem {
                                 path: path.clone(),
-                                message: e,
+                                message: m,
                                 reason: None,
-                            }),
+                            });
+                            Some(Ok(()))
                         }
-                    } else {
-                        // 等 worker 产出（100ms 超时泵进度，取消即时醒）
-                        let mut g = results.lock().unwrap();
-                        while !g.contains_key(&idx)
-                            && !is_cancelled(cancel)
-                            && !stop.load(std::sync::atomic::Ordering::SeqCst)
-                        {
-                            let (g2, _) = cv
-                                .wait_timeout(g, std::time::Duration::from_millis(100))
-                                .unwrap();
-                            g = g2;
-                            sync_progress(prog, &done, em);
+                        Some(EntryBuffer::Cancelled) => {
+                            cv.notify_all();
+                            cancelled = true;
+                            Some(Ok(()))
                         }
-                        let slot = g.remove(&idx);
-                        drop(g);
-                        match slot {
-                            Some(EntryBuffer::Done(buf)) => {
-                                cv.notify_all();
-                                if let Err(e) = merge_entry_buffer(&mut out, buf, arc) {
-                                    // 输出侧失败（磁盘满等）= 整包失败
+                        None if *size > inline_max => {
+                            // 大文件内联流式（worker 已被禁止认领，此处为兜底）
+                            let opt = zip_entry_options(*mtime, *store, None);
+                            zip_trace(format_args!("写线程 {idx:05} 内联 {}B {}", size, path));
+                            let r = stream_entry_into(
+                                &mut out, path, arc, opt, cancel, &done, prog, em,
+                            );
+                            match r {
+                                Ok(true) => {
+                                    zip_trace(format_args!("写线程 {idx:05} 内联完成"));
+                                    Some(Ok(()))
+                                }
+                                Ok(false) => {
+                                    cancelled = true;
+                                    Some(Ok(()))
+                                }
+                                Err(e) => Some(Err(e)),
+                            }
+                        }
+                        None => {
+                            // 等 worker 产出（100ms 超时泵进度，取消即时醒）
+                            let mut g = results.lock().unwrap();
+                            while !g.contains_key(&idx)
+                                && !is_cancelled(cancel)
+                                && !stop.load(std::sync::atomic::Ordering::SeqCst)
+                            {
+                                let (g2, _) = cv
+                                    .wait_timeout(g, std::time::Duration::from_millis(100))
+                                    .unwrap();
+                                g = g2;
+                                sync_progress(prog, &done, em);
+                            }
+                            let slot = g.remove(&idx);
+                            drop(g);
+                            match slot {
+                                Some(EntryBuffer::Done(buf)) => {
+                                    cv.notify_all();
+                                    Some(merge_entry_buffer(&mut out, buf, arc))
+                                }
+                                Some(EntryBuffer::Failed(m)) => {
+                                    cv.notify_all();
                                     failed.push(FailItem {
-                                        path: output.to_string(),
-                                        message: e,
+                                        path: path.clone(),
+                                        message: m,
                                         reason: None,
                                     });
-                                    merge_err = true;
+                                    Some(Ok(()))
                                 }
-                            }
-                            Some(EntryBuffer::Failed(m)) => {
-                                cv.notify_all();
-                                failed.push(FailItem {
-                                    path: path.clone(),
-                                    message: m,
-                                    reason: None,
-                                });
-                            }
-                            Some(EntryBuffer::Cancelled) => {
-                                cv.notify_all();
-                                cancelled = true;
-                            }
-                            None => {
-                                if is_cancelled(cancel) {
+                                Some(EntryBuffer::Cancelled) => {
+                                    cv.notify_all();
                                     cancelled = true;
+                                    Some(Ok(()))
                                 }
-                                // stop 置位（上游 merge_err）由循环顶检查收口
+                                None => {
+                                    if is_cancelled(cancel) {
+                                        cancelled = true;
+                                    }
+                                    Some(Ok(())) // stop 置位由循环顶收口
+                                }
                             }
                         }
+                    };
+                    match merged {
+                        // 合并成功 = 该条目落盘：字节记账在写线程侧（进度即落盘
+                        // 真实进度，worker 抢跑不再虚显 100%）
+                        Some(Ok(())) if !cancelled => {
+                            done.fetch_add(*size, std::sync::atomic::Ordering::SeqCst);
+                        }
+                        // 条目级失败（读源失败等）：记 failed 不计字节，整包继续
+                        Some(Err(e)) => failed.push(FailItem {
+                            path: path.clone(),
+                            message: e,
+                            reason: None,
+                        }),
+                        _ => {}
                     }
                     sync_progress(prog, &done, em);
                 }
