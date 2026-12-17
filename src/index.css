@@ -1811,7 +1811,17 @@ body:has(
      两者间宽度过渡（morph 档 + 弹簧缓动）；高度不设过渡——由
      .np-island-body 网格行高 0fr↔1fr 驱动，内容恒在场 */
   position: absolute;
-  top: 5px;
+  /* 垂直锚点 = 空白区中心半高（2026-12-18 用户截图「默认胶囊的位置上下没
+     有居中」）：top:5px 系 fixed 锚视口时代的遗留值，两次锚定重构（442d647
+     回归 tb-mid）只校准了水平轴未校准垂直轴——tb-mid 高 38px（顶栏 40 −
+     上下边框，dpr 取整 ±0.4px），折叠胶囊恒 24px（全通道内容最高 22 =
+     文本行 14.1/回执钮 16 + 隙 6，min-height 兜底），top:5 = 上 5 / 下 9.4
+     恒偏上 2.2px（CDP 实测 midCenter 26 vs islandCenter 23.8）。改
+     calc(50% − ctl-h/2) 折叠态任意 dpr 精确居中（实测上下各 7.2）：不引入
+     translateY，避开 np-island-in 帧值合成口径（动画 transform 整体接管，
+     缺帧值即入场期间位移消失）与 open/closing 档 transform 作用域；top 值
+     两态恒定，展开/收起盒从同一点位向下生长落回，morph 起止零跳变 */
+  top: calc(50% - var(--np-ctl-h) / 2);
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
