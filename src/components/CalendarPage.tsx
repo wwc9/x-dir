@@ -1435,11 +1435,6 @@ export function CalendarPage() {
                         key={`${i}-${key}`}
                         className={cls}
                         data-cal-key={cell.inMonth ? key : ""}
-                        data-tip={
-                          list.length
-                            ? list.map((e) => `● ${statusLabel[e.status]}：${e.text}`).join("\n")
-                            : undefined
-                        }
                         onClick={(e) => {
                           const k = (e.currentTarget as HTMLElement).dataset.calKey;
                           if (!k) return;
