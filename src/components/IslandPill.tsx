@@ -98,7 +98,7 @@ export function IslandPill({ path }: { path: string }) {
   // 色/圆角/阴影，无换肤层），胶囊行 = 卡第一行恒在场，任务体在头行下方以
   // 网格行高 0fr↔1fr 展开（内容折页全程可见，无交接空窗）。岛本体恒绝对
   // 定位（top:5 居中锚定，顶栏 flex 链不参与任何重排），尺寸动画只重排岛
-  // 自身小子树。宽度起止无法同源（折叠态包内容、展开态 540 档），起止各
+  // 自身小子树。宽度起止无法同源（折叠态包内容、展开态 400 档），起止各
   // 测一次一次到位（FLIP-lite：折叠宽 = 头行 offsetWidth + 内距，头行恒在
   // 场 = 测点稳定无毒化问题），落位帧清行内宽交还类值（进度重渲染/任务
   // 增减自适应不受锁）；网格行高由 is-open 类驱动随内容自适应
@@ -123,11 +123,11 @@ export function IslandPill({ path }: { path: string }) {
   const expandedCard = expandedJob || expandedReceiptOn;
   const settleRef = useRef(0);
   // 展开起点宽捕获（点击处理内、状态翻转前锁定——翻转 render 会把宽度档位
-  // 切到 is-open 的 540，布局效果里再读就只剩目标宽，宽度过渡会空转）
+  // 切到 is-open 的 400，布局效果里再读就只剩目标宽，宽度过渡会空转）
   const w0Ref = useRef(0);
 
   // 展开目标翻转 → 宽度 FLIP-lite：起宽锁当前盒（中断续跑天然支持），
-  // 目标宽与 .is-open 类宽 min(540px,46vw) 同源，落位帧清行内交还类值
+  // 目标宽与 .is-open 类宽 min(400px,46vw) 同源，落位帧清行内交还类值
   useLayoutEffect(() => {
     const el = islandRef.current;
     if (!el) return;
@@ -136,7 +136,7 @@ export function IslandPill({ path }: { path: string }) {
       const w0 = w0Ref.current || el.offsetWidth;
       el.style.width = `${w0}px`;
       void el.offsetWidth;
-      el.style.width = `${Math.min(540, Math.round(window.innerWidth * 0.46))}px`;
+      el.style.width = `${Math.min(400, Math.round(window.innerWidth * 0.46))}px`;
       settleRef.current = window.setTimeout(() => {
         if (islandRef.current) islandRef.current.style.width = "";
       }, 560);
