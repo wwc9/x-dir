@@ -1882,9 +1882,12 @@ body:has(
    的关键），无任何透明度/位移动画；align-self:flex-start 收缩包裹——列式
    flex 默认 stretch 会把头行撑到岛全宽，收起目标宽测点（offsetWidth+内距）
    随之毒化成 540（真机实测），收缩包裹后测点恒为真实包络宽。
-   展开档位进度条固定 200px（对齐用户核准的预览①样张：进度条原地生长、
-   文字紧跟其后的靠左紧凑簇；flex 填满整行的「大进度条 + 右上角百分比」
-   形态被用户否决，2026-12-17 实机截图二轮） */
+   单进度条口径（2026-12-17 第五轮用户反馈「为什么展开之后还有两个进度条」，
+   取代预览①「展开固定 200px」中间决策）：展开档位头行迷你条退位——width
+   72→0 与 gap 6→0 随 morph 同源过渡（条随折页向下交接：任务行那根是唯一
+   进度条，头行文字贴条缘滑到内容盒左缘），pct/状态文案同步回落任务行单源
+   （头行只留 标签+计数）；收起反向同源长回。:has 作用域限 job 通道——
+   回执通道头行无条不受影响 */
 .np-island-pill {
   align-self: flex-start;
   display: flex;
@@ -1892,12 +1895,16 @@ body:has(
   gap: 6px;
   min-width: 0;
   flex: none;
+  transition: gap var(--np-dur-morph) var(--np-ease-spring);
 }
 .np-island-pill .np-island-bar {
   transition: width var(--np-dur-morph) var(--np-ease-spring);
 }
 .np-island.is-open .np-island-pill .np-island-bar {
-  width: 200px;
+  width: 0;
+}
+.np-island.is-open .np-island-pill:has(.np-island-bar) {
+  gap: 0;
 }
 /* 顶栏渐进收纳（容器查询，宽度 = 顶栏实际 CSS 宽）。2026-11-18 用户定案：
    左段图标收纳后并入「更多」聚合钮（TSX 条件渲染，档位常量 TB_HIDE_AT 与

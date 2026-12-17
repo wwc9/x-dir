@@ -142,11 +142,21 @@ export function IslandPill({ path }: { path: string }) {
       }, 560);
     } else if (holdBody) {
       // 折叠宽 = 头行包络 + 内距（头行 align-self:flex-start 收缩包裹，
-      // is-closing 锚定下岛仍 540 宽时测点依旧是真包络宽，无毒化）
+      // is-closing 锚定下岛仍 400 宽时测点依旧是真包络宽，无毒化）。
+      // 单进度条口径补充：展开期头行 条与隙已坍到 0（见 index.css 头行段），
+      // 折叠目标宽须补回基态胶囊的 条 72 + 隙 6（任务通道；中断折返时条/隙
+      // 正在半途——先从实测包络里剥掉现值再补基态，两态都精确）；回执通道
+      // 头行无条，包络即所测
       const cs = getComputedStyle(el);
       const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
       const head = headRef.current;
-      const w1 = (head ? head.offsetWidth : 120) + padX;
+      let w1 = (head ? head.offsetWidth : 120) + padX;
+      if (cardData?.kind === "job" && head) {
+        const bar = head.querySelector(".np-island-bar");
+        const barW = bar instanceof HTMLElement ? bar.offsetWidth : 0;
+        const gapNow = parseFloat(getComputedStyle(head).columnGap) || 0;
+        w1 += 72 + 6 - barW - gapNow;
+      }
       el.style.width = `${el.offsetWidth}px`;
       void el.offsetWidth;
       el.style.width = `${w1}px`;
@@ -293,8 +303,10 @@ export function IslandPill({ path }: { path: string }) {
             </span>
             <span className="np-ellipsis">
               {t(j.label)}
-              {j.count > 1 ? ` ×${j.count}` : ""} {pctText}
-              {state}
+              {j.count > 1 ? ` ×${j.count}` : ""}
+              {/* 单进度条口径：展开档位头行只留 标签+计数，pct/状态由任务
+                  行单源承载（收起途中 expandedCard 已翻 false 即回填） */}
+              {!expandedJob ? ` ${pctText}${state}` : ""}
             </span>
           </>
         );
