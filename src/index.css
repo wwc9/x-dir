@@ -1912,6 +1912,16 @@ body:has(
 .np-island.is-open .np-island-body {
   grid-template-rows: 1fr;
 }
+/* 收起途中任务体快速淡出（2026-12-17 用户反馈「从展开收回时胶囊内容会不
+   居中，过一会儿马上又居中了」）：0fr 折页全程 0.46s，期间 JobList 行仍
+   可见且随卡片右向裁切——长进度条 + 左锚任务行在收窄卡片里读作「内容不
+   居中」，折完头行落位才回正。收起档 body 内容 0.12s 快速淡出，折叠几何
+   照旧（高度 0fr 照收），可见面只剩居中头行；展开档不淡出（内容即入场
+   主角）。nofx-anim 下 0.12s 过渡由下方既有 transition:none 断开直切 */
+.np-island.is-closing .np-island-body-in {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
 .np-island-body-in {
   min-height: 0;
   overflow: hidden;
