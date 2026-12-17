@@ -32,6 +32,16 @@ pub struct SystemInfo {
     pub gpus: Vec<String>,
 }
 
+/// 系统双击时窗（GetDoubleClickTime，毫秒，控制面板可调 200–900）。前端单击
+/// 改名延迟与之共用同一时窗（Explorer ListView 同源语义）：固定 500ms 在用户
+/// 调慢双击速度、或启动卡顿延迟双击第二下的事件派发时，改名计时器抢在浏览器
+/// dblclick 判定前进编辑态，第二下落进改名框被 .np-rename 守卫吞掉 = 双击
+/// 无反应（2026-12-17 用户反馈「刚打开最后一个文件夹双击打不开」）
+#[tauri::command]
+pub fn double_click_time() -> u32 {
+    unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() }
+}
+
 #[tauri::command]
 pub fn system_info() -> Result<SystemInfo, String> {
     Ok(SystemInfo {
@@ -282,6 +292,12 @@ mod tests {
         assert_eq!(nominal_gb(9.7), 10.0); // 8+2 混插
         assert_eq!(nominal_gb(11.8), 12.0); // 4+8 混插
         assert_eq!(nominal_gb(19.9), 20.0); // 4+16 混插
+    }
+
+    #[test]
+    fn double_click_time_positive() {
+        // GetDoubleClickTime 恒为正（控制面板 200–900ms 档）
+        assert!(super::double_click_time() > 0);
     }
 
     #[test]

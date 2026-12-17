@@ -119,13 +119,17 @@ import {
   Users,
 } from "lucide-react";
 import { ColGrip, colDragClickGuard, type ColResizeCtl } from "./ColGrip";
+import { primeSysDoubleClickTime, shouldOpenOnDblClick, sysDoubleClickTime } from "../lib/dblclick";
 import { useDrives } from "../stores/drives";
 const freeCache = new Map<string, number>();
 /** 磁盘可用空间缓存上限：长会话不无界增长（LRU 淘汰，Map 保持插入序） */
 const FREE_CACHE_MAX = 200;
-/** 单击改名延迟 = Win32 ListView 同款：名称区松开等双击窗过去再进编辑态
- *  （Windows GetDoubleClickTime 出厂默认 500ms），双击永远优先开项 */
-const RENAME_DELAY_MS = 500;
+/** 单击改名延迟 = Win32 ListView 同款：名称区松开等双击窗过去再进编辑态，
+ *  双击永远优先开项。时窗 = GetDoubleClickTime（与浏览器 dblclick 判定同源，
+ *  IPC 抵达前出厂默认 500 兜底）——固定 500ms 在用户调慢双击速度或启动卡顿
+ *  延迟双击第二下派发时，计时器抢先进改名态、第二下被输入框守卫吞掉 =
+ *  双击无反应（2026-12-17 用户反馈「刚打开最后一个文件夹双击打不开」） */
+primeSysDoubleClickTime(() => api.doubleClickTime());
 /** 加载骨架屏条数（2026-12-14 界面友好度批）：覆盖常见视口高度的最小静态
  *  占位量（行高 28px × 14 行 ≈ 392px；网格 104px 高 × 18 格）；固定常量
  *  不随目录大小——骨架是窗口期示意，不是数据 */
@@ -551,6 +555,31 @@ export function FileList({
       renameTimerRef.current = null;
     }
   };
+  // 自动改名标记：计时器到点真正进入编辑态时记录（行路径 + 时刻）。行双击
+  // 据此识别「编辑态是本双击手势自己催生的」（宽限窗内）——撤销并照常开项
+  const autoEditRef = useRef<{ path: string | null; at: number }>({ path: null, at: 0 });
+  // 行双击 = 开项（详情/图标/列表三视图同源）。双击永远优先：先撤销未决
+  // 单击改名；若编辑态已被本手势催生（系统双击窗 > 旧固定 500ms，或启动
+  // 卡顿延迟了第二下派发——计时器先行到点），撤销已进入的改名照常打开。
+  // 手动改名（F2/右键/新建文件夹）不带 autoEdit 标记，输入框内双击选词
+  // 语义不变（2026-12-17 用户反馈「刚打开最后一个文件夹双击打不开无反应」）
+  function rowDblClick(e: React.MouseEvent, entry: FileEntry) {
+    cancelPendingRename();
+    const editingNow = usePanes.getState().tabs[tabId]?.editing ?? null;
+    if (
+      !shouldOpenOnDblClick({
+        targetInRename: !!(e.target as HTMLElement).closest(".np-rename"),
+        editingPath: editingNow,
+        entryPath: entry.path,
+        autoEditPath: autoEditRef.current.path,
+        autoEditAt: autoEditRef.current.at,
+        now: Date.now(),
+      })
+    )
+      return;
+    if (editingNow === entry.path) usePanes.getState().setEditing(tabId, null);
+    openEntry(entry);
+  }
   // V3 OLE 拖拽落点高亮：Rust DragOver 推送的 CSS 点落在本列表矩形内。
   // 点压在本列表的文件夹行上 = 投放目标改为该文件夹（§7.4）：行级 is-drop
   // 高亮取代整表高亮；rowDropDest 判定见 lib/hitTest（单测锁定）
@@ -1604,8 +1633,9 @@ export function FileList({
         if (onNameArea && clickSeq <= 1) {
           renameTimerRef.current = window.setTimeout(() => {
             renameTimerRef.current = null;
+            autoEditRef.current = { path: entry.path, at: Date.now() };
             usePanes.getState().setEditing(tabId, entry.path);
-          }, RENAME_DELAY_MS);
+          }, sysDoubleClickTime());
         }
       }
     };
@@ -3357,18 +3387,7 @@ export function FileList({
                         }`}
                         style={{ width: "fit-content" }}
                         onMouseDown={(e) => rowMouseDown(e, entry)}
-                        onDoubleClick={(e) => {
-                          // 双击 = 开项；先撤销未决单击改名（两次点击落在不同
-                          // 节点时浏览器会重置 detail 计数，dblclick 兜底取消）
-                          cancelPendingRename();
-                          // 框内双击 = 选词，不冒泡成「打开该项」；编辑态中双
-                          // 击落到行的公共祖先——同守卫不开项
-                          if (
-                            !(e.target as HTMLElement).closest(".np-rename") &&
-                            !editingThis
-                          )
-                            openEntry(entry);
-                        }}
+                        onDoubleClick={(e) => rowDblClick(e, entry)}
                         onContextMenu={(e) => openRowMenu(e, entry)}
                       >
                         <RowFileIcon
@@ -3477,18 +3496,7 @@ export function FileList({
                         }`}
                         style={{ width: cellW, flex: "0 0 auto" }}
                         onMouseDown={(e) => rowMouseDown(e, entry)}
-                        onDoubleClick={(e) => {
-                          // 双击 = 开项；先撤销未决单击改名（两次点击落在不同
-                          // 节点时浏览器会重置 detail 计数，dblclick 兜底取消）
-                          cancelPendingRename();
-                          // 框内双击 = 选词，不冒泡成「打开该项」；编辑态中双
-                          // 击落到行的公共祖先——同守卫不开项
-                          if (
-                            !(e.target as HTMLElement).closest(".np-rename") &&
-                            !editingThis
-                          )
-                            openEntry(entry);
-                        }}
+                        onDoubleClick={(e) => rowDblClick(e, entry)}
                         onContextMenu={(e) => openRowMenu(e, entry)}
                       >
                         <span className="np-thumbbox">
@@ -3528,18 +3536,7 @@ export function FileList({
                       }`}
                       style={{ width: cellW, flex: "0 0 auto" }}
                       onMouseDown={(e) => rowMouseDown(e, entry)}
-                      onDoubleClick={(e) => {
-                        // 双击 = 开项；先撤销未决单击改名（两次点击落在不同
-                        // 节点时浏览器会重置 detail 计数，dblclick 兜底取消）
-                        cancelPendingRename();
-                        // 框内双击 = 选词，不冒泡成「打开该项」；编辑态中双
-                        // 击落到行的公共祖先——同守卫不开项
-                        if (
-                          !(e.target as HTMLElement).closest(".np-rename") &&
-                          !editingThis
-                        )
-                          openEntry(entry);
-                      }}
+                      onDoubleClick={(e) => rowDblClick(e, entry)}
                       onContextMenu={(e) => openRowMenu(e, entry)}
                     >
                       <RowFileIcon

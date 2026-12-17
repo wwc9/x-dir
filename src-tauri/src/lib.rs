@@ -447,6 +447,7 @@ pub fn run() {
             commands::config_cmds::shot_save_prefs,
             commands::system_info::system_info,
             commands::system_info::is_remote_session,
+            commands::system_info::double_click_time,
             commands::fonts::list_system_fonts,
             commands::config_cmds::cliphist_save_size,
             commands::config_cmds::get_launch_args,

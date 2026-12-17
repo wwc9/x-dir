@@ -1960,6 +1960,9 @@ export const api = {
     cmd<SystemInfo>("system_info"),
   /** 远程会话检测（RDP/远程桌面，性能模式判定） */
   isRemoteSession: () => cmd<boolean>("is_remote_session"),
+  /** 系统双击时窗毫秒（GetDoubleClickTime，控制面板可调 200–900）：
+   *  单击改名延迟与之共用同一时窗，双击永远优先开项 */
+  doubleClickTime: () => cmd<number>("double_click_time"),
   cliphistToggle: () => cmd<void>("cliphist_toggle"),
   /** 工作日历：读某月全部有条目日期（2026-11-13 新功能） */
   worklogGetMonth: (year: number, month: number) =>
