@@ -1799,12 +1799,13 @@ body:has(
   /* 同肤方案①（2026-12-17 定案，用户「展开态和折叠态不能用同一套样式吗」
      三案比选）：展开/折叠恒同一套样式——胶囊皮肤（surface-2 底 + pill 圆
      角 + float 档恒定阴影）不随状态切换，无换肤层 = 无内容交接 = 无空窗。
-     恒绝对定位（top:5 居中锚定于 tb-mid）：顶栏 flex 链不参与任何重排，
-     宽度动画只重排岛自身小子树。展开宽度档位在 .is-open，折叠宽度包内容
-     （auto），两者间宽度过渡（morph 档 + 弹簧缓动，2026-12-17 随方案 C
-     退役的 morph token 本次复活）；高度不设过渡——由 .np-island-body 网
-     格行高 0fr↔1fr 驱动，内容恒在场 */
-  position: absolute;
+     fixed 锚定视口中心（真机实测：顶栏左右段不对称 442/308，tb-mid 锚定
+     让展开卡恒偏右 65px；fixed 在 glasswin 下以带 backdrop-filter 的
+     titlebar 为包含块、居中结果与视口一致，两主题通吃，顶栏 flex 链亦不
+     参与任何重排）。展开宽度档位在 .is-open，折叠宽度包内容（auto），两
+     者间宽度过渡（morph 档 + 弹簧缓动）；高度不设过渡——由 .np-island-
+     body 网格行高 0fr↔1fr 驱动，内容恒在场 */
+  position: fixed;
   top: 5px;
   left: 50%;
   transform: translateX(-50%);
@@ -1888,13 +1889,19 @@ body:has(
   min-width: 0;
   flex: none;
 }
-/* 头行迷你进度条原地生长（方案①标志性细节）：展开 34→200px 同元素宽度
-   过渡，收起原路缩回 */
+/* 头行迷你进度条原地生长（方案①标志性细节）：展开后头行拉伸满岛宽 +
+   进度条 flex 弹性填满头行（34→满宽），消除展开卡右半空旷；收起原路缩回
+   72px 基准宽 */
+.np-island.is-open .np-island-pill {
+  align-self: stretch;
+}
 .np-island-pill .np-island-bar {
   transition: width var(--np-dur-morph) var(--np-ease-spring);
 }
 .np-island.is-open .np-island-pill .np-island-bar {
-  width: 200px;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 200px;
 }
 /* 顶栏渐进收纳（容器查询，宽度 = 顶栏实际 CSS 宽）。2026-11-18 用户定案：
    左段图标收纳后并入「更多」聚合钮（TSX 条件渲染，档位常量 TB_HIDE_AT 与
@@ -7704,6 +7711,11 @@ html.nofx-anim .np-row {
   border-radius: 0;
   box-shadow: none;
   animation: none;
+}
+/* 任务行进度条与头行同色系（2026-12-17 用户截图反馈「头行蓝条 + 任务行
+   灰条同屏不一致」）：Blueprint 默认 meter 是灰蓝，岛内统一 accent */
+.np-island .np-job-bar .bp6-progress-meter {
+  background: var(--np-accent);
 }
 /* 长回执大胶囊排版（2026-12-16 用户需求「报错文本较长时点击展开」）：
    完整文本可换行（最多 6 行防超长，超出内滚）+ 底部按钮行（确认/复制/收起）；
