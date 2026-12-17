@@ -1871,6 +1871,17 @@ body:has(
 .np-island.is-open.is-live .np-island-pill {
   display: none;
 }
+/* 收起飞行中头行水平居中（2026-12-17 用户反馈「从展开收回时胶囊内容会偏
+   左，过一会儿又居中了」）：收起 morph 盒从 400 收到内容宽，头行
+   align-self:flex-start 左贴 = 内容相对最终中心左漂（盒宽−内容宽)/2，最宽
+   时达 137px、落位才回正（逐帧实测 poff 恒 16、盒 400→158 而内容恒 126）。
+   is-closing 期间头行改 align-self:center，内容全程钉在盒中心；落位时盒
+   =内容+内距，center 与 flex-start 同点位无缝衔接。仅作用域 is-closing：
+   静止折叠态盒=内容无差别；展开档不动（回执展开卡头行左对齐为既核准版式，
+   任务卡头行 is-live 隐藏无此问题） */
+.np-island.is-closing .np-island-pill {
+  align-self: center;
+}
 .np-island.is-open.is-clickable:hover,
 .np-island.is-open:hover {
   background: color-mix(in srgb, var(--np-fg) 5%, var(--np-surface-2));
