@@ -191,24 +191,26 @@ pub fn get_known_folder(id: String) -> Result<String, AppError> {
 const QUICK_ACCESS_SHELL_PATH: &str = "shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}";
 
 /// 快速访问条目（2026-12-18 用户需求「把电脑资源管理的中的快速访问项目也映射
-/// 到我的电脑中，方便打开桌面、下载等」）：资源管理器「快速访问」同源映射。
-/// name = shell 显示名（本机 UI 语言，Explorer 侧栏同款）；path = 文件系统全
-/// 路径（真实目录，浏览/导航/收藏全链路可用）；kind = 已知文件夹身份（与
-/// get_known_folder 同清单六件）——前端语义图标 + 类型列「系统文件夹」单源，
-/// 自定固定/常用文件夹恒 None（类型列回落「文件夹」）
+/// 到我的电脑中，方便打开桌面、下载等」；同日二轮定案「只映射系统文件夹就行」
+/// ——自定固定/常用文件夹不出清单）。name = shell 显示名（本机 UI 语言，
+/// Explorer 侧栏同款）；path = 文件系统全路径（真实目录，浏览/导航/收藏全链
+/// 路可用）；kind = 已知文件夹身份（恒有值：desktop/downloads/documents/
+/// pictures/music/videos 与 get_known_folder 同清单）——前端语义图标 +
+/// 类型列「系统文件夹」单源
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuickAccessInfo {
     pub name: String,
     pub path: String,
-    pub kind: Option<String>,
+    pub kind: String,
 }
 
-/// 快速访问清单（文件夹条目）：shell 枚举顺序即 Explorer 序（固定按固定序 +
-/// 常用按频次序），不重排；路径小写去重防固定与常用同现重复行。COM 枚举微秒
-/// 级 + 6 个已知路径解析，同步直返；任一环节失败 = 空清单（不拖垮此电脑页，
-/// 驱动器/云同步行不受影响）。最近使用的文件（.lnk）非文件夹语义，按
-/// SFGAO_FOLDER 过滤剔除；已失效目标（固定后目录被删/盘被拔）按 is_dir 剔除
+/// 快速访问清单（仅系统文件夹条目）：shell 枚举顺序即 Explorer 序（固定按
+/// 固定序 + 常用按频次序），不重排；路径小写去重防固定与常用同现重复行。
+/// COM 枚举微秒级 + 6 个已知路径解析，同步直返；任一环节失败 = 空清单（不
+/// 拖垮此电脑页，驱动器/云同步行不受影响）。过滤链：仅文件夹（.lnk 剔除）→
+/// 仅已知文件夹（known_kind_of 未命中剔 = 二轮定案）→ is_dir 剔失效目标
+/// （固定后目录被删/盘被拔）
 #[tauri::command]
 pub fn get_quick_access() -> Vec<QuickAccessInfo> {
     // 线程 COM best-effort 自初始化（与 icons.rs 回收站现提同口径）：本线程
@@ -287,6 +289,11 @@ unsafe fn quick_access_items() -> Option<Vec<QuickAccessInfo>> {
         if !Path::new(&path).is_dir() {
             continue;
         }
+        // 二轮定案「只映射系统文件夹就行」：已知文件夹未命中（自定固定/常用
+        // 文件夹）整条剔除
+        let Some(kind) = known_kind_of(&path, &knowns) else {
+            continue;
+        };
         let name = unsafe { item.GetDisplayName(SIGDN_NORMALDISPLAY) }
             .ok()
             .and_then(|nw| {
@@ -302,7 +309,7 @@ unsafe fn quick_access_items() -> Option<Vec<QuickAccessInfo>> {
             });
         seen.push(key);
         out.push(QuickAccessInfo {
-            kind: known_kind_of(&path, &knowns).map(str::to_string),
+            kind: kind.to_string(),
             name,
             path,
         });

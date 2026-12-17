@@ -396,15 +396,15 @@ export interface CloudRootInfo {
 }
 
 /** 快速访问条目（Rust commands/drives.rs QuickAccessInfo 镜像，2026-12-18）：
- *  资源管理器「快速访问」同源映射（shell 枚举：固定 + 常用，顺序即 Explorer
- *  序），此电脑页直导航用；name = shell 显示名（本机 UI 语言）；path = 文件
- *  系统全路径（真实目录）；kind = 已知文件夹身份（desktop/downloads/documents/
- *  pictures/music/videos）——类型列「系统文件夹」与语义图标单源，自定固定/
- *  常用文件夹恒 null（类型列回落「文件夹」） */
+ *  资源管理器「快速访问」同源映射，二轮定案「只映射系统文件夹就行」——仅
+ *  收已知文件夹（自定固定/常用文件夹 Rust 端整条剔除），此电脑页直导航用；
+ *  name = shell 显示名（本机 UI 语言）；path = 文件系统全路径（真实目录）；
+ *  kind = 已知文件夹身份（desktop/downloads/documents/pictures/music/videos，
+ *  恒有值）——类型列「系统文件夹」与语义图标单源 */
 export interface QuickAccessInfo {
   name: string;
   path: string;
-  kind: string | null;
+  kind: string;
 }
 
 /** 系统字体族（Rust commands/fonts.rs SysFont 镜像，DirectWrite 枚举）：
@@ -1520,8 +1520,8 @@ export const api = {
   getDrives: () => cmd<DriveInfo[]>("get_drives"),
   /** 云同步根清单（2026-12-10 OneDrive 适配）：非逻辑盘，注册表账号枚举 */
   getCloudRoots: () => cmd<CloudRootInfo[]>("get_cloud_roots"),
-  /** 快速访问清单（2026-12-18）：资源管理器「快速访问」同源映射（固定 +
-   *  常用文件夹，shell 枚举顺序即 Explorer 序），此电脑页接入 */
+  /** 快速访问清单（2026-12-18）：资源管理器「快速访问」同源映射，二轮定案
+   *  「只映射系统文件夹」——仅已知文件夹（桌面/下载等），此电脑页接入 */
   getQuickAccess: () => cmd<QuickAccessInfo[]>("get_quick_access"),
   /** 云占位项 pin 批量设置（2026-12-10 右键「离线保存/释放空间」）：
    *  pinned=true 离线保存（PINNED，客户端下载并常驻）、false 释放空间

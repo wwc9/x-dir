@@ -211,8 +211,8 @@ function recycleBinRow(): FileEntry {
   };
 }
 
-/** 快速访问行已知文件夹语义图标（Lucide 兜底通道）：kind 单源映射，自定
- *  固定/常用文件夹回落 Folder；真图标开启时走路径表现提不经此表 */
+/** 快速访问行已知文件夹语义图标（Lucide 兜底通道）：kind 单源映射，未知
+ *  kind 兜底 Folder；真图标开启时走路径表现提不经此表 */
 const QA_ICONS: Record<string, typeof Monitor> = {
   desktop: Monitor,
   downloads: Download,
@@ -222,9 +222,9 @@ const QA_ICONS: Record<string, typeof Monitor> = {
   videos: Video,
 };
 
-/** 此电脑页快速访问行（2026-12-18）：资源管理器「快速访问」同源映射（Rust
- *  shell 枚举：固定 + 常用，顺序即 Explorer 序），真实路径直导航；无卷信息
- *  （总大小/可用空间「—」，配额语义与磁盘不同，云端占用不算本地卷余量） */
+/** 此电脑页快速访问行（2026-12-18，二轮定案「只映射系统文件夹就行」）：资源
+ *  管理器「快速访问」同源映射中仅收已知文件夹（桌面/下载等，Rust 端已过滤），
+ *  真实路径直导航；无卷信息（总大小/可用空间「—」，配额语义与磁盘不同） */
 function qaEntries(qa: QuickAccessInfo[]): FileEntry[] {
   return qa.map((q) => ({
     name: q.name,
@@ -339,8 +339,8 @@ function RowFileIcon({
    *  仍走路径表现提（同步根目录带客户端定制图标） */
   isCloud?: boolean;
   /** 此电脑页快速访问行（2026-12-18）：已知文件夹 kind 语义图标（桌面/
-   *  下载/文档…Explorer 同位），自定固定/常用回落 Folder；真图标开启时
-   *  仍走路径表现提（Shell 真身图标） */
+   *  下载/文档…Explorer 同位；Rust 端仅收已知文件夹，kind 恒有值）；真
+   *  图标开启时仍走路径表现提（Shell 真身图标） */
   qaKind?: string;
   realIcons: boolean;
   iconMap: Record<string, string>;
@@ -378,7 +378,7 @@ function RowFileIcon({
       return <span className="np-icon-slot" />;
     }
     // 快速访问行：已知文件夹语义图标（桌面/下载/文档…Explorer 同位），
-    // 自定固定/常用文件夹回落 Folder；真图标通道已在上方路径表分支处理
+    // 未知 kind 兜底 Folder；真图标通道已在上方路径表分支处理
     if (qaKind) {
       const QaIcon = QA_ICONS[qaKind] ?? Folder;
       return <AppIcon icon={QaIcon} size={DENSITY.iconMd} colorVar="--np-icon-drive" />;
@@ -669,8 +669,9 @@ export function FileList({
     if (isThisPc)
       return [
         recycleBinRow(),
-        // 快速访问（2026-12-18）：资源管理器同源映射，回收站之下、磁盘之上
-        //（Explorer「此电脑」文件夹组首位语义，桌面/下载等高频入口置顶）
+        // 快速访问（2026-12-18，二轮定案仅系统文件夹）：资源管理器同源映射，
+        // 回收站之下、磁盘之上（Explorer「此电脑」文件夹组首位语义，桌面/
+        // 下载等高频入口置顶）
         ...qaEntries(qa ?? []),
         ...driveEntries(drives ?? []),
         ...cloudEntries(clouds ?? []),
@@ -739,11 +740,11 @@ export function FileList({
     [clouds],
   );
 
-  // 快速访问路径 → 已知文件夹身份（2026-12-18）：类型列「系统文件夹/文件夹」
-  // 分档与语义图标分支的依据（"" = 自定固定/常用文件夹，非已知文件夹）
+  // 快速访问路径 → 已知文件夹身份（2026-12-18）：类型列「系统文件夹」与
+  // 语义图标分支的依据（Rust 端仅收已知文件夹，kind 恒有值）
   const qaKinds = useMemo(() => {
     const m = new Map<string, string>();
-    for (const q of qa ?? []) m.set(q.path, q.kind ?? "");
+    for (const q of qa ?? []) m.set(q.path, q.kind);
     return m;
   }, [qa]);
 
@@ -3541,13 +3542,11 @@ export function FileList({
                         ) : (
                           <>
                             <span className="np-cell-muted np-col-type">
-                              {entry.path === RECYCLE_BIN
+                              {entry.path === RECYCLE_BIN || qaKinds.has(entry.path)
                                 ? t("系统文件夹")
-                                : qaKinds.has(entry.path)
-                                  ? t(qaKinds.get(entry.path) ? "系统文件夹" : "文件夹")
-                                  : cloudPaths.has(entry.path)
-                                    ? t("云同步")
-                                    : t(drivesType.get(entry.path) === "remote" ? "网络磁盘" : "本地磁盘")}
+                                : cloudPaths.has(entry.path)
+                                  ? t("云同步")
+                                  : t(drivesType.get(entry.path) === "remote" ? "网络磁盘" : "本地磁盘")}
                             </span>
                             <span className="np-cell-muted np-col-size">
                               {sizeTextOf(entry)}
