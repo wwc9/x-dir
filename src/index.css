@@ -1854,6 +1854,16 @@ body:has(
   margin-inline: auto;
   transform: none;
 }
+/* 展开档位无标题行（2026-12-17 用户反馈「左上角不需要一个标题，只要
+   下面的内容垂直居中」）：任务卡展开期头行整行退场，卡片唯一内容 = 任务
+   体（高度随内容收紧，上下内距对称 = 内容天然垂直居中）。作用域 is-live
+   = 任务通道专属（回执展开卡的头行承载摘要文本不是标题，保留）；flex gap
+   不计 display:none 项，头行退场不留幽灵缝。收起当帧 is-open 摘除头行
+   即回场（条 0→72、隙 0→6 反向动画回接），折叠宽测点在回场后读取不受
+   影响 */
+.np-island.is-open.is-live .np-island-pill {
+  display: none;
+}
 .np-island.is-open.is-clickable:hover,
 .np-island.is-open:hover {
   background: color-mix(in srgb, var(--np-fg) 5%, var(--np-surface-2));
