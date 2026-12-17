@@ -334,6 +334,13 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 - **双层修复**：①改名延迟改用 `GetDoubleClickTime`（新命令 `system_info::double_click_time`，ipc.ts `doubleClickTime` 双端同步；控制面板可调值与浏览器 dblclick 判定同源，正常节奏下计时器永远排在第二下 mousedown 之后，IPC 抵达前 500 兜底）；②新 `lib/dblclick.ts::shouldOpenOnDblClick` 纯判定 + FileList 三视图双击处理器收敛为共享 `rowDblClick`——编辑态若是被双击行「自动改名」且在宽限窗（系统时窗 +300ms）内 = 本双击手势自己催生的编辑态（迟到派发），撤销编辑照常开项；手动改名（F2/右键/新建）不带 `autoEdit` 标记，输入框内双击选词语义不变。
 - **测试**：`lib/dblclick.test.ts` 8 用例（普通开项/输入框选词不开/自动改名窗内开/过期不开/宽限窗边界/他行编辑照常开/自动标记异行不开/系统时窗采纳与兜底）+ Rust `double_click_time_positive`；cargo 589 + vitest 955 全绿。新命令 IPC 签名双端同步（§3），无新 token/依赖/文案。
 
+### 2.19 此电脑页快速访问映射（2026-12-18 用户需求「把电脑资源管理的中的快速访问项目也映射到我的电脑中，方便打开桌面、下载等」）
+
+- **数据源 = 资源管理器「快速访问」同源枚举**：Rust 新命令 `get_quick_access`（`commands/drives.rs`，`Vec<QuickAccessInfo{ name, path, kind }>`，ipc.ts `api.getQuickAccess` 手工镜像）——shell 命名空间 `shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}` 经 SHCreateItemFromParsingName + BindToHandler(BHID_EnumItems) 枚举（**固定 + 常用两组，枚举序即 Explorer 侧栏序，不重排**）；仅收文件夹条目（`GetAttributes(SFGAO_FOLDER)` 过滤「最近使用的文件」.lnk），`SIGDN_FILESYSPATH` 取真实路径 + `SIGDN_NORMALDISPLAY` 取本机 UI 语言显示名（Explorer 侧栏同款文案）。线程 COM best-effort 自初始化（`CoGuard` 复用 native_ops，已按其他套间初始化时照常枚举）；路径小写去重（防固定与常用同现）、`is_dir` 剔除失效目标（固定后目录被删/盘被拔）；Win7/8 无此命名空间或任一环节失败 = 空清单，不拖垮此电脑页。零新增依赖（windows crate 既有 feature 全覆盖）。
+- **kind = 已知文件夹身份单源**：与 `get_known_folder` 同清单六件（desktop/downloads/documents/pictures/music/videos），路径小写折叠 + 分隔符归一 + 剪尾分隔符比对（`known_kind_of` 纯函数配 cargo test）；前端据 kind 分两档——类型列已知文件夹「系统文件夹」/ 自定固定与常用「文件夹」（均复用既有词条，零新增 i18n），Lucide 兜底图标语义映射（桌面 Monitor/下载 Download/文档 FileText/图片 Image/音乐 Music/视频 Video，自定回落 Folder），真图标开启时照常走路径表现提。
+- **此电脑页行序 = 回收站 → 快速访问 → 盘符 → 云同步**（Explorer「此电脑」文件夹组首位语义，桌面/下载等高频入口置顶）；行 = 真实目录 FileEntry（`data-path` 全路径），双击导航/新标签/收藏/复制路径全链路走通用目录行通道；删除/剪切/重命名/置顶等危险项由 `isThisPc` 行既有整条隐藏守卫天然覆盖；总大小/可用空间列显「—」（配额语义 ≠ 本地卷余量，同云同步根行口径）。并行拉取（失败空清单不拖 loaded 门闸）+ `prefetchIcons` 预提，排序点击不重排（此电脑页排序禁用既有口径）。
+- **顺手修复存量阻塞缺陷（442d647 引入）**：`fs/textops.rs::sync_progress` 钳制公式 `total_bytes − total/100 − 1` 在空包（`total_bytes == 0`，全空文件 zip）下 u64 下溢——debug panic（cargo test `zip_parallel_*` 4 用例全红）/release 回绕，扣减量改 `min(total)` 防护；cargo test 595 全绿。
+
 ## 3. 右键菜单与定制
 
 ### 3.1 右键菜单（数据驱动）

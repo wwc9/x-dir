@@ -785,8 +785,11 @@ fn sync_progress<S: ProgressSink>(
         .load(std::sync::atomic::Ordering::SeqCst)
         .min(prog.total_bytes);
     // 钳到 ≤99%（前端百分比 round 显示口径）：done=total−1 的 99.99% 仍会
-    // round 成「100%」，必须留足一个百分位
-    prog.done_bytes = done.min(prog.total_bytes - prog.total_bytes / 100 - 1);
+    // round 成「100%」，必须留足一个百分位。扣减量 min(total) 防空包下溢：
+    // total=0（全空文件包）时 total/100+1 > total 会 subtract overflow
+    //（debug panic / release 回绕），442d647 公式在空文件用例的存量缺陷
+    let sub = (prog.total_bytes / 100 + 1).min(prog.total_bytes);
+    prog.done_bytes = done.min(prog.total_bytes - sub);
     em.progress(prog);
 }
 

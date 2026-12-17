@@ -11,6 +11,7 @@ import {
   type CloudRootInfo,
   type DriveInfo,
   type FileEntry,
+  type QuickAccessInfo,
   type RecycleEntry,
   type SearchBatchEvent,
   type SearchResult,
@@ -110,13 +111,19 @@ import {
   Cloud,
   Copy,
   CornerLeftUp,
+  Download,
+  FileText,
+  Folder,
   HardDrive,
+  Image,
   Monitor,
   Move,
+  Music,
   Pin,
   SearchX,
   Trash2,
   Users,
+  Video,
 } from "lucide-react";
 import { ColGrip, colDragClickGuard, type ColResizeCtl } from "./ColGrip";
 import { primeSysDoubleClickTime, shouldOpenOnDblClick, sysDoubleClickTime } from "../lib/dblclick";
@@ -202,6 +209,33 @@ function recycleBinRow(): FileEntry {
     attrs: { hidden: false, system: false, readonly: false, shared: false },
     py: null,
   };
+}
+
+/** 快速访问行已知文件夹语义图标（Lucide 兜底通道）：kind 单源映射，自定
+ *  固定/常用文件夹回落 Folder；真图标开启时走路径表现提不经此表 */
+const QA_ICONS: Record<string, typeof Monitor> = {
+  desktop: Monitor,
+  downloads: Download,
+  documents: FileText,
+  pictures: Image,
+  music: Music,
+  videos: Video,
+};
+
+/** 此电脑页快速访问行（2026-12-18）：资源管理器「快速访问」同源映射（Rust
+ *  shell 枚举：固定 + 常用，顺序即 Explorer 序），真实路径直导航；无卷信息
+ *  （总大小/可用空间「—」，配额语义与磁盘不同，云端占用不算本地卷余量） */
+function qaEntries(qa: QuickAccessInfo[]): FileEntry[] {
+  return qa.map((q) => ({
+    name: q.name,
+    path: q.path,
+    isDir: true,
+    size: 0,
+    mtimeMs: 0,
+    ctimeMs: 0,
+    attrs: { hidden: false, system: false, readonly: false, shared: false },
+    py: null,
+  }));
 }
 
 /** 回收站条目 → 列表行（path = $R 数据体路径，天然唯一；mtimeMs = 删除时刻
@@ -294,6 +328,7 @@ function RowFileIcon({
   entry,
   isThisPc,
   isCloud,
+  qaKind,
   realIcons,
   iconMap,
   exts,
@@ -303,6 +338,10 @@ function RowFileIcon({
   /** 此电脑页云同步根行（OneDrive 等）：Lucide 兜底用 Cloud，真图标开启时
    *  仍走路径表现提（同步根目录带客户端定制图标） */
   isCloud?: boolean;
+  /** 此电脑页快速访问行（2026-12-18）：已知文件夹 kind 语义图标（桌面/
+   *  下载/文档…Explorer 同位），自定固定/常用回落 Folder；真图标开启时
+   *  仍走路径表现提（Shell 真身图标） */
+  qaKind?: string;
   realIcons: boolean;
   iconMap: Record<string, string>;
   exts: Record<string, string>;
@@ -337,6 +376,12 @@ function RowFileIcon({
       const u = iconMap[entry.path];
       if (u) return <FadeInIcon src={u} />;
       return <span className="np-icon-slot" />;
+    }
+    // 快速访问行：已知文件夹语义图标（桌面/下载/文档…Explorer 同位），
+    // 自定固定/常用文件夹回落 Folder；真图标通道已在上方路径表分支处理
+    if (qaKind) {
+      const QaIcon = QA_ICONS[qaKind] ?? Folder;
+      return <AppIcon icon={QaIcon} size={DENSITY.iconMd} colorVar="--np-icon-drive" />;
     }
     if (isCloud) return <AppIcon icon={Cloud} size={DENSITY.iconMd} colorVar="--np-icon-drive" />;
     const spec = fileIcon(entry.name, entry.isDir, true);
@@ -515,6 +560,8 @@ export function FileList({
   const [pages, setPages] = useState(new Map<number, FileEntry[]>());
   const [drives, setDrives] = useState<DriveInfo[] | null>(null);
   const [clouds, setClouds] = useState<CloudRootInfo[] | null>(null);
+  // 快速访问（2026-12-18 此电脑页映射）：并行拉取，失败 = 空清单不拖 loaded 门闸
+  const [qa, setQa] = useState<QuickAccessInfo[] | null>(null);
   const [rbItems, setRbItems] = useState<RecycleEntry[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<CmdError | null>(null);
@@ -619,14 +666,22 @@ export function FileList({
 
   const baseEntries: FileEntry[] = useMemo(() => {
     if (searchActive) return searchRes?.entries ?? [];
-    if (isThisPc) return [recycleBinRow(), ...driveEntries(drives ?? []), ...cloudEntries(clouds ?? [])];
+    if (isThisPc)
+      return [
+        recycleBinRow(),
+        // 快速访问（2026-12-18）：资源管理器同源映射，回收站之下、磁盘之上
+        //（Explorer「此电脑」文件夹组首位语义，桌面/下载等高频入口置顶）
+        ...qaEntries(qa ?? []),
+        ...driveEntries(drives ?? []),
+        ...cloudEntries(clouds ?? []),
+      ];
     if (isRecycleBin) return recycleEntries(rbItems ?? []);
     const flat: FileEntry[] = [];
     // 按页号升序拼装：补页按滚动顺序到达（快速 PageDown / 跳滚会让后页先于
     // 前页入表），插入序拼装会让路径索引与视觉顺序错位（范围选/定位落错行）
     for (const pi of [...pages.keys()].sort((a, b) => a - b)) flat.push(...pages.get(pi)!);
     return flat;
-  }, [pages, drives, clouds, isThisPc, isRecycleBin, rbItems, searchActive, searchRes]);
+  }, [pages, drives, clouds, qa, isThisPc, isRecycleBin, rbItems, searchActive, searchRes]);
 
   // 乐观插入（2026-11-11 Explorer 式新建文件夹）：createDir 在途时合成行追加
   // 在清单尾立即上屏（点击到出现零延迟）；软刷新带回真实条目（同 path）后
@@ -639,7 +694,7 @@ export function FileList({
   );
   const count =
     isThisPc
-      ? (drives?.length ?? 0) + (clouds?.length ?? 0) + 1
+      ? (qa?.length ?? 0) + (drives?.length ?? 0) + (clouds?.length ?? 0) + 1
       : isRecycleBin
         ? (rbItems?.length ?? 0)
         : searchActive
@@ -683,6 +738,14 @@ export function FileList({
     () => new Set((clouds ?? []).map((c) => c.path)),
     [clouds],
   );
+
+  // 快速访问路径 → 已知文件夹身份（2026-12-18）：类型列「系统文件夹/文件夹」
+  // 分档与语义图标分支的依据（"" = 自定固定/常用文件夹，非已知文件夹）
+  const qaKinds = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const q of qa ?? []) m.set(q.path, q.kind ?? "");
+    return m;
+  }, [qa]);
 
   // 回收站 $R 路径 → 原条目（原位置列 + 还原/删除动作按行取元数据）
   const rbMeta = useMemo(() => {
@@ -879,6 +942,18 @@ export function FileList({
         .catch(() => {
           if (loadGenRef.current !== gen) return;
           setClouds([]);
+        });
+      // 快速访问（2026-12-18）并行拉取：Win7/8 等无此命名空间环境 = 空清单
+      api
+        .getQuickAccess()
+        .then((qs) => {
+          if (loadGenRef.current !== gen) return;
+          setQa(qs);
+          prefetchIcons(qaEntries(qs));
+        })
+        .catch(() => {
+          if (loadGenRef.current !== gen) return;
+          setQa([]);
         });
       return;
     }
@@ -3399,6 +3474,7 @@ export function FileList({
                           entry={entry}
                           isThisPc={isThisPc}
                           isCloud={cloudPaths.has(entry.path)}
+                          qaKind={qaKinds.get(entry.path)}
                           realIcons={realIcons}
                           iconMap={iconMap}
                           exts={extMap}
@@ -3467,15 +3543,19 @@ export function FileList({
                             <span className="np-cell-muted np-col-type">
                               {entry.path === RECYCLE_BIN
                                 ? t("系统文件夹")
-                                : cloudPaths.has(entry.path)
-                                  ? t("云同步")
-                                  : t(drivesType.get(entry.path) === "remote" ? "网络磁盘" : "本地磁盘")}
+                                : qaKinds.has(entry.path)
+                                  ? t(qaKinds.get(entry.path) ? "系统文件夹" : "文件夹")
+                                  : cloudPaths.has(entry.path)
+                                    ? t("云同步")
+                                    : t(drivesType.get(entry.path) === "remote" ? "网络磁盘" : "本地磁盘")}
                             </span>
                             <span className="np-cell-muted np-col-size">
                               {sizeTextOf(entry)}
                             </span>
                             <span className="np-cell-muted np-col-size">
-                              {entry.path === RECYCLE_BIN || cloudPaths.has(entry.path)
+                              {entry.path === RECYCLE_BIN ||
+                              cloudPaths.has(entry.path) ||
+                              qaKinds.has(entry.path)
                                 ? "—"
                                 : !drivesReachable.get(entry.path)
                                   ? t("不可用")
@@ -3547,6 +3627,7 @@ export function FileList({
                       <RowFileIcon
                         entry={entry}
                         isThisPc={isThisPc}
+                        qaKind={qaKinds.get(entry.path)}
                         realIcons={realIcons}
                         iconMap={iconMap}
                         exts={extMap}

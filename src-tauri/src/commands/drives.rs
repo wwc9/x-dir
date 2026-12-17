@@ -1,4 +1,5 @@
-//! 盘符与已知文件夹命令（仅 Win32 基础 API，无 COM 对象生命周期）。
+//! 盘符、已知文件夹与快速访问命令（快速访问枚举走 shell COM IShellItem，其余
+//! 仅 Win32 基础 API）。
 //!
 //! windows 0.62 说明：GetDriveTypeW 返回原始 u32（DRIVE_FIXED=3/REMOVABLE=2/CDROM=5），
 //! 缓冲区参数为 `Option<&mut [u16]>`，详见各调用处。
@@ -15,9 +16,12 @@ use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegEnumKeyExW,
     RegOpenKeyExW, RegQueryValueExW,
 };
+use windows::Win32::System::SystemServices::SFGAO_FOLDER;
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
-    FOLDERID_SkyDrive, FOLDERID_Videos, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath,
+    BHID_EnumItems, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music,
+    FOLDERID_Pictures, FOLDERID_SkyDrive, FOLDERID_Videos, IEnumShellItems, IShellItem,
+    KNOWN_FOLDER_FLAG, SHCreateItemFromParsingName, SHGetKnownFolderPath, SIGDN_FILESYSPATH,
+    SIGDN_NORMALDISPLAY,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -180,6 +184,130 @@ pub fn get_known_folder(id: String) -> Result<String, AppError> {
     let s = unsafe { p.to_string() }.unwrap_or_default();
     unsafe { CoTaskMemFree(Some(p.as_ptr().cast())) };
     Ok(s)
+}
+
+/// 资源管理器「快速访问」shell 命名空间宿主（固定 + 常用两组文件夹，Win10+；
+/// Win7/8 无此命名空间，SHCreateItemFromParsingName 失败 = 空清单回落）
+const QUICK_ACCESS_SHELL_PATH: &str = "shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}";
+
+/// 快速访问条目（2026-12-18 用户需求「把电脑资源管理的中的快速访问项目也映射
+/// 到我的电脑中，方便打开桌面、下载等」）：资源管理器「快速访问」同源映射。
+/// name = shell 显示名（本机 UI 语言，Explorer 侧栏同款）；path = 文件系统全
+/// 路径（真实目录，浏览/导航/收藏全链路可用）；kind = 已知文件夹身份（与
+/// get_known_folder 同清单六件）——前端语义图标 + 类型列「系统文件夹」单源，
+/// 自定固定/常用文件夹恒 None（类型列回落「文件夹」）
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickAccessInfo {
+    pub name: String,
+    pub path: String,
+    pub kind: Option<String>,
+}
+
+/// 快速访问清单（文件夹条目）：shell 枚举顺序即 Explorer 序（固定按固定序 +
+/// 常用按频次序），不重排；路径小写去重防固定与常用同现重复行。COM 枚举微秒
+/// 级 + 6 个已知路径解析，同步直返；任一环节失败 = 空清单（不拖垮此电脑页，
+/// 驱动器/云同步行不受影响）。最近使用的文件（.lnk）非文件夹语义，按
+/// SFGAO_FOLDER 过滤剔除；已失效目标（固定后目录被删/盘被拔）按 is_dir 剔除
+#[tauri::command]
+pub fn get_quick_access() -> Vec<QuickAccessInfo> {
+    // 线程 COM best-effort 自初始化（与 icons.rs 回收站现提同口径）：本线程
+    // 未初始化时 SHCreateItemFromParsingName 报 CO_E_NOTINITIALIZED；已按其他
+    // 套间初始化（CoGuard 返回 None）时 COM 可用，照常枚举
+    let _com = crate::native_ops::CoGuard::new();
+    unsafe { quick_access_items() }.unwrap_or_default()
+}
+
+/// 已知文件夹身份判定：路径小写折叠 + 分隔符归一 + 剪尾分隔符比对（每次枚举
+/// 解析六个已知路径，注册表级微秒开销）。独立纯函数配测试锁定
+fn known_kind_of(path: &str, knowns: &[(&'static str, String)]) -> Option<&'static str> {
+    let lower = path
+        .replace('/', "\\")
+        .trim_end_matches(['\\', '/'])
+        .to_lowercase();
+    knowns
+        .iter()
+        .find(|(_, p)| {
+            p.replace('/', "\\")
+                .trim_end_matches(['\\', '/'])
+                .to_lowercase()
+                == lower
+        })
+        .map(|(k, _)| *k)
+}
+
+unsafe fn quick_access_items() -> Option<Vec<QuickAccessInfo>> {
+    let knowns: Vec<(&'static str, String)> = [
+        (FOLDERID_Desktop, "desktop"),
+        (FOLDERID_Downloads, "downloads"),
+        (FOLDERID_Documents, "documents"),
+        (FOLDERID_Pictures, "pictures"),
+        (FOLDERID_Music, "music"),
+        (FOLDERID_Videos, "videos"),
+    ]
+    .into_iter()
+    .filter_map(|(id, kind)| {
+        let p = unsafe { SHGetKnownFolderPath(&id, KNOWN_FOLDER_FLAG(0), None) }.ok()?;
+        let s = unsafe { p.to_string() }.unwrap_or_default();
+        unsafe { CoTaskMemFree(Some(p.as_ptr().cast())) };
+        (!s.is_empty()).then_some((kind, s))
+    })
+    .collect();
+    let w = pwstr(QUICK_ACCESS_SHELL_PATH);
+    let root: IShellItem =
+        unsafe { SHCreateItemFromParsingName(PCWSTR::from_raw(w.as_ptr()), None) }.ok()?;
+    let items: IEnumShellItems = unsafe { root.BindToHandler(None, &BHID_EnumItems) }.ok()?;
+    let mut out: Vec<QuickAccessInfo> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    loop {
+        let mut slot = [None];
+        if unsafe { items.Next(&mut slot, None) }.is_err() || slot[0].is_none() {
+            break;
+        }
+        let item = slot[0].as_ref().expect("Next 成功后槽位必有项");
+        // 仅文件夹：最近使用的文件（.lnk）非本页语义，按 SFGAO_FOLDER 剔除
+        let is_folder =
+            unsafe { item.GetAttributes(SFGAO_FOLDER) }.is_ok_and(|a| a.contains(SFGAO_FOLDER));
+        if !is_folder {
+            continue;
+        }
+        // 单条目失败只剔该条：不 let ? 短路整个清单
+        let Some(pw) = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }.ok() else {
+            continue;
+        };
+        let path = unsafe { pw.to_string() }.unwrap_or_default();
+        unsafe { CoTaskMemFree(Some(pw.as_ptr().cast())) };
+        if path.is_empty() {
+            continue;
+        }
+        let key = path.to_lowercase();
+        if seen.contains(&key) {
+            continue;
+        }
+        if !Path::new(&path).is_dir() {
+            continue;
+        }
+        let name = unsafe { item.GetDisplayName(SIGDN_NORMALDISPLAY) }
+            .ok()
+            .and_then(|nw| {
+                let s = unsafe { nw.to_string() }.unwrap_or_default();
+                unsafe { CoTaskMemFree(Some(nw.as_ptr().cast())) };
+                (!s.is_empty()).then_some(s)
+            })
+            .unwrap_or_else(|| {
+                Path::new(&path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path.clone())
+            });
+        seen.push(key);
+        out.push(QuickAccessInfo {
+            kind: known_kind_of(&path, &knowns).map(str::to_string),
+            name,
+            path,
+        });
+    }
+    Some(out)
 }
 
 /// 云同步根（OneDrive 同步文件夹）：name = 显示名（Explorer 侧边栏同款口径
@@ -548,6 +676,39 @@ fn bin_version_key(dir_name: &str) -> Vec<u32> {
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod quick_access_tests {
+    use super::*;
+
+    #[test]
+    fn known_kind_matches_case_insensitive_and_trailing_slash() {
+        let knowns = vec![
+            ("desktop", r"C:\Users\u\Desktop".to_string()),
+            ("downloads", r"C:\Users\u\Downloads".to_string()),
+        ];
+        // 精确命中 + 大小写折叠 + 剪尾反斜杠 + 正斜杠
+        assert_eq!(
+            known_kind_of(r"C:\Users\u\Desktop", &knowns),
+            Some("desktop")
+        );
+        assert_eq!(
+            known_kind_of(r"C:\users\u\desktop", &knowns),
+            Some("desktop")
+        );
+        assert_eq!(
+            known_kind_of(r"C:\Users\u\Downloads\", &knowns),
+            Some("downloads")
+        );
+        assert_eq!(
+            known_kind_of("C:/Users/u/Desktop", &knowns),
+            Some("desktop")
+        );
+        // 子目录不算、未知目录 None
+        assert_eq!(known_kind_of(r"C:\Users\u\Desktop\新建", &knowns), None);
+        assert_eq!(known_kind_of(r"D:\Tools", &knowns), None);
+    }
 }
 
 #[cfg(test)]
