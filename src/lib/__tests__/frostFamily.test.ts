@@ -49,7 +49,9 @@ const REQUIRED_MEMBERS: [string, string][] = [
   [".np-rfloat", "幽灵胶囊排序浮影（2026-12-08 全局排序动效标准 lib/reorderAnim.ts，浮离画布随指针）"],
   [".np-rs-clspanel", "批量重命名字符类型勾选面板（2026-12-08 审计：portal 至 body 的 fixed 面板穿透病）"],
   [".np-island-sheet", "灵动岛回执展笺（2026-12-08 审计：展笺浮于文件行之上穿透病）"],
-  [".np-island.is-expanded", "灵动岛任务展开卡（2026-12-16 原位生长：glasswin 下实底 surface 换半透霜后卡面穿透，强霜 + blur 实测修复）"],
+  // 灵动岛展开卡曾入家族（2026-12-16 原位生长 glasswin 霜面）；2026-12-17
+  // 方案①「原地生长」同肤定案后展开/折叠恒同一套实底胶囊皮肤（无换肤层
+  // = 无穿透面），条目随 is-expanded 霜规则一并退役
   [".np-typeahead", "首字母跳转回显 pill（2026-12-08 审计：悬于列表行之上穿透病）"],
   [".np-pv-pdf-jump", "快速预览 PDF 页码跳转浮条（2026-12-08 审计：悬于 PDF 内容之上穿透病）"],
   [".np-bench-fps", "--bench 性能读数角标（2026-12-08 审计：fixed 浮层穿透病）"],

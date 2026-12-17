@@ -166,10 +166,11 @@
   --np-dur-fast: 0.15s;
   --np-dur-med: 0.18s;
   --np-dur-slow: 0.26s;
-  /* 岛展开 morph 档（--np-dur-morph/--np-ease-spring，2026-12-16 方案 A）
-     2026-12-17 随方案 C「rAF 物理弹簧」退役删除：岛尺寸变形改由
-     lib/spring.ts 弹簧积分逐帧驱动 transform（零重排 + 中断续速），时长
-     由物理参数（刚度/阻尼）涌现而非定值——CSS 里不再有对应 token */
+  /* 岛 morph 档（2026-12-17 方案①「原地生长」复活，方案 C 期间曾随弹簧
+     transform 退役）：岛本体宽度过渡 + 网格行高折页用——同肤后尺寸动画
+     回归 CSS 过渡（岛恒绝对定位 = 只重排岛自身小子树，无顶栏重排） */
+  --np-dur-morph: 0.46s;
+  --np-ease-spring: cubic-bezier(0.34, 1.14, 0.24, 1);
   --np-ease-std: cubic-bezier(0.4, 0, 0.2, 1);
   --np-ease-out: cubic-bezier(0.2, 0, 0, 1);
 
@@ -1781,7 +1782,7 @@ body:has(
   align-items: center;
   justify-content: center;
   padding: 0 10px;
-  /* 岛展开态（.np-island.is-expanded absolute）的定位上下文 */
+  /* 岛本体恒 absolute（同肤方案①）的定位上下文 */
   position: relative;
 }
 .np-tb-fill {
@@ -1795,11 +1796,22 @@ body:has(
    通道与优先级仲裁在 lib/island（纯函数）；pill 常态 surface-2 底 muted 小字，
    live 通道（任务/模式/搜索）accent，回执 ok=accent / fail=danger / info=muted */
 .np-island {
-  display: inline-flex;
-  align-items: center;
+  /* 同肤方案①（2026-12-17 定案，用户「展开态和折叠态不能用同一套样式吗」
+     三案比选）：展开/折叠恒同一套样式——胶囊皮肤（surface-2 底 + pill 圆
+     角 + float 档恒定阴影）不随状态切换，无换肤层 = 无内容交接 = 无空窗。
+     恒绝对定位（top:5 居中锚定于 tb-mid）：顶栏 flex 链不参与任何重排，
+     宽度动画只重排岛自身小子树。展开宽度档位在 .is-open，折叠宽度包内容
+     （auto），两者间宽度过渡（morph 档 + 弹簧缓动，2026-12-17 随方案 C
+     退役的 morph token 本次复活）；高度不设过渡——由 .np-island-body 网
+     格行高 0fr↔1fr 驱动，内容恒在场 */
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  /* 显式视口钳制（2026-11-17 展笺方案 A 定案）：旧 max-width:100% 在顶栏
-     flex 链中失效，超长回执直接挤穿工具栏盖住搜索/缩放/刷新 */
   max-width: min(46vw, 540px);
   min-height: var(--np-ctl-h);
   padding: 3px 16px;
@@ -1808,122 +1820,81 @@ body:has(
   background: var(--np-surface-2);
   color: var(--np-muted);
   font-size: var(--np-font-sm);
+  box-shadow: var(--np-shadow-float);
   overflow: hidden;
   white-space: nowrap;
-  /* 原位生长 morph（2026-12-16 方案 A → 2026-12-17 方案 C「rAF 物理弹簧」
-     定案，用户三案比选）：尺寸变形由 IslandPill 的 JS 弹簧逐帧驱动 transform
-     （合成器动画零重排）——旧 width/height 类盒模型过渡逐帧重排整条顶栏是
-     卡顿根因，整体退役；CSS 只保留面/影颜色过渡（paint 级）。锚定与收起
-     口径见 is-expanded / is-collapsing 双态块 */
-  position: relative;
-  will-change: transform;
   transition:
-    background-color var(--np-dur-fast) ease,
-    box-shadow var(--np-dur-slow) ease;
+    width var(--np-dur-morph) var(--np-ease-spring),
+    background-color var(--np-dur-fast) ease;
+  will-change: width;
 }
-/* 展开锚定（双态）：is-expanded = 展开期，is-collapsing = 收起弹簧途中。
-   两者同锚定（absolute 脱离流，tb-mid 已 relative；收起收敛卸卡一帧回胶
-   囊流，几何 = scale(sx0,sy0) 呈胶囊尺寸，无跳变）。盒尺寸恒 = 卡盒（宽
-   min(540px,46vw)、高内容自适应），弹簧把整盒从胶囊尺寸 scale 长出/缩回
-   （IslandPill 逐帧写 transform，类内 translateX 只管水平居中）；贴顶向
-   下生长 = 浮层盖桌面语义（2026-12-16 截图验收修正）；z 压过顶栏相邻图标
-   （中段 ≤1000 已整段撤收，实际无重叠面） */
-.np-island.is-expanded,
-.np-island.is-collapsing {
-  position: absolute;
-  top: 5px;
-  left: 50%;
-  transform: translateX(-50%);
+/* 展开档位：is-open 展开期 / is-closing 收起途中锚定（保持 540 宽作为
+   收起起点宽度，宽度过渡 540→头行包络由行内样式驱动，落位定时器摘除）。
+   皮肤零切换。hover 染底改「fg 5% 混入皮肤」派生色（浅色加深/深色提亮
+   自适配），替代旧半透明 --np-hover 直接替换底——那是展开卡穿透病的根
+   （2026-12-16 用户实机反馈「鼠标悬浮时透明了」），同肤下不再有替换底
+   规则；收起途中 hover 同样重定向实底防穿透 */
+.np-island.is-open,
+.np-island.is-closing {
   width: min(540px, 46vw);
-  padding: 0;
-  border-radius: var(--np-radius-pill);
-  z-index: 5;
 }
-/* 展开卡面：统一浮层语言（surface 面 + --np-shadow），胶囊态 surface-2
-   子面 → 卡面 surface 浮层的升级。收起中（is-collapsing）不挂卡面规则，
-   面/影靠 base transition 平滑回退胶囊语言 */
-.np-island.is-expanded {
-  /* 大胶囊（2026-12-16 用户定案「展开时是直接从两侧放大的大胶囊，拉宽宽度、
-     稍微放大高度」）：宽 540 档 + 圆角全程 pill 恒定（形状不变、尺寸生长，
-     高度 = 内容自适应 24 → ~48「稍微放大」） */
-  background: var(--np-surface);
-  box-shadow: var(--np-shadow);
+.np-island.is-open.is-clickable:hover,
+.np-island.is-open:hover {
+  background: color-mix(in srgb, var(--np-fg) 5%, var(--np-surface-2));
 }
-/* 收起中禁 hover 半透明命中（背景正处过渡回退途中，半透明 = 卡面穿透，
-   2026-12-16 同款病灶）：重定向回胶囊实底，transition 平滑续跑 */
-.np-island.is-collapsing.is-clickable:hover,
-.np-island.is-collapsing:hover {
+.np-island.is-closing.is-clickable:hover,
+.np-island.is-closing:hover {
   background: var(--np-surface-2);
 }
-/* 展开卡悬浮不透明（2026-12-16 用户实机反馈）：胶囊 hover 规则把背景换成
-   半透明 --np-hover，命中展开卡 = 卡面穿透；展开态恒实底 surface */
-.np-island.is-expanded.is-clickable:hover,
-.np-island.is-expanded:hover {
-  background: var(--np-surface);
-}
-/* glasswin 下展开卡入强霜浮层（弹窗/展笺同族）：glasswin 作用域把
-   --np-surface token 覆写为半透霜面，实底 surface 在毛玻璃下 = 半透明
-   穿透（用户实机反馈「鼠标悬浮时透明了」的另一根因）——强霜面 +
-   blur 双保险，非毛玻璃模式不受此规则影响保持实底。收起途中
-   （is-collapsing）延续霜面：backdrop-filter 随锚定类二元切换，挪到
-   落位帧（盒已缩至胶囊尺寸）比收起起点（满尺寸卡）瞬跳轻一个量级 */
-html.glasswin .np-island.is-expanded,
-html.glasswin .np-island.is-expanded:hover,
-html.glasswin .np-island.is-collapsing {
-  background: var(--np-surface-glass-strong);
-  backdrop-filter: blur(var(--np-glass-pop-blur)) saturate(1.4);
-}
-/* 岛展开/收起途中卡随顶栏整体浮到方案条带之上（浮层层级契约 45 档，见
+/* 岛展开期间随顶栏整体浮到方案条带之上（浮层层级契约 45 档，见
    .np-pane-zoom 注释块）：glasswin 下 .np-titlebar 的 backdrop-filter 使其
    成为 stacking context，岛自身的 z-index 被锁死在顶栏内部层级——文档序
    更靠后的方案条带（z auto）会盖住卡的下缘（实机「只见一条窄带」）。
-   顶栏 z 45 = 条带（auto 流）之上、对话框（100）之下；展开与收起弹簧
-   途中（is-expanded / is-collapsing）均生效 */
-.np-titlebar:has(.np-island.is-expanded),
-.np-titlebar:has(.np-island.is-collapsing) {
+   顶栏 z 45 = 条带（auto 流）之上、对话框（100）之下；is-open 保持到收起
+   落位（收起途中仍是大盒，见 IslandPill 落位定时器） */
+.np-titlebar:has(.np-island.is-open) {
   position: relative;
   z-index: 45;
 }
-/* 展开态锚定基准修正：.np-island-wrap 自带 position:relative 会成为岛
-   absolute 的包含块（top/left 相对 24px 胶囊盒而非顶栏）——展开与收起
-   途中把 wrap 静态化，包含块上移到 .np-tb-mid（relative）；回执展笺通道
-   （wrap 保持 relative）不受影响（两通道互斥不同时在场） */
-.np-island-wrap:has(> .np-island.is-expanded),
-.np-island-wrap:has(> .np-island.is-collapsing) {
-  position: static;
+/* 展开体：网格行高 0fr↔1fr 折页（is-open 类驱动，内容自适应高度免测量，
+   进度重渲染/任务增减随 1fr 自动跟随不锁）；body-in min-height:0 +
+   overflow:hidden = 折页裁切面。内容恒在场（挂载窗口见 IslandPill），
+   无交接空窗 */
+.np-island-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--np-dur-morph) var(--np-ease-spring);
 }
-/* 胶囊内容层：透明度由弹簧相位逐帧驱动（方案 C）；展开/收起锚定期间
-   absolute 抽离文档流稳态隐没（类内 opacity 0 为收敛稳态，弹簧途中行内
-   值覆盖），卡面接管；收起反向随相位回显 */
+.np-island.is-open .np-island-body {
+  grid-template-rows: 1fr;
+}
+.np-island-body-in {
+  min-height: 0;
+  overflow: hidden;
+  /* 长回执全文可换行（岛本体胶囊 white-space:nowrap 的继承在这里恢复） */
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+}
+/* 头行（原胶囊内容层）= 卡第一行：两态同款样式恒在场（方案①同肤零交接
+   的关键），无任何透明度/位移动画；align-self:flex-start 收缩包裹——列式
+   flex 默认 stretch 会把头行撑到岛全宽，收起目标宽测点（offsetWidth+内距）
+   随之毒化成 540（真机实测），收缩包裹后测点恒为真实包络宽 */
 .np-island-pill {
-  display: inline-flex;
+  align-self: flex-start;
+  display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  /* 收起落位后的内容回显淡入（2026-12-17 用户实测「收起中间有点突兀」：
-     缩放的盒内文字先压扁后瞬跳 = 二段突兀，收起全程改为盒内无内容、
-     落位后此处过渡淡入）；弹簧逐帧驱动期由行内 transition:none 压住，
-     nofx-anim 守卫块再断 transition 直切 */
-  transition: opacity var(--np-dur-fast) ease;
+  flex: none;
 }
-.np-island.is-expanded .np-island-pill,
-.np-island.is-collapsing .np-island-pill {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
+/* 头行迷你进度条原地生长（方案①标志性细节）：展开 34→200px 同元素宽度
+   过渡，收起原路缩回 */
+.np-island-pill .np-island-bar {
+  transition: width var(--np-dur-morph) var(--np-ease-spring);
 }
-/* 卡内容层：出现/离场的透明度与上浮位移由弹簧相位逐帧驱动（0.5 起浮、
-   0.82 全显；方案 C，旧 0.16s 延迟 scale 进场动画退役） */
-.np-island-card {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  /* 长回执全文可换行（岛本体胶囊 white-space:nowrap 的继承在这里恢复） */
-  white-space: normal;
-}
-.np-island.is-collapsing .np-island-card {
-  /* 收起途中卡随盒缩小淡出，禁幽灵点击（命中即误触层） */
-  pointer-events: none;
+.np-island.is-open .np-island-pill .np-island-bar {
+  width: 200px;
 }
 /* 顶栏渐进收纳（容器查询，宽度 = 顶栏实际 CSS 宽）。2026-11-18 用户定案：
    左段图标收纳后并入「更多」聚合钮（TSX 条件渲染，档位常量 TB_HIDE_AT 与
@@ -3108,10 +3079,10 @@ html.nofx-anim .np-tree-chev svg {
    bp6-overlay 100 < 拖拽幽灵 np-rfloat 1000 < tooltip / 窗缘盖板巨值 */
 /* 浮层层级契约（§4.7，权威清单）：窗格临时放大 80 < island 回执展笺 85 <
    功能库面板 90 < 右键菜单 90/95 < 对话框 100 < 拖拽幽灵 1000；另补 45 档 =
-   岛展开与收起弹簧途中顶栏整体（.np-titlebar:has(.np-island.is-expanded /
-   .is-collapsing)，见 .np-island 段）——glasswin 下顶栏 backdrop-filter 成
-   stacking context 锁死岛自身 z，展开卡必须随顶栏盖过方案条带（条带 z auto
-   文档序在后），低于窗格放大 80 */
+   岛展开期顶栏整体（.np-titlebar:has(.np-island.is-open)，收起途中由
+   is-closing 落位定时器延续，见 .np-island 段）——glasswin 下顶栏
+   backdrop-filter 成 stacking context 锁死岛自身 z，展开卡必须随顶栏盖过
+   方案条带（条带 z auto 文档序在后），低于窗格放大 80 */
 .np-pane.np-pane-zoom {
   position: fixed;
   inset: var(--np-gutter);
@@ -7678,7 +7649,9 @@ html.nofx-anim .np-row {
    面板 = 浮层规范（surface + shadow，§4.7）锚定岛下方，任务卡走 Blueprint 进度条 ═══ */
 /* 岛容器：面板定位锚（相对 span 包住 pill 与展开面板） */
 .np-island-wrap {
-  position: relative;
+  /* 岛本体恒绝对定位于 tb-mid（同肤方案①），wrap 仅承载展笺锚定与
+     hover 事件冒泡（island 是其 DOM 子节点，事件照常冒泡），自身零尺寸 */
+  position: static;
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
@@ -12899,11 +12872,11 @@ html.nofx-anim .np-cheatsheet-card,
 html.nofx-anim .np-pv-body {
   animation: none !important;
 }
-/* 岛 morph 尺寸变形是 JS 弹簧驱动（2026-12-17 方案 C）：JS 侧经
-   fxMotionOk（fxAnim 总闸 + 系统减弱动效同口径）瞬置直切；此处断
-   transition 收尾面/影颜色过渡的直切口径（transform 上无 CSS 过渡） */
+/* 岛 morph（同肤方案①）：宽度过渡 + 网格行折页全走 CSS transition——
+   nofx-anim 与系统减弱动效下断 transition 直切（内容挂载窗口由落位定时器
+   兜底，直切时提前清行内宽无副作用） */
 html.nofx-anim .np-island,
-html.nofx-anim .np-island-pill {
+html.nofx-anim .np-island-body {
   transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -12919,7 +12892,7 @@ html.nofx-anim .np-island-pill {
     animation: none !important;
   }
   .np-island,
-  .np-island-pill {
+  .np-island-body {
     transition: none !important;
   }
 }

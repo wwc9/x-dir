@@ -26,14 +26,6 @@ import { fileNameOf } from "../lib/path";
 import { shouldExpandReceipt, type IslandReceipt } from "../lib/island";
 import { DENSITY } from "../lib/tokens";
 import {
-  makeSpring,
-  springReset,
-  springRetarget,
-  springStep,
-  type SpringState,
-} from "../lib/spring";
-import { fxMotionOk } from "../stores/settings";
-import {
   resolveIsland,
   summarizeJobs,
   type IslandView,
@@ -59,17 +51,6 @@ const TONE_ICONS: Record<
   alert: { icon: TriangleAlert, colorVar: "--np-danger" },
   info: { icon: Info },
 };
-
-/** 展开弹簧参数（2026-12-17 方案 C「rAF 物理弹簧」定案）：横向近临界
- *  （ζ≈0.81 几乎无过冲）、纵向带回弹（ζ≈0.73 轻过冲 ~5%）——双轴独立
- *  给果冻感；刚度定收敛 ~0.5s，与旧 0.46s morph 档同级。物理口径锁定见
- *  lib/__tests__/spring.test.ts */
-const SPRING_KX = 110;
-const SPRING_CX = 17;
-const SPRING_KY = 170;
-const SPRING_CY = 19;
-
-const clampUnit = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export function IslandPill({ path }: { path: string }) {
   const order = useJobs((s) => s.order);
@@ -112,196 +93,77 @@ export function IslandPill({ path }: { path: string }) {
     selected,
   });
 
-  // ── 展开卡挂载 + rAF 物理弹簧 morph（2026-12-17 方案 C 定案，用户三案
-  // 比选替换 2026-12-16 方案 A FLIP 锁盒）──卡顿根因 = 旧 width/height 过渡
-  // 逐帧触发整条顶栏重排；弹簧方案全程只写 transform/opacity（合成器动画
-  // 零重排），中断续速（收起中再点展开速度不归零，bezier 重启感根除）。
-  // 几何口径：卡翻转时岛本体挂 is-expanded（展开）/is-collapsing（收起中）
-  // 锚定类 = absolute + 卡盒尺寸，弹簧把整盒从胶囊尺寸 scale 长出/缩回；
-  // 收起途中卡保持挂载随盒缩小，弹簧收敛才卸卡摘锚定（行内 transform 留
-  // 到卸卡 render 的 layout effect 清，防满宽闪帧）；展开收敛行内样式清空
-  // 交还类值（同名值无跳变，后续进度重渲染/任务增减自适应不受锁）。积分
-  // 器纯函数见 lib/spring（配单测）；fxMotionOk（性能模式关动效 + 系统减弱
-  // 动效）false 时瞬置直切不走动画
+  // ── 同肤展开（2026-12-17 方案①「原地生长」定案，用户三案比选替换方案 C
+  // 弹簧 transform）──展开态与折叠态同一套样式：岛本体恒为胶囊皮肤（同底
+  // 色/圆角/阴影，无换肤层），胶囊行 = 卡第一行恒在场，任务体在头行下方以
+  // 网格行高 0fr↔1fr 展开（内容折页全程可见，无交接空窗）。岛本体恒绝对
+  // 定位（top:5 居中锚定，顶栏 flex 链不参与任何重排），尺寸动画只重排岛
+  // 自身小子树。宽度起止无法同源（折叠态包内容、展开态 540 档），起止各
+  // 测一次一次到位（FLIP-lite：折叠宽 = 头行 offsetWidth + 内距，头行恒在
+  // 场 = 测点稳定无毒化问题），落位帧清行内宽交还类值（进度重渲染/任务
+  // 增减自适应不受锁）；网格行高由 is-open 类驱动随内容自适应
   const islandRef = useRef<HTMLDivElement | null>(null);
-  const pillRef = useRef<HTMLSpanElement | null>(null);
-  const cardRef = useRef<HTMLSpanElement | null>(null);
-  const [cardMounted, setCardMounted] = useState(false);
-  // 卡内容快照：收起动画期间通道可能已切换（任务完成→回执接管等），卡随
-  // 快照渲染到最后；快照回执在展开期间被新回执顶替时跟随同步（见下方 effect）
+  const headRef = useRef<HTMLSpanElement | null>(null);
+  // 内容体挂载保持：展开当帧即挂（与 is-open 同 render，网格行有内容可展），
+  // 收起折页全程保持在场，落位超时再卸——若随 expandedCard 即卸 = 空壳折页
+  // = 「中间空白」（2026-12-17 用户实测教训）
+  const [holdBody, setHoldBody] = useState(false);
   const [cardData, setCardData] = useState<
     { kind: "job" } | { kind: "receipt"; receipt: IslandReceipt } | null
   >(null);
   const expandedJob = expanded && view.kind === "job";
   // 回执大胶囊展开（2026-12-16 用户需求「报错文本较长/按钮确认文本点击胶囊
   // 展开」）：长文本回执点击 = 展开切换（完整文本 + 确认按钮），短文本 =
-  // 消去（原语义）。组件本地态——回执过期经弹簧收起后自然卸载
+  // 消去（原语义）。组件本地态
   const [expandedReceipt, setExpandedReceipt] = useState(false);
   const isReceipt = view.kind === "receipt";
   const longReceipt = isReceipt && shouldExpandReceipt(view.receipt.text);
   const expandedReceiptOn = isReceipt && longReceipt && expandedReceipt;
-  // 统一展开卡：任务详情（进度）或长回执（全文+按钮），同一大胶囊形态
+  // 统一展开体：任务详情（进度）或长回执（全文+按钮），同一胶囊形态
   const expandedCard = expandedJob || expandedReceiptOn;
-  // 弹簧状态与帧循环全部走 ref：rAF 闭包跨渲染有效，重渲染不重置物理态
-  const springRef = useRef<SpringState>(makeSpring());
-  const rafRef = useRef(0);
-  const lastTsRef = useRef(0);
-  const mountMarkRef = useRef(false);
-  const pillBoxRef = useRef({ w: 0, h: 0 });
-  const scale0Ref = useRef({ sx: 0.3, sy: 0.25 });
+  const settleRef = useRef(0);
+  // 展开起点宽捕获（点击处理内、状态翻转前锁定——翻转 render 会把宽度档位
+  // 切到 is-open 的 540，布局效果里再读就只剩目标宽，宽度过渡会空转）
+  const w0Ref = useRef(0);
 
-  // 逐帧写表面：transform（盒长出/缩回）+ 胶囊/卡两层内容的相位透明度。
-  // 只碰合成器属性，零重排
-  function springApply() {
-    const el = islandRef.current;
-    if (!el) return;
-    const s = springRef.current;
-    const sx = scale0Ref.current.sx + (1 - scale0Ref.current.sx) * s.x.p;
-    const sy = scale0Ref.current.sy + (1 - scale0Ref.current.sy) * s.y.p;
-    el.style.transform = `translateX(-50%) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-    if (pillRef.current) {
-      // 收起全程隐胶囊内容（2026-12-17 用户实测「收起中间有点突兀」）：
-      // 文字活在被缩放的盒里，显形窗口内先纵向压扁、落位瞬跳全尺寸 =
-      // 二段突兀；改为收起全程盒内无内容（内容消解先于缩小，iOS 同款），
-      // 落位后经 CSS opacity 过渡淡入（行内 transition:none 压住逐帧期）。
-      // 展开侧保持相位快退场
-      pillRef.current.style.transition = 'none';
-      pillRef.current.style.opacity =
-        s.y.t === 0 ? '0' : `${1 - clampUnit(s.y.p / 0.2)}`;
-    }
-    if (cardRef.current) {
-      cardRef.current.style.opacity = `${clampUnit((s.y.p - 0.5) / 0.32)}`;
-      cardRef.current.style.transform = `translateY(${((1 - clampUnit(s.y.p)) * 8).toFixed(2)}px)`;
-    }
-  }
-
-  // 收敛帧：行内样式清空交还类值（同名值无跳变）。展开终态=稳态交还；
-  // 收起终态=卸卡摘锚定（transform 留给卸卡 layout effect 清，此刻盒子
-  // 仍按 scale(sx0,sy0) 呈胶囊尺寸，摘锚定与清 transform 同帧生效）
-  function springSettle() {
-    const s = springRef.current;
-    // 胶囊 transition 同帧交还 CSS（收起落位后 opacity 0→1 走 0.15s 淡入）
-    if (pillRef.current) {
-      pillRef.current.style.transition = "";
-      pillRef.current.style.opacity = "";
-    }
-    if (cardRef.current) {
-      cardRef.current.style.opacity = "";
-      cardRef.current.style.transform = "";
-    }
-    if (s.x.t === 1) {
-      if (islandRef.current) islandRef.current.style.transform = "";
-    } else {
-      springReset(s, 0);
-      setCardMounted(false);
-      setCardData(null);
-    }
-  }
-
-  function springWake() {
-    if (rafRef.current) return;
-    if (!fxMotionOk()) {
-      // 性能模式关动效 / 系统减弱动效：瞬置直切（与 CSS nofx-anim 同口径）
-      const s = springRef.current;
-      springReset(s, s.x.t === 1 ? 1 : 0);
-      springApply();
-      springSettle();
-      return;
-    }
-    lastTsRef.current = 0;
-    rafRef.current = requestAnimationFrame(springFrame);
-  }
-
-  function springFrame(now: number) {
-    rafRef.current = 0;
-    const s = springRef.current;
-    if (!lastTsRef.current) lastTsRef.current = now;
-    const active = springStep(
-      s,
-      SPRING_KX,
-      SPRING_CX,
-      SPRING_KY,
-      SPRING_CY,
-      (now - lastTsRef.current) / 1000,
-    );
-    lastTsRef.current = now;
-    springApply();
-    if (active) {
-      rafRef.current = requestAnimationFrame(springFrame);
-    } else {
-      lastTsRef.current = 0;
-      springSettle();
-    }
-  }
-
-  // 组件卸载：掐掉在途帧循环
-  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
-
-  // 展开目标翻转：起步测胶囊盒（翻转 commit 前 = 上一帧 paint 的真实盒）→
-  // 挂卡；收起中途折返（卡仍在场）只重瞄准，速度继承不重测不重挂
+  // 展开目标翻转 → 宽度 FLIP-lite：起宽锁当前盒（中断续跑天然支持），
+  // 目标宽与 .is-open 类宽 min(540px,46vw) 同源，落位帧清行内交还类值
   useLayoutEffect(() => {
     const el = islandRef.current;
     if (!el) return;
-    const s = springRef.current;
+    clearTimeout(settleRef.current);
     if (expandedCard) {
-      if (cardMounted) {
-        springRetarget(s, 1);
-        springWake();
-        return;
-      }
-      pillBoxRef.current = { w: el.offsetWidth, h: el.offsetHeight };
-      mountMarkRef.current = true;
-      if (view.kind === "receipt") setCardData({ kind: "receipt", receipt: view.receipt });
-      else setCardData({ kind: "job" });
-      setCardMounted(true);
-    } else if (cardMounted) {
-      // 收起步：同帧测胶囊目标盒 → 重瞄准 0。测量前暂隐卡面——卡仍挂载，
-      // 摘锚定类后它在流内把岛撑到卡尺寸，测出的"胶囊盒"会被毒化（实测
-      // sx0 ≈ 卡宽/540、sy0 = 1，弹簧收进一个半大盒子）。起止盒测量后还原
-      const cw = el.offsetWidth;
-      const ch = el.offsetHeight;
-      el.classList.remove("is-collapsing");
-      el.style.visibility = "hidden";
-      if (cardRef.current) cardRef.current.style.display = "none";
-      const pw = el.offsetWidth;
-      const ph = el.offsetHeight;
-      if (cardRef.current) cardRef.current.style.display = "";
-      el.style.visibility = "";
-      el.classList.add("is-collapsing");
+      const w0 = w0Ref.current || el.offsetWidth;
+      el.style.width = `${w0}px`;
       void el.offsetWidth;
-      scale0Ref.current = {
-        sx: Math.min(1, pw / cw),
-        sy: Math.min(1, ph / ch),
-      };
-      springApply();
-      springRetarget(s, 0);
-      springWake();
+      el.style.width = `${Math.min(540, Math.round(window.innerWidth * 0.46))}px`;
+      settleRef.current = window.setTimeout(() => {
+        if (islandRef.current) islandRef.current.style.width = "";
+      }, 560);
+    } else if (holdBody) {
+      // 折叠宽 = 头行包络 + 内距（头行 align-self:flex-start 收缩包裹，
+      // is-closing 锚定下岛仍 540 宽时测点依旧是真包络宽，无毒化）
+      const cs = getComputedStyle(el);
+      const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const head = headRef.current;
+      const w1 = (head ? head.offsetWidth : 120) + padX;
+      el.style.width = `${el.offsetWidth}px`;
+      void el.offsetWidth;
+      el.style.width = `${w1}px`;
+      settleRef.current = window.setTimeout(() => {
+        if (islandRef.current) islandRef.current.style.width = "";
+        setHoldBody(false);
+        setCardData(null);
+        // 顺带复位遗留展开态（前一回执展开中途被顶掉时本地开关残留 true，
+        // 下一次长回执点击会误判为「收起」——修复顺手带上）
+        setExpandedReceipt(false);
+      }, 560);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedCard]);
 
-  // 卡挂/卸翻转：挂载帧（is-expanded 已应用）测卡盒配平起始缩放并点火；
-  // 卸载帧（is-collapsing 已随本次 render 摘除）清残留行内 transform
-  useLayoutEffect(() => {
-    const el = islandRef.current;
-    if (!el) return;
-    if (mountMarkRef.current) {
-      mountMarkRef.current = false;
-      const cw = el.offsetWidth;
-      const ch = el.offsetHeight;
-      scale0Ref.current = {
-        sx: Math.min(1, pillBoxRef.current.w / cw),
-        sy: Math.min(1, pillBoxRef.current.h / ch),
-      };
-      springReset(springRef.current, 0);
-      springApply();
-      springRetarget(springRef.current, 1);
-      springWake();
-    } else if (!cardMounted) {
-      el.style.transform = "";
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cardMounted]);
+  // 组件卸载：掐掉落位定时器
+  useEffect(() => () => clearTimeout(settleRef.current), []);
 
   // 展开大胶囊期间通道内新回执顶替（旧 id 失效）：卡快照跟随，全文同源
   useLayoutEffect(() => {
@@ -315,10 +177,18 @@ export function IslandPill({ path }: { path: string }) {
     }
   });
 
-  // 各通道的点击行为（path/clipboard 默认态为静态，事件透传给外层拖拽区拖动窗口）
+  // 各通道的点击行为（path/clipboard 默认态为静态，事件透传给外层拖拽区拖动窗口）。
+  // 内容体挂载标记与展开开关同批置位（React 事件内自动批处理）——保证网格行
+  // 开始展开的同一 render 内容已在场
   function onClick() {
+    // 展开起点宽捕获：必须在此处（状态翻转前布局未变）锁定，翻转后读数
+    // 只剩目标宽导致宽度过渡空转（真机验收实测）
+    const el = islandRef.current;
+    if (el) w0Ref.current = el.offsetWidth;
     switch (view.kind) {
       case "job":
+        setCardData({ kind: "job" });
+        setHoldBody(true);
         useJobs.getState().toggleExpanded();
         break;
       case "swap":
@@ -330,8 +200,11 @@ export function IslandPill({ path }: { path: string }) {
       case "receipt":
         // 长文本 = 大胶囊展开切换（2026-12-16 用户需求「报错文本较长/按钮
         // 确认文本点击胶囊展开」）；短文本 = 消去（原语义）
-        if (longReceipt) setExpandedReceipt((v) => !v);
-        else useIsland.getState().dismissReceipt(view.receipt.id);
+        if (longReceipt) {
+          setCardData({ kind: "receipt", receipt: view.receipt });
+          setHoldBody(true);
+          setExpandedReceipt((v) => !v);
+        } else useIsland.getState().dismissReceipt(view.receipt.id);
         break;
     }
   }
@@ -347,9 +220,9 @@ export function IslandPill({ path }: { path: string }) {
     isReceipt && (hover || expandedReceiptOn) && !view.receipt.pinned
       ? view.receipt.id
       : null;
-  // 原位生长（方案 C 弹簧版）：卡翻转期间岛本体挂锚定类——展开期
-  // is-expanded（卡面语言），收起弹簧途中 is-collapsing（仅锚定，面/影交还
-  // 胶囊语言），收敛卸卡后双类皆摘回流胶囊
+  // 同肤方案①：is-open = 展开档位（宽度 + 网格行）；is-closing = 收起途中
+  // 锚定（保持 540 宽作为收起起点，落位定时器后摘除）——皮肤两态恒同款
+  // （tone 红染/is-live 语义色不受影响）
   const cls = [
     "np-island",
     interactive ? "is-clickable" : "is-static",
@@ -357,11 +230,7 @@ export function IslandPill({ path }: { path: string }) {
     view.kind === "job" || view.kind === "swap" || view.kind === "gsearch"
       ? "is-live"
       : "",
-    expandedCard && cardMounted
-      ? "is-expanded"
-      : cardMounted
-        ? "is-collapsing"
-        : "",
+    expandedCard ? "is-open" : holdBody ? "is-closing" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -484,70 +353,69 @@ export function IslandPill({ path }: { path: string }) {
             onClick();
           }
         }}
-        data-tip={longReceipt ? "" : islandTitle(view, expandedCard && cardMounted)}
+        data-tip={longReceipt ? "" : islandTitle(view, expandedCard)}
       >
-        <span className="np-island-pill" ref={pillRef}>{inner}</span>
-        {/* 展开卡（原位生长方案 C）：随快照挂载，收起弹簧途中保持在场，
-            收敛后由 springSettle 卸卡（弹簧机制见上） */}
-        {cardMounted && cardData?.kind === "job" && (
-          <span className="np-island-card" ref={cardRef}>
-            <JobList />
-          </span>
-        )}
-        {cardMounted && cardData?.kind === "receipt" && (
-          <span className="np-island-card" ref={cardRef}>
-            {/* 长回执大胶囊：完整文本（可换行）+ 确认按钮 + 复制/收起。
-                内容读快照（cardData.receipt）——收起途中通道可能已切走 */}
-            <div className={`np-island-rec is-${cardData.receipt.tone}`}>
-                <div className="np-island-rec-text">
-                  <AppIcon
-                    icon={TONE_ICONS[cardData.receipt.tone].icon}
-                    size={DENSITY.iconSm}
-                    colorVar={TONE_ICONS[cardData.receipt.tone].colorVar}
-                  />
-                  <span>{cardData.receipt.text}</span>
-                </div>
-                <div className="np-island-rec-foot">
-                  {cardData.receipt.action && (
+        <span className="np-island-pill" ref={headRef}>{inner}</span>
+        {/* 展开体（同肤方案①）：头行下方的网格折页，展开/收起全程内容恒
+            在场；挂载窗口 = expandedCard ‖ holdBody（见上注释） */}
+        {(expandedCard || holdBody) && cardData && (
+          <span className="np-island-body" aria-hidden={!expandedCard}>
+            <span className="np-island-body-in">
+              {cardData.kind === "job" ? (
+                <JobList />
+              ) : (
+                <div className={`np-island-rec is-${cardData.receipt.tone}`}>
+                  <div className="np-island-rec-text">
+                    <AppIcon
+                      icon={TONE_ICONS[cardData.receipt.tone].icon}
+                      size={DENSITY.iconSm}
+                      colorVar={TONE_ICONS[cardData.receipt.tone].colorVar}
+                    />
+                    <span>{cardData.receipt.text}</span>
+                  </div>
+                  <div className="np-island-rec-foot">
+                    {cardData.receipt.action && (
+                      <button
+                        className="np-island-act"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          cardData.receipt.action?.run();
+                          useIsland.getState().dismissReceipt(cardData.receipt.id);
+                        }}
+                      >
+                        {cardData.receipt.action.label}
+                      </button>
+                    )}
                     <button
-                      className="np-island-act"
+                      className="np-island-sheet-btn"
                       onClick={(e) => {
                         e.stopPropagation();
-                        cardData.receipt.action?.run();
-                        useIsland.getState().dismissReceipt(cardData.receipt.id);
+                        navigator.clipboard
+                          .writeText(cardData.receipt.text)
+                          .then(() => useUi.getState().toast(t("已复制详情")))
+                          .catch(() => undefined);
                       }}
                     >
-                      {cardData.receipt.action.label}
+                      <AppIcon icon={Copy} size={DENSITY.iconXs} />
+                      {t("复制详情")}
                     </button>
-                  )}
-                  <button
-                    className="np-island-sheet-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigator.clipboard
-                        .writeText(cardData.receipt.text)
-                        .then(() => useUi.getState().toast(t("已复制详情")))
-                        .catch(() => undefined);
-                    }}
-                  >
-                    <AppIcon icon={Copy} size={DENSITY.iconXs} />
-                    {t("复制详情")}
-                  </button>
-                  <span style={{ flex: 1 }} />
-                  <button
-                    className="np-island-sheet-x"
-                    data-tip={t("收起")}
-                    aria-label={t("收起")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setExpandedReceipt(false);
-                    }}
-                  >
-                    <AppIcon icon={X} size={DENSITY.iconXs} />
-                  </button>
+                    <span style={{ flex: 1 }} />
+                    <button
+                      className="np-island-sheet-x"
+                      data-tip={t("收起")}
+                      aria-label={t("收起")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedReceipt(false);
+                      }}
+                    >
+                      <AppIcon icon={X} size={DENSITY.iconXs} />
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </span>
+          </span>
         )}
       </div>
       {/* 展笺：锚定岛下方（与任务面板同锚点语义），全文 + 复制/固定/消去。
