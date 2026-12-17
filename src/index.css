@@ -7660,9 +7660,9 @@ html.nofx-anim .np-row {
   max-width: 100%;
 }
 .np-job-icon {
+  grid-area: icon;
   display: inline-flex;
   color: var(--np-fg);
-  flex: 0 0 auto;
 }
 .np-job-label {
   font-size: var(--np-font-ui);
@@ -7701,7 +7701,9 @@ html.nofx-anim .np-row {
   min-width: 0;
   max-width: none;
   width: 100%;
-  padding: 8px 24px;
+  /* 水平内距 0（2026-12-17 用户截图四轮反馈）：任务行内容盒与头行紧凑簇
+     对齐到同一左缘（岛内距 16），不再叠 24px 第二套缩进轴 */
+  padding: 8px 0;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -7751,17 +7753,24 @@ html.nofx-anim .np-row {
   align-items: center;
   gap: var(--np-gutter);
 }
+/* 任务行网格（2026-12-17 展开态满贴修正）：第一行 = 图标 | 文字行 | 暂停 |
+   取消，第二行 = 进度条跨全行（grid-area bar）——文字行与进度条左右缘共边
+   满贴（用户核准「JobList 双行均满贴无空旷」），撤销旧「条嵌文字列内」的
+   缩进错位。按钮 gridArea 由 JobList 内联指定（pause/cancel 有条件缺席，
+   显式指定防自动布位串列） */
 .np-job-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "icon main pause cancel"
+    "bar bar bar bar";
   align-items: center;
-  gap: var(--np-gutter);
+  column-gap: var(--np-gutter);
+  row-gap: 2px;
 }
 .np-job-main {
-  flex: 1;
+  grid-area: main;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 .np-job-line {
   display: flex;
@@ -7776,6 +7785,7 @@ html.nofx-anim .np-row {
   color: var(--np-muted);
 }
 .np-job-row .np-job-bar {
+  grid-area: bar;
   height: 6px;
 }
 .np-job-cancel {

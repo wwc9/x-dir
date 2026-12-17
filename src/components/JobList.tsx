@@ -116,15 +116,11 @@ function JobRow({ job }: { job: JobInfo }) {
           )}
           <span className="np-job-pct">{percentText(job)}</span>
         </div>
-        <ProgressBar
-          className="np-job-bar"
-          stripes={false}
-          value={fractionOf(job) ?? undefined}
-        />
       </div>
       {(job.mode === "copy" || job.mode === "move") && job.phase !== "queued" && (
         <button
           className="np-job-cancel"
+          style={{ gridArea: "pause" }}
           data-tip={t(job.phase === "paused" ? "继续任务" : "暂停任务")}
           onClick={(e) => {
             e.stopPropagation(); // 岛内嵌套（方案 A）：冒泡会误触岛的点击=收起
@@ -138,6 +134,7 @@ function JobRow({ job }: { job: JobInfo }) {
       )}
       <button
         className="np-job-cancel"
+        style={{ gridArea: "cancel" }}
         data-tip={t("取消任务")}
         onClick={(e) => {
           e.stopPropagation(); // 同上：不冒泡到岛
@@ -146,6 +143,14 @@ function JobRow({ job }: { job: JobInfo }) {
       >
         <AppIcon icon={X} size={DENSITY.iconXs} />
       </button>
+      {/* 进度条独占第二行（grid-area bar）：与文字行共边满贴（2026-12-17
+          用户核准「JobList 双行均满贴无空旷」——条嵌在文字列内时左右缘与
+          文字行错位 = 三套缩进轴的拼贴感） */}
+      <ProgressBar
+        className="np-job-bar"
+        stripes={false}
+        value={fractionOf(job) ?? undefined}
+      />
     </div>
   );
 }
