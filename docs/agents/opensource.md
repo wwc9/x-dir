@@ -68,7 +68,8 @@
 | color_quant | MIT OR Apache-2.0 | PNG8 调色板量化 |
 | kamadak-exif | MIT OR Apache-2.0 | EXIF 方向读取（图片转换烘焙） |
 | tiff | MIT OR Apache-2.0 | TIFF 预览 |
-| flate2 | MIT OR Apache-2.0 | 流压缩（tar.gz、PDF 图片流） |
+| flate2 | MIT OR Apache-2.0 | 流压缩（tar.gz、PDF 图片流；后端显式 zlib-rs——miniz_oxide 慢一倍以上，2026-12-17 压缩基准定案） |
+| zlib-rs | MIT OR Apache-2.0 OR zlib-acknowledgement | flate2 的 zlib 纯 Rust 后端（flate2 1.1 直连依赖，本就树内；激活后 deflate/inflate 全局生效：zip 并行压缩、tar.gz、解压） |
 | zip | MIT | OOXML 隐私清理重打包 + zip 压缩（含 AES-256 密码） |
 | sevenz-rust | Apache-2.0 | 7z 清单/解压 |
 | quick-xml | MIT OR Apache-2.0 | OOXML/ODF 文本抽取 |

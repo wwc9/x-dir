@@ -17,3 +17,5 @@ pub mod textops;
 pub mod xlsx;
 pub mod xlsx_split;
 pub mod xlsx_style;
+#[cfg(all(test, windows))] // 压缩真机基准（#[ignore] 手跑，环境变量指定源）
+mod zip_bench;

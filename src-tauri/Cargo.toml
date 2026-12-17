@@ -79,7 +79,11 @@ filetime = "0.2"
 # ab_glyph Apache-2.0 负责水印文字光栅化（运行时读系统字体，不打包字体）；
 # jpeg-decoder MIT/Apache-2.0 负责 JPEG → RGB 解码（图片合并转 PDF）
 lopdf = "0.45"
-flate2 = "1"
+# flate2 后端显式 zlib-rs（MIT OR Apache-2.0 OR zlib，纯 Rust）：miniz_oxide
+# 慢 1 倍以上（zip crate 的 deflate feature 强制 flate2/rust_backend，flate2 的
+# ffi 后端优先级 zlib-rs > miniz_oxide，本依赖加 feature 即全局生效）；
+# 2026-12-17 压缩基准定案：4.2G/15533 文件 zip 压缩的主要瓶颈
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 ab_glyph = "0.2"
 jpeg-decoder = "0.3"
 # 快速预览：xlsx/xls/xlsb/ods 单元格值读取（MIT）

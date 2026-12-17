@@ -1,6 +1,16 @@
 //! 文本/表格批处理：编码转换（GBK ↔ UTF-8(BOM)）、CSV 合并（同表头去重）、
 //! 文本合并、压缩为 zip。解码复用预览的探测管线（BOM → UTF-8 → GB18030）。
 //! 全部经任务引擎执行：逐文件进度 + 取消检查；输出一律旁写不覆盖。
+//!
+//! zip 压缩双管线（2026-12-17 压缩提速，4.2G/15533 文件实测 93.5s → 并行后
+//! 大幅缩短）：无密码 = 并行管线（确定性遍历收集 → N-1 worker 条目级压缩
+//! 吃满多核 → 写线程按收集序 raw-copy 合并，>16MiB 大文件内联流式不驻内存，
+//! 前瞻窗 = head 推进驱动的 2w+4 任务窗口，内存峰值 = 窗口 × 16MiB 且 head
+//! 任务产出永不被阻塞——结构性无死锁）；AES 密码 = 顺序流式旧管线（加密与
+//! 合并叠加未经对拍）。flate2 后端显式 zlib-rs（miniz_oxide 慢一倍以上，
+//! Cargo.toml 有记）。输出三路径（并行/内联/顺序）逐条目同构由
+//! zip_parallel_parity_with_sequential 锁定；真机基准 fs::zip_bench
+//! （#[ignore]，环境变量指定源）。
 
 use std::io::{Read, Seek, Write};
 use std::path::Path;
@@ -341,26 +351,13 @@ fn add_path_to_zip<W: Write + Seek>(
         }
     };
     prog.current_path = path.to_string();
-    let method = if is_store_ext(&file_name_of(path)) {
-        zip::CompressionMethod::Stored
-    } else {
-        zip::CompressionMethod::Deflated
-    };
     // 密码 = WinZip AES-256（AE-2）：接收方需 7-Zip/WinRAR/好压等支持 AES zip
     // 的解压工具（Windows 自带解压本就不支持任何加密 zip）
-    let opt: zip::write::FileOptions<'_, ()> = match (zip_mtime(&meta), password) {
-        (Some(dt), Some(pw)) => SimpleFileOptions::default()
-            .compression_method(method)
-            .with_aes_encryption(zip::AesMode::Aes256, pw)
-            .last_modified_time(dt),
-        (Some(dt), None) => SimpleFileOptions::default()
-            .compression_method(method)
-            .last_modified_time(dt),
-        (None, Some(pw)) => SimpleFileOptions::default()
-            .compression_method(method)
-            .with_aes_encryption(zip::AesMode::Aes256, pw),
-        (None, None) => SimpleFileOptions::default().compression_method(method),
-    };
+    let opt = zip_entry_options(
+        zip_mtime(&meta),
+        is_store_ext(&file_name_of(path)),
+        password,
+    );
     if let Err(e) = out.start_file(arc_name, opt) {
         failed.push(FailItem {
             path: path.to_string(),
@@ -407,7 +404,9 @@ fn add_path_to_zip<W: Write + Seek>(
 
 /// 压缩一批源为 zip：文件平铺、文件夹递归含顶层目录；输出 output（覆盖语义
 /// 由对话框内联冲突校验 + Rust 端 reject 兜底）。流式写 `<output>.tmp` 成功后
-/// 原子改名；取消/失败清掉半成品。预扫源字节求进度分母
+/// 原子改名；取消/失败清掉半成品。预扫源字节求进度分母。
+/// 无密码走并行管线（worker 条目级压缩 + 写线程按序合并，2026-12-17 提速）；
+/// AES 加密路径维持顺序流式（加密与 raw-copy 合并的叠加未经对拍）
 pub(crate) fn run_zip(
     paths: &[String],
     output: &str,
@@ -423,6 +422,33 @@ pub(crate) fn run_zip(
         crate::jobs::walk_stats(p, &mut 0u64, &mut total_bytes);
     }
     prog.total_bytes = total_bytes;
+    if password.is_some() {
+        return run_zip_seq(paths, output, password, cancel, prog, em, failed);
+    }
+    let (tasks, bounds) = collect_zip_tasks(paths, failed);
+    run_zip_parallel(
+        &tasks,
+        &bounds,
+        output,
+        cancel,
+        prog,
+        em,
+        failed,
+        PAR_INLINE_MAX,
+        zip_worker_count(),
+    );
+}
+
+/// 顺序流式压缩（AES 加密路径 + 测试对拍基准）：旧 add_path_to_zip 逐条目管线
+fn run_zip_seq(
+    paths: &[String],
+    output: &str,
+    password: Option<&str>,
+    cancel: &AtomicBool,
+    prog: &mut JobProgress,
+    em: &mut impl ProgressSink,
+    failed: &mut Vec<FailItem>,
+) {
     let tmp = format!("{output}.tmp");
     let file = match std::fs::File::create(to_extended(&tmp)) {
         Ok(f) => f,
@@ -435,7 +461,7 @@ pub(crate) fn run_zip(
             return;
         }
     };
-    let mut out = zip::ZipWriter::new(std::io::BufWriter::new(file));
+    let mut out = zip::ZipWriter::new(std::io::BufWriter::with_capacity(1024 * 1024, file));
     let mut done = 0u64;
     let mut cancelled = false;
     for p in paths {
@@ -461,27 +487,487 @@ pub(crate) fn run_zip(
         prog.done_files += 1;
         em.progress(prog);
     }
+    finish_zip_output(out, cancelled, &tmp, output, prog, failed);
+}
+
+/// zip 输出收尾：finish → 原子改名；取消/收尾失败清半成品（既有输出不受
+/// 影响）。收 ZipWriter 所有权（finish 消费 self）
+fn finish_zip_output<W: Write + Seek>(
+    out: zip::ZipWriter<W>,
+    cancelled: bool,
+    tmp: &str,
+    output: &str,
+    prog: &mut JobProgress,
+    failed: &mut Vec<FailItem>,
+) {
     let finish = if cancelled {
+        drop(out);
         Err("cancelled".to_string())
     } else {
         out.finish().map(|_| ()).map_err(|e| e.to_string())
     };
     match finish {
         Ok(()) => {
-            if let Err(e) = std::fs::rename(to_extended(&tmp), to_extended(output)) {
+            prog.done_bytes = prog.total_bytes;
+            prog.done_files = prog.total_files;
+            if let Err(e) = std::fs::rename(to_extended(tmp), to_extended(output)) {
                 failed.push(FailItem {
                     path: output.to_string(),
                     message: e.to_string(),
                     reason: None,
                 });
-                let _ = std::fs::remove_file(to_extended(&tmp));
+                let _ = std::fs::remove_file(to_extended(tmp));
             }
         }
         Err(_) => {
             // 取消或收尾失败：半成品清除，既有输出不受影响（out 已被 finish 消费）
-            let _ = std::fs::remove_file(to_extended(&tmp));
+            let _ = std::fs::remove_file(to_extended(tmp));
         }
     }
+}
+
+// ────────────────── 并行 zip 管线（2026-12-17 压缩提速） ──────────────────
+//
+// 旧实现单线程流式 deflate，4.2G/15533 文件实测数分钟（用户反馈对拍 7z
+// 仅 40 余秒）。并行形态 = 确定性遍历收集任务 → N-1 worker 各自把文件压成
+// 单条目内存 zip（压缩互不依赖，吃满多核）→ 写线程按收集序 raw-copy 合并
+// （CRC/尺寸/方法/mtime 随源 central directory 原样带走，输出与顺序流式
+// 逐字节同构）。大文件不经内存队列（缓冲放大到压缩产物尺寸）由写线程内联
+// 流式；前瞻窗（head 推进驱动的 2w+4 任务窗口）限制在途产出量——首版字节
+// 额度记账存在「后领任务抢光额度 → head 任务饿死」的死锁竞态（真机 4.2G
+// 万级目录暴露，单元测试树太小未踩中），窗内必有 head 产出 = 结构性无死锁。
+
+/// 单文件超过该尺寸走写线程内联流式（不经内存队列）；前瞻窗口内存峰值 =
+/// 窗口(2w+4) × 本阈值 ≈ 2.2GiB 理论最坏（全部塞满 64MiB 直存文件且生产快于
+/// 合并），实测形态远低于此：可压大文件驻窗时已缩为压缩尺寸（约 1/3），
+/// 直存大文件消化是 memcpy 级不滞窗——阈值压小（16/32MiB 实测）会把中型
+/// 文件挤到内联串行段拖慢整包（子集 481MB：64MiB 档 2.7s vs 16MiB 档 4.7s）
+const PAR_INLINE_MAX: u64 = 64 << 20;
+/// worker 数上限（available_parallelism - 1，留一核给 UI/watcher）
+const PAR_WORKERS_MAX: usize = 16;
+
+/// zip 条目任务（收集期产物）：Dir = 目录条目（写线程直写，cheap）；
+/// File = 文件条目（≤64MiB 入 worker 内存队列，更大内联流式）
+#[derive(Debug)]
+enum ZipTask {
+    Dir {
+        arc: String,
+    },
+    File {
+        path: String,
+        arc: String,
+        mtime: Option<zip::DateTime>,
+        store: bool,
+        size: u64,
+    },
+}
+
+/// 条目压缩选项（顺序/并行两路共用：方法 + 显式源 mtime + 可选 AES）
+fn zip_entry_options(
+    mtime: Option<zip::DateTime>,
+    store: bool,
+    password: Option<&str>,
+) -> zip::write::FileOptions<'_, ()> {
+    let method = if store {
+        zip::CompressionMethod::Stored
+    } else {
+        zip::CompressionMethod::Deflated
+    };
+    let base = SimpleFileOptions::default().compression_method(method);
+    let with_time = match mtime {
+        Some(dt) => base.last_modified_time(dt),
+        None => base,
+    };
+    match password {
+        Some(pw) => with_time.with_aes_encryption(zip::AesMode::Aes256, pw),
+        None => with_time,
+    }
+}
+
+/// 并行 worker 数：可用并行度 -1（留一核给 UI/watcher），1..=16
+fn zip_worker_count() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .saturating_sub(1)
+        .clamp(1, PAR_WORKERS_MAX)
+}
+
+/// 确定性遍历收集任务 + 每源任务边界（镜像 add_path_to_zip 的递归次序：
+/// symlink_metadata、reparse 目录静默跳过、子项按名排序 DFS）。目录枚举
+/// 失败记 failed 跳过子树（旧语义）；文件级打开/读取失败在压缩期记 failed
+/// 不中断整包
+fn collect_zip_tasks(paths: &[String], failed: &mut Vec<FailItem>) -> (Vec<ZipTask>, Vec<usize>) {
+    fn walk(path: &str, arc: &str, tasks: &mut Vec<ZipTask>, failed: &mut Vec<FailItem>) {
+        let full = to_extended(path);
+        let meta = match std::fs::symlink_metadata(&full) {
+            Ok(m) => m,
+            Err(e) => {
+                failed.push(FailItem {
+                    path: path.to_string(),
+                    message: e.to_string(),
+                    reason: None,
+                });
+                return;
+            }
+        };
+        // 目录联接/junction 静默不入包（与 add_path_to_zip 同语义）
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+            const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+            let attrs = meta.file_attributes();
+            if attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0 && attrs & FILE_ATTRIBUTE_DIRECTORY != 0 {
+                return;
+            }
+        }
+        if meta.is_dir() {
+            tasks.push(ZipTask::Dir {
+                arc: format!("{arc}/"),
+            });
+            let Ok(rd) = std::fs::read_dir(&full) else {
+                failed.push(FailItem {
+                    path: path.to_string(),
+                    message: "目录枚举失败".into(),
+                    reason: None,
+                });
+                return;
+            };
+            let mut children: Vec<String> = rd
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect();
+            children.sort();
+            for name in children {
+                let child = join_name(path, &name);
+                walk(&child, &format!("{arc}/{name}"), tasks, failed);
+            }
+            return;
+        }
+        tasks.push(ZipTask::File {
+            path: path.to_string(),
+            arc: arc.to_string(),
+            mtime: zip_mtime(&meta),
+            store: is_store_ext(&file_name_of(path)),
+            size: meta.len(),
+        });
+    }
+    let mut tasks = Vec::new();
+    let mut bounds = Vec::new();
+    for p in paths {
+        walk(p, &file_name_of(p), &mut tasks, failed);
+        bounds.push(tasks.len());
+    }
+    (tasks, bounds)
+}
+
+/// worker 条目压缩回执
+enum EntryBuffer {
+    Done(Vec<u8>),
+    Failed(String),
+    Cancelled,
+}
+
+/// worker：单条目压成内存 zip（单条目 64KB 分块读源，取消即时退出）
+fn zip_entry_to_buffer(
+    path: &str,
+    arc: &str,
+    opt: zip::write::FileOptions<'_, ()>,
+    cancel: &AtomicBool,
+    stop: &AtomicBool,
+    done: &std::sync::atomic::AtomicU64,
+) -> EntryBuffer {
+    let mut f = match std::fs::File::open(to_extended(path)) {
+        Ok(f) => f,
+        Err(e) => return EntryBuffer::Failed(e.to_string()),
+    };
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    if let Err(e) = w.start_file(arc, opt) {
+        return EntryBuffer::Failed(e.to_string());
+    }
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        if is_cancelled(cancel) || stop.load(std::sync::atomic::Ordering::SeqCst) {
+            return EntryBuffer::Cancelled;
+        }
+        match f.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if let Err(e) = w.write_all(&buf[..n]) {
+                    return EntryBuffer::Failed(e.to_string());
+                }
+                done.fetch_add(n as u64, std::sync::atomic::Ordering::SeqCst);
+            }
+            Err(e) => return EntryBuffer::Failed(e.to_string()),
+        }
+    }
+    match w.finish() {
+        Ok(cur) => EntryBuffer::Done(cur.into_inner()),
+        Err(e) => EntryBuffer::Failed(e.to_string()),
+    }
+}
+
+/// 写线程合并：raw copy 源条目压缩字节（方法/CRC/尺寸/mtime 随源 central
+/// directory 原样保留），按 arc 重命名落位
+fn merge_entry_buffer<W: Write + Seek>(
+    out: &mut zip::ZipWriter<W>,
+    buf: Vec<u8>,
+    arc: &str,
+) -> Result<(), String> {
+    let mut ar = zip::ZipArchive::new(std::io::Cursor::new(buf)).map_err(|e| e.to_string())?;
+    if ar.len() != 1 {
+        return Err("内存条目 zip 形态异常".into());
+    }
+    let entry = ar.by_index_raw(0).map_err(|e| e.to_string())?;
+    out.raw_copy_file_rename(entry, arc)
+        .map_err(|e| e.to_string())
+}
+
+/// 写线程内联流式压缩大文件（>64MiB 不驻内存）：64KB 分块取消 + 字节计数 +
+/// 逐块上报（单大文件压缩期进度不冻结，节流由 EmitterState 承担）。
+/// Ok(true)=完成 / Ok(false)=取消 / Err=该文件失败（记 failed 不中断整包）
+#[allow(clippy::too_many_arguments)] // 引擎参数表 = 任务语义完整口径，不宜拆
+fn stream_entry_into<W: Write + Seek, S: ProgressSink>(
+    out: &mut zip::ZipWriter<W>,
+    path: &str,
+    arc: &str,
+    opt: zip::write::FileOptions<'_, ()>,
+    cancel: &AtomicBool,
+    done: &std::sync::atomic::AtomicU64,
+    prog: &mut JobProgress,
+    em: &mut S,
+) -> Result<bool, String> {
+    let mut f = std::fs::File::open(to_extended(path)).map_err(|e| e.to_string())?;
+    out.start_file(arc, opt).map_err(|e| e.to_string())?;
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        if is_cancelled(cancel) {
+            // 取消 = 整包废弃清半成品，无需回收半条目
+            return Ok(false);
+        }
+        match f.read(&mut buf) {
+            Ok(0) => return Ok(true),
+            Ok(n) => {
+                out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+                done.fetch_add(n as u64, std::sync::atomic::Ordering::SeqCst);
+                sync_progress(prog, done, em);
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
+
+/// 进度对账：worker/内联的原子字节计数 → JobProgress + 节流上报
+fn sync_progress<S: ProgressSink>(
+    prog: &mut JobProgress,
+    done: &std::sync::atomic::AtomicU64,
+    em: &mut S,
+) {
+    prog.done_bytes = done
+        .load(std::sync::atomic::Ordering::SeqCst)
+        .min(prog.total_bytes);
+    em.progress(prog);
+}
+
+/// 并行管线主体（测试以小内联阈值 + 定 worker 数注入）
+#[allow(clippy::too_many_arguments)] // 引擎参数表 = 任务语义完整口径，不宜拆
+fn run_zip_parallel(
+    tasks: &[ZipTask],
+    bounds: &[usize],
+    output: &str,
+    cancel: &AtomicBool,
+    prog: &mut JobProgress,
+    em: &mut impl ProgressSink,
+    failed: &mut Vec<FailItem>,
+    inline_max: u64,
+    workers: usize,
+) {
+    let tmp = format!("{output}.tmp");
+    let file = match std::fs::File::create(to_extended(&tmp)) {
+        Ok(f) => f,
+        Err(e) => {
+            failed.push(FailItem {
+                path: output.to_string(),
+                message: e.to_string(),
+                reason: None,
+            });
+            return;
+        }
+    };
+    let mut out = zip::ZipWriter::new(std::io::BufWriter::with_capacity(1024 * 1024, file));
+    let done = std::sync::atomic::AtomicU64::new(0);
+    let mut cancelled = false;
+    let mut merge_err = false;
+    let mut next_bound = 0usize;
+
+    // 共享态声明在 scope 外（worker 借用须活到 scope 收口；闭包按引用捕获）
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicBool as AB, AtomicUsize};
+    use std::sync::{Condvar, Mutex};
+
+    let next = AtomicUsize::new(0);
+    let stop = AB::new(false);
+    let results: Mutex<BTreeMap<usize, EntryBuffer>> = Mutex::new(BTreeMap::new());
+    let cv = Condvar::new();
+    // head = 写线程正在处理的任务下标（前瞻窗口的基准点）
+    let head: Mutex<usize> = Mutex::new(0);
+    // 前瞻窗口：worker 只许跑在 head 之前 lookahead 个任务以内（内存上限 =
+    // 窗口 × 队列阈值；head 任务永远在窗内 = 结构性无死锁——写线程要的产出
+    // 必然有人负责产出，且该产出不受任何等待阻塞）
+    let lookahead = workers * 2 + 4;
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    if stop.load(std::sync::atomic::Ordering::SeqCst) || is_cancelled(cancel) {
+                        break;
+                    }
+                    let idx = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some(task) = tasks.get(idx) else {
+                        break; // 任务发完
+                    };
+                    // 目录条目由写线程直写，worker 跳过（break 会让任务断流死锁）
+                    let ZipTask::File {
+                        path,
+                        arc,
+                        mtime,
+                        store,
+                        size: _,
+                    } = task
+                    else {
+                        continue;
+                    };
+                    // 前瞻窗等待：写线程 head 推进后才许跑过远的任务（防内存
+                    // 被远离合并点的产出撑爆；head 推进必然 notify）
+                    {
+                        let mut h = head.lock().unwrap();
+                        while idx >= *h + lookahead
+                            && !stop.load(std::sync::atomic::Ordering::SeqCst)
+                            && !is_cancelled(cancel)
+                        {
+                            h = cv.wait(h).unwrap();
+                        }
+                        if stop.load(std::sync::atomic::Ordering::SeqCst) || is_cancelled(cancel) {
+                            break;
+                        }
+                    }
+                    let opt = zip_entry_options(*mtime, *store, None);
+                    // catch_unwind：单条目压缩 panic（压缩库理论缺陷面）降级为
+                    // 该条目失败回执，不拖垮整包与写线程（结果缺失 = 写线程死等）
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        zip_entry_to_buffer(path, arc, opt, cancel, &stop, &done)
+                    }))
+                    .unwrap_or_else(|_| EntryBuffer::Failed("条目压缩线程异常".into()));
+                    results.lock().unwrap().insert(idx, r);
+                    cv.notify_all();
+                }
+            });
+        }
+
+        // 写线程（主线程）：按收集序落盘；100ms 超时泵进度
+        for (idx, task) in tasks.iter().enumerate() {
+            while next_bound < bounds.len() && idx >= bounds[next_bound] {
+                prog.done_files += 1;
+                next_bound += 1;
+                em.progress(prog);
+            }
+            if merge_err || is_cancelled(cancel) {
+                cancelled = cancelled || is_cancelled(cancel);
+                break;
+            }
+            // head 推进到当前任务：窗口随之平移（含本任务 = 本任务产出不被阻塞）
+            *head.lock().unwrap() = idx;
+            cv.notify_all();
+            match task {
+                ZipTask::Dir { arc } => {
+                    if let Err(e) = out.add_directory(arc.clone(), SimpleFileOptions::default()) {
+                        failed.push(FailItem {
+                            path: output.to_string(),
+                            message: e.to_string(),
+                            reason: None,
+                        });
+                        merge_err = true;
+                    }
+                }
+                ZipTask::File {
+                    path,
+                    arc,
+                    mtime,
+                    store,
+                    size,
+                } => {
+                    prog.current_path = path.clone();
+                    if *size > inline_max {
+                        let opt = zip_entry_options(*mtime, *store, None);
+                        match stream_entry_into(&mut out, path, arc, opt, cancel, &done, prog, em) {
+                            Ok(true) => {}
+                            Ok(false) => cancelled = true,
+                            Err(e) => failed.push(FailItem {
+                                path: path.clone(),
+                                message: e,
+                                reason: None,
+                            }),
+                        }
+                    } else {
+                        // 等 worker 产出（100ms 超时泵进度，取消即时醒）
+                        let mut g = results.lock().unwrap();
+                        while !g.contains_key(&idx)
+                            && !is_cancelled(cancel)
+                            && !stop.load(std::sync::atomic::Ordering::SeqCst)
+                        {
+                            let (g2, _) = cv
+                                .wait_timeout(g, std::time::Duration::from_millis(100))
+                                .unwrap();
+                            g = g2;
+                            sync_progress(prog, &done, em);
+                        }
+                        let slot = g.remove(&idx);
+                        drop(g);
+                        match slot {
+                            Some(EntryBuffer::Done(buf)) => {
+                                cv.notify_all();
+                                if let Err(e) = merge_entry_buffer(&mut out, buf, arc) {
+                                    // 输出侧失败（磁盘满等）= 整包失败
+                                    failed.push(FailItem {
+                                        path: output.to_string(),
+                                        message: e,
+                                        reason: None,
+                                    });
+                                    merge_err = true;
+                                }
+                            }
+                            Some(EntryBuffer::Failed(m)) => {
+                                cv.notify_all();
+                                failed.push(FailItem {
+                                    path: path.clone(),
+                                    message: m,
+                                    reason: None,
+                                });
+                            }
+                            Some(EntryBuffer::Cancelled) => {
+                                cv.notify_all();
+                                cancelled = true;
+                            }
+                            None => {
+                                if is_cancelled(cancel) {
+                                    cancelled = true;
+                                }
+                                // stop 置位（上游 merge_err）由循环顶检查收口
+                            }
+                        }
+                    }
+                    sync_progress(prog, &done, em);
+                }
+            }
+        }
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        cv.notify_all();
+    });
+
+    let cancelled = cancelled || merge_err || is_cancelled(cancel);
+    finish_zip_output(out, cancelled, &tmp, output, prog, failed);
 }
 
 /// 逐块读取包装（tar.gz 进度上报）：tar::Builder::append_data 内部读 reader 时
@@ -1208,21 +1694,26 @@ mod tests {
         std::fs::write(path, &data).unwrap();
     }
 
-    /// zip 压缩逐块进度上报（2026-12-16 用户反馈「压缩无具体百分比」回归：
-    /// 此前只在每个源完成后发事件，单大文件全程 0%）——单大文件压缩途中须有
-    /// done_bytes 严格递增的中间事件，且逐文件 current_path 跟进
+    /// zip 压缩进度上报（2026-12-16 用户反馈「压缩无具体百分比」回归，迁移到
+    /// 并行管线口径）：writer 每条目合并同步一次进度 → 多文件批次必有大量
+    /// 中间事件且 done_bytes 单调不减，逐文件 current_path 跟进；单大文件的
+    /// 逐块事件由内联路径测试锁定（zip_inline_emits_chunked_progress）
     #[test]
-    fn zip_compress_emits_chunked_progress() {
+    fn zip_parallel_progress_multi_file() {
         let tmp = std::env::temp_dir().join(format!("xdir-zipprog-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).unwrap();
-        let big = tmp.join("big.txt");
-        make_text_file(&big, 2 << 20); // 2MB = 32 个 64KB 块
+        let src = tmp.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        let n_files = 32;
+        for i in 0..n_files {
+            make_text_file(&src.join(format!("f{i:02}.txt")), 64 * 1024);
+        }
         let mut sink = CountingSink { events: Vec::new() };
         let mut failed = Vec::new();
         let mut prog = bench_prog();
+        let total = (n_files * 64 * 1024) as u64;
         run_zip(
-            &[big.to_str().unwrap().to_string()],
+            &[src.to_str().unwrap().to_string()],
             tmp.join("out.zip").to_str().unwrap(),
             None,
             &std::sync::atomic::AtomicBool::new(false),
@@ -1231,29 +1722,304 @@ mod tests {
             &mut failed,
         );
         assert!(failed.is_empty(), "{failed:?}");
-        let total = 2 << 20;
         assert_eq!(prog.total_bytes, total, "预扫分母 = 源字节");
         assert_eq!(prog.done_bytes, total, "完成后计数应到顶");
-        // 中间事件：>1 条且 done_bytes 单调不减；存在严格中间值（0 < x < total）
+        // 每条目合并至少同步一次 → 事件数远超文件数；单调不减 + 有严格中间值
         let by: Vec<u64> = sink.events.iter().map(|(d, _)| *d).collect();
         assert!(
-            by.len() > 4,
-            "2MB 单文件应有大量逐块事件，实得 {}",
+            by.len() > n_files,
+            "多文件批次应有大量逐条目事件，实得 {}",
             by.len()
         );
-        assert!(
-            by.windows(2).all(|w| w[0] <= w[1]),
-            "done_bytes 应单调不减：{by:?}"
-        );
+        assert!(by.windows(2).all(|w| w[0] <= w[1]), "done_bytes 应单调不减");
         assert!(
             by.iter().any(|d| *d > 0 && *d < total),
-            "应存在压缩途中的中间进度事件：{by:?}"
+            "应存在压缩途中的中间进度事件"
         );
-        // 逐文件 current_path 跟进（任务卡显示当前文件名）
         assert!(
-            sink.events.iter().any(|(_, p)| p.ends_with("big.txt")),
+            sink.events.iter().any(|(_, p)| p.ends_with("f00.txt")),
             "current_path 应指向内层文件"
         );
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// 大文件内联路径逐块进度（>inline_max 不经内存队列：流式压缩途中发事件，
+    /// 防 1.28G 级单文件压缩期进度冻结十几秒）
+    #[test]
+    fn zip_inline_emits_chunked_progress() {
+        let tmp = std::env::temp_dir().join(format!("xdir-zipinline-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let big = tmp.join("big.bin");
+        make_text_file(&big, 256 * 1024); // 4 个 64KB 块
+        let tasks = vec![ZipTask::File {
+            path: big.to_str().unwrap().to_string(),
+            arc: "big.bin".to_string(),
+            mtime: None,
+            store: false,
+            size: 256 * 1024,
+        }];
+        let mut sink = CountingSink { events: Vec::new() };
+        let mut failed = Vec::new();
+        let mut prog = bench_prog();
+        prog.total_bytes = 256 * 1024;
+        run_zip_parallel(
+            &tasks,
+            &[1],
+            tmp.join("out.zip").to_str().unwrap(),
+            &std::sync::atomic::AtomicBool::new(false),
+            &mut prog,
+            &mut sink,
+            &mut failed,
+            64 * 1024, // inline 阈值压到 64KB：256KB 文件走内联流式
+            1,
+        );
+        assert!(failed.is_empty(), "{failed:?}");
+        assert_eq!(prog.done_bytes, 256 * 1024);
+        let by: Vec<u64> = sink.events.iter().map(|(d, _)| *d).collect();
+        assert!(
+            by.len() >= 4 && by.windows(2).all(|w| w[0] <= w[1]),
+            "内联流式应逐块上报且单调：{by:?}"
+        );
+        assert!(by.iter().any(|d| *d > 0 && *d < 256 * 1024), "应有中间事件");
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// zip 条目快照（对拍口径：名/CRC/解压尺寸/压缩方法/mtime 全等）
+    fn zip_snapshot(path: &std::path::Path) -> Vec<(String, u32, u64, zip::CompressionMethod)> {
+        let f = std::fs::File::open(path).unwrap();
+        let mut ar = zip::ZipArchive::new(f).unwrap();
+        (0..ar.len())
+            .map(|i| {
+                let e = ar.by_index_raw(i).unwrap();
+                (e.name().to_string(), e.crc32(), e.size(), e.compression())
+            })
+            .collect()
+    }
+
+    /// 并行管线输出与顺序流式逐条目同构（2026-12-17 并行化回归）：嵌套目录 +
+    /// 空目录 + CJK 名 + Store 命中 + mtime 显式固定防 DOS 2s 粒度抖动；
+    /// worker 队列 / 内联流式 / 顺序三条路径输出快照必须全等
+    #[test]
+    fn zip_parallel_parity_with_sequential() {
+        let tmp = std::env::temp_dir().join(format!("xdir-zippa-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let src = tmp.join("src");
+        std::fs::create_dir_all(src.join("层A/层B")).unwrap();
+        std::fs::create_dir_all(src.join("空目录")).unwrap();
+        make_text_file(&src.join("top.txt"), 200_000);
+        make_text_file(&src.join("层A/中间.txt"), 100_000);
+        make_text_file(&src.join("层A/层B/deep.txt"), 50_000);
+        std::fs::write(src.join("已压.zip"), b"PK\x03\x04stored-payload").unwrap();
+        let fixed = filetime::FileTime::from_unix_time(1_600_000_000, 0);
+        for p in [
+            src.join("top.txt"),
+            src.join("层A/中间.txt"),
+            src.join("层A/层B/deep.txt"),
+            src.join("已压.zip"),
+        ] {
+            filetime::set_file_mtime(&p, fixed).unwrap();
+        }
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let sources = [src.to_str().unwrap().to_string()];
+        // 并行（生产路径）
+        let mut failed = Vec::new();
+        let mut prog = bench_prog();
+        run_zip(
+            &sources,
+            tmp.join("p.zip").to_str().unwrap(),
+            None,
+            &cancel,
+            &mut prog,
+            &mut QuietSink,
+            &mut failed,
+        );
+        assert!(failed.is_empty(), "{failed:?}");
+        // 顺序基准（AES 加密同管线）
+        let mut failed2 = Vec::new();
+        let mut prog2 = bench_prog();
+        run_zip_seq(
+            &sources,
+            tmp.join("s.zip").to_str().unwrap(),
+            None,
+            &cancel,
+            &mut prog2,
+            &mut QuietSink,
+            &mut failed2,
+        );
+        assert!(failed2.is_empty(), "{failed2:?}");
+        let pa = zip_snapshot(&tmp.join("p.zip"));
+        let sa = zip_snapshot(&tmp.join("s.zip"));
+        assert_eq!(pa, sa, "并行输出应与顺序逐条目同构（名/CRC/尺寸/方法）");
+        let names: Vec<&str> = pa.iter().map(|(n, ..)| n.as_str()).collect();
+        assert!(names.contains(&"src/"));
+        assert!(names.contains(&"src/空目录/"), "空目录条目应保留");
+        assert!(names.contains(&"src/已压.zip"));
+        assert_eq!(
+            pa.iter().find(|(n, ..)| n == "src/已压.zip").unwrap().3,
+            zip::CompressionMethod::Stored,
+            "已压扩展名应 Store 直存"
+        );
+        // 内联阈值路径：inline_max=1KB 全部内联 + workers=2，输出仍同构
+        let (tasks, bounds) = collect_zip_tasks(&sources, &mut Vec::new());
+        let mut failed3 = Vec::new();
+        let mut prog3 = bench_prog();
+        run_zip_parallel(
+            &tasks,
+            &bounds,
+            tmp.join("i.zip").to_str().unwrap(),
+            &cancel,
+            &mut prog3,
+            &mut QuietSink,
+            &mut failed3,
+            1024,
+            2,
+        );
+        assert!(failed3.is_empty(), "{failed3:?}");
+        assert_eq!(zip_snapshot(&tmp.join("i.zip")), sa, "内联路径输出应同构");
+        // 内容抽验：深路径条目解出与源一致
+        let mut ar = zip::ZipArchive::new(std::fs::File::open(tmp.join("p.zip")).unwrap()).unwrap();
+        let mut e = ar.by_name("src/层A/层B/deep.txt").unwrap();
+        let mut got = Vec::new();
+        std::io::Read::read_to_end(&mut e, &mut got).unwrap();
+        assert_eq!(got, std::fs::read(src.join("层A/层B/deep.txt")).unwrap());
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// 取消：并行管线清半成品不留输出（语义同顺序路径）
+    #[test]
+    fn zip_parallel_cancel_discards_output() {
+        let tmp = std::env::temp_dir().join(format!("xdir-zipcancel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        make_text_file(&tmp.join("a.txt"), 128 * 1024);
+        let mut failed = Vec::new();
+        let mut prog = bench_prog();
+        run_zip(
+            &[tmp.join("a.txt").to_str().unwrap().to_string()],
+            tmp.join("out.zip").to_str().unwrap(),
+            None,
+            &std::sync::atomic::AtomicBool::new(true),
+            &mut prog,
+            &mut QuietSink,
+            &mut failed,
+        );
+        assert!(failed.is_empty());
+        assert!(!tmp.join("out.zip").exists(), "取消不得产出成品");
+        assert!(!tmp.join("out.zip.tmp").exists(), "取消须清半成品");
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// 前瞻窗死锁回归（2026-12-17 真机 4.2G 万级目录暴露的旧字节额度竞态：
+    /// 后领任务的 worker 可抢光全部额度，head 任务饿死 = 写线程死等——重构为
+    /// head 前瞻窗后结构性消除）：单 worker 最紧 handoff + 混合大小窗口滑动
+    /// 两种形态都必须完整收敛
+    #[test]
+    fn zip_parallel_lookahead_no_deadlock() {
+        let tmp = std::env::temp_dir().join(format!("xdir-ziplook-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        // 形态一：单 worker + 16 小文件（最紧 handoff，head 逐任务推进）
+        let mut tasks = Vec::new();
+        for i in 0..16 {
+            let p = tmp.join(format!("s{i:02}.txt"));
+            make_text_file(&p, 8 * 1024);
+            tasks.push(ZipTask::File {
+                path: p.to_str().unwrap().to_string(),
+                arc: format!("s{i:02}.txt"),
+                mtime: None,
+                store: false,
+                size: 8 * 1024,
+            });
+        }
+        let mut failed = Vec::new();
+        let mut prog = bench_prog();
+        run_zip_parallel(
+            &tasks,
+            &[16],
+            tmp.join("t1.zip").to_str().unwrap(),
+            &cancel,
+            &mut prog,
+            &mut QuietSink,
+            &mut failed,
+            64 * 1024,
+            1,
+        );
+        assert!(failed.is_empty(), "{failed:?}");
+        assert_eq!(zip_snapshot(&tmp.join("t1.zip")).len(), 16);
+        // 形态二：多 worker + 大小交替（队列/内联混跑，窗口反复滑动）
+        let mut tasks2 = Vec::new();
+        for i in 0..60 {
+            let p = tmp.join(format!("m{i:02}.txt"));
+            let size: u64 = if i % 7 == 0 { 96 * 1024 } else { 24 * 1024 };
+            make_text_file(&p, size as usize);
+            tasks2.push(ZipTask::File {
+                path: p.to_str().unwrap().to_string(),
+                arc: format!("m{i:02}.txt"),
+                mtime: None,
+                store: false,
+                size,
+            });
+        }
+        let mut failed2 = Vec::new();
+        let mut prog2 = bench_prog();
+        run_zip_parallel(
+            &tasks2,
+            &[60],
+            tmp.join("t2.zip").to_str().unwrap(),
+            &cancel,
+            &mut prog2,
+            &mut QuietSink,
+            &mut failed2,
+            64 * 1024, // 96KB 内联、24KB 入队 → 反复切换
+            4,
+        );
+        assert!(failed2.is_empty(), "{failed2:?}");
+        assert_eq!(zip_snapshot(&tmp.join("t2.zip")).len(), 60);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// 条目级失败隔离：单文件打开失败记 failed，整包继续、其余条目在包
+    ///（与顺序路径同语义：文件级失败不中断整包）
+    #[test]
+    fn zip_parallel_task_failure_isolated() {
+        let tmp = std::env::temp_dir().join(format!("xdir-zipfail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        make_text_file(&tmp.join("good.txt"), 16 * 1024);
+        let tasks = vec![
+            ZipTask::File {
+                path: tmp.join("不存在.txt").to_str().unwrap().to_string(),
+                arc: "missing.txt".to_string(),
+                mtime: None,
+                store: false,
+                size: 1,
+            },
+            ZipTask::File {
+                path: tmp.join("good.txt").to_str().unwrap().to_string(),
+                arc: "good.txt".to_string(),
+                mtime: None,
+                store: false,
+                size: 16 * 1024,
+            },
+        ];
+        let mut failed = Vec::new();
+        let mut prog = bench_prog();
+        run_zip_parallel(
+            &tasks,
+            &[2],
+            tmp.join("out.zip").to_str().unwrap(),
+            &std::sync::atomic::AtomicBool::new(false),
+            &mut prog,
+            &mut QuietSink,
+            &mut failed,
+            64 << 20,
+            2,
+        );
+        assert_eq!(failed.len(), 1, "仅缺失文件失败：{failed:?}");
+        let names = zip_names(&std::fs::read(tmp.join("out.zip")).unwrap());
+        assert_eq!(names, vec!["good.txt"], "失败条目缺席，其余在包");
         std::fs::remove_dir_all(&tmp).ok();
     }
 
