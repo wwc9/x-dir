@@ -1812,6 +1812,12 @@ body:has(
   z-index: 6;
   display: flex;
   flex-direction: column;
+  /* 折叠胶囊文字垂直居中（2026-12-17 用户实拍「文本上下没有居中」）：列向
+     flex 缺主轴居中时，胶囊行（line box 14.1px）顶在内容区上方——内容区高
+     18px（min-height 24 − 上下 padding 3），行盒顶对齐 = 内容中心 22.07 vs
+     岛中心 24，恒高约 2px。justify-content 主轴居中后行盒落位正中；展开态
+     无自由空间（body 1fr 吃满）零影响，回执展开卡（头行+折页同现）同理 */
+  justify-content: center;
   gap: 6px;
   max-width: min(46vw, 540px);
   min-height: var(--np-ctl-h);
