@@ -1435,6 +1435,11 @@ fn clear_readonly_tree(root: &Path) {
 #[cfg(not(windows))]
 fn clear_readonly_tree(_root: &Path) {}
 
+/// 回收站路径分片批量删除的每片项数上限。整批一次 Perform 虽最快，但万项
+/// 删除全程 0% 且不可取消（正是任务卡「准备中…」僵住的体感）；64 项/片在
+/// 批量 431 项/秒的吞吐下约 150ms 一片，进度条与取消旗标保持实时响应
+const RECYCLE_BATCH_CHUNK: usize = 64;
+
 fn run_delete(
     paths: &[String],
     permanent: bool,
@@ -1446,11 +1451,70 @@ fn run_delete(
     prog.total_files = paths.len() as u64;
     // 总量就绪即上报：前端立刻切到按项数的实时百分比条
     em.progress(prog);
+    if !permanent {
+        // 回收站路径（默认）：分片批量 IFileOperation（资源管理器同款引擎，
+        // 单次 Perform 摊薄逐项 COM/回收站日志开销）。残留项（占用/权限被
+        // 系统静默跳过、或批量发起失败）回退逐项 trash::delete——精确归因
+        // （占用/权限/树内深探测）只在逐项路径有
+        let mut todo: Vec<String> = Vec::with_capacity(paths.len());
+        for p in paths {
+            if path_exists(p) {
+                todo.push(p.clone());
+            } else {
+                prog.done_files += 1; // 已消失 = 视为完成，不 poisoning 批量
+            }
+        }
+        let mut retry: Vec<String> = Vec::new();
+        for chunk in todo.chunks(RECYCLE_BATCH_CHUNK) {
+            if is_cancelled(cancel) {
+                return;
+            }
+            prog.current_path = chunk[0].clone();
+            em.progress(prog);
+            match crate::native_ops::delete_batch(chunk, false) {
+                Ok(_) => {
+                    // FOF_NO_UI 下个别项失败不报错（Perform 照样 S_OK）：
+                    // 残留校验是批量内失败判定的唯一来源
+                    for p in chunk {
+                        if path_exists(p) {
+                            retry.push(p.clone());
+                        } else {
+                            prog.done_files += 1;
+                        }
+                    }
+                }
+                Err(_) => retry.extend(chunk.iter().cloned()),
+            }
+            em.progress(prog);
+        }
+        for p in &retry {
+            if is_cancelled(cancel) {
+                return;
+            }
+            prog.current_path = p.clone();
+            em.progress(prog);
+            if let Err(e) = delete_one(p, false) {
+                failed.push(FailItem {
+                    path: p.clone(),
+                    message: e.message,
+                    reason: e.reason,
+                });
+            }
+            prog.done_files += 1;
+            em.progress(prog);
+        }
+        return;
+    }
+    // 永久删除：remove_dir_all/remove_file 实测快于 IFileOperation 永久批
+    //（3000 文件树 175ms vs 306ms，2026-12-17 fileops_bench 基准），保持逐项
     for p in paths {
         if is_cancelled(cancel) {
             return;
         }
         prog.current_path = p.clone();
+        // 当前项名即时可见：整树删除可持续数秒，此前进度要等项完成才发，
+        // 任务卡全程停在「准备中…」（用户截图反馈）
+        em.progress(prog);
         if let Err(e) = delete_one(p, permanent) {
             failed.push(FailItem {
                 path: p.clone(),
