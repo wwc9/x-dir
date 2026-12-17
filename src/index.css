@@ -11104,7 +11104,9 @@ html.nofx-anim .np-row {
   background: var(--np-accent);
 }
 /* 格内任务药丸（2026-12-08 用户参考飞书月视图定案）：低饱和彩色底圆角条，
-   行高随内容自适应全量展示（np-cal-grid auto 行），文字截断走 tooltip；
+   行高随内容自适应全量展示（np-cal-grid auto 行）；条目文本最高 2 行
+   （2026-12-17 用户需求「任务条目最高展示2行」：单行截断改为折行钳制，
+   超 2 行省略号，.np-shelf-name 同款范式）；
    颜色维度随「格子着色维度」设置：状态（待办 accent 蓝 / 已完成 success 绿）
    或分类（tag 色同款低饱和底），未分类回落待办色 */
 .np-cal-log {
@@ -11160,9 +11162,14 @@ html.nofx-anim .np-row {
 .np-cal-logtext {
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
+  /* 最高 2 行（2026-12-17 用户需求）：折行钳制 + 省略号；CJK 自然断行，
+     长 ASCII 串（URL/路径）靠 overflow-wrap:anywhere 兜底折行 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .np-cal-check {
   flex: 0 0 auto;
@@ -11182,12 +11189,6 @@ html.nofx-anim .np-row {
 .np-cal-check:hover {
   background: var(--np-success);
   color: var(--np-accent-fg);
-}
-.np-cal-logtext {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* 详情卡（右栏） */
