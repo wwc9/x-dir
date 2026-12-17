@@ -1840,6 +1840,20 @@ body:has(
 .np-island.is-closing {
   width: min(400px, 46vw);
 }
+/* 展开档位居中 = margin-auto 锚定（2026-12-17 用户反馈「展开态也要居中」）：
+   left/right 双零 + margin-inline auto 让盒在包含块内自居中，不依赖
+   transform——动画/任意来源的 transform 接管都不再位移（translateX(-50%)
+   在 transform 被帧值接管期间失效 = 左缘钉在包含块中心的可见闪跳）；
+   宽度过渡每帧由 margin-auto 重新居中 = 原地对称生长。折叠落位交还基规则
+   （auto 宽 + translateX(-50%)），两态中心连续无跳变（展开起点帧：行内宽
+   锁旧盒 + margin-auto 居中与 translate 居中同点位） */
+.np-island.is-open,
+.np-island.is-closing {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  transform: none;
+}
 .np-island.is-open.is-clickable:hover,
 .np-island.is-open:hover {
   background: color-mix(in srgb, var(--np-fg) 5%, var(--np-surface-2));
@@ -12549,18 +12563,24 @@ button.np-cal-ym:hover {
    维护成本；功能性指示（扫光/呼吸点/spin）不在守卫之列。
    ══════════════════════════════════════════════════════════════ */
 /* 灵动岛：通道内容切换（按钮按通道 key 重挂即播，回执 id 级粒度——
-   进度百分比重渲染不重播） */
+   进度百分比重渲染不重播）。作用域限折叠胶囊（:not 排除 is-open/is-
+   closing）：①展开重挂不播动画（宽度/折页 morph 即入场）；②帧值合成
+   基规则的 translateX(-50%) 居中（同 np-sheet-in 口径）——动画期间
+   transform 被帧值整体接管，缺 -50% 位移 = 胶囊左缘钉在视口中心、动画
+   结束瞬跳回中 = 每次重挂可见的闪跳；展开档位居中走 margin-auto（见
+   .is-open 段），若动画在展开节点上播放，帧里的 -50% 位移会与 margin-auto
+   叠加成双重居中 = 盒再左移半宽（真机逐帧实测 cx = 中心 − w/2） */
 @keyframes np-island-in {
   from {
     opacity: 0;
-    transform: scale(0.94);
+    transform: translateX(-50%) scale(0.94);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translateX(-50%) scale(1);
   }
 }
-.np-island {
+.np-island:not(.is-open):not(.is-closing) {
   animation: np-island-in var(--np-dur-med) var(--np-ease-out);
 }
 /* 灵动岛展笺：悬停向下展开（基规则自带 translateX(-50%) 居中，动画须合成） */
