@@ -128,6 +128,7 @@
 
 - **标签当前路径的唯一事实源 = layout 树的 `tab.path`**，`panes.currentPathOf` 改为从树解析（此前只读 panes store 的 `history[historyIndex]`）。两份事实源失配的两个真实场景：① 会话恢复/方案应用重建标签后 history **从未播种**（只在用户导航时生长）——up 对空栈直接失灵，`bumpAffected` 也匹配不到恢复标签（外部变更不自动刷新，前节缓存事故的加重因子）；② 同 id 档被方案二次应用时 history **整体漂移**——up 以陈旧历史头为基点，「返回上一级」不指向当前窗格文件夹的父级。
 - **`panes.up` 定案**：以显示路径为基点；history 头 ≠ 当前路径（空缺/漂移）时先把当前路径补入栈再上行——补种同时保住「后退回到子目录」的历史链（navigate 幂等早退使已同步场景零开销）。`bumpAffected` 同步改读 `currentPathOf`。回归测试见 `stores/__tests__/panes.test.ts`（恢复态 up/漂移态 up/盘符根与伪路径不误导航）。
+- **`navigate` 同路径早退的错误态例外（2026-12-17 私测6 实测修复）**：同路径重复导航常态 no-op（防双触发）不变；**错误态（文件夹不存在）例外**——目录曾被报不存在、外部后来创建/网络盘恢复后，用户再敲一次同路径 = 明确的重试请求，照旧 no-op 就只能手动刷新（实测：错误态下外部创建目录、重进同路径仍停留错误页）。修复 = 错误态下同路径 navigate 清 `error` + `bumpRefresh` 重拉，不动历史栈（同路径不产生新历史项）。
 
 ### 2.7 主动动作刷新提速（2026-11-17 用户定案「刷新再快一点」）
 
@@ -809,7 +810,7 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 - **取值语义 = "default" 或家族名**（`lib/fonts.ts`）：`settings.fontFace` 存 `"default"`（不覆盖，body 走 index.css 回退链字面量）或 CSS font-family 直用的家族名（DirectWrite 枚举 `list_system_fonts` 的 name）；初版五档预设 id（yahei/simsun 等）经 `sanitizeFontFace` 迁移为家族名（LEGACY_FONT_IDS 表），未知值原样透传（未安装字体在 font-family 链静默回落系统默认——清洗不回改，避免「重启后选项丢失」体感），空/非法/仅引号回落 default、超长截断 80。
 - **下发链同 accent 预设口径**：`applyFontFace` 内联写 `--np-font-face-user` → index.css body font-family `var()` 回退链消费（default = CSS 字面量，首帧无跳变）——全界面文字含 Blueprint 控件（继承 body）即时联动。栈构造 `buildFontStack` = 所选字体主名 + "Microsoft YaHei"（CJK 兜底，纯 Latin 字体也能渲染中文）+ system-ui 兜底。
 - **数据源（Rust `commands/fonts.rs`）**：DirectWrite `GetSystemFontCollection` 全量家族（含每用户安装与 Store 分发字体，比注册表 Fonts 键口径全），每族两名——`name`（en 名优先，CSS 直用跨 UI 语言稳定）/ `display`（zh 本地化名优先，界面显示「微软雅黑」而非 English）；**`cjk` 中文支持判定（2026-12-15 用户需求「只要展示同时支持中英文的字体」）**：`IDWriteFont::HasCharacter` 三汉字探针全命中（U+4E00 一 + U+9F99 龙 + U+56FE 图）——后两字是 GB2312 简体特有字，纯日文字体（JIS 汉字与中文常用字重叠，「一」必有）被正确排除，选上不会出现大量简体字回落兜底字体的混杂观感；代表面（GetFont(0)）判定即族判定（同族共享 cmap）。`prefer_name` 纯函数配 cargo test + 真机探针（空集合环境自然跳过；cjk 双向断言：雅黑 true / Arial false / 中文族=全集非空真子集）。单族枚举失败静默跳过；按 display 排序。windows crate 加 `Win32_Graphics_DirectWrite` feature（同 crate 零新增依赖）。
-- **FontPicker（设置 → 外观「字体族」行）**：NpSelect 同款触发钮语言 + PopoverNext bottom-end 弹层（载体已入强霜家族，内容面自理）——搜索框（display/en 名大小写不敏感过滤）+ 滚动清单，**清单只列 cjk 命中的中英双语字体**（2026-12-15 收敛；本机 217 族 → 约 20 族量级），**每项以自身字体渲染预览**（内联 font-family，选前见实际观感）；预设 + 系统默认保留为「常用」快选区（预设是「栈」概念——纯 Latin 主名 + 雅黑 CJK 兜底，不受清单收敛影响）；单次渲染上限 200（超限截断引导继续输入）；清单数据前端会话级模块缓存（字体是静态安装集，多次开合不打 IPC）。
+- **FontPicker（设置 → 外观「字体族」行）**：NpSelect 同款触发钮语言 + PopoverNext bottom-end 弹层（载体已入强霜家族，内容面自理）——搜索框（display/en 名大小写不敏感过滤）+ 滚动清单，**清单只列 cjk 命中的中英双语字体**（2026-12-15 收敛；本机 217 族 → 约 20 族量级），**每项以自身字体渲染预览**（内联 font-family，选前见实际观感）；预设 + 系统默认保留为「常用」快选区（预设是「栈」概念——纯 Latin 主名 + 雅黑 CJK 兜底，不受清单收敛影响）；单次渲染上限 200（超限截断引导继续输入）；清单数据前端会话级模块缓存（字体是静态安装集，多次开合不打 IPC）。**`list_system_fonts` = async + spawn_blocking（2026-12-17 私测6 实测修复）**：原为 sync 命令跑在 Tauri 主线程——第二次枚举（重开下拉）把事件循环卡死后**全部 IPC 永久挂起**（save_settings/list_dir 一并停摆、页面侧无从感知、设置不再落盘）；DirectWrite 全量枚举 + 逐族 HasCharacter 探针耗时不可控，移出主线程后前端契约不变（清单模块缓存使常规开合本就不打 IPC，此修复保底）。
 
 ## 13. 横切改造记录（跨功能域批量改造，按时间倒序）
 

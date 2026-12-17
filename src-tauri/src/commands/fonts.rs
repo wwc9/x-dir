@@ -116,9 +116,15 @@ pub fn system_fonts() -> Result<Vec<SysFont>, String> {
     }
 }
 
+/// async + spawn_blocking（2026-12-17 私测6 实测：sync 命令跑在主线程，第二次
+/// 枚举把事件循环卡死后**全部 IPC 永久挂起**（save_settings/list_dir 一并停摆，
+/// 页面侧无从感知）——DirectWrite 全量枚举 + 逐族 HasCharacter 探针耗时不可控，
+/// 与 save_settings/cliphist_save_size 同约定移出主线程）
 #[tauri::command]
-pub fn list_system_fonts() -> Result<Vec<SysFont>, String> {
-    system_fonts()
+pub async fn list_system_fonts() -> Result<Vec<SysFont>, String> {
+    tauri::async_runtime::spawn_blocking(system_fonts)
+        .await
+        .map_err(|e| format!("字体枚举线程失败：{e}"))?
 }
 
 #[cfg(test)]

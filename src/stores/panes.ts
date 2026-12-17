@@ -217,7 +217,18 @@ export const usePanes = create<PanesStore>()((set, get) => ({
 
   navigate(tabId, path) {
     const ui = get().tabs[tabId];
-    if (!ui || ui.history[ui.historyIndex] === path) return;
+    if (!ui) return;
+    if (ui.history[ui.historyIndex] === path) {
+      // 同路径重复导航：常态 no-op（防双触发）；错误态 = 该目录曾被报不存在
+      // （外部后来创建 / 网络盘恢复），用户再敲一次同路径 = 明确的重试请求——
+      // 若照旧 no-op 就只能手动刷新才见内容（2026-12-17 私测6 实测：错误态下
+      // 外部创建目录后重导航仍停留「文件夹不存在」）。清错误 + 软刷新重拉，
+      // 不动历史栈（同路径不产生新历史项）
+      if (!ui.error) return;
+      set((s) => ({ tabs: patch(s.tabs, tabId, { error: null }) }));
+      get().bumpRefresh(tabId);
+      return;
+    }
     const from = ui.history[ui.historyIndex];
     const history = [...ui.history.slice(0, ui.historyIndex + 1), path];
     set((s) => ({
