@@ -1864,9 +1864,12 @@ body:has(
 /* glasswin 下展开卡入强霜浮层（弹窗/展笺同族）：glasswin 作用域把
    --np-surface token 覆写为半透霜面，实底 surface 在毛玻璃下 = 半透明
    穿透（用户实机反馈「鼠标悬浮时透明了」的另一根因）——强霜面 +
-   blur 双保险，非毛玻璃模式不受此规则影响保持实底 */
+   blur 双保险，非毛玻璃模式不受此规则影响保持实底。收起途中
+   （is-collapsing）延续霜面：backdrop-filter 随锚定类二元切换，挪到
+   落位帧（盒已缩至胶囊尺寸）比收起起点（满尺寸卡）瞬跳轻一个量级 */
 html.glasswin .np-island.is-expanded,
-html.glasswin .np-island.is-expanded:hover {
+html.glasswin .np-island.is-expanded:hover,
+html.glasswin .np-island.is-collapsing {
   background: var(--np-surface-glass-strong);
   backdrop-filter: blur(var(--np-glass-pop-blur)) saturate(1.4);
 }
@@ -1897,8 +1900,11 @@ html.glasswin .np-island.is-expanded:hover {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  /* 不挂 CSS transition：弹簧逐帧写 opacity，过渡会迟滞逐帧值（2026-12-17
-     方案 C，旧 0.16s 交叉淡出退役） */
+  /* 收起落位后的内容回显淡入（2026-12-17 用户实测「收起中间有点突兀」：
+     缩放的盒内文字先压扁后瞬跳 = 二段突兀，收起全程改为盒内无内容、
+     落位后此处过渡淡入）；弹簧逐帧驱动期由行内 transition:none 压住，
+     nofx-anim 守卫块再断 transition 直切 */
+  transition: opacity var(--np-dur-fast) ease;
 }
 .np-island.is-expanded .np-island-pill,
 .np-island.is-collapsing .np-island-pill {

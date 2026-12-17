@@ -159,8 +159,16 @@ export function IslandPill({ path }: { path: string }) {
     const sx = scale0Ref.current.sx + (1 - scale0Ref.current.sx) * s.x.p;
     const sy = scale0Ref.current.sy + (1 - scale0Ref.current.sy) * s.y.p;
     el.style.transform = `translateX(-50%) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-    if (pillRef.current)
-      pillRef.current.style.opacity = `${1 - clampUnit(s.y.p / 0.2)}`;
+    if (pillRef.current) {
+      // 收起全程隐胶囊内容（2026-12-17 用户实测「收起中间有点突兀」）：
+      // 文字活在被缩放的盒里，显形窗口内先纵向压扁、落位瞬跳全尺寸 =
+      // 二段突兀；改为收起全程盒内无内容（内容消解先于缩小，iOS 同款），
+      // 落位后经 CSS opacity 过渡淡入（行内 transition:none 压住逐帧期）。
+      // 展开侧保持相位快退场
+      pillRef.current.style.transition = 'none';
+      pillRef.current.style.opacity =
+        s.y.t === 0 ? '0' : `${1 - clampUnit(s.y.p / 0.2)}`;
+    }
     if (cardRef.current) {
       cardRef.current.style.opacity = `${clampUnit((s.y.p - 0.5) / 0.32)}`;
       cardRef.current.style.transform = `translateY(${((1 - clampUnit(s.y.p)) * 8).toFixed(2)}px)`;
@@ -172,7 +180,11 @@ export function IslandPill({ path }: { path: string }) {
   // 仍按 scale(sx0,sy0) 呈胶囊尺寸，摘锚定与清 transform 同帧生效）
   function springSettle() {
     const s = springRef.current;
-    if (pillRef.current) pillRef.current.style.opacity = "";
+    // 胶囊 transition 同帧交还 CSS（收起落位后 opacity 0→1 走 0.15s 淡入）
+    if (pillRef.current) {
+      pillRef.current.style.transition = "";
+      pillRef.current.style.opacity = "";
+    }
     if (cardRef.current) {
       cardRef.current.style.opacity = "";
       cardRef.current.style.transform = "";
