@@ -177,6 +177,31 @@ export function IslandPill({ path }: { path: string }) {
     }
   });
 
+  // 任务完成瞬间 order 清空 → JobList 渲染 null → 折页空壳收拢 = 「中间空
+  // 白」复发（2026-12-17 用户实测「压缩 100% 只有头行」）。收起折页途中
+  // 卡快照为任务时，监听任务/回执两店：任务清空即把卡快照切换到完成回执
+  // （§1.4 完成回执必达，内容天然衔接：头行与折页同步换成回执文案再收拢）
+  useEffect(() => {
+    if (!holdBody || expandedCard || cardData?.kind !== "job") return;
+    const swapToReceipt = () => {
+      if (
+        !useJobs.getState().order.length &&
+        cardData?.kind === "job" &&
+        !expandedCard
+      ) {
+        const rc = useIsland.getState().receipts;
+        const last = rc[rc.length - 1];
+        if (last) setCardData({ kind: "receipt", receipt: last });
+      }
+    };
+    const unsubJobs = useJobs.subscribe(swapToReceipt);
+    const unsubIsland = useIsland.subscribe(swapToReceipt);
+    return () => {
+      unsubJobs();
+      unsubIsland();
+    };
+  });
+
   // 各通道的点击行为（path/clipboard 默认态为静态，事件透传给外层拖拽区拖动窗口）。
   // 内容体挂载标记与展开开关同批置位（React 事件内自动批处理）——保证网格行
   // 开始展开的同一 render 内容已在场
@@ -236,8 +261,13 @@ export function IslandPill({ path }: { path: string }) {
     .join(" ");
   // 通道身份 key（2026-12-10 动效整体优化 P1）：回执带 id 级粒度，其余按通道
   // ——key 变化即重挂按钮，重播 np-island-in 进场（进度百分比重渲染 key 不变
-  // 不重播）；同键续渲染（同一条回执过期心跳）不重挂
-  const channelKey = view.kind === "receipt" ? `receipt:${view.receipt.id}` : view.kind;
+  // 不重播）；同键续渲染（同一条回执过期心跳）不重挂。
+  // 同肤方案①补充（真机逐帧验收实测）：展开期次（is-open/is-closing）内 key
+  // 恒定「episode」——任务完成 job→回执的通道切换若发生在收起途中，重挂会
+  // 丢掉收起中的行内宽（新节点回落 540 锚定宽）并重播进场 = 幽灵跳变；
+  // 落位后 key 回归通道身份，空闲态通道切换照常重播进场
+  const baseKey = view.kind === "receipt" ? `receipt:${view.receipt.id}` : view.kind;
+  const channelKey = expandedCard || holdBody ? "episode" : baseKey;
 
   const inner = (() => {
     switch (view.kind) {
