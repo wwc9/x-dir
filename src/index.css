@@ -1799,13 +1799,18 @@ body:has(
   /* 同肤方案①（2026-12-17 定案，用户「展开态和折叠态不能用同一套样式吗」
      三案比选）：展开/折叠恒同一套样式——胶囊皮肤（surface-2 底 + pill 圆
      角 + float 档恒定阴影）不随状态切换，无换肤层 = 无内容交接 = 无空窗。
-     fixed 锚定视口中心（真机实测：顶栏左右段不对称 442/308，tb-mid 锚定
-     让展开卡恒偏右 65px；fixed 在 glasswin 下以带 backdrop-filter 的
-     titlebar 为包含块、居中结果与视口一致，两主题通吃，顶栏 flex 链亦不
-     参与任何重排）。展开宽度档位在 .is-open，折叠宽度包内容（auto），两
-     者间宽度过渡（morph 档 + 弹簧缓动）；高度不设过渡——由 .np-island-
-     body 网格行高 0fr↔1fr 驱动，内容恒在场 */
-  position: fixed;
+     absolute 锚定 tb-mid（2026-12-17 下午用户红框反馈「灵动岛应该在空白区
+     域的中间位置」二次确认 = 回归 2026-11-24 定案「岛保持在顶栏空白区域
+     中间」）：tb-mid 即 grid auto 1fr auto 的 1fr 中轨 = 左右按钮群之间全
+     部空白区，其中点才是用户认定的居中基准——上一版 fixed 锚视口中心（当
+     时以视口为参照测得「tb-mid 锚定让展开卡恒偏右 65px」）参照物选错，左
+     右按钮群不对称（左群更宽）时岛在空白区里恒偏左。tb-mid 自带
+     position:relative 定位上下文，glasswin 下 fixed 含块被 backdrop-filter
+     劫持的口径分叉随之消失；顶栏网格链仍不参与岛宽动画的任何重排
+     （absolute 不占轨）。展开宽度档位在 .is-open，折叠宽度包内容（auto），
+     两者间宽度过渡（morph 档 + 弹簧缓动）；高度不设过渡——由
+     .np-island-body 网格行高 0fr↔1fr 驱动，内容恒在场 */
+  position: absolute;
   top: 5px;
   left: 50%;
   transform: translateX(-50%);
@@ -1846,20 +1851,16 @@ body:has(
 .np-island.is-closing {
   width: min(400px, 46vw);
 }
-/* 展开档位居中 = margin-auto 锚定（2026-12-17 用户反馈「展开态也要居中」）：
-   left/right 双零 + margin-inline auto 让盒在包含块内自居中，不依赖
-   transform——动画/任意来源的 transform 接管都不再位移（translateX(-50%)
-   在 transform 被帧值接管期间失效 = 左缘钉在包含块中心的可见闪跳）；
-   宽度过渡每帧由 margin-auto 重新居中 = 原地对称生长。折叠落位交还基规则
-   （auto 宽 + translateX(-50%)），两态中心连续无跳变（展开起点帧：行内宽
-   锁旧盒 + margin-auto 居中与 translate 居中同点位） */
-.np-island.is-open,
-.np-island.is-closing {
-  left: 0;
-  right: 0;
-  margin-inline: auto;
-  transform: none;
-}
+/* 展开档位居中 = 基规则 translateX(-50%)（2026-12-17 下午随锚定回 tb-mid
+   一并回归，撤 1659a29 的 margin-auto 锚定）：锚定 tb-mid 后 margin-auto
+   在「中轨比展开卡窄」的窗口（minWidth 800 档中轨仅数十 px）会因过约束
+   左贴非对称溢出；translateX(-50%) 居中在任意含块宽度下都对称（宽度过渡
+   每帧重算 -50% = 原地对称生长不变）。margin-auto 原本的防线（防入场动画
+   transform 帧值接管位移，1659a29）已由动画作用域 :not(.is-open):
+   :not(.is-closing) 根除——展开/收起节点不再重播 np-island-in，无
+   transform 接管来源，translate 居中安全；两态中心连续无跳变（展开起点
+   帧：行内宽锁旧盒 + translate 居中同点位）。若未来给 open/closing 档
+   新增 transform 动画，必须同步扩此作用域或回到显式居中 */
 /* 展开档位无标题行（2026-12-17 用户反馈「左上角不需要一个标题，只要
    下面的内容垂直居中」）：任务卡展开期头行整行退场，卡片唯一内容 = 任务
    体（高度随内容收紧，上下内距对称 = 内容天然垂直居中）。作用域 is-live

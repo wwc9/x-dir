@@ -771,15 +771,22 @@ fn zip_trace(msg: std::fmt::Arguments<'_>) {
     }
 }
 
-/// 进度对账：worker/内联的原子字节计数 → JobProgress + 节流上报
+/// 进度对账：worker/内联的原子字节计数 → JobProgress + 节流上报。
+/// 上报口径钳在 <100%（2026-12-17 私测6 实测修复「100% 卡住」观感复发）：
+/// done 在最后一条目合并（纯内存操作）即到顶，而 BufWriter 4MB 冲刷、fsync
+/// 与 .tmp 改名还在跑，大包收尾段进度停在 100% 十几秒，与用户晨间反馈同观感。
+/// 任务终态由完成事件呈现（回执/收卡），管线在途时永不需要真 100%
 fn sync_progress<S: ProgressSink>(
     prog: &mut JobProgress,
     done: &std::sync::atomic::AtomicU64,
     em: &mut S,
 ) {
-    prog.done_bytes = done
+    let done = done
         .load(std::sync::atomic::Ordering::SeqCst)
         .min(prog.total_bytes);
+    // 钳到 ≤99%（前端百分比 round 显示口径）：done=total−1 的 99.99% 仍会
+    // round 成「100%」，必须留足一个百分位
+    prog.done_bytes = done.min(prog.total_bytes - prog.total_bytes / 100 - 1);
     em.progress(prog);
 }
 
