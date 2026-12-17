@@ -61,10 +61,11 @@ interface SettingsStore extends Settings {
   addFavorite(path: string, name?: string, group?: string): void;
   removeFavorite(path: string): void;
   /** 全局置顶（2026-12-08）：路径已在置顶清单则整批移除，否则整批追加
-   *  （尾部追加、上限 PINNED_CAP，路径小写去重）；落盘即时冲刷——Rust
-   *  list_dir 的置顶排序读 save_settings 时刷新的进程内缓存，防抖窗会让
-   *  置顶后的列表刷新拿到旧序 */
-  togglePinned(paths: string[]): void;
+   *  （尾部追加、上限 PINNED_CAP，路径小写去重）；落盘即时冲刷并返回
+   *  save_settings 回执——Rust list_dir 的置顶排序读 save_settings 返回前
+   *  刷新的进程内缓存，调用方等回执后再软刷新才能拿到新序（防抖窗内的
+   *  刷新或与冲刷并发的刷新都读到旧序，2026-12-17 时序修复） */
+  togglePinned(paths: string[]): Promise<void>;
   setTagged(path: string, color: Settings["colorTags"][string] | null): void;
   /** 暂存区：追加（去重 + 上限截断），返回实际新增数（0 = 全部重复或已满） */
   addShelf(paths: string[]): number;
@@ -919,7 +920,7 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
   },
 
   togglePinned(paths) {
-    if (!paths.length) return;
+    if (!paths.length) return Promise.resolve();
     const cur = get().pinnedFiles;
     const lowerSet = new Set(cur.map((p) => p.toLowerCase()));
     const allPinned = paths.every((p) => lowerSet.has(p.toLowerCase()));
@@ -933,9 +934,11 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       next = [...cur, ...add].slice(-PINNED_CAP);
     }
     get().update({ pinnedFiles: next });
-    // 即时冲刷（绕过 800ms 防抖）：Rust save_settings 刷新置顶缓存后，
-    // 调用方的列表刷新才能拿到置顶排序（时序契约见 ipc.ts pinnedFiles 注释）
-    void settlePendingSave();
+    // 即时冲刷（绕过 800ms 防抖）并返回回执：Rust save_settings 返回前刷新
+    // 置顶缓存，调用方等回执后再软刷新 = list_dir 必读到新序（时序契约见
+    // ipc.ts pinnedFiles 注释；2026-12-17 前冲刷不等待回执，两条 IPC 并发
+    // 时 list_dir 可能先到读到旧缓存）
+    return settlePendingSave();
   },
 
   setTagged(path, color) {

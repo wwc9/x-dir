@@ -616,7 +616,10 @@ export interface Settings {
   favGroups: string[];
   /** 全局置顶文件/文件夹（2026-12-08 用户需求）：绝对路径清单（尾部追加，
    *  上限 200）；列表按置顶优先排序——纯应用内虚拟排序，不改磁盘；
-   *  Rust 端 list_dir 读本字段排序（save_settings/导入/启动三处刷新缓存） */
+   *  Rust 端 list_dir 读本字段排序（save_settings/导入/启动三处刷新缓存）。
+   *  时序契约（2026-12-17）：改动方（置顶/重排）必须经 settlePendingSave
+   *  冲刷落盘并等 save_settings 回执后再触发列表软刷新——Rust 在
+   *  save_settings 返回前才刷新置顶缓存，不等待回执的并发 list_dir 读旧序 */
   pinnedFiles: string[];
   /** 布局方案条带开合（2026-12-08 用户需求「方案栏类似导航栏：顶栏按钮开合，
    *  默认开启；栏尾折叠钮同开关」）：false = 顶栏以下不渲染条带 */

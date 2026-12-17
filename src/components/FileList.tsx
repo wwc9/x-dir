@@ -90,7 +90,7 @@ import { usePanes } from "../stores/panes";
 import { pickStartIndex, usePreview } from "../stores/preview";
 import { composeTypeFilterQuery } from "../lib/searchStream";
 import { t } from "../lib/i18n";
-import { useSettings } from "../stores/settings";
+import { settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi, type MenuItem, type TypeAheadState } from "../stores/ui";
 import { matchRangeOf } from "../lib/typeAhead";
 import {
@@ -1727,9 +1727,12 @@ export function FileList({
       const next = movePinned(st.pinnedFiles, entry.path, t.path, t.before);
       if (next !== st.pinnedFiles) {
         st.update({ pinnedFiles: next });
-        // 软刷新：save_settings 即时冲刷（update 内 settle）→ Rust 缓存新序
-        // → 下一拍 list_dir 按位次重排（与 togglePinned 同一时序契约）
-        usePanes.getState().bumpRefresh(tabId);
+        // 即时冲刷并等 save_settings 回执后再软刷新（2026-12-17 用户反馈
+        // 「拖动排序后没有立即体现出来，还要刷新一次」）：update 只排 800ms
+        // 防抖落盘（update 内并无 settle），不冲刷 = 软刷新的 list_dir 必
+        // 读旧序缓存；save_settings 返回前刷新置顶缓存，回执后的 list_dir
+        // 必读到新序（与 pinFile 菜单同一契约）
+        settlePendingSave().then(() => usePanes.getState().bumpRefresh(tabId));
       }
     };
     const onUp = () => finish(true);
@@ -1974,8 +1977,9 @@ export function FileList({
         return { label: t("粘贴"), action: () => void doPaste() };
       case "pinFile": {
         // 全局置顶（2026-12-08）：多选整批置顶/取消；已置顶整批取消（标签随态）。
-        // 落盘即时冲刷（togglePinned 内 settlePendingSave）→ Rust 缓存随
-        // save_settings 刷新 → 其后的软刷新按置顶优先重排（时序契约见 ipc.ts）
+        // 落盘即时冲刷（togglePinned 返回 save_settings 回执）→ Rust 缓存随
+        // save_settings 刷新 → 回执后的软刷新按置顶优先重排（时序契约见 ipc.ts；
+        // 2026-12-17 前不等回执就刷新 = 两条 IPC 并发，list_dir 可能先到读旧序）
         if (isRecycleBin || isThisPc) return null;
         const st = useSettings.getState();
         const pinned = st.pinnedFiles.some((p) =>
@@ -1985,8 +1989,9 @@ export function FileList({
           label: pinned ? t("取消置顶") : t("置顶"),
           action: () => {
             const paths = selectedPaths();
-            st.togglePinned(paths.length ? paths : [entry0.path]);
-            usePanes.getState().bumpRefresh(tabId);
+            st
+              .togglePinned(paths.length ? paths : [entry0.path])
+              .then(() => usePanes.getState().bumpRefresh(tabId));
           },
         };
       }
