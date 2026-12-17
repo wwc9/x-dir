@@ -145,14 +145,16 @@ fn bench_zip_real_sources() {
     watch.store(true, Ordering::Relaxed);
     let ms = t.elapsed().as_secs_f64() * 1000.0;
     let (entries, total) = zip_len(&out);
+    let zip_sz = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
     println!(
-        "  x-dir run_zip        {:>10}  {:>12}  条目 {}  源字节 {}  失败 {}  进度事件 {}",
+        "  x-dir run_zip        {:>10}  {:>12}  条目 {}  源字节 {}  失败 {}  进度事件 {}  产物 {}",
         fmt_ms(ms),
         mb_s(total, ms),
         entries,
         total,
         failed.len(),
         events.load(Ordering::Relaxed),
+        humans(zip_sz),
     );
     std::fs::remove_file(&out).ok();
 
@@ -206,12 +208,14 @@ fn bench_zip_real_sources() {
         let r = run_7z(&exe, &args, &cancel, |_| {});
         let ms = t.elapsed().as_secs_f64() * 1000.0;
         let ok = matches!(r, Ok((SevenZipOutcome::Ok, _)));
+        let sz = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
         println!(
-            "  {:<20} {:>10}  {:>12}  ok={}",
+            "  {:<20} {:>10}  {:>12}  ok={}  产物 {}",
             label,
             fmt_ms(ms),
             mb_s(total, ms),
-            ok
+            ok,
+            humans(sz),
         );
         std::fs::remove_file(&out).ok();
     }

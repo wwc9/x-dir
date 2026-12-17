@@ -825,10 +825,11 @@ fn run_zip_parallel(
     let cv = Condvar::new();
     // head = 写线程正在处理的任务下标（前瞻窗口的基准点）
     let head: Mutex<usize> = Mutex::new(0);
-    // 前瞻窗口：worker 只许跑在 head 之前 lookahead 个任务以内（内存上限 =
-    // 窗口 × 队列阈值；head 任务永远在窗内 = 结构性无死锁——写线程要的产出
-    // 必然有人负责产出，且该产出不受任何等待阻塞）
-    let lookahead = workers * 2 + 4;
+    // 前瞻窗口：worker 只许跑在 head 之前 lookahead 个任务以内（worker 抢跑
+    // 积压上限 = 窗口 × 队列阈值 ≈ 1.1GiB——收尾纯合并段的最坏滞留量；head
+    // 任务永远在窗内 = 结构性无死锁——写线程要的产出必然有人负责产出。取
+    // w+4 而非更宽：producer 领先过多只拉长末段纯合并尾，对总时长无益）
+    let lookahead = workers + 4;
 
     std::thread::scope(|scope| {
         for _ in 0..workers {
