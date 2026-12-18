@@ -546,8 +546,7 @@ describe("快速预览", () => {
     expect(pvOpen).toHaveBeenCalledTimes(1);
     const spec = pvOpen.mock.calls[0][0];
     expect(spec.queue.map((e: FileEntry) => e.name)).toEqual(["a.txt", "b.txt"]);
-    expect(spec.index).toBe(1);
-    expect(spec.title).toBe("b.txt");
+    expect(spec.selected).toEqual(["C:\\b.txt"]);
     // 空选不开（防误删链口径不变，2026-11-27 定案）
     h.getSnapshot.mockReturnValue({ entries: [FILE_A], selected: [] });
     fire({ key: " " });
@@ -555,7 +554,7 @@ describe("快速预览", () => {
     covered.add("preview-toggle");
   });
 
-  it("preview-toggle：多选按空格各开一窗（上限 8，2026-12-18）", async () => {
+  it("preview-toggle：多选按空格填入预览界面（多窗格，2026-12-18）", () => {
     const mk = (n: string) => ({ ...FILE_A, name: n, path: `C:\\${n}` });
     h.getSnapshot.mockReturnValue({
       entries: [FILE_A, mk("b.txt"), mk("c.txt"), mk("d.txt")],
@@ -563,9 +562,12 @@ describe("快速预览", () => {
     });
     const pvOpen = api.pvOpen as unknown as Mock;
     expect(fire({ key: " " }).prevented).toBe(true);
-    await new Promise((r) => setTimeout(r, 0)); // 顺序建窗 async 循环，等微任务冲刷
-    expect(pvOpen).toHaveBeenCalledTimes(3);
-    expect(pvOpen.mock.calls.map((c) => (c[0] as { index: number }).index)).toEqual([0, 2, 3]);
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    expect((pvOpen.mock.calls[0][0] as { selected: string[] }).selected).toEqual([
+      "C:\\a.txt",
+      "C:\\c.txt",
+      "C:\\d.txt",
+    ]);
   });
 
   it("preview-cycle / preview-open-file / preview-close：预览开着时 ↑↓ 切换、Enter 打开、Esc 关闭", () => {
@@ -653,11 +655,11 @@ describe("快速预览", () => {
 
   it("openRouted：功能区「预览」同路由——window 档建独立窗；停靠路径开栏+置选不建窗", () => {
     const pvOpen = api.pvOpen as unknown as Mock;
-    // ① window 档（默认）：经 pv_open 建独立窗，浮层队列入不了
+    // ① window 档（默认）：经 pv_open 开预览界面（无选中信息回落 index 位单文件），浮层队列入不了
     const b = { ...FILE_A, name: "b.txt", path: "C:\\b.txt" };
     usePreview.getState().openRouted([FILE_A, b], 1);
     expect(pvOpen).toHaveBeenCalledTimes(1);
-    expect(pvOpen.mock.calls[0][0].index).toBe(1);
+    expect(pvOpen.mock.calls[0][0].selected).toEqual(["C:\\b.txt"]);
     expect(usePreview.getState().queue).toEqual([]);
     // ② 停靠路径（auto 有栏）：开活动窗格停靠栏 + 目标条目置选（栏随选中显示）
     useSettings.setState({ pvMode: "auto" });
@@ -703,7 +705,7 @@ describe("快速预览", () => {
   });
 
   it("Esc 逐关独立预览窗：windowCount>0 拦截阶梯调 pv_close_topmost；=0 落回原阶梯（2026-12-18）", () => {
-    const pvClose = api.pvCloseTopmost as unknown as Mock;
+    const pvClose = api.pvClose as unknown as Mock;
     // 无存活窗：本分支不命中，Esc 落回列表级阶梯（清递归搜索/过滤/选择，
     // 该阶梯恒 preventDefault），绝不调 pv_close_topmost
     expect(fire({ key: "Escape" }).prevented).toBe(true);

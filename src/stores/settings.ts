@@ -153,6 +153,7 @@ function toPlain(s: SettingsStore): Settings {  return {
     pvMode: s.pvMode,
     pvModeWindowMigrated: s.pvModeWindowMigrated,
     pvWindowGeom: s.pvWindowGeom,
+    pvWindowLayout: s.pvWindowLayout,
     navTreeWidth: s.navTreeWidth,
     navTreeVisible: s.navTreeVisible,
     navTreeExpanded: s.navTreeExpanded,
@@ -686,6 +687,11 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       ].every((n) => typeof n === "number" && Number.isFinite(n))
     )
       merged.pvWindowGeom = null;
+    // 预览界面布局形状（pv_save_layout 直写，2026-12-18 多窗格预览界面）：
+    // 树根 type 非法回落「未记录」（形状复原走空 2x2）
+    const layout = merged.pvWindowLayout as { type?: unknown } | null | undefined;
+    if (!layout || typeof layout !== "object" || (layout.type !== "pane" && layout.type !== "split"))
+      merged.pvWindowLayout = null;
     // 强调色预设（2026-11-25）：未知 id（手改档/旧版枚举漂移）回落默认
     if (
       typeof merged.accent !== "string" ||

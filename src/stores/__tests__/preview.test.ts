@@ -12,6 +12,13 @@ vi.mock("../../lib/ipc", async (importOriginal) => {
   return { ...actual, api: { ...actual.api, pvOpen } };
 });
 
+// pvBus 的 emitTo/emit 在 node 无 Tauri：替身只留调用记录
+const emitPvFill = vi.hoisted(() => vi.fn((..._a: unknown[]) => Promise.resolve()));
+vi.mock("../../lib/pvBus", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/pvBus")>();
+  return { ...actual, emitPvFill };
+});
+
 // useSettings 为真 store，但 load 触 Tauri：测试只 setState 所需切片
 import { useSettings } from "../settings";
 
@@ -109,34 +116,37 @@ describe("pickStartIndex（Space 唤起起始下标）", () => {
   });
 });
 
-describe("openRouted 路由（2026-12-18 三档：window 默认 / pane / auto）", () => {
+describe("openRouted 路由（2026-12-18 多窗格预览界面：window 默认 / pane / auto）", () => {
   beforeEach(() => {
     pvOpen.mockClear();
+    emitPvFill.mockClear();
+    (pvOpen as unknown as { mockResolvedValue: (v: string) => void }).mockResolvedValue("open");
     usePreview.setState({ queue: [], index: 0, windowCount: 0 });
     useSettings.setState({ pvMode: "window", pvWindowGeom: null });
   });
 
-  it("window 档：经 api.pvOpen 建独立窗（几何档透传 + 标题 = 文件名），浮层不入队", () => {
+  it("window 档单选：pvOpen 单例建窗（载荷 queue+selected+几何档透传），浮层不入队", async () => {
     useSettings.setState({ pvWindowGeom: { x: 10, y: 20, w: 880, h: 560 } });
     usePreview.getState().openRouted(FILES, 2);
+    await new Promise((r) => setTimeout(r, 0));
     expect(pvOpen).toHaveBeenCalledTimes(1);
     expect(pvOpen.mock.calls[0][0]).toMatchObject({
-      index: 2,
-      title: "c.docx",
+      selected: [FILES[2].path],
       geometry: { x: 10, y: 20, w: 880, h: 560 },
     });
-    // 浮层队列不入：pv-* 窗是独立 WebView 自持快照，主窗 store 不持有
+    expect((pvOpen.mock.calls[0][0] as { queue: unknown[] }).queue).toHaveLength(4);
+    // 新建路径载荷走 pv_take_init：主窗不补发 pv-fill
+    expect(emitPvFill).not.toHaveBeenCalled();
+    // 浮层队列不入：预览界面是独立 WebView 自持快照，主窗 store 不持有
     expect(usePreview.getState().queue).toEqual([]);
   });
 
-  it("window 档无几何档：geometry = null（Rust 880×560 居中兜底）；index 负数 wrap 末项", () => {
-    usePreview.getState().openRouted(FILES, -1);
-    const spec = pvOpen.mock.calls[0][0] as {
-      geometry: unknown;
-      index: number;
-    };
-    expect(spec.geometry).toBeNull();
-    expect(spec.index).toBe(3);
+  it("已开窗聚焦（pvOpen 返回 focused）：主窗补发 pv-fill", async () => {
+    (pvOpen as unknown as { mockResolvedValue: (v: string) => void }).mockResolvedValue("focused");
+    usePreview.getState().openRouted(FILES, 1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(emitPvFill).toHaveBeenCalledTimes(1);
+    expect(emitPvFill.mock.calls[0][1]).toEqual([FILES[1].path]);
   });
 
   it("setWindowCount 去重落库（同值不触发 set）", () => {
@@ -149,48 +159,52 @@ describe("openRouted 路由（2026-12-18 三档：window 默认 / pane / auto）
   });
 });
 
-describe("openRouted 多选各开一窗（2026-12-18，上限 PV_MAX_WINDOWS=8）", () => {
+describe("openRouted 多选填充（2026-12-18 多窗格预览界面，上限 PV_MAX_PANES=9）", () => {
   beforeEach(() => {
     pvOpen.mockClear();
+    emitPvFill.mockClear();
     usePreview.setState({ queue: [], index: 0, windowCount: 0 });
     useSettings.setState({ pvMode: "window", pvWindowGeom: null });
   });
 
-  it("3 个选中 → pvOpen 3 次，index 各对准自己的文件（队列序）", async () => {
+  it("3 个选中 → pvOpen 1 次，selected = 3 路径（队列序）", async () => {
     usePreview
       .getState()
-      .openRouted(FILES, 0, ["C:\\dir\\a.png", "C:\\dir\\c.docx", "C:\\dir\\d.mp4"]);
-    await new Promise((r) => setTimeout(r, 0)); // 顺序建窗走 async 循环，等微任务冲刷
-    expect(pvOpen).toHaveBeenCalledTimes(3);
-    expect(pvOpen.mock.calls.map((c) => (c[0] as { index: number }).index)).toEqual([0, 2, 3]);
-    expect((pvOpen.mock.calls[0][0] as { title: string }).title).toBe("a.png");
-    expect((pvOpen.mock.calls[2][0] as { title: string }).title).toBe("d.mp4");
+      .openRouted(FILES, 0, [FILES[0].path, FILES[2].path, FILES[3].path]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    expect((pvOpen.mock.calls[0][0] as { selected: string[] }).selected).toEqual([
+      FILES[0].path,
+      FILES[2].path,
+      FILES[3].path,
+    ]);
   });
 
   it("选中含不在队列里的路径：只开命中的", async () => {
     usePreview
       .getState()
-      .openRouted(FILES, 0, ["C:\\dir\\b.txt", "C:\\other\\ghost.bin"]);
+      .openRouted(FILES, 0, [FILES[1].path, "C:/other/ghost.bin"]);
     await new Promise((r) => setTimeout(r, 0));
     expect(pvOpen).toHaveBeenCalledTimes(1);
-    expect((pvOpen.mock.calls[0][0] as { title: string }).title).toBe("b.txt");
+    expect((pvOpen.mock.calls[0][0] as { selected: string[] }).selected).toEqual([FILES[1].path]);
   });
 
-  it("选中 12 个超上限：仅打开队列序前 8 个", async () => {
+  it("选中 12 个超上限：仅取队列序前 9 个", async () => {
     const many = Array.from({ length: 12 }, (_, i) => fe(`f${i}.txt`));
     usePreview.getState().openRouted(many, 0, many.map((f) => f.path));
     await new Promise((r) => setTimeout(r, 0));
-    expect(pvOpen).toHaveBeenCalledTimes(8);
-    expect(pvOpen.mock.calls.map((c) => (c[0] as { index: number }).index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    expect((pvOpen.mock.calls[0][0] as { selected: string[] }).selected).toHaveLength(9);
   });
 
-  it("单选/无 selectedPaths：单窗行为不变", async () => {
+  it("单选/无 selectedPaths：单文件行为不变", async () => {
     usePreview.getState().openRouted(FILES, 2);
     await new Promise((r) => setTimeout(r, 0));
     expect(pvOpen).toHaveBeenCalledTimes(1);
-    usePreview.getState().openRouted(FILES, 1, ["C:\\dir\\b.txt"]);
+    expect((pvOpen.mock.calls[0][0] as { selected: string[] }).selected).toEqual([FILES[2].path]);
+    usePreview.getState().openRouted(FILES, 1, [FILES[1].path]);
     await new Promise((r) => setTimeout(r, 0));
     expect(pvOpen).toHaveBeenCalledTimes(2);
-    expect((pvOpen.mock.calls[1][0] as { index: number }).index).toBe(1);
+    expect((pvOpen.mock.calls[1][0] as { selected: string[] }).selected).toEqual([FILES[1].path]);
   });
 });

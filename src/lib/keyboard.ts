@@ -293,14 +293,12 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
       return;
     }
   } else if (k === "Escape" && pv.windowCount > 0) {
-    // 主窗 Esc 逐关独立预览窗（2026-12-18 用户需求「按下 esc 可以逐个关闭
-    // 预览窗口」）：创建序 LIFO 关最新存活窗（Rust pv_close_topmost），连续
-    // 按 Esc 逆开窗顺序逐个收掉；windowCount = "pv-changed" 事件维护的存活
-    // 数（异步最终一致，偏差至多一次 Esc 归属：空探测或落回原阶梯）。计数
-    // 为 0 时本分支不命中，Esc 原阶梯（交换取消→放大还原→搜索→过滤→清选择）
-    // 完整保留。预览窗内 Esc 由 PvWindowApp 本地处理（先收查找再关自己）
+    // 主窗 Esc 一铳关全（2026-12-18 用户定案「Esc 关掉整个预览界面」）：
+    // 存活窗数（单例窗模型下恒 0/1）由 "pv-changed" 事件维护，>0 时调
+    // pv_close 关预览界面整窗（窗格与文件一并收）；=0 时分支不命中、Esc 原
+    // 阶梯（交换取消→放大还原→搜索→过滤→清选择）完整保留
     e.preventDefault();
-    void api.pvCloseTopmost().catch(() => undefined);
+    void api.pvClose().catch(() => undefined);
     return;
   } else if (k === " " && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
     // 预览路由（2026-12-18 用户定案「改造为独立窗口」删全局共享档，三档

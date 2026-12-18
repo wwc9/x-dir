@@ -111,6 +111,25 @@ export function mkSplit(dir: SplitDir, children: LayoutNode[]): SplitNode {
   };
 }
 
+export const PRESET_LIST: { id: Preset; label: string; tip: string }[] = [
+  { id: "1x1", label: "单格", tip: "单窗格" },
+  { id: "1x2", label: "左右两栏 1×2", tip: "左右两栏" },
+  { id: "2x1", label: "上下两行 2×1", tip: "上下两行" },
+  { id: "1x3", label: "三栏 1×3", tip: "三栏" },
+  { id: "3x1", label: "三行 3×1", tip: "三行" },
+  { id: "2x2", label: "四宫格 2×2", tip: "四宫格" },
+  { id: "2x3", label: "六宫格·竖 2×3", tip: "两行三列" },
+  { id: "3x2", label: "六宫格·横 3×2", tip: "三行两列" },
+  { id: "3x3", label: "九宫格 3×3", tip: "九宫格" },
+  { id: "1|2", label: "左侧栏 + 右上下", tip: "左侧栏，右侧上下两格" },
+  { id: "2|1", label: "右侧栏 + 左上下", tip: "右侧栏，左侧上下两格" },
+  { id: "1+2", label: "顶栏 + 下左右", tip: "顶栏，下方左右两格" },
+  { id: "2+1", label: "底栏 + 上左右", tip: "底栏，上方左右两格" },
+  { id: "1+3", label: "顶栏 + 双侧栏", tip: "顶栏，下方三栏" },
+  { id: "bento-t", label: "便当·上二下一", tip: "上两格 + 下整行（均分）" },
+  { id: "bento-l", label: "便当·左一右二", tip: "左整列 + 右两格（均分）" },
+];
+
 export function dfsPanes(node: LayoutNode): PaneNode[] {
   return node.type === "pane" ? [node] : node.children.flatMap(dfsPanes);
 }

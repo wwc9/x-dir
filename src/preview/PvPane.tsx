@@ -1,0 +1,409 @@
+// 预览界面窗格（2026-12-18 多窗格预览界面）：每格独立顶栏（拖拽把手 +
+// 文件名/类型徽章 + 上一/下一个 + 旋转/换行/查找〔响应式收纳〕+ 关闭窗格）
+// + PreviewBody 渲染主体 + 底栏（meta / 队列序位）。拖拽交换 = 主窗
+// Pane.tsx 指针会话套路照抄（pointerdown 把手 → move ≥6px →
+// elementsFromPoint 命中 data-pane-id → up 交换），高亮类复用既有样式。
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, InputGroup } from "@blueprintjs/core";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  ClipboardCopy,
+  Copy,
+  FolderOpen,
+  GripHorizontal,
+  PanelRight,
+  RotateCw,
+  Search,
+  SquareArrowOutUpRight,
+  Trash2,
+  WrapText,
+  X,
+} from "lucide-react";
+
+import { dfsPanes, type PaneNode } from "../lib/layoutTree";
+import type { PreviewKind } from "../lib/previewKind";
+import type { FileEntry } from "../lib/ipc";
+import { api } from "../lib/ipc";
+import { DENSITY } from "../lib/tokens";
+import { PREVIEW_LABELS, previewKind } from "../lib/previewKind";
+import { SEARCHABLE_KINDS, type PreviewSearchCtl } from "../lib/previewSearch";
+import { emitPvAction } from "../lib/pvBus";
+import { recordRecentFile } from "../lib/recentFiles";
+import { fileIcon } from "../lib/fileIcons";
+import { t } from "../lib/i18n";
+import { entryOfPath, usePvGrid } from "./pvGridStore";
+import { AppIcon, ic } from "../components/AppIcon";
+import { codeLangOf } from "../components/preview/DocPreview";
+import {
+  needsPreviewLoad,
+  PreviewBody,
+  type PreviewMeta,
+} from "../components/preview/PreviewBody";
+
+function wrap(i: number, n: number): number {
+  return n <= 0 ? 0 : ((i % n) + n) % n;
+}
+
+function metaText(kind: PreviewKind | null, meta: PreviewMeta): string {
+  if (kind === null) return "";
+  if (needsPreviewLoad(kind) && meta.load.stage === "text") {
+    const d = meta.load.data;
+    const lines = d.content ? d.content.split("\n").length : 0;
+    return `${d.encoding} · ${t("{n} 行", { n: lines.toLocaleString() })}${d.truncated ? t(" · 已截断") : ""}`;
+  }
+  if (needsPreviewLoad(kind) && meta.load.stage === "office") {
+    return `${t("{n} 节", { n: meta.load.data.sections.length })}${meta.load.data.truncated ? t(" · 已截断") : ""}`;
+  }
+  if ((kind === "pdf" || kind === "officeBinary") && meta.pdfPages !== null)
+    return t("PDF · {n} 页", { n: meta.pdfPages });
+  if (kind === "archive" && meta.infoText) return meta.infoText;
+  if (kind === "folder" && meta.infoText) return t("文件夹 · {x}", { x: meta.infoText });
+  return t(PREVIEW_LABELS[kind]);
+}
+
+export function PvPane({ pane }: { pane: PaneNode }) {
+  const paneId = pane.id;
+  const path = pane.tabs[0].path;
+  const queue = usePvGrid((s) => s.queue);
+  const queueIndex = usePvGrid((s) => s.queueIndex);
+  const isActive = usePvGrid((s) => s.activePaneId) === paneId;
+  const dragFrom = usePvGrid((s) => s.paneDragFrom);
+  const dragOver = usePvGrid((s) => s.paneDragOver);
+  const single = usePvGrid((s) => dfsPanes(s.tree).length <= 1);
+  const entry: FileEntry | null = entryOfPath(queue, queueIndex, path);
+  const kind: PreviewKind | null = entry
+    ? entry.isDir
+      ? "folder"
+      : previewKind(entry.name)
+    : null;
+  const spec = entry ? fileIcon(entry.name, entry.isDir, false) : null;
+  const searchable = kind !== null && SEARCHABLE_KINDS.has(kind);
+
+  // ── 窗格级 UI 状态（旋转/换行/查找，换文件复位——与散窗旧口径一致）──
+  const [rotateTick, setRotateTick] = useState(0);
+  const [textWrap, setTextWrap] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [term, setTerm] = useState("");
+  const [matchActive, setMatchActive] = useState(0);
+  const [matchTotal, setMatchTotal] = useState(0);
+  const [meta, setMeta] = useState<PreviewMeta>({
+    load: { stage: "loading" },
+    pdfPages: null,
+    infoText: null,
+  });
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setRotateTick(0);
+    setTextWrap(!(entry && !entry.isDir && codeLangOf(entry.name)));
+    setSearchOpen(false);
+    setTerm("");
+    setMatchActive(0);
+    setMatchTotal(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
+
+  useEffect(() => {
+    if (searchOpen) requestAnimationFrame(() => searchRef.current?.focus());
+  }, [searchOpen]);
+
+  const searchCtl: PreviewSearchCtl | undefined = useMemo(
+    () =>
+      searchable && searchOpen
+        ? { term, active: matchActive, onTotal: (n) => setMatchTotal(n) }
+        : undefined,
+    [searchable, searchOpen, term, matchActive],
+  );
+
+  const stepMatch = (dir: 1 | -1) =>
+    setMatchActive((a) => (matchTotal > 0 ? (a + dir + matchTotal) % matchTotal : 0));
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setTerm("");
+    setMatchActive(0);
+    setMatchTotal(0);
+  };
+
+  function openDefault(en: FileEntry) {
+    recordRecentFile(en.path);
+    void api.openItem(en.path).catch(() => undefined);
+  }
+
+  function askDelete(en: FileEntry) {
+    // 删除经 pvBus 走主窗任务引擎（带进度/撤销回执）；完成后清空本格
+    emitPvAction({ type: "delete", paths: [en.path] });
+    usePvGrid.getState().clearPane(paneId);
+  }
+
+  // ── 指针拖拽交换会话（Pane.tsx L782 套路照抄，store 换 usePvGrid）──
+  const dragRef = useRef<{ paneId: string; x: number; y: number; moved: boolean } | null>(null);
+  useEffect(() => {
+    const onMove = (ev: PointerEvent) => {
+      const ss = dragRef.current;
+      if (!ss) return;
+      if (!ss.moved && Math.hypot(ev.clientX - ss.x, ev.clientY - ss.y) < 6) return;
+      if (!ss.moved) {
+        ss.moved = true;
+        usePvGrid.getState().setPaneDrag(ss.paneId);
+      }
+      const hit = document
+        .elementsFromPoint(ev.clientX, ev.clientY)
+        .find((el) => el instanceof HTMLElement && el.dataset.paneId !== undefined) as
+        | HTMLElement
+        | undefined;
+      const target = hit?.dataset.paneId ?? null;
+      const over = target && target !== ss.paneId ? target : null;
+      if (usePvGrid.getState().paneDragOver !== over) {
+        usePvGrid.getState().setPaneDrag(ss.paneId, over);
+      }
+    };
+    const finish = (commit: boolean) => {
+      const ss = dragRef.current;
+      dragRef.current = null;
+      if (!ss?.moved) return;
+      const over = usePvGrid.getState().paneDragOver;
+      usePvGrid.getState().setPaneDrag(null);
+      if (commit && over && over !== ss.paneId) {
+        usePvGrid.getState().swap(ss.paneId, over);
+      }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+  }, []);
+  const beginDrag = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button, input")) return;
+    dragRef.current = { paneId, x: e.clientX, y: e.clientY, moved: false };
+  };
+
+  const cls = [
+    "np-pvpane",
+    isActive ? "is-active" : "",
+    dragFrom === paneId ? "np-pane-dragging" : "",
+    dragOver === paneId ? "np-pane-drag-over" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div
+      className={cls}
+      data-pane-id={paneId}
+      onMouseDown={() => {
+        if (!isActive) usePvGrid.getState().setActive(paneId);
+      }}
+    >
+      <header className="np-pvpane-head" onPointerDown={beginDrag}>
+        <span className="np-pvpane-grip" data-tip={t("拖动交换位置")}>
+          <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />
+        </span>
+        {entry && spec ? (
+          <>
+            <AppIcon icon={spec.icon} size={DENSITY.iconSm} colorVar={spec.colorVar} />
+            <span className="np-pvpane-name np-ellipsis">{entry.name}</span>
+            <span className="np-pvpane-kind np-pvw-sec">{kind !== null ? t(PREVIEW_LABELS[kind]) : ""}</span>
+          </>
+        ) : (
+          <span className="np-pvpane-name np-ellipsis">{t("空窗格")}</span>
+        )}
+        <span className="np-pvpane-spacer" />
+        <Button
+          minimal
+          size="small"
+          className="np-pvw-prev"
+          icon={ic(ChevronLeft)}
+          data-tip={t("上一个")} data-kbd="↑"
+          disabled={!entry || queue.length <= 1}
+          onClick={() => usePvGrid.getState().cycle(paneId, -1)}
+        />
+        <Button
+          minimal
+          size="small"
+          className="np-pvw-next"
+          icon={ic(ChevronRight)}
+          data-tip={t("下一个")} data-kbd="↓"
+          disabled={!entry || queue.length <= 1}
+          onClick={() => usePvGrid.getState().cycle(paneId, 1)}
+        />
+        {entry && kind !== null && (kind === "image" || kind === "pdf") && (
+          <Button
+            minimal
+            size="small"
+            className="np-pvw-sec"
+            icon={ic(RotateCw)}
+            data-tip={t("顺时针旋转 90°")}
+            onClick={() => setRotateTick((t) => t + 1)}
+          />
+        )}
+        {entry && kind === "text" && (
+          <Button
+            minimal
+            size="small"
+            className="np-pvw-sec"
+            icon={ic(WrapText)}
+            active={!textWrap}
+            data-tip={textWrap ? t("自动换行：开（点击改为不换行 + 行号）") : t("自动换行：关（点击改为换行 + 行号）")}
+            onClick={() => setTextWrap((w) => !w)}
+          />
+        )}
+        {entry && searchable &&
+          (searchOpen ? (
+            <div className="np-pv-searchbar np-pvw-sec">
+              <InputGroup
+                small
+                leftElement={ic(Search)}
+                placeholder={t("查找…")}
+                value={term}
+                inputRef={searchRef}
+                onChange={(e) => {
+                  setTerm(e.target.value);
+                  setMatchActive(0);
+                }}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") {
+                    stepMatch(e.shiftKey ? -1 : 1);
+                    e.preventDefault();
+                  } else if (e.key === "Escape") {
+                    closeSearch();
+                  }
+                }}
+              />
+              <span className="np-pv-search-count">
+                {term ? `${matchTotal ? Math.min(matchActive + 1, matchTotal) : 0} / ${matchTotal}` : ""}
+              </span>
+              <Button
+                minimal
+                size="small"
+                icon={ic(ChevronUp)}
+                data-tip={t("上一个命中")} data-kbd="Shift+Enter"
+                disabled={!matchTotal}
+                onClick={() => stepMatch(-1)}
+              />
+              <Button
+                minimal
+                size="small"
+                icon={ic(ChevronDown)}
+                data-tip={t("下一个命中")} data-kbd="Enter"
+                disabled={!matchTotal}
+                onClick={() => stepMatch(1)}
+              />
+              <Button
+                minimal
+                size="small"
+                icon={ic(X)}
+                data-tip={t("关闭查找")} data-kbd="Esc"
+                onClick={closeSearch}
+              />
+            </div>
+          ) : (
+            <Button
+              minimal
+              size="small"
+              className="np-pvw-sec"
+              icon={ic(Search)}
+              data-tip={t("预览内查找")} data-kbd="Ctrl+F"
+              onClick={() => setSearchOpen(true)}
+            />
+          ))}
+        {entry && (
+          <>
+            <Button
+              minimal
+              size="small"
+              className="np-pvw-sec"
+              icon={ic(Copy)}
+              data-tip={t("复制完整路径")}
+              onClick={() => navigator.clipboard.writeText(entry.path).catch(() => undefined)}
+            />
+            <Button
+              minimal
+              size="small"
+              className="np-pvw-sec"
+              icon={ic(ClipboardCopy)}
+              data-tip={t("复制文件（可在窗格中粘贴）")} data-kbd="Ctrl+C"
+              onClick={() => emitPvAction({ type: "copyFile", paths: [entry.path] })}
+            />
+            <Button
+              minimal
+              size="small"
+              className="np-pvw-sec np-pvw-danger"
+              icon={ic(Trash2)}
+              data-tip={t("删除到回收站")} data-kbd="Delete"
+              onClick={() => askDelete(entry)}
+            />
+            <Button
+              minimal
+              size="small"
+              className="np-pvw-sec"
+              icon={ic(SquareArrowOutUpRight)}
+              data-tip={t("用默认程序打开")} data-kbd="Enter"
+              onClick={() => openDefault(entry)}
+            />
+            <Button
+              minimal
+              size="small"
+              className="np-pvw-sec"
+              icon={ic(FolderOpen)}
+              data-tip={t("打开所在文件夹")}
+              onClick={() => emitPvAction({ type: "reveal", entry })}
+            />
+            <Button
+              minimal
+              size="small"
+              className="np-pvw-sec np-pvw-pin"
+              icon={ic(PanelRight)}
+              data-tip={t("固定到窗格右侧")}
+              onClick={() => emitPvAction({ type: "pinPane", entry })}
+            />
+          </>
+        )}
+        <Button
+          minimal
+          size="small"
+          icon={ic(X)}
+          data-tip={t("关闭窗格")}
+          disabled={single}
+          onClick={() => usePvGrid.getState().closePane(paneId)}
+        />
+      </header>
+      {entry ? (
+        <PreviewBody
+          entry={entry}
+          rotateSignal={rotateTick}
+          onOpen={openDefault}
+          onReveal={(en) => emitPvAction({ type: "reveal", entry: en })}
+          onMeta={setMeta}
+          search={searchCtl}
+          textWrap={textWrap}
+        />
+      ) : (
+        <div className="np-pvpane-empty">
+          <AppIcon icon={GripHorizontal} size={32} />
+          <div>{t("空窗格")}</div>
+          <div className="np-pvpane-empty-hint">{t("多选文件按空格即可填入")}</div>
+        </div>
+      )}
+      <footer className="np-pvpane-foot">
+        <span className="np-ellipsis">{metaText(kind, meta)}</span>
+        <span className="np-pvpane-foot-spacer" />
+        <span className="np-ellipsis">
+          {entry && queue.length > 1
+            ? `${wrap(queueIndex[path] ?? 0, queue.length) + 1} / ${queue.length}`
+            : ""}
+        </span>
+      </footer>
+    </div>
+  );
+}

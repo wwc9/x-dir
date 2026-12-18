@@ -10,6 +10,7 @@ import {
 } from "@blueprintjs/core";
 
 import { api, THIS_PC } from "../lib/ipc";
+import { PRESET_LIST } from "../lib/layoutTree";
 import {
   CalendarDays,
   Camera,
@@ -45,7 +46,7 @@ import { AppIcon, GiteeIcon, GithubIcon, ic } from "./AppIcon";
 import { AboutBadge } from "./AboutDialog";
 import { BrandLogo } from "./BrandLogo";
 import { IslandPill } from "./IslandPill";
-import { PresetPicker, PRESET_LIST } from "./Sidebar";
+import { PresetPicker } from "./Sidebar";
 import { Seg } from "./ImgDialogs";
 import { DENSITY } from "../lib/tokens";
 import { openUrl } from "@tauri-apps/plugin-opener";

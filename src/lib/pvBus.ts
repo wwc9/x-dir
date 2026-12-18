@@ -4,7 +4,7 @@
 // 栏——经 "pv-action" 广播事件路由到主窗执行；预览窗本地只处理纯内容动作
 // （默认程序打开/复制路径/旋转/查找）。本模块 = 动作类型 + 两端接线单源。
 
-import { emit, listen } from "@tauri-apps/api/event";
+import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type { FileEntry } from "./ipc";
@@ -28,6 +28,12 @@ export type PvAction =
 
 export function emitPvAction(action: PvAction): void {
   void emit("pv-action", action).catch(() => undefined);
+}
+
+/** 主窗 → 预览界面窗补填（已开窗场景；首开载荷走 pv_take_init 不经此）。
+ *  emitTo 定点 pv-main（barTip.ts 跨窗定点先例） */
+export async function emitPvFill(queue: FileEntry[], selected: string[]): Promise<void> {
+  await emitTo("pv-main", "pv-fill", { queue, selected }).catch(() => undefined);
 }
 
 /** 主窗接线（App.tsx 启动 effect 调用一次）：返回反注册函数 */

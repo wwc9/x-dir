@@ -6755,12 +6755,14 @@ html.nofx-anim .np-row {
   min-height: 0;
 }
 
-/* ═══ 快速预览独立窗口（pv-* / preview.html，2026-12-18 独立窗口模式复活，
-   不区分窗格可多开，窗口可拖动/缩放/置顶，Esc 逐个关闭；2026-12-12 曾建成
-   同日撤除）：独立 OS 小窗自绘窗壳（§4.7④ 独立 WebView 窗，不经主窗 zoom
-   恒比体系）——标题栏 data-tauri-drag-region 拖动 + 八向边缘热区
-   startResizeDragging 缩放；面板语言与浮层 .np-pv 同源（surface 卡 +
-   hairline 分段），badge/searchbar/jumpslot/pos 直接复用浮层通用类 ═══ */
+/* ═══ 多窗格预览界面（pv-main / preview.html，2026-12-18 用户需求「预览
+   做成像主界面一样的多窗格模式：预设布局快速切换、窗格拖动交换，所有预览
+   窗格在一个独立预览界面里，默认出现在主界面中间」；散开的逐文件多窗模型
+   同日归档）：独立 OS 窗自绘窗壳（§4.7④ 独立 WebView 窗，不经主窗 zoom
+   恒比体系）——界面顶栏 data-tauri-drag-region 拖动 + 八向边缘热区
+   startResizeDragging 缩放；内容区 = 布局树网格（react-resizable-panels，
+   主窗 LayoutView 同款 API 口径）；每窗格独立顶栏（把手 + 文件名/徽章 +
+   窗格级按钮 + 关闭窗格）。面板语言与浮层 .np-pv 同源 ═══ */
 /* 窗体根：全高列布局（body 类仅 pv 窗挂载，不影响主窗） */
 body.np-pvw-body,
 body.np-pvw-body #root {
@@ -6775,11 +6777,8 @@ body.np-pvw-body {
   display: flex;
   flex-direction: column;
   background: var(--np-surface);
-  /* 容器查询锚点：标题栏按钮按窗宽分档收纳（2026-12-18 截图验证发现窄窗
-     13 钮溢出——文件名被挤到 0 宽、置顶/关闭钮被裁出窗外） */
-  container-type: inline-size;
 }
-/* 标题栏 = 系统拖动区（data-tauri-drag-region 属性驱动），禁选中文本 */
+/* 界面顶栏 = 系统拖动区（data-tauri-drag-region），禁选中文本 */
 .np-pvw-head {
   display: flex;
   align-items: center;
@@ -6789,61 +6788,157 @@ body.np-pvw-body {
   flex: none;
   user-select: none;
 }
-.np-pvw-name {
+.np-pvw-title {
   font-size: var(--np-font-ui);
   font-weight: 600;
-  /* 文件名保底宽度：按钮分档收纳后仍不足时保留 64px 起步 + 省略号，不再
-     被压缩到 0 宽整段消失 */
-  flex: 0 1 auto;
-  min-width: 64px;
-}
-/* 窄窗收纳分档（容器查询，锚点 .np-pvw）：≤619px 收起全部次级钮（旋转/
-   换行/查找条/复制路径/复制文件/删除/打开/定位/固定到窗格），保留 上下
-   切换/置顶/关闭；≤399px 再收上下切换。命名类 np-pvw-sec/np-pvw-prev/
-   np-pvw-next 在 PvWindowApp 标题栏按钮上成对标注 */
-@container (max-width: 619px) {
-  .np-pvw-head .np-pvw-sec {
-    display: none;
-  }
-}
-@container (max-width: 399px) {
-  .np-pvw-head .np-pvw-prev,
-  .np-pvw-head .np-pvw-next {
-    display: none;
-  }
 }
 .np-pvw-head-spacer {
   flex: 1;
 }
-/* 删除钮 hover 危险色 / 固定到窗格右侧钮强调色（同浮层 .np-pv-head 口径） */
-.np-pvw-head .np-pvw-danger:hover {
-  color: var(--np-danger);
+/* 布局预设 picker（PopoverNext 内容面：4 列描线缩略格） */
+.np-pvw-picker {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 10px;
 }
-.np-pvw-head .np-pvw-pin {
+.np-pvw-preset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 40px;
+  border: 1px solid var(--np-hairline);
+  border-radius: 6px;
+  background: var(--np-surface-2, transparent);
+  color: var(--np-muted);
+  cursor: pointer;
+}
+.np-pvw-preset:hover {
   color: var(--np-accent);
+  border-color: var(--np-accent);
 }
-/* 置顶钮（2026-12-18 增强：每窗独立 always-on-top 开关，不记忆）：常态
-   muted 同邻钮；开启态强调色描边轻底，一眼可辨「本窗悬浮在所有窗口之上」 */
+/* 置顶钮：常态 muted 同邻钮；开启态强调色 */
 .np-pvw-head .np-pvw-aot {
   color: var(--np-muted);
 }
 .np-pvw-head .np-pvw-aot-on {
   color: var(--np-accent);
 }
+/* 内容区网格容器（分割线/面板尺寸由 react-resizable-panels 接管） */
+.np-pvw-body-grid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.np-pvw-body-grid > * {
+  flex: 1;
+}
 
-.np-pvw-foot {
+/* ── 预览窗格（PvPane）：容器查询锚点——窗格可随布局分格缩到很窄，顶栏
+   按钮分档收纳（≤519px 收次级钮，≤339px 再收上一/下一；恒留关闭窗格 +
+   置顶/关闭在界面顶栏兜底），文件名保底 64px 不再整段消失 ── */
+.np-pvpane {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--np-surface);
+  overflow: hidden;
+}
+.np-pvpane.is-active .np-pvpane-head {
+  box-shadow: inset 0 2px 0 var(--np-accent);
+}
+.np-pvpane-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--np-hairline);
+  flex: none;
+  user-select: none;
+}
+.np-pvpane-grip {
+  display: inline-flex;
+  color: var(--np-muted);
+  cursor: grab;
+}
+.np-pvpane-name {
+  font-size: var(--np-font-ui);
+  font-weight: 600;
+  flex: 0 1 auto;
+  min-width: 56px;
+}
+.np-pvpane-kind {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  background: color-mix(in srgb, var(--np-fg) 7%, transparent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  flex: none;
+}
+.np-pvpane-spacer {
+  flex: 1;
+}
+.np-pvpane-head .np-pvw-danger:hover {
+  color: var(--np-danger);
+}
+.np-pvpane-head .np-pvw-pin {
+  color: var(--np-accent);
+}
+/* 窗格收纳分档（容器查询，锚点 .np-pvpane）：≤519px 收次级钮（旋转/换行/
+   查找条/复制路径/复制文件/删除/打开/定位/固定到窗格，标 np-pvw-sec），
+   ≤339px 再收 上一/下一（np-pvw-prev/next） */
+@container (max-width: 519px) {
+  .np-pvpane-head .np-pvw-sec {
+    display: none;
+  }
+}
+@container (max-width: 339px) {
+  .np-pvpane-head .np-pvw-prev,
+  .np-pvpane-head .np-pvw-next {
+    display: none;
+  }
+}
+/* 窗格主体/底栏 */
+.np-pvpane > .np-pv-body,
+.np-pvpane .np-pv-body {
+  flex: 1;
+  min-height: 0;
+}
+.np-pvpane-foot {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px;
+  padding: 3px 10px;
   border-top: 1px solid var(--np-hairline);
   font-size: var(--np-font-sm);
   color: var(--np-muted);
   flex: none;
+  min-width: 0;
 }
-.np-pvw-foot-spacer {
+.np-pvpane-foot-spacer {
   flex: 1;
 }
+/* 空窗格态 */
+.np-pvpane-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--np-muted);
+}
+.np-pvpane-empty-hint {
+  font-size: var(--np-font-sm);
+}
+/* 拖拽交换高亮（类名复用主窗 .np-pane-dragging/.np-pane-drag-over/
+   .np-drop-badge 既有样式——index.css 预览窗整份加载） */
+
 /* 八向边缘缩放热区（decorations(false) 无系统缩放框）：中缘 6px / 角 14px
    双向抓取，z 浮于内容之上；光标随方向 */
 .np-pvw-rz {
@@ -6903,27 +6998,6 @@ body.np-pvw-body {
 .np-pvw-rz-southwest {
   bottom: 0;
   left: 0;
-}
-/* 窗内删除确认（浮层路径走主窗 confirmDialog；独立窗持不到 DialogHost，
-   同口径窗内自绘小卡） */
-.np-pvw-confirm {
-  width: 360px;
-}
-.np-pvw-confirm-title {
-  font-size: var(--np-font-ui);
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-.np-pvw-confirm-msg {
-  font-size: var(--np-font-ui);
-  color: var(--np-muted);
-}
-.np-pvw-confirm-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 10px 14px 14px;
-  border-top: 1px solid var(--np-hairline);
 }
 
 /* ── 主窗预览窗计数胶囊（2026-12-18 优化建议批「进程代价可感知 + 一键排列」）：

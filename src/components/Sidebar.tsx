@@ -17,7 +17,14 @@ import {
 } from "lucide-react";
 
 import { api, THIS_PC } from "../lib/ipc";
-import { applyPreset, mkPane, treeDividers, type LayoutNode, type Preset } from "../lib/layoutTree";
+import {
+  applyPreset,
+  mkPane,
+  PRESET_LIST,
+  treeDividers,
+  type LayoutNode,
+  type Preset,
+} from "../lib/layoutTree";
 import { favMoveBlock, favMoveGroup, favRangeSelect } from "../lib/favorites";
 import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import { rectsIntersect } from "../lib/hitTest";
@@ -84,24 +91,6 @@ export function MiniTreeSvg({ node, size }: { node: LayoutNode; size: number }) 
 
 /** 布局预设（顺序与图示一致）：应用 = 以当前窗格路径按预设重建分割树。
  *  导出供顶栏「更多」菜单的布局预设子菜单复用同一清单 */
-export const PRESET_LIST: { id: Preset; label: string; tip: string }[] = [
-  { id: "1x1", label: "单格", tip: "单窗格" },
-  { id: "1x2", label: "左右两栏 1×2", tip: "左右两栏" },
-  { id: "2x1", label: "上下两行 2×1", tip: "上下两行" },
-  { id: "1x3", label: "三栏 1×3", tip: "三栏" },
-  { id: "3x1", label: "三行 3×1", tip: "三行" },
-  { id: "2x2", label: "四宫格 2×2", tip: "四宫格" },
-  { id: "2x3", label: "六宫格·竖 2×3", tip: "两行三列" },
-  { id: "3x2", label: "六宫格·横 3×2", tip: "三行两列" },
-  { id: "3x3", label: "九宫格 3×3", tip: "九宫格" },
-  { id: "1|2", label: "左侧栏 + 右上下", tip: "左侧栏，右侧上下两格" },
-  { id: "2|1", label: "右侧栏 + 左上下", tip: "右侧栏，左侧上下两格" },
-  { id: "1+2", label: "顶栏 + 下左右", tip: "顶栏，下方左右两格" },
-  { id: "2+1", label: "底栏 + 上左右", tip: "底栏，上方左右两格" },
-  { id: "1+3", label: "顶栏 + 双侧栏", tip: "顶栏，下方三栏" },
-  { id: "bento-t", label: "便当·上二下一", tip: "上两格 + 下整行（均分）" },
-  { id: "bento-l", label: "便当·左一右二", tip: "左整列 + 右两格（均分）" },
-];
 
 /** 各预设的示意树：仅用于渲染描线缩略图，不参与真实布局 */
 const PRESET_TREES = Object.fromEntries(

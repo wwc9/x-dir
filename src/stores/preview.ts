@@ -9,8 +9,9 @@
 import { create } from "zustand";
 
 import { dfsPanes } from "../lib/layoutTree";
-import { PV_MAX_WINDOWS, api, type FileEntry } from "../lib/ipc";
+import { PV_MAX_PANES, api, type FileEntry } from "../lib/ipc";
 import { t } from "../lib/i18n";
+import { emitPvFill } from "../lib/pvBus";
 import { bumpTool } from "../lib/toolStats";
 import { useLayout } from "./layout";
 import { usePanes } from "./panes";
@@ -84,10 +85,10 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
   openRouted(queue, index, selectedPaths) {
     if (!queue.length) return;
     // 三档模式（settings.pvMode，2026-12-18 用户定案「改造为独立窗口」删
-    // 全局共享档）：pane 恒停靠；auto = 有停靠栏在场进停靠否则独立窗口；
-    // window = 每次预览开独立可拖动 OS 小窗（同文件已有存活窗 = Rust 侧
-    // pv_open 聚焦去重，上限 8 关最旧）。全局浮层不再是任何档的路由目标
-    //（仅存「取消固定」显式回退路径与全盘搜索内嵌宿主）
+    // 全局共享档）：pane 恒停靠；auto = 有停靠栏在场进停靠否则预览界面；
+    // window = 多窗格预览界面（单例 pv-main 窗，多选自动扩格上限 9 格）。
+    // 全局浮层不再是任何档的路由目标（仅存「取消固定」显式回退路径与全盘
+    // 搜索内嵌宿主）
     const mode = useSettings.getState().pvMode;
     if (mode === "pane" || (mode === "auto" && anyPvDockOpen())) {
       // 停靠路径：活动窗格开栏 + 目标条目置选（停靠栏跟随选中显示；目标序位
@@ -111,43 +112,33 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
       }
       return;
     }
-    // 独立窗口路径：几何档 settings.pvWindowGeom（预览窗移动/缩放后经
-    // pv_save_geometry 直写顶层键；null = 从未记录，Rust 建窗 880×560 居中
-    // 兜底）。多选（selectedPaths 命中 ≥2）= 按选中各开一窗、上限
-    // PV_MAX_WINDOWS（2026-12-18 用户需求「多选按空格/右键预览同时打开多
-    // 个预览窗口，最多 8 个」）——每窗持同一快照队列、起始位各对准自己的
-    // 文件（窗内 ↑↓ 仍可循环原列表）；超选 toast 提示；逐窗**顺序**建窗
-    // （并行会挤爆上限判定的存活窗口径、焦点互相打架），同文件去重由 Rust
-    // 侧聚焦既有窗不重复建。建窗失败 toast
+    // 预览界面路径（2026-12-18 多窗格预览界面，散开逐文件多窗已归档）：
+    // 单例 pv-main 窗开关——未开建窗（载荷走 pv_take_init）、已开聚焦 + 补发
+    // pv-fill。命中集 = selectedPaths 过滤（无选中信息/零命中回落 index 位
+    // 单文件），上限 PV_MAX_PANES（9 格）超选 toast 截断；几何档记忆位优先，
+    // 无记忆 Rust 侧主窗客户区中心兜底
     const selSet = new Set(selectedPaths ?? []);
-    const multi = queue.filter((f) => selSet.has(f.path));
-    // selectedPaths 给出且命中 ≥1：以命中集为准（哪怕只有 1 个——Space 的
-    // index 即首个选中命中，两路同结果；选中集含不在队列的路径时仍准真实
-    // 选中而非误落 index 位）；无选中信息/零命中回落 index 位单窗
-    const targets = multi.length >= 1
-      ? multi.slice(0, PV_MAX_WINDOWS)
-      : [queue[wrap(index, queue.length)]];
-    if (!targets[0]) return;
+    const hits = (selectedPaths?.length ? queue.filter((f) => selSet.has(f.path)) : [queue[wrap(index, queue.length)]])
+      .filter(Boolean)
+      .slice(0, PV_MAX_PANES)
+      .map((f) => f.path);
+    if (!hits.length) return;
     bumpTool("preview");
-    if (multi.length > PV_MAX_WINDOWS) {
+    if (selectedPaths && selectedPaths.filter((p) => selSet.has(p)).length > PV_MAX_PANES) {
       useUi
         .getState()
-        .toast(t("已选中 {n} 个，最多同时预览 {max} 个", { n: multi.length, max: PV_MAX_WINDOWS }));
+        .toast(t("已选中 {n} 个，最多同时预览 {max} 个", { n: selectedPaths.filter((p) => selSet.has(p)).length, max: PV_MAX_PANES }));
     }
     const g = useSettings.getState().pvWindowGeom;
     const geometry = g ? { x: g.x, y: g.y, w: g.w, h: g.h } : null;
     void (async () => {
-      for (const t of targets) {
-        const i = queue.indexOf(t);
-        await api
-          .pvOpen({
-            queue,
-            index: i < 0 ? wrap(index, queue.length) : i,
-            title: t.name,
-            geometry,
-          })
-          .catch((err) => useUi.getState().toast(String(err), "error"));
-      }
+      const status = await api
+        .pvOpen({ queue, selected: hits, geometry })
+        .catch((err) => {
+          useUi.getState().toast(String(err), "error");
+          return null;
+        });
+      if (status === "focused") await emitPvFill(queue, hits);
     })();
   },
 

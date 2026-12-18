@@ -147,6 +147,9 @@ const PATCH_OWNED_KEYS: &[&str] = &[
     // 预览独立窗几何（preview_win.rs pv_save_geometry 直写，2026-12-18 独立
     // 窗口模式）：预览窗 store 是开窗时刻快照，整对象保存会回滚最新几何
     "pvWindowGeom",
+    // 预览界面布局形状（preview_win.rs pv_save_layout 直写，2026-12-18 多窗
+    // 格预览界面）：树形状/sizes 透传，文件路径前端已剥离
+    "pvWindowLayout",
 ];
 
 #[tauri::command]
