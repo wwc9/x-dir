@@ -55,6 +55,7 @@ const REQUIRED_MEMBERS: [string, string][] = [
   [".np-typeahead", "首字母跳转回显 pill（2026-12-08 审计：悬于列表行之上穿透病）"],
   [".np-pv-pdf-jump", "快速预览 PDF 页码跳转浮条（2026-12-08 审计：悬于 PDF 内容之上穿透病）"],
   [".np-bench-fps", "--bench 性能读数角标（2026-12-08 审计：fixed 浮层穿透病）"],
+  [".np-pvbadge", "主窗预览窗计数胶囊（2026-12-18 优化建议批：fixed 右下浮层，穿透病口径）"],
   [".np-cheatsheet-card", "快捷键速查浮层（2026-12-14 界面友好度批：Ctrl+/ 呼出的全屏参考浮层，浮于整窗之上）"],
 ];
 

@@ -319,3 +319,204 @@ pub fn pv_save_geometry(geom: PvGeom) -> Result<(), String> {
     );
     crate::config::write_settings_doc(&v)
 }
+
+// ═══ 批量排列（2026-12-18 优化建议落地：多窗对比场景一键层叠/平铺/全关，
+//     入口 = 主窗右下角计数胶囊 PvBadge）═══
+
+/// 平铺最小格宽（物理 px 粗算下限）：列数超出「工作区宽 / 此值」会把格子
+/// 压得比窗下限（min_inner_size 360 逻辑 px）还窄，Tauri 最小尺寸顶开布局
+/// 反而互相压盖——列数按此钳制
+const PV_TILE_MIN_W: u32 = 480;
+
+/// 平铺网格列数（纯函数，配 cargo test）：目标正方网格 cols = ceil(√n)，
+/// 但不超出「工作区宽 / 最小格宽」的列数上限；rows = ceil(n / cols)
+fn tile_grid_cols(n: usize, work_w: u32, min_cell_w: u32) -> usize {
+    if n == 0 {
+        return 1;
+    }
+    let cols = (n as f64).sqrt().ceil() as usize;
+    let max_cols = usize::max(1, (work_w / min_cell_w.max(1)) as usize);
+    cols.clamp(1, usize::max(1, max_cols.min(n)))
+}
+
+/// 存活 pv-* 窗按创建序收集（created asc——层叠旧窗先落位新窗压前，平铺
+/// 序 = 开窗序；顺带修剪死条目）
+fn collect_pv_windows(app: &AppHandle) -> Vec<(String, tauri::WebviewWindow, u128)> {
+    let Ok(reg) = registry().lock() else {
+        return Vec::new();
+    };
+    let mut pairs: Vec<(String, u128)> = reg
+        .created
+        .iter()
+        .filter(|(l, _)| app.get_webview_window(l.as_str()).is_some())
+        .map(|(l, c)| (l.clone(), *c))
+        .collect();
+    drop(reg);
+    pairs.sort_by_key(|(_, c)| *c);
+    pairs
+        .into_iter()
+        .filter_map(|(l, c)| app.get_webview_window(l.as_str()).map(|w| (l, w, c)))
+        .collect()
+}
+
+/// 窗口所在显示器工作区（物理 px，rcWork 不含任务栏）；非 Windows / 读不到
+/// 回落 None（平铺退化为显示器全尺寸）
+#[cfg(windows)]
+fn work_area_of_win(win: &tauri::WebviewWindow) -> Option<(i32, i32, u32, u32)> {
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    };
+    let Ok(hwnd) = win.hwnd() else {
+        return None;
+    };
+    let hmon = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let mut mi = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    if !unsafe { GetMonitorInfoW(hmon, &mut mi) }.as_bool() {
+        return None;
+    }
+    let r = mi.rcWork;
+    Some((
+        r.left,
+        r.top,
+        (r.right - r.left) as u32,
+        (r.bottom - r.top) as u32,
+    ))
+}
+
+#[cfg(not(windows))]
+fn work_area_of_win(_win: &tauri::WebviewWindow) -> Option<(i32, i32, u32, u32)> {
+    None
+}
+
+/// 全部预览窗层叠（级联 36 逻辑 px/扇错开，钳入各自显示器防推 出屏外），
+/// 返回排列窗数
+fn pv_cascade_sync(app: AppHandle) -> Result<usize, String> {
+    let wins = collect_pv_windows(&app);
+    if wins.is_empty() {
+        return Ok(0);
+    }
+    let base = wins[0]
+        .1
+        .outer_position()
+        .map_err(|e| format!("读窗位失败：{e}"))?;
+    let mut placed = 0usize;
+    for (i, (_, win, _)) in wins.iter().enumerate() {
+        let sf = win.scale_factor().unwrap_or(1.0);
+        let step = (36.0 * sf * i as f64) as i32;
+        let mut px = base.x + step;
+        let mut py = base.y + step;
+        // 钳入本窗所在显示器：层叠只折返不推屏（保底 120×80 可见；上界
+        // max() 防「显示器比保底还小」时 clamp(min>max) panic）
+        if let Ok(Some(mon)) = win.current_monitor() {
+            let mp = mon.position();
+            let ms = mon.size();
+            let max_x = (mp.x + ms.width as i32 - 120).max(mp.x);
+            let max_y = (mp.y + ms.height as i32 - 80).max(mp.y);
+            px = px.clamp(mp.x, max_x);
+            py = py.clamp(mp.y, max_y);
+        }
+        let _ = win.set_position(tauri::PhysicalPosition::new(px, py));
+        placed += 1;
+    }
+    Ok(placed)
+}
+
+/// 全部预览窗平铺（最旧窗所在显示器工作区网格），返回排列窗数
+fn pv_tile_sync(app: AppHandle) -> Result<usize, String> {
+    let wins = collect_pv_windows(&app);
+    let n = wins.len();
+    if n == 0 {
+        return Ok(0);
+    }
+    let first = &wins[0].1;
+    let (wx, wy, ww, wh) = work_area_of_win(first)
+        .or_else(|| {
+            // 非 Windows / rcWork 读不到：退化为整屏
+            first.current_monitor().ok().flatten().map(|mon| {
+                let p = mon.position();
+                let s = mon.size();
+                (p.x, p.y, s.width, s.height)
+            })
+        })
+        .ok_or("无法取得目标显示器工作区")?;
+    let cols = tile_grid_cols(n, ww, PV_TILE_MIN_W);
+    let rows = n.div_ceil(cols);
+    let cell_w = ww / cols as u32;
+    let cell_h = wh / rows as u32;
+    for (i, (_, win, _)) in wins.iter().enumerate() {
+        let cx = (i % cols) as u32;
+        let cy = (i / cols) as u32;
+        let _ = win.set_position(tauri::PhysicalPosition::new(
+            wx + (cx * cell_w) as i32,
+            wy + (cy * cell_h) as i32,
+        ));
+        let _ = win.set_size(tauri::PhysicalSize::new(cell_w, cell_h));
+    }
+    Ok(n)
+}
+
+/// 全部预览窗关闭（PvBadge 菜单「全部关闭」），返回关闭数
+fn pv_close_all_sync(app: AppHandle) -> Result<usize, String> {
+    let wins = collect_pv_windows(&app);
+    let n = wins.len();
+    for (label, win, _) in &wins {
+        let _ = win.close();
+        registry_remove(label);
+    }
+    if n > 0 {
+        emit_pv_changed(&app);
+    }
+    Ok(n)
+}
+
+/// 批量排列三命令共用 async 包装（同 pv_open 铁律：同步命令在事件循环线程
+/// 上执行，窗口派发必须让出——spawn_blocking = 贴图窗「建窗线程」同款）
+macro_rules! pv_batch_cmd {
+    ($name:ident, $sync:ident) => {
+        #[tauri::command]
+        pub async fn $name(app: AppHandle) -> Result<usize, String> {
+            let app2 = app.clone();
+            tauri::async_runtime::spawn_blocking(move || $sync(app2))
+                .await
+                .map_err(|e| format!("排列线程失败：{e}"))?
+        }
+    };
+}
+
+pv_batch_cmd!(pv_cascade, pv_cascade_sync);
+pv_batch_cmd!(pv_tile, pv_tile_sync);
+pv_batch_cmd!(pv_close_all, pv_close_all_sync);
+
+#[cfg(test)]
+mod tests {
+    use super::tile_grid_cols;
+
+    #[test]
+    fn tile_grid_basic_shapes() {
+        // 1 窗单格；2/4 窗正方网格
+        assert_eq!(tile_grid_cols(1, 1920, 480), 1);
+        assert_eq!(tile_grid_cols(2, 1920, 480), 2);
+        assert_eq!(tile_grid_cols(4, 1920, 480), 2);
+        // 5/8 窗：ceil(√n) 列，行数补齐
+        assert_eq!(tile_grid_cols(5, 1920, 480), 3);
+        assert_eq!(tile_grid_cols(8, 1920, 480), 3);
+    }
+
+    #[test]
+    fn tile_grid_min_cell_capped_by_work_width() {
+        // 800px 工作区 / 480 最小格宽 → 最多 1 列（正方网格列数被钳到 1）
+        assert_eq!(tile_grid_cols(4, 800, 480), 1);
+        // 1024 工作区 → 最多 2 列
+        assert_eq!(tile_grid_cols(8, 1024, 480), 2);
+    }
+
+    #[test]
+    fn tile_grid_zero_and_degenerate() {
+        // n=0 兜底 1 列；工作区宽 0 不除零（max(1) 兜底）
+        assert_eq!(tile_grid_cols(0, 1920, 480), 1);
+        assert_eq!(tile_grid_cols(3, 0, 480), 1);
+    }
+}

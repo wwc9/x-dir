@@ -1679,6 +1679,12 @@ export const api = {
   pvReady: () => cmd<void>("pv_ready", {}),
   /** 主窗 Esc 逐关：关闭创建序最新存活预览窗，无存活窗返回 false */
   pvCloseTopmost: () => cmd<boolean>("pv_close_topmost", {}),
+  /** 预览窗批量层叠（级联 36 逻辑 px/扇错开，钳入各自显示器），返回排列窗数 */
+  pvCascade: () => cmd<number>("pv_cascade", {}),
+  /** 预览窗批量平铺（最旧窗所在显示器工作区网格，最小格宽 480），返回排列窗数 */
+  pvTile: () => cmd<number>("pv_tile", {}),
+  /** 全部关闭预览窗，返回关闭数 */
+  pvCloseAll: () => cmd<number>("pv_close_all", {}),
   /** 预览窗几何落盘（移动/缩放防抖 600ms；顶层键单键 RMW，不经整档写） */
   pvSaveGeometry: (geom: PvGeom) => cmd<void>("pv_save_geometry", { geom }),
 

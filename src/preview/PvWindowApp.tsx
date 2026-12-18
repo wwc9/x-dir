@@ -300,6 +300,13 @@ export function PvWindowApp() {
         searchOpen ? closeSearch() : closeWin();
         return;
       }
+      // Ctrl+W 关窗（Windows 惯例；先于 inInput 让位守卫——查找输入框聚焦时
+      // 同样生效，与系统级「Ctrl+W 关当前窗口」习惯一致）
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && k.toLowerCase() === "w") {
+        e.preventDefault();
+        closeWin();
+        return;
+      }
       if (inInput) return;
       // 焦点在按钮上时 Space/Enter 让位按钮激活语义（浏览器默认），不关窗
       const onBtn = document.activeElement?.tagName === "BUTTON";
@@ -367,7 +374,18 @@ export function PvWindowApp() {
 
   return (
     <div className="np-pvw">
-      <header className="np-pvw-head" data-tauri-drag-region>
+      <header
+        className="np-pvw-head"
+        data-tauri-drag-region
+        onMouseDown={(e) => {
+          // 中键点标题栏关窗（Windows 惯例）：preventDefault 顺带掐掉浏览器
+          // 中键自动滚锚；落在按钮/输入框上让位（控件自身语义优先）
+          if (e.button === 1 && !(e.target as HTMLElement).closest("button, input")) {
+            e.preventDefault();
+            closeWin();
+          }
+        }}
+      >
         <AppIcon icon={spec.icon} size={DENSITY.iconMd} colorVar={spec.colorVar} />
         <span className="np-pvw-name np-ellipsis" data-tauri-drag-region>
           {entry.name}
@@ -532,7 +550,7 @@ export function PvWindowApp() {
           minimal
           size="small"
           icon={ic(X)}
-          data-tip={t("关闭")} data-kbd="Esc / Space"
+          data-tip={t("关闭")} data-kbd="Esc / Space / Ctrl+W"
           onClick={closeWin}
         />
       </header>

@@ -49,6 +49,7 @@ import { GlobalSearchPage } from "./components/GlobalSearch";
 import { LayoutView } from "./components/LayoutView";
 import { NavTree } from "./components/NavTree";
 import { QuickPreviewHost } from "./components/QuickPreview";
+import { PvBadge } from "./components/PvBadge";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Sidebar } from "./components/Sidebar";
 import { SchemeStrip } from "./components/SchemeStrip";
@@ -492,6 +493,9 @@ export default function App() {
       <CommandPalette />
       {/* 快捷键速查浮层（2026-12-14 友好度批）：Ctrl+/ 唤起，常驻挂载（同 90 档浮层契约） */}
       <ShortcutSheet />
+      {/* 预览窗计数胶囊（2026-12-18 优化建议批）：有独立预览窗时右下角出现，
+          点击弹平铺/层叠/全部关闭菜单 */}
+      <PvBadge />
       {benchMode && <BenchFps />}
     </div>
   );
