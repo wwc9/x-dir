@@ -52,7 +52,9 @@ describe("winedge 顶缘盖板 ↔ 画布成对审计", () => {
     expect(light).toBeDefined();
     expect(dark).toBeDefined();
     for (const r of [light, dark]) {
-      expect(r!.body).toContain("var(--glassbg-img)");
+      // 图片层须带 var(--np-bg) 回退（2026-12-18 修复选自定义图片未选图时
+      // background 整条 invalid 崩塌全白——无图阶段画布回落极光基座）
+      expect(r!.body).toContain("var(--glassbg-img, var(--np-bg))");
       expect(r!.body).toContain("--glassbg-veil");
     }
   });

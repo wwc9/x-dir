@@ -244,8 +244,11 @@ export function TitleBar() {
     if (tabId) usePanes.getState().navigate(tabId, path);
   }
 
-  /** 空白拖拽区双击 = 最大化/还原（三段各自的弹性补白与中段共享同一处理） */
-  const toggleMaxDbl = () => void getCurrentWindow().toggleMaximize();
+  /* 空白拖拽区双击 = 最大化/还原由 Tauri 原生 drag-region 脚本承载
+     （mousedown detail=2 → internal_toggle_maximize，2026-12-18 修复灵动岛
+     旁双击「放大又缩小」：此处曾再挂 React onDoubleClick 二次切换 = 一开
+     一关双触发；原生脚本对可点击元素/岛 pill 自有守卫，语义等价旧 closest
+     过滤，不可再叠 JS 路径） */
 
   return (
     <header
@@ -799,7 +802,6 @@ export function TitleBar() {
       <span
         className="np-tb-fill"
         data-tauri-drag-region
-        onDoubleClick={toggleMaxDbl}
         data-tip={t("拖动窗口 · 双击最大化/还原")}
       />
       </div>
@@ -808,7 +810,6 @@ export function TitleBar() {
       <div
         className="np-tb-mid"
         data-tauri-drag-region
-        onDoubleClick={toggleMaxDbl}
         data-tip={t("拖动窗口 · 双击最大化/还原")}
       >
         <IslandPill path={activePath} />
@@ -819,7 +820,6 @@ export function TitleBar() {
       <span
         className="np-tb-fill"
         data-tauri-drag-region
-        onDoubleClick={toggleMaxDbl}
         data-tip={t("拖动窗口 · 双击最大化/还原")}
       />
 

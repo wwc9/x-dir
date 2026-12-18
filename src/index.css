@@ -649,6 +649,11 @@ html.glasswin.bp6-dark .bp6-control.bp6-switch input:not(:checked) ~ .bp6-contro
    ④⑤ 必须含 body 直声明锚点（双锚点陷阱同前：--np-dialog-glass 深色块挂
    body 直声明，html 级覆写压不过——2026-11-18 原版只挂 html，深色弹窗实际
    仍极光染色，本次一并修正） */
+/* ⚠ var 必须带 var(--np-bg) 回退（2026-12-18 用户反馈「选自定义图片后背景
+   全白」）：--glassbg-img 未设置（选了自定义图片但还没选图）时 var() 无回退
+   会让整条 background 声明 invalid at computed-value time 崩塌 → body 透明
+   全白；回退极光基座 = 未选图阶段画布照常，选图后无缝换图（盖板成对规则
+   同规则逐字同源，winedgePair 审计口径不变） */
 html.glasswin[data-glassbg="custom"] > body,
 html.glasswin[data-glassbg="custom"] .np-winedge-top {
   background:
@@ -657,7 +662,7 @@ html.glasswin[data-glassbg="custom"] .np-winedge-top {
       rgba(255, 255, 255, var(--glassbg-veil, 0.4))
     )
       fixed,
-    var(--glassbg-img) center / cover no-repeat fixed;
+    var(--glassbg-img, var(--np-bg)) center / cover no-repeat fixed;
 }
 html.glasswin[data-glassbg="custom"].bp6-dark > body,
 html.glasswin[data-glassbg="custom"].bp6-dark .np-winedge-top {
@@ -667,7 +672,7 @@ html.glasswin[data-glassbg="custom"].bp6-dark .np-winedge-top {
       rgba(8, 12, 20, var(--glassbg-veil, 0.3))
     )
       fixed,
-    var(--glassbg-img) center / cover no-repeat fixed;
+    var(--glassbg-img, var(--np-bg)) center / cover no-repeat fixed;
 }
 /* custom 卡片模糊走 --np-glass-blur 参数（卡片段统一规则已消费，不再覆写）；
    custom 默认与全局同值——高细节壁纸建议经设置调至 32 抹噪点 */

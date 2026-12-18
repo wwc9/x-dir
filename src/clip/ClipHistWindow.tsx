@@ -622,17 +622,11 @@ export function ClipHistWindow() {
       {/* 自绘顶栏（2026-11-06 方案 C + 搜索上移）：logo 章 + 标题 +
           搜索框（胶囊填充式，顶栏主入口）+ 窗口五钮；条数只在底栏展示
           （2026-11-11 用户反馈：顶栏计数副行与底栏重复，退役）；拖动区 =
-          data-tauri-drag-region（双击 = 最大化/还原），窗口钮复用 np-winbtn
-          统一配方 */}
-      <header
-        className="np-cliptb"
-        data-tauri-drag-region
-        data-tip-down=""
-        onDoubleClick={(e) => {
-          if ((e.target as HTMLElement).closest("button, input")) return;
-          toggleMax();
-        }}
-      >
+          data-tauri-drag-region（双击 = 最大化/还原由原生 drag-region 脚本
+          承载——曾叠 React onDoubleClick 致一开一关双切换，2026-12-18 与
+          主窗 TitleBar 同批移除；原生脚本对 button/input 等可点击元素自有
+          守卫，语义等价旧 closest 过滤），窗口钮复用 np-winbtn 统一配方 */}
+      <header className="np-cliptb" data-tauri-drag-region data-tip-down="">
         <span className="np-cliptb-logo" data-tauri-drag-region>
           <AppIcon icon={ClipboardList} size={DENSITY.iconSm} />
         </span>

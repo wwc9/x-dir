@@ -1561,10 +1561,12 @@ fn run_transfer(
         maybe_wait_paused(prog, em);
         let name = file_name_of(src);
         let target = join_name(dest, &name);
-        // 源即目标（原地粘贴/拖放 + Overwrite）：no-op 跳过——必须先于
-        // resolve_conflict：覆盖安全网开启时其回收会把目标（= 源本身）移进
-        // 回收站，随后的 no-op 守卫拦不住已消失的文件（真机 E2E 实测暴露）
-        if src.eq_ignore_ascii_case(&target) {
+        // 源即目标（原地粘贴/拖放）：Overwrite/Skip 无事可做 no-op 跳过——
+        // 且必须先于 resolve_conflict：覆盖安全网开启时其回收会把目标（= 源
+        // 本身）移进回收站，随后的 no-op 守卫拦不住已消失的文件（真机 E2E
+        // 实测暴露）。Rename（保留两者）例外放行：须先解析出 "(2)" 旁名再
+        // 复制（2026-12-18 用户反馈原地粘贴保留两者失效 = 守卫误伤本策略）
+        if src.eq_ignore_ascii_case(&target) && same_target_noop(policy) {
             continue;
         }
         let Some(target) = resolve_conflict(&target, policy, overwrite_trash) else {
@@ -1591,6 +1593,13 @@ fn run_transfer(
 
 fn dest_ok_same_volume(src: &str, dest: &str) -> bool {
     is_same_volume(src, dest)
+}
+
+/// 源即目标（原地粘贴/拖放）时该策略是否无事可做：Overwrite/Skip = no-op；
+/// Rename（保留两者）= false，须放行进 resolve_conflict 解析出 "(2)" 旁名
+/// （2026-12-18 修复：no-op 守卫曾一刀切拦下原地粘贴的保留两者）
+fn same_target_noop(policy: Policy) -> bool {
+    policy != Policy::Rename
 }
 
 /// 目标是否为目录（覆盖安全网只对文件目标生效；目录覆盖 = copy_dir 合并语义）
@@ -1876,6 +1885,17 @@ mod tests {
         assert_eq!(Policy::parse("rename"), Policy::Rename);
         assert_eq!(Policy::parse("skip"), Policy::Skip);
         assert_eq!(Policy::parse("nonsense"), Policy::Skip);
+    }
+
+    #[test]
+    fn same_target_paste_rename_must_proceed() {
+        // 原地粘贴（源即目标）×策略：Rename（保留两者）必须放行进冲突解析
+        // 落 "(2)" 旁名（2026-12-18 用户反馈原地粘贴保留两者失效）；Overwrite/
+        // Skip 原地无事可做维持 no-op——Overwrite 的 no-op 尤其必须先于
+        // resolve_conflict（覆盖安全网会先把源自己回收掉）
+        assert!(!same_target_noop(Policy::Rename));
+        assert!(same_target_noop(Policy::Overwrite));
+        assert!(same_target_noop(Policy::Skip));
     }
 
     #[test]

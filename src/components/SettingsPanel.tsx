@@ -212,6 +212,24 @@ function SetRow({ label, desc, children, className }: { label: string; desc?: st
 export function SettingsPanel() {
   const t = useT();
   const s = useSettings();
+  /** 选背景图片（2026-12-18 从「选择图片」钮提取共用）：选「自定义图片」
+   *  图案且尚未选图时自动唤起（用户反馈选完图案全白还找不到选图入口），
+   *  取消 = 不改动，停留极光回退画布可稍后再选 */
+  const pickBgImage = async (): Promise<void> => {
+    const sel = await openFileDialog({
+      title: t("选择背景图片"),
+      multiple: false,
+      directory: false,
+      filters: [
+        {
+          name: t("图片"),
+          extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"],
+        },
+      ],
+    });
+    if (typeof sel === "string")
+      s.update({ glassBgCustom: sel, glassBgVeil: s.glassBgVeil });
+  };
   /** 浮窗开合与直达分类状态在 useUi；打开时同步当前 tab（顶栏/其余入口只 set 状态） */
   const settingsTab = useUi((st) => st.settingsTab);
   const [tab, setTab] = useState<TabId>(settingsTab ?? "appearance");
@@ -627,7 +645,13 @@ export function SettingsPanel() {
                   <NpSelect
                     value={s.glassBg}
                     options={GLASS_BGS.map((x) => ({ value: x.key, label: t(x.label) }))}
-                    onChange={(v) => s.update({ glassBg: v })}
+                    onChange={(v) => {
+                      s.update({ glassBg: v });
+                      // 选「自定义图片」而尚未选图：立即唤起选图器（2026-12-18
+                      // 用户反馈「没有选择背景图片的窗口」——选完图案全白，
+                      // 不知晓需另点下方「选择图片」钮）
+                      if (v === "custom" && !s.glassBgCustom) void pickBgImage();
+                    }}
                   />
                 </SetRow>
                 <SetRow
@@ -713,21 +737,7 @@ export function SettingsPanel() {
                           size="small"
                           icon={ic(ImagePlus)}
                           data-tip={t("选择背景图片")}
-                          onClick={async () => {
-                            const sel = await openFileDialog({
-                              title: t("选择背景图片"),
-                              multiple: false,
-                              directory: false,
-                              filters: [
-                                {
-                                  name: t("图片"),
-                                  extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"],
-                                },
-                              ],
-                            });
-                            if (typeof sel === "string")
-                              s.update({ glassBgCustom: sel, glassBgVeil: s.glassBgVeil });
-                          }}
+                          onClick={() => void pickBgImage()}
                         >
                           {t("选择图片")}
                         </Button>
