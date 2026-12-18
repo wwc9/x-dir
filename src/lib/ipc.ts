@@ -527,21 +527,12 @@ export type PreviewLaunchMode = "window" | "pane" | "auto";
  *  超出 toast 截断。散窗时代 8 窗上限已废弃） */
 export const PV_MAX_PANES = 9;
 
-/** 预览界面窗几何档（pv_save_geometry 持久化，逻辑坐标 CSS px，x/y = 窗口
- *  外框左上角；主窗只读，预览窗防抖 600ms 直写） */
-export interface PvGeom {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 /** pv_open 入参：循环队列快照 + 选中命中集（窗格填充由前端 previewLayout
- *  纯函数分配）+ 可选几何档（记忆位；null = 主窗客户区中心） */
+ *  纯函数分配；几何记忆全链归 Rust——pv_open 直读档、窗口 Moved/Resized 事
+ *  件防抖直写 settings.pvWindowGeom〔物理 px〕，不经任何前端 API） */
 export interface PvOpenSpec {
   queue: FileEntry[];
   selected: string[];
-  geometry: PvGeom | null;
 }
 
 /** pv_open 返回："open" = 新建（载荷经 pv_take_init 投递，主窗免补发）/
@@ -553,6 +544,11 @@ export interface PvInitPayload {
   queue: FileEntry[];
   selected: string[];
 }
+
+/** save_settings 落盘载荷（2026-12-19 起 pvWindowGeom/pvWindowLayout 不在
+ *  其中：所有权归 Rust 直写，store 陈旧副本经 save_settings 竞态顶掉磁盘新
+ *  值实测复现；Rust 侧合并语义对缺键保留磁盘现值， narrowing 安全） */
+export type SettingsSavePayload = Omit<Settings, "pvWindowGeom" | "pvWindowLayout">;
 
 export interface Settings {
   theme: "system" | "light" | "dark";
@@ -733,9 +729,9 @@ export interface Settings {
   /** 一次性迁移标记（2026-12-18 独立窗口设为默认，强制翻档一次；全新键，
    *  不复用 12-12 旧 flag pvWindowMigrated——可能 true 残留用户磁盘配置） */
   pvModeWindowMigrated: boolean;
-  /** 预览独立窗几何记忆（pv_save_geometry 直写顶层键，主窗只读；null =
-   *  从未记录，Rust 建窗 880×560 居中兜底） */
-  pvWindowGeom: PvGeom | null;
+  /** 预览独立窗几何记忆（Rust 窗口事件钩子直写顶层键物理 px，前端只读；
+   *  null = 从未记录，Rust 建窗默认 1180×760 居中兜底） */
+  pvWindowGeom: { x: number; y: number; w: number; h: number } | null;
   /** 预览界面布局形状（pv_save_layout 直写，文件路径已剥离；null = 从未
    *  记录。脏档守卫见 settings.ts） */
   pvWindowLayout: unknown;
@@ -1645,7 +1641,7 @@ export const api = {
     cmd<"copy" | "move" | "drop" | "none">("start_drag", { paths }),
   /** settings.json 缺失/解析失败时后端返回 null（stores/settings 以 DEFAULT_SETTINGS 兜底） */
   getSettings: () => cmd<Partial<Settings> | null>("get_settings"),
-  saveSettings: (s: Settings) => cmd<void>("save_settings", { json: s }),
+  saveSettings: (s: SettingsSavePayload) => cmd<void>("save_settings", { json: s }),
   listWorkspaces: () => cmd<string[]>("list_workspaces"),
   loadWorkspace: (name: string) =>
     cmd<{ name: string; tree: unknown }>("load_workspace", { name }),
@@ -1691,8 +1687,6 @@ export const api = {
   pvReady: () => cmd<void>("pv_ready", {}),
   /** 主窗 Esc 一铳关全：关预览界面整窗（窗格与文件一并收），无窗返回 false */
   pvClose: () => cmd<boolean>("pv_close", {}),
-  /** 预览界面几何落盘（移动/缩放防抖 600ms；顶层键单键 RMW，不经整档写） */
-  pvSaveGeometry: (geom: PvGeom) => cmd<void>("pv_save_geometry", { geom }),
   /** 预览界面布局形状落盘（树序列化，前端已剥离文件路径；顶层键单键 RMW） */
   pvSaveLayout: (tree: Record<string, unknown>) => cmd<void>("pv_save_layout", { tree }),
 

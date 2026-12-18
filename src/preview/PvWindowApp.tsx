@@ -137,40 +137,9 @@ export function PvWindowApp() {
     };
   }, []);
 
-  // ── 几何记忆：移动/缩放防抖 600ms 经 pv_save_geometry 直写（与散窗同口径）──
-  useEffect(() => {
-    let saveT: number | undefined;
-    const saveGeom = () => {
-      const w = getCurrentWindow();
-      void (async () => {
-        try {
-          const sf = await w.scaleFactor();
-          const p = (await w.outerPosition()).toLogical(sf);
-          void api
-            .pvSaveGeometry({ x: Math.round(p.x), y: Math.round(p.y), w: window.innerWidth, h: window.innerHeight })
-            .catch(() => undefined);
-        } catch {
-          /* 窗口已关等场景忽略 */
-        }
-      })();
-    };
-    const schedule = () => {
-      window.clearTimeout(saveT);
-      saveT = window.setTimeout(saveGeom, 600);
-    };
-    window.addEventListener("resize", schedule);
-    let unMoved: (() => void) | undefined;
-    void getCurrentWindow()
-      .onMoved(schedule)
-      .then((f) => {
-        unMoved = f;
-      });
-    return () => {
-      window.clearTimeout(saveT);
-      window.removeEventListener("resize", schedule);
-      unMoved?.();
-    };
-  }, []);
+  // ── 几何记忆不在前端（2026-12-19）：Rust 侧窗口 Moved/Resized 事件钩子防
+  //    抖 600ms 直写 settings.pvWindowGeom（物理 px）——JS onMoved 在 pv 窗
+  //    实测不送达（tauri://move 不达页），拖动记忆全失效，整链收归 Rust ──
 
   // ── 布局形状持久化：树变化（引用比较，拖拽高亮等噪声不触发）防抖 600ms
   //    → pv_save_layout（stripPaths 剥离文件路径，磁盘只存形状/sizes）──

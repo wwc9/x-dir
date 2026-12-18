@@ -4,7 +4,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 
-import { api, DEFAULT_SETTINGS, THIS_PC, type GlassBg, type MenuEntry, type Settings, type TagColor } from "../lib/ipc";
+import { api, DEFAULT_SETTINGS, THIS_PC, type GlassBg, type MenuEntry, type Settings, type SettingsSavePayload, type TagColor } from "../lib/ipc";
 
 /** 任务分类可用色（2026-11-18 自 SettingsPanel 提升单源：设置规则调色板与日历页分类管理共用） */
 /** 玻璃背景图案选项（2026-11-18 收敛为极光基座+自定义图片，设置 → 外观 → 毛玻璃；
@@ -82,7 +82,7 @@ let saveTimer: number | undefined;
 /** 全局置顶清单上限（2026-12-08）：超出截断最旧的置顶（尾部追加口径） */
 const PINNED_CAP = 200;
 
-function toPlain(s: SettingsStore): Settings {  return {
+function toPlain(s: SettingsStore): SettingsSavePayload {  return {
     theme: s.theme,
     lang: s.lang,
     terminal: s.terminal,
@@ -152,8 +152,10 @@ function toPlain(s: SettingsStore): Settings {  return {
     pvDockWidth: s.pvDockWidth,
     pvMode: s.pvMode,
     pvModeWindowMigrated: s.pvModeWindowMigrated,
-    pvWindowGeom: s.pvWindowGeom,
-    pvWindowLayout: s.pvWindowLayout,
+    // pvWindowGeom/pvWindowLayout 不在落盘 payload（2026-12-19 所有权收归
+    // Rust）：预览窗 pv_save_geometry/pv_save_layout 直写，store 陈旧副本经
+    // save_settings 竞态顶掉磁盘新值实测复现（报成功即丢）；store 字段保留
+    // 仅供读取（布局形状复原）
     navTreeWidth: s.navTreeWidth,
     navTreeVisible: s.navTreeVisible,
     navTreeExpanded: s.navTreeExpanded,

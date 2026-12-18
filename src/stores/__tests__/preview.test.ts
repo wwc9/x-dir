@@ -125,15 +125,16 @@ describe("openRouted 路由（2026-12-18 多窗格预览界面：window 默认 /
     useSettings.setState({ pvMode: "window", pvWindowGeom: null });
   });
 
-  it("window 档单选：pvOpen 单例建窗（载荷 queue+selected+几何档透传），浮层不入队", async () => {
-    useSettings.setState({ pvWindowGeom: { x: 10, y: 20, w: 880, h: 560 } });
+  it("window 档单选：pvOpen 单例建窗（载荷 queue+selected；几何记忆 Rust 直读不经前端透传），浮层不入队", async () => {
     usePreview.getState().openRouted(FILES, 2);
     await new Promise((r) => setTimeout(r, 0));
     expect(pvOpen).toHaveBeenCalledTimes(1);
     expect(pvOpen.mock.calls[0][0]).toMatchObject({
       selected: [FILES[2].path],
-      geometry: { x: 10, y: 20, w: 880, h: 560 },
     });
+    // 几何档不经前端：载荷只有 queue/selected 两键（2026-12-19 所有权收归
+    // Rust，store 副本经 save_settings 竞态顶掉磁盘新值实测复现）
+    expect(Object.keys(pvOpen.mock.calls[0][0] as object).sort()).toEqual(["queue", "selected"]);
     expect((pvOpen.mock.calls[0][0] as { queue: unknown[] }).queue).toHaveLength(4);
     // 新建路径载荷走 pv_take_init：主窗不补发 pv-fill
     expect(emitPvFill).not.toHaveBeenCalled();

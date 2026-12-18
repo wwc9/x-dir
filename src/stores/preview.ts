@@ -115,8 +115,9 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
     // 预览界面路径（2026-12-18 多窗格预览界面，散开逐文件多窗已归档）：
     // 单例 pv-main 窗开关——未开建窗（载荷走 pv_take_init）、已开聚焦 + 补发
     // pv-fill。命中集 = selectedPaths 过滤（无选中信息/零命中回落 index 位
-    // 单文件），上限 PV_MAX_PANES（9 格）超选 toast 截断；几何档记忆位优先，
-    // 无记忆 Rust 侧主窗客户区中心兜底
+    // 单文件），上限 PV_MAX_PANES（9 格）超选 toast 截断；几何记忆（2026-12-
+    // 19 起）由 Rust 直读档，不经前端透传——store 副本经 save_settings 竞态
+    // 顶掉磁盘新值实测复现
     const selSet = new Set(selectedPaths ?? []);
     const hits = (selectedPaths?.length ? queue.filter((f) => selSet.has(f.path)) : [queue[wrap(index, queue.length)]])
       .filter(Boolean)
@@ -129,11 +130,9 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
         .getState()
         .toast(t("已选中 {n} 个，最多同时预览 {max} 个", { n: selectedPaths.filter((p) => selSet.has(p)).length, max: PV_MAX_PANES }));
     }
-    const g = useSettings.getState().pvWindowGeom;
-    const geometry = g ? { x: g.x, y: g.y, w: g.w, h: g.h } : null;
     void (async () => {
       const status = await api
-        .pvOpen({ queue, selected: hits, geometry })
+        .pvOpen({ queue, selected: hits })
         .catch((err) => {
           useUi.getState().toast(String(err), "error");
           return null;

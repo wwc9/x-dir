@@ -90,6 +90,16 @@ pub fn write_settings_doc(v: &Value) -> Result<(), String> {
     write_settings_doc_at(&config_root(), v)
 }
 
+/// settings.json 读改写互斥锁（2026-12-19 预览窗几何写入竞态根治）：save_
+/// settings / pv_save_geometry / pv_save_layout 三方都是「读整档 → 插键 →
+/// 写整档」，并发交错时后写者以自己读到的旧快照覆盖先写者的键（实测预览窗
+/// 几何报成功即丢）。持锁粒度 = 各自完整 RMW 段；直接单键写方（stats/
+/// telemetry/cliphist/winstate）沿用原路径不参与
+pub fn settings_rmw_lock() -> &'static std::sync::Mutex<()> {
+    static SETTINGS_RMW: OnceLock<std::sync::Mutex<()>> = OnceLock::new();
+    SETTINGS_RMW.get_or_init(|| std::sync::Mutex::new(()))
+}
+
 /// 读 settings.json（root 可注入供 cargo test），主档缺失或损坏时自动从
 /// settings.json.bak 自愈：bak 可解析则原子回写主档（修复 best-effort，失败
 /// 不影响本次返回）。回写意味着「用户删 settings.json 想重置」会被 bak 复活

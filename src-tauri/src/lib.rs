@@ -511,7 +511,6 @@ pub fn run() {
             commands::preview_win::pv_take_init,
             commands::preview_win::pv_ready,
             commands::preview_win::pv_close,
-            commands::preview_win::pv_save_geometry,
             commands::preview_win::pv_save_layout,
             commands::native::show_context_menu,
             commands::native::start_drag,

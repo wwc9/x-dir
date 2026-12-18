@@ -144,11 +144,11 @@ const PATCH_OWNED_KEYS: &[&str] = &[
     // 上报日期为 Rust 独有写权，防前端整对象保存回滚（enabled 键归前端所有）
     crate::telemetry::ID_KEY,
     crate::telemetry::LAST_DAY_KEY,
-    // 预览独立窗几何（preview_win.rs pv_save_geometry 直写，2026-12-18 独立
-    // 窗口模式）：预览窗 store 是开窗时刻快照，整对象保存会回滚最新几何
+    // 预览独立窗几何/布局形状（preview_win.rs pv_save_geometry/pv_save_layout
+    // 直写，Rust 独有写权；2026-12-19 起前端 payload 不再携带这两键——store
+    // 陈旧副本经 save_settings 竞态顶掉磁盘新值实测复现。此兜底仅防御未来
+    // payload 误带）
     "pvWindowGeom",
-    // 预览界面布局形状（preview_win.rs pv_save_layout 直写，2026-12-18 多窗
-    // 格预览界面）：树形状/sizes 透传，文件路径前端已剥离
     "pvWindowLayout",
 ];
 
@@ -167,7 +167,11 @@ pub async fn save_settings(app: tauri::AppHandle, json: Value) -> Result<(), Str
 
 fn save_settings_blocking(json: Value) -> Result<(), String> {
     // 合并落盘：以磁盘现档为底（损坏时自动从 .bak 自愈）、incoming 覆盖，
-    // 补丁键回填磁盘值；原子写 + 写前快照 .bak
+    // 补丁键回填磁盘值；原子写 + 写前快照 .bak。RMW 互斥：与 pv_save_geometry
+    // /pv_save_layout 同锁，防「读盘早于对方写盘」窗口把新几何整段顶掉
+    let _rmw = crate::config::settings_rmw_lock()
+        .lock()
+        .map_err(|e| e.to_string())?;
     let disk = load_settings_doc().unwrap_or_else(|| serde_json::json!({}));
     let mut merged = disk.clone();
     if let (Some(m), Some(n)) = (merged.as_object_mut(), json.as_object()) {

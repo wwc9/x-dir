@@ -146,6 +146,21 @@ describe("脏档归一化守卫（2026-12-08 审计批，fixture 回归锁）", 
     return useSettings.getState();
   }
 
+  it("pvWindowGeom/pvWindowLayout 不进落盘 payload（2026-12-19 所有权归 Rust：store 副本经 save_settings 竞态顶掉磁盘新值实测复现）", async () => {
+    await loadWith({
+      pvWindowGeom: { x: 10, y: 20, w: 880, h: 560 },
+      pvWindowLayout: { type: "pane", tabs: [] },
+    });
+    useSettings.getState().update({ uiZoom: 1.1 });
+    expect(saveSettings).toHaveBeenCalled();
+    const calls = saveSettings.mock.calls as unknown as [Record<string, unknown>][];
+    const payload = calls[calls.length - 1][0];
+    expect(payload).not.toHaveProperty("pvWindowGeom");
+    expect(payload).not.toHaveProperty("pvWindowLayout");
+    // store 字段保留仅供读取（布局形状复原），磁盘值由 Rust 直写维护
+    expect(useSettings.getState().pvWindowLayout).toEqual({ type: "pane", tabs: [] });
+  });
+
   it("favorites 脏档（null/缺 name/非串 path）整表清洗，不白屏主窗", async () => {
     const s = await loadWith({
       favorites: [{ path: 1 }, "x", null, { name: "审计", path: "C:/a" }],
