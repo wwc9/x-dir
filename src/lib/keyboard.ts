@@ -322,9 +322,10 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     const files = snap ? snap.entries : [];
     const start = snap ? pickStartIndex(files, snap.selected) : -1;
     if (files.length && start >= 0) {
-      // 统一落路由单源：window 档建独立 OS 小窗（PvWindowApp），auto 无栏
-      // 同样建窗（2026-12-18 删浮层档后 auto 的回落目标）
-      pv.openRouted(files, start);
+      // 统一落路由单源：window 档建独立 OS 小窗（PvWindowApp；多选 = 各开
+      // 一窗上限 8，2026-12-18），auto 无栏同样建窗（2026-12-18 删浮层档后
+      // auto 的回落目标）
+      pv.openRouted(files, start, snap?.selected);
     }
     e.preventDefault();
     return;

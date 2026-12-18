@@ -555,6 +555,19 @@ describe("快速预览", () => {
     covered.add("preview-toggle");
   });
 
+  it("preview-toggle：多选按空格各开一窗（上限 8，2026-12-18）", async () => {
+    const mk = (n: string) => ({ ...FILE_A, name: n, path: `C:\\${n}` });
+    h.getSnapshot.mockReturnValue({
+      entries: [FILE_A, mk("b.txt"), mk("c.txt"), mk("d.txt")],
+      selected: ["C:\\a.txt", "C:\\c.txt", "C:\\d.txt"],
+    });
+    const pvOpen = api.pvOpen as unknown as Mock;
+    expect(fire({ key: " " }).prevented).toBe(true);
+    await new Promise((r) => setTimeout(r, 0)); // 顺序建窗 async 循环，等微任务冲刷
+    expect(pvOpen).toHaveBeenCalledTimes(3);
+    expect(pvOpen.mock.calls.map((c) => (c[0] as { index: number }).index)).toEqual([0, 2, 3]);
+  });
+
   it("preview-cycle / preview-open-file / preview-close：预览开着时 ↑↓ 切换、Enter 打开、Esc 关闭", () => {
     usePreview.getState().openPreview([FILE_A, { ...FILE_A, name: "b.txt", path: "C:\\b.txt" }], 0);
     (api.openItem as unknown as Mock).mockClear();

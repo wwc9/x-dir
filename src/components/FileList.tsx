@@ -2521,18 +2521,17 @@ export function FileList({
           })),
         };
       // 预览：与 Space 同语义同路由（openRouted）——停靠模式开窗格右栏，
-      // 浮层模式当前视图全部条目（含文件夹元信息卡）入队，定位到选中项
+      // 独立窗模式按选中各开一窗（多选上限 8，2026-12-18），定位到选中项
       case "preview":
         return {
           label: t("预览"),
           action: () => {
-            if (entries.length)
+            if (entries.length) {
+              const selected = usePanes.getState().tabs[tabId]?.selected ?? [];
               usePreview
                 .getState()
-                .openRouted(
-                  entries,
-                  pickStartIndex(entries, usePanes.getState().tabs[tabId]?.selected ?? []),
-                );
+                .openRouted(entries, pickStartIndex(entries, selected), selected);
+            }
           },
         };
       case "refresh":

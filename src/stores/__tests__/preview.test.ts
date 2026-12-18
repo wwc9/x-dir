@@ -148,3 +148,49 @@ describe("openRouted 路由（2026-12-18 三档：window 默认 / pane / auto）
     expect(usePreview.getState().windowCount).toBe(0);
   });
 });
+
+describe("openRouted 多选各开一窗（2026-12-18，上限 PV_MAX_WINDOWS=8）", () => {
+  beforeEach(() => {
+    pvOpen.mockClear();
+    usePreview.setState({ queue: [], index: 0, windowCount: 0 });
+    useSettings.setState({ pvMode: "window", pvWindowGeom: null });
+  });
+
+  it("3 个选中 → pvOpen 3 次，index 各对准自己的文件（队列序）", async () => {
+    usePreview
+      .getState()
+      .openRouted(FILES, 0, ["C:\\dir\\a.png", "C:\\dir\\c.docx", "C:\\dir\\d.mp4"]);
+    await new Promise((r) => setTimeout(r, 0)); // 顺序建窗走 async 循环，等微任务冲刷
+    expect(pvOpen).toHaveBeenCalledTimes(3);
+    expect(pvOpen.mock.calls.map((c) => (c[0] as { index: number }).index)).toEqual([0, 2, 3]);
+    expect((pvOpen.mock.calls[0][0] as { title: string }).title).toBe("a.png");
+    expect((pvOpen.mock.calls[2][0] as { title: string }).title).toBe("d.mp4");
+  });
+
+  it("选中含不在队列里的路径：只开命中的", async () => {
+    usePreview
+      .getState()
+      .openRouted(FILES, 0, ["C:\\dir\\b.txt", "C:\\other\\ghost.bin"]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    expect((pvOpen.mock.calls[0][0] as { title: string }).title).toBe("b.txt");
+  });
+
+  it("选中 12 个超上限：仅打开队列序前 8 个", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => fe(`f${i}.txt`));
+    usePreview.getState().openRouted(many, 0, many.map((f) => f.path));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pvOpen).toHaveBeenCalledTimes(8);
+    expect(pvOpen.mock.calls.map((c) => (c[0] as { index: number }).index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("单选/无 selectedPaths：单窗行为不变", async () => {
+    usePreview.getState().openRouted(FILES, 2);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    usePreview.getState().openRouted(FILES, 1, ["C:\\dir\\b.txt"]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pvOpen).toHaveBeenCalledTimes(2);
+    expect((pvOpen.mock.calls[1][0] as { index: number }).index).toBe(1);
+  });
+});

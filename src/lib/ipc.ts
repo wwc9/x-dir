@@ -523,6 +523,10 @@ export type GlassBg = "aurora" | "custom";
  *  径与全盘搜索内嵌宿主） */
 export type PreviewLaunchMode = "window" | "pane" | "auto";
 
+/** 独立预览窗存活上限（镜像 src-tauri preview_win.rs PV_MAX_WINDOWS = 8，
+ *  改动须两端同步；超出关最旧） */
+export const PV_MAX_WINDOWS = 8;
+
 /** 预览独立窗几何档（pv_save_geometry 持久化，逻辑坐标 CSS px，x/y = 窗口
  *  外框左上角；主窗只读，预览窗防抖 600ms 直写） */
 export interface PvGeom {
