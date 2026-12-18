@@ -127,13 +127,28 @@ export function ImagePreview({
       onPointerDown={(e) => {
         interacted.current = true;
         drag.current = { px: e.clientX - t.x, py: e.clientY - t.y };
-        e.currentTarget.setPointerCapture(e.pointerId);
+        // 捕获失败（合成事件 / 指针已释放）不打断拖拽：handler 抛错即未捕获异常
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* 捕获不可用时松开鼠标前的 move 仍落在本元素，语义不变 */
+        }
       }}
       onPointerMove={(e) => {
-        if (drag.current)
-          setT((p) => ({ ...p, x: e.clientX - drag.current!.px, y: e.clientY - drag.current!.py }));
+        const d = drag.current;
+        if (!d) return;
+        // setT 的 updater 由 React 延迟调度执行，此刻 drag.current 可能已被
+        // pointerup 置空——必须在事件期快照锚点、updater 只读捕获值。直接在
+        // updater 里读 ref 本体曾致渲染期 null.px TypeError：无 error boundary
+        // 即整树卸载 = 预览甩放后全软件白/黑屏壁纸消失（2026-12-18 用户反馈）
+        const px = d.px;
+        const py = d.py;
+        setT((p) => ({ ...p, x: e.clientX - px, y: e.clientY - py }));
       }}
       onPointerUp={() => {
+        drag.current = null;
+      }}
+      onPointerCancel={() => {
         drag.current = null;
       }}
     >
