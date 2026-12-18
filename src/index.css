@@ -6775,6 +6775,9 @@ body.np-pvw-body {
   display: flex;
   flex-direction: column;
   background: var(--np-surface);
+  /* 容器查询锚点：标题栏按钮按窗宽分档收纳（2026-12-18 截图验证发现窄窗
+     13 钮溢出——文件名被挤到 0 宽、置顶/关闭钮被裁出窗外） */
+  container-type: inline-size;
 }
 /* 标题栏 = 系统拖动区（data-tauri-drag-region 属性驱动），禁选中文本 */
 .np-pvw-head {
@@ -6789,7 +6792,25 @@ body.np-pvw-body {
 .np-pvw-name {
   font-size: var(--np-font-ui);
   font-weight: 600;
-  min-width: 0;
+  /* 文件名保底宽度：按钮分档收纳后仍不足时保留 64px 起步 + 省略号，不再
+     被压缩到 0 宽整段消失 */
+  flex: 0 1 auto;
+  min-width: 64px;
+}
+/* 窄窗收纳分档（容器查询，锚点 .np-pvw）：≤619px 收起全部次级钮（旋转/
+   换行/查找条/复制路径/复制文件/删除/打开/定位/固定到窗格），保留 上下
+   切换/置顶/关闭；≤399px 再收上下切换。命名类 np-pvw-sec/np-pvw-prev/
+   np-pvw-next 在 PvWindowApp 标题栏按钮上成对标注 */
+@container (max-width: 619px) {
+  .np-pvw-head .np-pvw-sec {
+    display: none;
+  }
+}
+@container (max-width: 399px) {
+  .np-pvw-head .np-pvw-prev,
+  .np-pvw-head .np-pvw-next {
+    display: none;
+  }
 }
 .np-pvw-head-spacer {
   flex: 1;

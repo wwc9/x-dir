@@ -402,6 +402,7 @@ export function PvWindowApp() {
           minimal
           size="small"
           icon={ic(ChevronLeft)}
+          className="np-pvw-prev"
           data-tip={t("上一个")} data-kbd="↑"
           disabled={queue.length <= 1}
           onClick={prev}
@@ -409,6 +410,7 @@ export function PvWindowApp() {
         <Button
           minimal
           size="small"
+          className="np-pvw-next"
           icon={ic(ChevronRight)}
           data-tip={t("下一个")} data-kbd="↓"
           disabled={queue.length <= 1}
@@ -418,6 +420,7 @@ export function PvWindowApp() {
           <Button
             minimal
             size="small"
+            className="np-pvw-sec"
             icon={ic(RotateCw)}
             data-tip={t("顺时针旋转 90°")}
             onClick={() => setRotateTick((t) => t + 1)}
@@ -427,6 +430,7 @@ export function PvWindowApp() {
           <Button
             minimal
             size="small"
+            className="np-pvw-sec"
             icon={ic(WrapText)}
             active={!textWrap}
             data-tip={
@@ -439,7 +443,7 @@ export function PvWindowApp() {
         )}
         {searchable &&
           (searchOpen ? (
-            <div className="np-pv-searchbar">
+            <div className="np-pv-searchbar np-pvw-sec">
               <InputGroup
                 small
                 leftElement={ic(Search)}
@@ -491,6 +495,7 @@ export function PvWindowApp() {
             <Button
               minimal
               size="small"
+              className="np-pvw-sec"
               icon={ic(Search)}
               data-tip={t("预览内查找")} data-kbd="Ctrl+F"
               onClick={() => setSearchOpen(true)}
@@ -499,6 +504,7 @@ export function PvWindowApp() {
         <Button
           minimal
           size="small"
+          className="np-pvw-sec"
           icon={ic(Copy)}
           data-tip={t("复制完整路径")}
           onClick={() => copyPath(entry)}
@@ -506,6 +512,7 @@ export function PvWindowApp() {
         <Button
           minimal
           size="small"
+          className="np-pvw-sec"
           icon={ic(ClipboardCopy)}
           data-tip={t("复制文件（可在窗格中粘贴）")} data-kbd="Ctrl+C"
           onClick={() => copyFile(entry)}
@@ -515,12 +522,13 @@ export function PvWindowApp() {
           size="small"
           icon={ic(Trash2)}
           data-tip={t("删除到回收站")} data-kbd="Delete"
-          className="np-pvw-danger"
+          className="np-pvw-danger np-pvw-sec"
           onClick={askDelete}
         />
         <Button
           minimal
           size="small"
+          className="np-pvw-sec"
           icon={ic(SquareArrowOutUpRight)}
           data-tip={t("用默认程序打开")} data-kbd="Enter"
           onClick={() => openDefault(entry)}
@@ -528,6 +536,7 @@ export function PvWindowApp() {
         <Button
           minimal
           size="small"
+          className="np-pvw-sec"
           icon={ic(FolderOpen)}
           data-tip={t("打开所在文件夹")}
           onClick={() => reveal(entry)}
@@ -535,7 +544,7 @@ export function PvWindowApp() {
         <Button
           minimal
           size="small"
-          className="np-pvw-pin"
+          className="np-pvw-pin np-pvw-sec"
           icon={ic(PanelRight)}
           data-tip={t("固定到窗格右侧")}
           onClick={() => pinToPane(entry)}

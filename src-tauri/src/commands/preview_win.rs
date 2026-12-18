@@ -350,10 +350,11 @@ pub fn pv_save_geometry(geom: PvGeom) -> Result<(), String> {
 // ═══ 批量排列（2026-12-18 优化建议落地：多窗对比场景一键层叠/平铺/全关，
 //     入口 = 主窗右下角计数胶囊 PvBadge）═══
 
-/// 平铺最小格宽（物理 px 粗算下限）：列数超出「工作区宽 / 此值」会把格子
-/// 压得比窗下限（min_inner_size 360 逻辑 px）还窄，Tauri 最小尺寸顶开布局
-/// 反而互相压盖——列数按此钳制
-const PV_TILE_MIN_W: u32 = 480;
+/// 平铺最小格宽（**逻辑 px** 基准，运行时乘目标屏 DPI）：列数超出「工作区
+/// 宽 / 此值」会把格子压得比窗下限（min_inner_size 360 逻辑 px）还窄——
+/// 2026-12-18 截图验证发现原 480 物理px 常量在 200% 屏只合 240 逻辑，
+/// 平铺排出比下限还窄的窗（标题栏挤压/内容不可用），改为逻辑基准乘 sf
+const PV_TILE_MIN_W: f64 = 480.0;
 
 /// 平铺网格列数（纯函数，配 cargo test）：目标正方网格 cols = ceil(√n)，
 /// 但不超出「工作区宽 / 最小格宽」的列数上限；rows = ceil(n / cols)
@@ -483,7 +484,11 @@ fn pv_tile_sync(app: AppHandle) -> Result<usize, String> {
             })
         })
         .ok_or("无法取得目标显示器工作区")?;
-    let cols = tile_grid_cols(n, ww, PV_TILE_MIN_W);
+    let cols = tile_grid_cols(
+        n,
+        ww,
+        (PV_TILE_MIN_W * first.scale_factor().unwrap_or(1.0)) as u32,
+    );
     let rows = n.div_ceil(cols);
     let cell_w = ww / cols as u32;
     let cell_h = wh / rows as u32;
