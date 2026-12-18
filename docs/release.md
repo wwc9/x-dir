@@ -127,6 +127,9 @@ powershell -ExecutionPolicy Bypass -Command "$env:GITHUB_TOKEN=[Environment]::Ge
 1. `cp dist-release/v<版本>/latest.json latest.json`（新签名 + 新 pub_date，url 与 Gitee 直链一致）。
 2. 提交推送双端 → updater 端点（`raw.giteeusercontent.com`/`raw.githubusercontent.com` 的 `main/latest.json`）即刻生效。
 3. 终验：两个 raw 端点 curl 出的 `pub_date`/`signature` 与 `dist-release` 内文件一致。
+   ⚠ Gitee 侧必须 curl 配置中的 CDN 端点本身（`raw.giteeusercontent.com/wwc9/x-dir/raw/main/latest.json`，
+   见 §7「发版后一键更新通道不可用」坑）——302 跳转链验通 ≠ CDN 缓存已翻新；CDN 若还吐
+   旧版本，等 TTL 过期后重验，期间用户一键更新会误报「更新通道数据延迟」。
 
 ## 7. 已知坑速查（全部实战踩过）
 
@@ -141,6 +144,7 @@ powershell -ExecutionPolicy Bypass -Command "$env:GITHUB_TOKEN=[Environment]::Ge
 | 更新后应用不自动重开（2026-11-15 实战排障 v0.1.9→v0.2.0） | 三因叠加：① updater 插件 Windows 安装 = 拉起安装器后 `std::process::exit(0)`，前端 `relaunch()` 永远执行不到，重启只认 NSIS 模板 `.onInstSuccess` 的 `/R`；② vendor 模板的「双击静默直通」只判 `${Silent}`，把插件 Passive 调用（`/P /UPDATE /R /ARGS`）的 `/R` 剥没了——直通条件必须加 `$PassiveMode != 1`、`$UpdateMode != 1`；③ 看门狗按 build 产物名找安装器进程，而插件落盘临时名 = `X-Dir-{版本}-installer.exe`，口径不符从未命中——通配匹配 + 全程写 `config/update-watchdog.log`（修复回归：`tools/update-selftest.ps1` 全链路自测） |
 | NSIS 直通的自启 Exec 失败 | 注册表 `InstallLocation` 是 ARP 兼容的**带引号写入**，读回直接拼路径 = 不存在的路径；启动前剥引号 |
 | updater 端点必须 https | 插件默认拒绝 http 端点——`PluginInitialization("updater", "...must use a secure protocol")`，**应用启动即崩（0xC0000409，无任何日志）**；本地自测的 127.0.0.1 端点须在测试构建的 `--config` 覆盖里加 `dangerousInsecureTransportProtocol: true`（见 tools/update-selftest.ps1），生产恒 https 不受影响 |
+| 发版后一键更新「通道不可用」（2026-12-18 v0.9.1 实战） | Gitee raw CDN（raw.giteeusercontent.com）对恒定 URL 有 TTL 旧缓存窗：updater 插件拿到旧清单（version ≤ 当前）→ `check()` 返回 None → 前端误弹「通道不可用」，而关于浮窗版本卡片走 update.json 通道已见新版——两路撕裂即指纹。根治 = 三处端点带缓存穿透（tauri.conf.json 用 `?appver={{current_version}}` 模板、update.rs/cli_check.rs 用 `concat!(…, "?appver=", env!("CARGO_PKG_VERSION"))`）——每版本号一个缓存键，缓存条目只可能在对应版本存在期间被抓取，内容必 ≥ 该版本；残余窗口仅「发布推送后同一 TTL 内重复检查」自愈。终验必须 curl **配置中的 CDN 端点本身**（带 `/raw/` 路径的 raw.giteeusercontent.com 直链），`gitee.com/<owner>/<repo>/raw/main/…` 是 302 跳转链，验它不代表 CDN 端点已翻新 |
 | PS5.1 跑含中文的 .ps1 工具脚本 | 必须存成 **UTF-8 with BOM**（无 BOM 被按 GBK 解析，中文吃掉闭合引号 → 满屏解析错误） |
 | exe 未签名 | Release 说明提醒 SmartScreen 弹「未知发布者」选「仍要运行」 |
 | 安装版与 dev 版同时运行 | 全局热键（截图/剪贴板）RegisterHotKey 先到先得——热键召唤的是**先启动实例**的浮窗（可能是旧版），表现与最新代码不符时先查是否双实例（`tasklist | findstr x-dir`），开发验证/冒烟前先退出另一实例 |

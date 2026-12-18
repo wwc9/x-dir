@@ -11,15 +11,25 @@ use crate::cli_instance::{print_err_ln, print_out};
 use crate::commands::update::ps_fetch;
 
 /// 双源 latest.json（与 src-tauri/tauri.conf.json plugins.updater.endpoints 同源；
-/// update.rs MANIFEST_SOURCES 同址异文件——改端点须三处同步）
+/// update.rs MANIFEST_SOURCES 同址异文件——改端点须三处同步）。
+/// appver 缓存穿透必带（同 update.rs MANIFEST_SOURCES 注释：raw CDN 恒定 URL
+/// 有 TTL 旧缓存窗，发版后拿到旧清单即误判「已是最新」）
 const LATEST_SOURCES: &[(&str, &str)] = &[
     (
         "Gitee",
-        "https://raw.giteeusercontent.com/wwc9/x-dir/raw/main/latest.json",
+        concat!(
+            "https://raw.giteeusercontent.com/wwc9/x-dir/raw/main/latest.json",
+            "?appver=",
+            env!("CARGO_PKG_VERSION")
+        ),
     ),
     (
         "GitHub",
-        "https://raw.githubusercontent.com/wwc9/x-dir/main/latest.json",
+        concat!(
+            "https://raw.githubusercontent.com/wwc9/x-dir/main/latest.json",
+            "?appver=",
+            env!("CARGO_PKG_VERSION")
+        ),
     ),
 ];
 

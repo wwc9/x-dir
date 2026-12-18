@@ -1502,7 +1502,7 @@ export const EN: Record<string, string> = {
   "常用任务：": "Quick tasks:",
   "常规": "Normal",
   "年月": "Year-month",
-  "应用内更新通道不可用，请手动下载": "In-app update channel unavailable — download manually",
+  "更新通道数据延迟，请稍后重试或手动下载": "Update channel data is lagging — retry soon or download manually",
   "应用（{n} 项）": "Apply ({n})",
   "开发者": "Developer",
   "微信公众号": "WeChat channel",

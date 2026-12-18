@@ -9,14 +9,27 @@ use serde::{Deserialize, Serialize};
 /// 双源清单地址（label 用于 UI 逐源失败原因展示）。
 /// Gitee 直取 raw.giteeusercontent.com（免 gitee.com 一跳 302；裸地址实测可用、
 /// 不需要签名参数）。
+/// ⚠ appver 缓存穿透必带（2026-12-18 李二反馈 v0.9.1 发版后一键更新「通道不可用」
+/// 根治）：raw CDN 对恒定 URL 有 TTL 旧缓存窗，updater 插件与本地检查拿到旧清单
+/// 即判「无更新」；URL 带当前版本号 = 每个版本一个缓存键，缓存条目只可能在该版本
+/// 存在期间被抓取，内容必 ≥ 该版本，发版窗从此消失。改端点须三处同步
+/// （tauri.conf.json plugins.updater.endpoints + 本处 + cli_check.rs LATEST_SOURCES）
 const MANIFEST_SOURCES: &[(&str, &str)] = &[
     (
         "Gitee",
-        "https://raw.giteeusercontent.com/wwc9/x-dir/raw/main/update.json",
+        concat!(
+            "https://raw.giteeusercontent.com/wwc9/x-dir/raw/main/update.json",
+            "?appver=",
+            env!("CARGO_PKG_VERSION")
+        ),
     ),
     (
         "GitHub",
-        "https://raw.githubusercontent.com/wwc9/x-dir/main/update.json",
+        concat!(
+            "https://raw.githubusercontent.com/wwc9/x-dir/main/update.json",
+            "?appver=",
+            env!("CARGO_PKG_VERSION")
+        ),
     ),
 ];
 

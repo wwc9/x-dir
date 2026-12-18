@@ -77,7 +77,10 @@ export function AboutDialog() {
     const { check: checkUpdate } = await import("@tauri-apps/plugin-updater");
       const update = await checkUpdate();
       if (!update) {
-        useUi.getState().toast(t("应用内更新通道不可用，请手动下载"), "error");
+        // 插件判「无更新」：一键更新钮只在版本卡片已有新版时出现，此处多为
+        // raw CDN 旧缓存窗（插件清单尚未翻新，端点已带 appver 缓存穿透根治
+        // 2026-12-18，残余窗口 = TTL 内重试自愈）
+        useUi.getState().toast(t("更新通道数据延迟，请稍后重试或手动下载"), "error");
         setInPlace(null);
         return;
       }
