@@ -335,7 +335,10 @@ export function QuickPreviewHost() {
               height: pvSize.h ? `${pvSize.h}px` : "var(--np-pv-h)",
             }
       }
-      canOutsideClickClose
+      // 点击外部不再关闭（2026-12-18 用户定案「多开独立窗时代，点外部退出
+      // 预览的口子收掉」）：浮层仅存「取消固定」回退路径，关闭口径与独立窗
+      // 对齐 = Esc / Space / 关闭钮 / 固定到窗格 / 定位 / 删除链等显式路径
+      canOutsideClickClose={false}
       canEscapeKeyClose={false}
       isCloseButtonShown={false}
     >
