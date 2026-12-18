@@ -16,6 +16,35 @@ export interface UpdateHistoryEntry {
 /** 全部已发布版本，新版本在前 */
 export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
+    version: "v0.9.0",
+    date: "2026-12-18",
+    notes: [
+      { zh: "✨ 新增 灵动岛任务卡原地生长 Island Growth Card —— 任务进行时点击灵动岛，胶囊原地生长成大卡片：进度条、暂停/继续/取消全部在卡内完成；折叠与展开同一套皮肤连续变形（弹簧动效），收起平滑回落小胶囊；长报错文本可点击展开全文并确认", en: "✨ Added Island Growth Card — Clicking the island during a task grows the pill in place into a card with progress, pause/resume and cancel — one skin, spring-smooth morphing both ways; long error texts expand in place" },
+      { zh: "✨ 新增 功能库命令面板 Command Palette —— Ctrl+K 呼出全部内置功能，可搜索直达执行；面板出现在鼠标位置，选中上下文与右键菜单同源", en: "✨ Added Command Palette — Ctrl+K summons a searchable palette of all built-in commands, appearing at the mouse position with the same selection context as the context menu" },
+      { zh: "✨ 新增 此电脑快速访问 Quick Access in This PC —— 此电脑页新增快速访问区：桌面、下载、文档等系统文件夹置顶直达，跟随资源管理器「快速访问」的固定状态", en: "✨ Added Quick Access in This PC — This PC now leads with quick-access system folders — Desktop, Downloads, Documents and more — following your Explorer Quick Access pins" },
+      { zh: "✨ 新增 多选批量打开 Batch Open（感谢@Halo） —— 批量选中文件后右键「打开」逐个用系统默认程序全部打开（此前多选时菜单根本不出「打开」项）", en: "✨ Added Batch Open (Thanks @Halo) — Select multiple files and right-click \"Open\" to launch them all with their default apps — the item was previously hidden for multi-selection" },
+      { zh: "✨ 新增 窗格间文件对比 File Compare —— 左右窗格各选一个文件即可右键对比，A/B 中性标签直达差异", en: "✨ Added File Compare — Pick one file in each pane and compare them via the context menu, with neutral A/B labels" },
+      { zh: "✨ 新增 覆盖安全网 Overwrite Safety Net —— 覆盖前自动进回收站（可恢复）、复制/移动冲突支持逐项策略、「源即目标」等误操作守卫前移", en: "✨ Added Overwrite Safety Net — Overwrites now send the old file to the Recycle Bin first, copy/move conflicts can be resolved per item, and source-equals-target guards fire earlier" },
+      { zh: "✨ 新增 恢复关闭标签 Restore Closed Tab —— Ctrl+Shift+T 按浏览器惯例逆序恢复最近关闭的标签", en: "✨ Added Restore Closed Tab — Ctrl+Shift+T reopens recently closed tabs in reverse order, just like a browser" },
+      { zh: "✨ 新增 昨日未完成顺延 Carry Over Yesterday —— 工作日历右栏一键把昨天未完成的待办搬到今天（已完成保留原地）", en: "✨ Added Carry Over Yesterday — The work calendar gains a one-click move for yesterday's unfinished todos to today — completed ones stay put" },
+      { zh: "✨ 新增 字体族系统全量 System Font Picker —— 字体族下拉直接列出系统已装字体全量可选，并自动筛选仅显示中英双语字体", en: "✨ Added System Font Picker — The font dropdown now lists every installed system font, filtered to those covering both Chinese and Latin" },
+      { zh: "✨ 新增 剪贴板直投窗格 Clipboard Paste-Through —— 剪贴板浮窗内的文件条目按 Enter 直接粘贴到活动窗格，不再模拟按键", en: "✨ Added Clipboard Paste-Through — File entries in the clipboard flyout paste straight into the active pane with Enter" },
+      { zh: "⚡ 改进 ZIP 压缩并行提速 4 倍 Parallel ZIP —— 多线程并行压缩 + zlib-rs 后端：4.2 GB / 15533 个文件 93.5s → 22.2s（反超 7z）；进度百分比逐块真实推进，收尾不再假停 100%", en: "⚡ Improved Parallel ZIP — Parallel multi-threaded ZIP with the zlib-rs backend: 4.2 GB in 15,533 files drops from 93.5s to 22.2s, beating 7-Zip; progress advances block-by-block and no longer sticks at 100%" },
+      { zh: "⚡ 改进 回收站删除提速 3 倍 Faster Recycle Bin（感谢@冰菓） —— 改分片批量系统引擎 118.6 → 365.8 项/秒；开删即显当前项进度，告别「准备中」僵住", en: "⚡ Improved Faster Recycle Bin (Thanks @冰菓) — Recycle-bin deletions run through batched native operations, 3.1× faster (118.6 → 365.8 items/s), with live per-item progress replacing the stuck \"Preparing\"" },
+      { zh: "⚡ 改进 万级文件更流畅 10k-File Smoothness —— 大目录列表查看、翻页与并发路径 9 处热点加固，万级文件依旧顺滑", en: "⚡ Improved 10k-File Smoothness — Nine hot spots across listing, paging and concurrent paths are hardened for ten-thousand-file folders" },
+      { zh: "⚡ 改进 窗格搜索更稳 Sticky Pane Search —— 搜索态驻留：点击其他窗格、点本窗格空白处都不再退出搜索；0 结果有空态说明", en: "⚡ Improved Sticky Pane Search — Pane search now stays put when you click other panes or blank space, and shows an explicit empty state for zero results" },
+      { zh: "⚡ 改进 压缩解压完成后定位结果 Locate Results —— 压缩/解压成功后窗格自动定位到结果文件/文件夹", en: "⚡ Improved Locate Results — After a successful archive job the pane automatically reveals the result file or folder" },
+      { zh: "⚡ 改进 界面细节打磨 UI Polish —— 欢迎窗亮点卡点击即真实演示、日历格任务文本两行内折行并移除整格遮挡提示、日历「已完成」开关、悬浮提示糊面宽度收敛、关于浮窗加宽（URL 与设备信息不再挤压折行）", en: "⚡ Improved UI Polish — Clickable welcome cards, two-line calendar task text without the covering tooltip, a completed toggle in the calendar, tighter tooltip blur, and a wider About dialog" },
+      { zh: "🐛 修复 搜索结果右键失效 Search Context Menu（感谢@YXM） —— 窗格内搜索后右键复制/剪切等动作会退出搜索态且不生效；菜单交互不再误退搜索，动作正常执行", en: "🐛 Fixed Search Context Menu (Thanks @YXM) — Right-click actions such as Copy in pane-search results no longer exit the search state or silently fail" },
+      { zh: "🐛 修复 解压问题集中修复 Decompress Fixes —— 加密 zip（AES-256/ZipCrypto）此前完全不可解；另有 .tar.xz/.tar.bz2 产物名错位、Windows 非法字符条目整包失败、无目录条目包报错、空目录丢失、解压进度恒 0 共 6 处", en: "🐛 Fixed Decompress Fixes — Encrypted ZIPs (AES-256/ZipCrypto) finally extract, plus five more fixes: tar.xz/tar.bz2 naming, illegal Windows characters, missing directory entries, lost empty folders and a stuck 0% progress" },
+      { zh: "🐛 修复 双击打不开 Double-Click Race —— 单击改名延迟改用系统双击时窗：快速双击开项不再被改名竞速吞掉", en: "🐛 Fixed Double-Click Race — The rename delay now follows the system double-click time, so fast double-clicks reliably open files" },
+      { zh: "🐛 修复 字体下拉卡死 Font List Freeze —— 第二次打开字体下拉曾令全应用 IPC 挂起（枚举已移出主线程）", en: "🐛 Fixed Font List Freeze — Opening the font dropdown a second time could freeze the whole app — enumeration now runs off the main thread" },
+      { zh: "🐛 修复 置顶拖拽排序即时生效 Pinned Reorder Refresh —— 拖拽排序落位后列表即时重排，不再需要手动刷新", en: "🐛 Fixed Pinned Reorder Refresh — Drag-reordered pinned files now re-render immediately, no manual refresh needed" },
+      { zh: "🐛 修复 错误态同路径重试 Retry After Error —— 目录曾报不存在、外部创建后重敲同路径即可进入（此前必须手动刷新）", en: "🐛 Fixed Retry After Error — Re-entering a path that failed before now retries instead of silently doing nothing" },
+      { zh: "🐛 修复 穿透搜索空返回兜底 Index Search Fallback —— 索引通道目录范围零命中/路径过期不再冒充权威结果，一律回退遍历兜底", en: "🐛 Fixed Index Search Fallback — Index-backed pane search falls back to a full walk when the index returns empty or stale results" },
+    ],
+  },
+  {
     version: "v0.8.0",
     date: "2026-12-13",
     notes: [
