@@ -18,10 +18,13 @@ export const RELEASE_URLS = {
   github: `${REPO_URLS.github}/releases`,
 } as const;
 
-/** 提问区（Issue 反馈入口，2026-12-10 顶栏「反馈」面板消费）：仓库 Issues 页 */
+/** 提问区（Issue 反馈入口，2026-12-10 顶栏「反馈」面板消费）：仓库 Issues 页。
+ *  2026-12-18 用户需求「展示完整的 issue」：默认列表只显示开放中的条目，
+ *  带检索式 q=is:all（GitHub 用 is:issue = 开放+已关闭全部，无 is:all 语法）
+ *  让用户能看到已关闭的历史反馈，避免「提问区好空」的观感 */
 export const ISSUE_URLS = {
-  gitee: `${REPO_URLS.gitee}/issues`,
-  github: `${REPO_URLS.github}/issues`,
+  gitee: `${REPO_URLS.gitee}/issues?q=is%3Aall`,
+  github: `${REPO_URLS.github}/issues?q=is%3Aissue`,
 } as const;
 
 /** 启动发现新版本后自动弹「关于」浮窗的延迟：让会话恢复/首帧先落地，不打断启动 */
