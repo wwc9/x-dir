@@ -127,8 +127,9 @@ fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     };
     let target_key = spec.queue[index].path.to_lowercase();
 
-    // 返回 (label, 级联序数 = 本次建窗前存活 pv-* 窗数)
-    let (label, cascade);
+    // 返回 (label, 级联基准 = 最新存活窗的实时位置与所在显示器——摞卡片式
+    // 连开沿眼前窗串延伸)
+    let (label, cascade_base);
     {
         let mut reg = registry().lock().map_err(|e| e.to_string())?;
         // 同路径去重：既有存活窗直接聚焦（map 顺带修剪死条目）
@@ -167,10 +168,17 @@ fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         reg.by_path.insert(target_key, label.clone());
         reg.created
             .insert(label.clone(), crate::commands::shot::millis());
-        // 级联序数：新窗按存活数错开 36 逻辑 px/扇——全部窗落同一记忆位会
-        // 完美叠成一扇（2026-12-12 用户反馈「多开窗口还有问题」观感根因：
-        // 多开其实成功，只是看不见）
-        cascade = live.len() as f64;
+        // 级联基准窗 = 存活窗中创建序最新者（cap 驱逐关最旧，不影响基准；
+        // 读实时外框位置 + 所在显示器供折返钳制）
+        cascade_base = live
+            .iter()
+            .filter(|(l, _)| app.get_webview_window(l).is_some())
+            .max_by_key(|(_, c)| *c)
+            .and_then(|(l, _)| app.get_webview_window(l))
+            .and_then(|w| {
+                let mon = w.current_monitor().ok().flatten();
+                w.outer_position().ok().map(|p| (p.x, p.y, mon))
+            });
     }
 
     let geom = spec.geometry.unwrap_or(PvGeom {
@@ -211,14 +219,33 @@ fn build_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     }
     crate::commands::native::apply_rounded_corners(&app);
 
-    // 级联错开：36px/扇（物理 px 粗算，混合 DPI 下略有偏差无碍观感），
-    // 第 5 扇起回卷到起点附近（(cascade%4)*36），避免一路错出屏
-    let base = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((0, 0));
+    // 级联落位（2026-12-18 用户定案「摞卡片式」方案 A）：基准 = 最新存活窗
+    // 的实时位置（连开沿眼前窗串延伸，不再回「记忆档旧位置」），无存活窗回
+    // 落 builder 落好的位（记忆位/居中）；步进恒定 36 逻辑 px × DPI 单步——
+    // 基准已随最新窗移动，链式自然逐格延伸（按存活序数累乘会使窗间距越排
+    // 越散，真机实测 36→72→108 已踩）；废除 %4 硬回卷（第 5 扇曾与第 1 扇
+    // 完全重叠），越出显示器镜像折返（fold_offset）贴边堆叠不推屏外
+    let (base, base_mon) = match cascade_base {
+        Some((x, y, mon)) => ((x, y), mon),
+        None => (
+            win.outer_position().map(|p| (p.x, p.y)).unwrap_or((0, 0)),
+            win.current_monitor().ok().flatten(),
+        ),
+    };
     // 36 逻辑 px/扇 × DPI 缩放（200% 屏 36 物理px 仅 18 视觉像素，太细微）
     let sf = win.scale_factor().unwrap_or(1.0);
-    let step = (36.0 * sf * (cascade % 4.0)) as i32;
-    let px = base.0 + step;
-    let py = base.1 + step;
+    let step = (36.0 * sf) as i32;
+    let mut px = base.0 + step;
+    let mut py = base.1 + step;
+    let mon = base_mon.or_else(|| win.current_monitor().ok().flatten());
+    if let Some(m) = mon {
+        let mp = m.position();
+        let ms = m.size();
+        let hi_x = (mp.x + ms.width as i32 - 120).max(mp.x);
+        let hi_y = (mp.y + ms.height as i32 - 80).max(mp.y);
+        px = fold_offset(px, mp.x, hi_x);
+        py = fold_offset(py, mp.y, hi_y);
+    }
     let _ = win.set_position(tauri::PhysicalPosition::new(px, py));
     let place = (px, py);
     if let Ok(mut reg) = registry().lock() {
@@ -337,6 +364,20 @@ fn tile_grid_cols(n: usize, work_w: u32, min_cell_w: u32) -> usize {
     let cols = (n as f64).sqrt().ceil() as usize;
     let max_cols = usize::max(1, (work_w / min_cell_w.max(1)) as usize);
     cols.clamp(1, usize::max(1, max_cols.min(n)))
+}
+
+/// 级联越界镜像折返（纯函数，配 cargo test）：摞卡片排到屏幕边后往回叠——
+/// v 超出 [lo, hi] 时按越界边界镜像折回；折回仍越界（区间比保底可见宽还窄）
+/// 时钳边兜底（镜像一次足够覆盖 36px 步进 × 8 窗上限的所有实际情形）
+fn fold_offset(v: i32, lo: i32, hi: i32) -> i32 {
+    let v = if v > hi {
+        hi - (v - hi)
+    } else if v < lo {
+        lo + (lo - v)
+    } else {
+        v
+    };
+    v.clamp(lo.min(hi), hi.max(lo))
 }
 
 /// 存活 pv-* 窗按创建序收集（created asc——层叠旧窗先落位新窗压前，平铺
@@ -492,7 +533,7 @@ pv_batch_cmd!(pv_close_all, pv_close_all_sync);
 
 #[cfg(test)]
 mod tests {
-    use super::tile_grid_cols;
+    use super::{fold_offset, tile_grid_cols};
 
     #[test]
     fn tile_grid_basic_shapes() {
@@ -518,5 +559,36 @@ mod tests {
         // n=0 兜底 1 列；工作区宽 0 不除零（max(1) 兜底）
         assert_eq!(tile_grid_cols(0, 1920, 480), 1);
         assert_eq!(tile_grid_cols(3, 0, 480), 1);
+    }
+
+    #[test]
+    fn fold_offset_in_range_passthrough() {
+        // 区间内原样透传（级联正常延伸不动）
+        assert_eq!(fold_offset(100, 0, 1000), 100);
+        assert_eq!(fold_offset(0, 0, 1000), 0);
+        assert_eq!(fold_offset(1000, 0, 1000), 1000);
+    }
+
+    #[test]
+    fn fold_offset_mirrors_back_over_high() {
+        // 越上界镜像折回：摞卡片排到屏幕右/下缘后往回叠
+        assert_eq!(fold_offset(1500, 0, 1000), 500);
+        assert_eq!(fold_offset(1050, 0, 1000), 950);
+        // 折回仍越界（远超一屏）→ 钳边兜底
+        assert_eq!(fold_offset(2500, 0, 1000), 0);
+    }
+
+    #[test]
+    fn fold_offset_mirrors_back_below_low() {
+        // 越下界镜像折回（对称；显示器起点为负坐标的多屏场景）
+        assert_eq!(fold_offset(-100, 0, 1000), 100);
+        assert_eq!(fold_offset(-1920, -1920, 0), -1920);
+    }
+
+    #[test]
+    fn fold_offset_degenerate_range() {
+        // lo > hi（异常档）与 lo == hi（极窄区间）不 panic；镜像后钳边兜底
+        assert_eq!(fold_offset(50, 10, 10), 10);
+        assert_eq!(fold_offset(50, 100, 10), 10);
     }
 }
