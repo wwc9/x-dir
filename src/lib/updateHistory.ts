@@ -16,6 +16,15 @@ export interface UpdateHistoryEntry {
 /** 全部已发布版本，新版本在前 */
 export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
+    version: "v0.9.1",
+    date: "2026-12-18",
+    notes: [
+      { zh: "🐛 修复 原地粘贴保留两者 Same-Dir Keep Both（感谢@李二） —— 同目录复制粘贴选「保留两者」不再失效，正常生成「名称 (2)」副本", en: "🐛 Fixed Same-Dir Keep Both (Thanks @李二) — Pasting a copy within the same folder with \"Keep Both\" now creates the numbered duplicate as expected" },
+      { zh: "🐛 修复 自定义背景图不再全白 Custom Background Fix（感谢@李二） —— 背景图案选「自定义图片」后画布不再变白（未选图时回落极光基座），且会自动弹出选图窗口", en: "🐛 Fixed Custom Background Fix (Thanks @李二) — Picking the Custom Background pattern no longer blanks the canvas — it falls back to the aurora base until an image is chosen, and the file picker now opens automatically" },
+      { zh: "🐛 修复 灵动岛旁双击闪切 Island Double-Click（感谢@李二） —— 灵动岛附近双击顶栏不再一放大就缩小，恢复单次最大化/还原", en: "🐛 Fixed Island Double-Click (Thanks @李二) — Double-clicking near the island no longer maximize-restores in one motion; the titlebar toggles once as usual" },
+    ],
+  },
+  {
     version: "v0.9.0",
     date: "2026-12-18",
     notes: [
