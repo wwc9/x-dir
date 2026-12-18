@@ -22,6 +22,7 @@ const apiFns = vi.hoisted(() => ({
   statsBump: vi.fn(() => Promise.resolve()),
   saveSettings: vi.fn(() => Promise.resolve()),
   getSettings: vi.fn(() => Promise.resolve(null)),
+  pvOpen: vi.fn(() => Promise.resolve("pv-1")),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
@@ -325,11 +326,11 @@ describe("openRouted 停靠路由（预览模式三档）", () => {
     expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["D:\\A\\b.jpg"]);
   });
 
-  it("auto 档无栏在场：走浮层不开栏", () => {
+  it("auto 档无栏在场：走独立窗不开栏（2026-12-18 删浮层档，auto 回落改独立窗）", () => {
     initLayout(["D:\\A"]);
     useSettings.setState({ pvMode: "auto" });
     usePreview.getState().openRouted(files(["D:\\A\\a.jpg"]) as never, 0);
     expect(dfsPanes(useLayout.getState().tree!)[0].pvDock ?? false).toBe(false);
-    expect(usePreview.getState().queue.length).toBe(1);
+    expect(apiFns.pvOpen).toHaveBeenCalledTimes(1);
   });
 });

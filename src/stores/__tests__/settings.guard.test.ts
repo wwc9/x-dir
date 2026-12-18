@@ -212,4 +212,27 @@ describe("脏档归一化守卫（2026-12-08 审计批，fixture 回归锁）", 
     expect(s.perfTier).toBe("high");
     expect(s.perfApplied).toBeNull();
   });
+
+  it("pvMode 脏档（含旧 global 档）回落 window；一次性迁移翻档一次后永久尊重用户选择（2026-12-18）", async () => {
+    // 旧 global 档 + 2026-12-12 旧 flag pvWindowMigrated=true 残留磁盘：
+    // 新 flag pvModeWindowMigrated 未落盘，迁移仍须触发（复用旧 flag 会漏翻）
+    const s = await loadWith({ pvMode: "global", pvWindowMigrated: true });
+    expect(s.pvMode).toBe("window");
+    expect(s.pvModeWindowMigrated).toBe(true);
+    // 迁移已落盘：用户改回任何档永久保留（pane 也不例外）
+    const s2 = await loadWith({ pvMode: "pane", pvModeWindowMigrated: true });
+    expect(s2.pvMode).toBe("pane");
+    // 枚举漂移脏档回落默认 window
+    const s3 = await loadWith({ pvMode: "floating", pvModeWindowMigrated: true });
+    expect(s3.pvMode).toBe("window");
+  });
+
+  it("pvWindowGeom 脏档回落「未记录」（Rust 建窗 880×560 居中兜底）", async () => {
+    const s = await loadWith({ pvWindowGeom: { x: "a", y: 1, w: 2, h: 3 } });
+    expect(s.pvWindowGeom).toBeNull();
+    const s2 = await loadWith({ pvWindowGeom: null });
+    expect(s2.pvWindowGeom).toBeNull();
+    const s3 = await loadWith({ pvWindowGeom: { x: 10, y: 20, w: 880, h: 560 } });
+    expect(s3.pvWindowGeom).toEqual({ x: 10, y: 20, w: 880, h: 560 });
+  });
 });

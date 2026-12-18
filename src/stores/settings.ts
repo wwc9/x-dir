@@ -151,6 +151,8 @@ function toPlain(s: SettingsStore): Settings {  return {
     gsearchPreviewWidth: s.gsearchPreviewWidth,
     pvDockWidth: s.pvDockWidth,
     pvMode: s.pvMode,
+    pvModeWindowMigrated: s.pvModeWindowMigrated,
+    pvWindowGeom: s.pvWindowGeom,
     navTreeWidth: s.navTreeWidth,
     navTreeVisible: s.navTreeVisible,
     navTreeExpanded: s.navTreeExpanded,
@@ -653,15 +655,37 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       merged.pvSheetRowMode !== "relaxed"
     )
       merged.pvSheetRowMode = DEFAULT_SETTINGS.pvSheetRowMode;
-    // 预览模式三档（2026-12-07）：旧档缺键由 DEFAULT 兜底，脏档回落自动；
-    // 2026-12-12 曾设 window 档为默认，同日用户决定撤回并整体移除（脏档
-    // window 值按本表回落 auto）
+    // 预览模式三档（2026-12-18 定案「改造为独立窗口」：window 独立窗口为
+    // 默认，删全局共享档）：旧档缺键由 DEFAULT 兜底，脏档（含旧 global 档
+    // 枚举漂移）回落默认 window
     if (
-      merged.pvMode !== "auto" &&
-      merged.pvMode !== "global" &&
-      merged.pvMode !== "pane"
+      merged.pvMode !== "window" &&
+      merged.pvMode !== "pane" &&
+      merged.pvMode !== "auto"
     )
       merged.pvMode = DEFAULT_SETTINGS.pvMode;
+    // 一次性迁移（2026-12-18 独立窗口成为预览默认）：flag 用全新键
+    // pvModeWindowMigrated——2026-12-12 旧 flag pvWindowMigrated 可能为 true
+    // 残留在用户磁盘配置，复用会使迁移不触发。首次加载强制翻到 window（含
+    // 旧 global/pane/auto 用户，本次用户产品决策「改造为独立窗口」），落盘
+    // 后不再迁移；此后用户明确改回任一档永久保留
+    if (merged.pvModeWindowMigrated !== true) {
+      merged.pvMode = "window";
+      merged.pvModeWindowMigrated = true;
+    }
+    // 预览独立窗几何（pv_save_geometry 直写顶层键，主窗只读）：脏档回落
+    // 「未记录」（Rust 建窗 880×560 居中兜底）
+    if (
+      !merged.pvWindowGeom ||
+      typeof merged.pvWindowGeom !== "object" ||
+      ![
+        merged.pvWindowGeom.x,
+        merged.pvWindowGeom.y,
+        merged.pvWindowGeom.w,
+        merged.pvWindowGeom.h,
+      ].every((n) => typeof n === "number" && Number.isFinite(n))
+    )
+      merged.pvWindowGeom = null;
     // 强调色预设（2026-11-25）：未知 id（手改档/旧版枚举漂移）回落默认
     if (
       typeof merged.accent !== "string" ||

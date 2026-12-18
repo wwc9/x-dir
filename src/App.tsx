@@ -30,7 +30,9 @@ import { useDrives } from "./stores/drives";
 import { useJobs } from "./stores/jobs";
 import { transfer } from "./lib/operations";
 import { initCursorTracking } from "./lib/cursor";
+import { installPvActionHandler } from "./lib/pvBus";
 import { useLayout } from "./stores/layout";
+import { usePreview } from "./stores/preview";
 import { useUi } from "./stores/ui";
 import { useIsland } from "./stores/island";
 import { applyTheme, useSettings } from "./stores/settings";
@@ -85,6 +87,8 @@ export default function App() {
     let unsubCalendar: (() => void) | undefined;
     let unsubGsearch: (() => void) | undefined;
     let unsubCli: (() => void) | undefined;
+    let unsubPvAction: (() => void) | undefined;
+    let unsubPvChanged: (() => void) | undefined;
     (async () => {
       try {
         await useSettings.getState().load();
@@ -300,6 +304,14 @@ export default function App() {
           unsubCli = undefined;
           return;
         }
+        // 预览独立窗跨窗动作总线（2026-12-18 独立窗口模式）：pv-* 窗发起的
+        // 定位/任务删除/应用剪贴板/选中同步/固定到窗格路由到主窗执行
+        unsubPvAction = await installPvActionHandler();
+        // 存活预览窗数同步（Rust 注册表口径）：keyboard.ts Esc 分支同步判定
+        // 「有无窗可逐关」，=0 时 Esc 完整落回原阶梯
+        unsubPvChanged = await listen<number>("pv-changed", ({ payload }) => {
+          usePreview.getState().setWindowCount(payload);
+        });
         window.addEventListener("keydown", onGlobalKeyDown);
         window.addEventListener("wheel", onZoomWheel, { passive: false });
         // V2：从 Explorer 复制后切回本窗口时同步系统剪贴板（CF_HDROP）
@@ -372,6 +384,8 @@ export default function App() {
       unsubCalendar?.();
       unsubGsearch?.();
       unsubCli?.();
+      unsubPvAction?.();
+      unsubPvChanged?.();
       window.removeEventListener("keydown", onGlobalKeyDown);
       window.removeEventListener("wheel", onZoomWheel);
       window.removeEventListener("focus", onFocusSyncClipboard);

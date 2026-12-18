@@ -194,9 +194,9 @@ beforeEach(() => {
     palette: null,
     swapFrom: null,
   });
-  usePreview.setState({ queue: [], index: 0 });
-  // 预览档复位为 auto（默认档）：浮层/停靠用例基线，window 档行为由专测覆盖
-  useSettings.setState({ pvMode: "auto" });
+  usePreview.setState({ queue: [], index: 0, windowCount: 0 });
+  // 预览档复位为 window（2026-12-18 默认档）：独立窗用例基线，停靠/auto 行为由专测覆盖
+  useSettings.setState({ pvMode: "window" });
   usePanes.setState({ tabs: {} });
   useLayout.getState().init(mkPane("C:\\"));
   const pane = dfsPanes(useLayout.getState().tree!)[0];
@@ -536,14 +536,22 @@ describe("导航与视图", () => {
 });
 
 describe("快速预览", () => {
-  it("preview-toggle：Space 以选中文件开启预览", () => {
+  it("preview-toggle：Space 以选中文件开启独立预览窗（window 档默认）", () => {
     h.getSnapshot.mockReturnValue({
       entries: [FILE_A, { ...FILE_A, name: "b.txt", path: "C:\\b.txt" }],
       selected: ["C:\\b.txt"],
     });
+    const pvOpen = api.pvOpen as unknown as Mock;
     expect(fire({ key: " " }).prevented).toBe(true);
-    expect(usePreview.getState().queue.map((e) => e.name)).toEqual(["a.txt", "b.txt"]);
-    expect(usePreview.getState().index).toBe(1);
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    const spec = pvOpen.mock.calls[0][0];
+    expect(spec.queue.map((e: FileEntry) => e.name)).toEqual(["a.txt", "b.txt"]);
+    expect(spec.index).toBe(1);
+    expect(spec.title).toBe("b.txt");
+    // 空选不开（防误删链口径不变，2026-11-27 定案）
+    h.getSnapshot.mockReturnValue({ entries: [FILE_A], selected: [] });
+    fire({ key: " " });
+    expect(pvOpen).toHaveBeenCalledTimes(1);
     covered.add("preview-toggle");
   });
 
@@ -563,27 +571,28 @@ describe("快速预览", () => {
     covered.add("preview-close");
   });
 
-  it("长按空格（键盘自动重复）不反复开关预览面板——闪烁修复", () => {
+  it("长按空格（键盘自动重复）不反复新增预览窗——闪烁修复", () => {
     h.getSnapshot.mockReturnValue({
       entries: [FILE_A],
       selected: ["C:\\a.txt"],
     });
-    // 首次按下开启
+    const pvOpen = api.pvOpen as unknown as Mock;
+    // 首次按下开启（独立预览窗）
     expect(fire({ key: " " }).prevented).toBe(true);
-    expect(usePreview.getState().queue).toHaveLength(1);
-    // 长按产生的自动重复 keydown（repeat: true）不得关闭 → 面板不闪烁
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    // 长按产生的自动重复 keydown（repeat: true）不得新增窗口 → 不闪烁连开
     for (let i = 0; i < 5; i++) {
       fire({ key: " ", repeat: true });
     }
-    expect(usePreview.getState().queue).toHaveLength(1);
-    // 松开后再按一下（非重复）正常关闭
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    // 松开后再按一下（非重复）：再开一窗（同文件由 Rust 侧 pv_open 去重聚焦，
+    // 前端恒发建窗指令；window 模式 Space 无「关闭」语义）
     fire({ key: " " });
-    expect(usePreview.getState().queue).toEqual([]);
-    // 关闭态下长按（重复）也不得反复开启
+    expect(pvOpen).toHaveBeenCalledTimes(2);
     for (let i = 0; i < 5; i++) {
       fire({ key: " ", repeat: true });
     }
-    expect(usePreview.getState().queue).toEqual([]);
+    expect(pvOpen).toHaveBeenCalledTimes(2);
   });
 
   it("preview-search：预览开着时 Ctrl+F 唤起预览内查找条", () => {
@@ -597,18 +606,20 @@ describe("快速预览", () => {
     covered.add("preview-search");
   });
 
-  it("pv-dock-space：停靠栏在场时 Space 开/关活动窗格停靠栏，浮层让位（2026-12-07）", () => {
+  it("pv-dock-space：auto/pane 档停靠栏路由；window 档有栏在场也不劫持 Space（2026-12-07/18）", () => {
     h.getSnapshot.mockReturnValue({ entries: [FILE_A], selected: ["C:\\a.txt"] });
-    // 基准：无任何停靠栏时 Space 弹浮层（preview-toggle 同口径）
-    fire({ key: " " });
-    expect(usePreview.getState().queue).toHaveLength(1);
-    usePreview.getState().close();
-    // ① 停靠栏在场：Space 关闭本窗格停靠栏，浮层不开
+    const pvOpen = api.pvOpen as unknown as Mock;
     const paneId = dfsPanes(useLayout.getState().tree!)[0].id;
+    // 基准：window 档（默认）——停靠栏在场也不劫持 Space，仍建独立预览窗
     useLayout.getState().setPanePvDock(paneId, true);
+    fire({ key: " " });
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    expect(dfsPanes(useLayout.getState().tree!)[0].pvDock).toBe(true);
+    // ① auto 档 + 停靠栏在场：Space 切换关闭本窗格停靠栏，建窗让位
+    useSettings.setState({ pvMode: "auto" });
     expect(fire({ key: " " }).prevented).toBe(true);
     expect(dfsPanes(useLayout.getState().tree!)[0].pvDock).toBe(false);
-    expect(usePreview.getState().queue).toEqual([]);
+    expect(pvOpen).toHaveBeenCalledTimes(1);
     // ② 双窗格、他窗格停靠在场：Space 给活动窗格开停靠栏（各窗格独立）
     useLayout.getState().init(mkSplit("horizontal", [mkPane("C:\\"), mkPane("D:\\")]));
     const [p1, p2] = dfsPanes(useLayout.getState().tree!);
@@ -619,22 +630,27 @@ describe("快速预览", () => {
     const after = dfsPanes(useLayout.getState().tree!);
     expect(after[0].pvDock).toBe(true);
     expect(after[1].pvDock).toBe(true);
-    // ③ 全部关闭：Space 回落浮层模式
+    // ③ auto 全部关闭：Space 回落建独立窗（2026-12-18 原浮层回落改独立窗）
     useLayout.getState().setPanePvDock(p1.id, false);
     useLayout.getState().setPanePvDock(p2.id, false);
     fire({ key: " " });
-    expect(usePreview.getState().queue).toHaveLength(1);
+    expect(pvOpen).toHaveBeenCalledTimes(2);
+    useSettings.setState({ pvMode: "window" });
   });
 
-  it("openRouted：功能区「预览」同路由——停靠模式开栏+置选不弹浮层；浮层模式仍入队", () => {
-    // ① 浮层模式（无停靠栏在场）：与 openPreview 同口径
-    usePreview.getState().openRouted([FILE_A], 0);
-    expect(usePreview.getState().queue).toHaveLength(1);
-    usePreview.getState().close();
-    // ② 停靠模式：开活动窗格停靠栏 + 目标条目置选（停靠栏跟随选中），浮层不开
-    useLayout.getState().setPanePvDock(dfsPanes(useLayout.getState().tree!)[0].id, true);
+  it("openRouted：功能区「预览」同路由——window 档建独立窗；停靠路径开栏+置选不建窗", () => {
+    const pvOpen = api.pvOpen as unknown as Mock;
+    // ① window 档（默认）：经 pv_open 建独立窗，浮层队列入不了
     const b = { ...FILE_A, name: "b.txt", path: "C:\\b.txt" };
     usePreview.getState().openRouted([FILE_A, b], 1);
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    expect(pvOpen.mock.calls[0][0].index).toBe(1);
+    expect(usePreview.getState().queue).toEqual([]);
+    // ② 停靠路径（auto 有栏）：开活动窗格停靠栏 + 目标条目置选（栏随选中显示）
+    useSettings.setState({ pvMode: "auto" });
+    useLayout.getState().setPanePvDock(dfsPanes(useLayout.getState().tree!)[0].id, true);
+    usePreview.getState().openRouted([FILE_A, b], 1);
+    expect(pvOpen).toHaveBeenCalledTimes(1);
     expect(usePreview.getState().queue).toEqual([]);
     expect(dfsPanes(useLayout.getState().tree!)[0].pvDock).toBe(true);
     expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\b.txt"]);
@@ -642,31 +658,48 @@ describe("快速预览", () => {
     usePanes.getState().setSelected(tabId, [], null);
     usePreview.getState().openRouted([FILE_A, b], -1);
     expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\b.txt"]);
+    useSettings.setState({ pvMode: "window" });
   });
 
-  it("pvMode 三档：pane 恒开栏（无栏也开）；global 恒浮层（有栏在场也不劫持）", () => {
+  it("pvMode 三档：window 恒建窗（有栏不劫持）；pane 恒开栏；auto 有栏切栏无栏建窗", () => {
     h.getSnapshot.mockReturnValue({ entries: [FILE_A], selected: ["C:\\a.txt"] });
+    const pvOpen = api.pvOpen as unknown as Mock;
     const paneId = dfsPanes(useLayout.getState().tree!)[0].id;
-    const b = { ...FILE_A, name: "b.txt", path: "C:\\b.txt" };
-    // ① pane 模式：无任何停靠栏，openRouted 仍开活动窗格栏 + 置选
+    // ① window 档：有栏在场，openRouted 与 Space 都建窗（不劫持）
+    useLayout.getState().setPanePvDock(paneId, true);
+    usePreview.getState().openRouted([FILE_A], 0);
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    fire({ key: " " });
+    expect(pvOpen).toHaveBeenCalledTimes(2);
+    // ② pane 档：无栏也开活动窗格栏 + 置选；Space 切换关闭
     useSettings.setState({ pvMode: "pane" });
+    useLayout.getState().setPanePvDock(paneId, false);
+    const b = { ...FILE_A, name: "b.txt", path: "C:\\b.txt" };
     usePreview.getState().openRouted([FILE_A, b], 1);
     expect(dfsPanes(useLayout.getState().tree!)[0].pvDock).toBe(true);
     expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\b.txt"]);
     expect(usePreview.getState().queue).toEqual([]);
-    // ② pane 模式 Space：开着的栏被切换关闭
     fire({ key: " " });
     expect(dfsPanes(useLayout.getState().tree!)[0].pvDock).toBe(false);
-    // ③ global 模式：有栏在场，openRouted 与 Space 都走浮层
-    useLayout.getState().setPanePvDock(paneId, true);
-    useSettings.setState({ pvMode: "global" });
-    usePreview.getState().openRouted([FILE_A], 0);
-    expect(usePreview.getState().queue).toHaveLength(1);
-    usePreview.getState().close();
-    fire({ key: " " });
-    expect(usePreview.getState().queue).toHaveLength(1);
-    // 还原默认档，避免泄漏到其他用例
+    // ③ auto 档无栏：建独立窗（2026-12-18 原浮层回落改独立窗）
     useSettings.setState({ pvMode: "auto" });
+    fire({ key: " " });
+    expect(pvOpen).toHaveBeenCalledTimes(3);
+    // 还原默认档，避免泄漏到其他用例
+    useSettings.setState({ pvMode: "window" });
+  });
+
+  it("Esc 逐关独立预览窗：windowCount>0 拦截阶梯调 pv_close_topmost；=0 落回原阶梯（2026-12-18）", () => {
+    const pvClose = api.pvCloseTopmost as unknown as Mock;
+    // 无存活窗：本分支不命中，Esc 落回列表级阶梯（清递归搜索/过滤/选择，
+    // 该阶梯恒 preventDefault），绝不调 pv_close_topmost
+    expect(fire({ key: "Escape" }).prevented).toBe(true);
+    expect(pvClose).not.toHaveBeenCalled();
+    // 存活窗在场：Esc 拦截并关创建序最新窗（LIFO 连续逐关由 Rust 注册表序保证）
+    usePreview.setState({ windowCount: 2 });
+    expect(fire({ key: "Escape" }).prevented).toBe(true);
+    expect(pvClose).toHaveBeenCalledTimes(1);
+    usePreview.setState({ windowCount: 0 });
   });
 
 });

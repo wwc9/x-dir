@@ -515,9 +515,36 @@ export interface RenameScheme {
  *  （候选预览 design/glassbg-proposals-v2.html） */
 export type GlassBg = "aurora" | "custom";
 
-/** 快速预览唤起模式三档（2026-12-07 用户需求）：决定 Space 与功能区「预览」
- *  的路由口径（单源在 stores/preview.openRouted） */
-export type PreviewLaunchMode = "auto" | "global" | "pane";
+/** 快速预览唤起模式三档（2026-12-18 用户定案「改造为独立窗口，删全局共享
+ *  档」）：决定 Space 与功能区「预览」的路由口径（单源在 stores/preview.
+ *  openRouted）。window = 每次预览开独立可拖动 OS 小窗（同文件已有存活窗 =
+ *  聚焦去重，上限 8 关最旧）；pane = 恒开活动窗格停靠栏；auto = 有停靠栏在
+ *  场进停靠否则独立窗口。全局共享浮层档已删（浮层仅保留「取消固定」回退路
+ *  径与全盘搜索内嵌宿主） */
+export type PreviewLaunchMode = "window" | "pane" | "auto";
+
+/** 预览独立窗几何档（pv_save_geometry 持久化，逻辑坐标 CSS px，x/y = 窗口
+ *  外框左上角；主窗只读，预览窗防抖 600ms 直写） */
+export interface PvGeom {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** pv_open 入参：预览队列快照 + 起始下标 + 标题（文件名）+ 可选几何档 */
+export interface PvOpenSpec {
+  queue: FileEntry[];
+  index: number;
+  title: string;
+  geometry: PvGeom | null;
+}
+
+/** pv_take_init 回传载荷（队列快照 + 起始下标） */
+export interface PvInitPayload {
+  queue: FileEntry[];
+  index: number;
+}
 
 export interface Settings {
   theme: "system" | "light" | "dark";
@@ -689,12 +716,18 @@ export interface Settings {
   /** 云端自动备份间隔分钟（默认 180 = 3 小时；合法区间 3–1440；Rust 调度
    *  线程与本地自动备份同口径 30s 切片读盘即时跟随改动） */
   cloudAutoBackupMinutes: number;
-  /** 快速预览唤起模式三档（2026-12-07 用户需求，缺省 auto；2026-12-12 曾增
-   *  window 独立窗口档，同日用户复测后整体移除——含 pv-* 窗/preview.html/
-   *  跨窗动作总线，撤档记录见 features.md §5.2）：Space 与功能区「预览」
-   *  共用路由口径——auto = 有停靠栏在场进停靠否则浮层（初始行为）；global =
-   *  恒用全局浮层；pane = 恒开活动窗格停靠栏（各窗格独立） */
+  /** 快速预览唤起模式三档（2026-12-18 用户定案「改造为独立窗口」并设为
+   *  默认，删全局共享档；2026-12-12 首版独立窗同日撤除记录见 features.md
+   *  §5.2）：Space 与功能区「预览」共用路由口径——window = 每次预览开独立
+   *  可拖动 OS 小窗；pane = 恒开活动窗格停靠栏（各窗格独立）；auto = 有停
+   *  靠栏在场进停靠否则独立窗口 */
   pvMode: PreviewLaunchMode;
+  /** 一次性迁移标记（2026-12-18 独立窗口设为默认，强制翻档一次；全新键，
+   *  不复用 12-12 旧 flag pvWindowMigrated——可能 true 残留用户磁盘配置） */
+  pvModeWindowMigrated: boolean;
+  /** 预览独立窗几何记忆（pv_save_geometry 直写顶层键，主窗只读；null =
+   *  从未记录，Rust 建窗 880×560 居中兜底） */
+  pvWindowGeom: PvGeom | null;
   navTreeWidth: number;
   navTreeVisible: boolean;
   navTreeExpanded: string[];
@@ -974,7 +1007,9 @@ export const DEFAULT_SETTINGS: Settings = {
   gsearchHotkey: "Ctrl+Alt+F",
   pvSheetRowMode: "wrap",
   pvDockWidth: 340,
-  pvMode: "auto",
+  pvMode: "window",
+  pvModeWindowMigrated: false,
+  pvWindowGeom: null,
   navTreeWidth: 200,
   navTreeVisible: true,
   navTreeExpanded: [THIS_PC],
@@ -1633,6 +1668,19 @@ export const api = {
   /** 快速预览：TIFF 解码为 PNG data URL（WebView2 不内置 TIFF 解码） */
   previewTiffDataUrl: (path: string) =>
     cmd<string>("preview_tiff_data_url", { path }),
+  /** 快速预览独立窗（2026-12-18 独立窗口模式）：按需建 pv-* 窗（隐藏建窗
+   *  → pv_take_init 取载荷 → 双 rAF pv_ready 原子上屏防闪白）；同文件已有
+   *  存活窗 = 聚焦去重（返回既有 label），上限 8 关最旧。必须 async——同步
+   *  建窗阻塞事件循环（2026-12-12 真机定位定案） */
+  pvOpen: (spec: PvOpenSpec) => cmd<string>("pv_open", { spec }),
+  /** 预览窗 boot 取走初始化载荷（取走即删；非 pv-* 窗调用返回 null） */
+  pvTakeInit: () => cmd<PvInitPayload | null>("pv_take_init", {}),
+  /** 预览窗首帧就绪回执：Rust 按预置落位移上屏 + focus */
+  pvReady: () => cmd<void>("pv_ready", {}),
+  /** 主窗 Esc 逐关：关闭创建序最新存活预览窗，无存活窗返回 false */
+  pvCloseTopmost: () => cmd<boolean>("pv_close_topmost", {}),
+  /** 预览窗几何落盘（移动/缩放防抖 600ms；顶层键单键 RMW，不经整档写） */
+  pvSaveGeometry: (geom: PvGeom) => cmd<void>("pv_save_geometry", { geom }),
 
   // ── 办公批处理（2026-10-14，全部入任务引擎）──
   /** PDF 提取页（spec 如 "1-3,5,8-"）→ output 新文件 */

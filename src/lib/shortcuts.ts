@@ -181,11 +181,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: "快速预览",
     items: [
-      { id: "preview-toggle", keys: ["Space"], label: "开 / 关快速预览", scope: "global" },
+      { id: "preview-toggle", keys: ["Space"], label: "独立窗口模式：新增预览窗（同文件聚焦已开窗）；停靠 / 浮层：开 / 关预览", scope: "global" },
       { id: "preview-cycle", keys: ["↑ / ↓"], label: "预览中切换上一个 / 下一个文件", scope: "global" },
       { id: "preview-search", keys: ["Ctrl+F"], label: "预览内查找（PDF / 文本 / 表格 / 文档；Enter / Shift+Enter 跳命中）", scope: "global" },
       { id: "preview-open-file", keys: ["Enter"], label: "预览中用默认程序打开", scope: "global" },
-      { id: "preview-close", keys: ["Esc"], label: "关闭快速预览", scope: "global" },
+      { id: "preview-close", keys: ["Esc"], label: "关闭快速预览（独立窗口：主窗逐个关闭最新窗 / 窗内关本窗）", scope: "global" },
     ],
   },
   {

@@ -144,6 +144,9 @@ const PATCH_OWNED_KEYS: &[&str] = &[
     // 上报日期为 Rust 独有写权，防前端整对象保存回滚（enabled 键归前端所有）
     crate::telemetry::ID_KEY,
     crate::telemetry::LAST_DAY_KEY,
+    // 预览独立窗几何（preview_win.rs pv_save_geometry 直写，2026-12-18 独立
+    // 窗口模式）：预览窗 store 是开窗时刻快照，整对象保存会回滚最新几何
+    "pvWindowGeom",
 ];
 
 #[tauri::command]

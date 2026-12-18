@@ -292,14 +292,25 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
       e.preventDefault();
       return;
     }
+  } else if (k === "Escape" && pv.windowCount > 0) {
+    // 主窗 Esc 逐关独立预览窗（2026-12-18 用户需求「按下 esc 可以逐个关闭
+    // 预览窗口」）：创建序 LIFO 关最新存活窗（Rust pv_close_topmost），连续
+    // 按 Esc 逆开窗顺序逐个收掉；windowCount = "pv-changed" 事件维护的存活
+    // 数（异步最终一致，偏差至多一次 Esc 归属：空探测或落回原阶梯）。计数
+    // 为 0 时本分支不命中，Esc 原阶梯（交换取消→放大还原→搜索→过滤→清选择）
+    // 完整保留。预览窗内 Esc 由 PvWindowApp 本地处理（先收查找再关自己）
+    e.preventDefault();
+    void api.pvCloseTopmost().catch(() => undefined);
+    return;
   } else if (k === " " && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
-    // 停靠模式路由（2026-12-07 用户定案「Explorer 预览窗格口径」，三档
-    // settings.pvMode）：global 恒浮层（有栏在场也不劫持 Space）；pane 恒
-    // 切换活动窗格停靠栏（无栏也开）；auto = 有栏在场切换、否则浮层（初始
-    // 行为）。判定单源 anyPvDockOpen（功能区「预览」openRouted 同源）
+    // 预览路由（2026-12-18 用户定案「改造为独立窗口」删全局共享档，三档
+    // settings.pvMode）：pane 恒切换活动窗格停靠栏（无栏也开）；auto = 有
+    // 栏在场切换、否则独立窗口；window = 恒独立窗口（有停靠栏在场也不劫持
+    // Space——建窗与停靠栏互不干扰）。判定单源 anyPvDockOpen（功能区「预览」
+    // openRouted 同源）；无栏路径统一落 openRouted（window 档建独立窗）
     const pvMode = useSettings.getState().pvMode;
-    if (pvMode !== "global" && (pvMode === "pane" || anyPvDockOpen())) {
-      bumpTool("preview"); // 工具统计与浮层路径（openPreview 内计）对称
+    if (pvMode === "pane" || (pvMode === "auto" && anyPvDockOpen())) {
+      bumpTool("preview"); // 工具统计与独立窗路径（openRouted 内计）对称
       useLayout.getState().setPanePvDock(activePaneId, !pane?.pvDock);
       e.preventDefault();
       return;
@@ -311,7 +322,9 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     const files = snap ? snap.entries : [];
     const start = snap ? pickStartIndex(files, snap.selected) : -1;
     if (files.length && start >= 0) {
-      pv.openPreview(files, start);
+      // 统一落路由单源：window 档建独立 OS 小窗（PvWindowApp），auto 无栏
+      // 同样建窗（2026-12-18 删浮层档后 auto 的回落目标）
+      pv.openRouted(files, start);
     }
     e.preventDefault();
     return;

@@ -1,28 +1,34 @@
-// 快速预览状态（Quick Look 模型）：Space 唤起浮层，↑/↓ 在队列内循环切换，
+// 快速预览状态（Quick Look 模型）：Space 唤起，↑/↓ 在队列内循环切换，
 // 队列 = 唤起时活动窗格列表中的全部文件。选中态同步由 keyboard.ts 完成。
 // 单文件生命周期纪律（铁律 2/3）：同一时刻只渲染队列中的一条，关闭即清队列释放引用。
-// 停靠模式（2026-12-07）：唤起统一走 openRouted 路由——任意窗格停靠栏在场时
-// 不弹浮层，改为开活动窗格停靠栏并按选中跟随（Explorer 预览窗格口径）。
+// 唤起统一走 openRouted 路由（三档 settings.pvMode，2026-12-18 独立窗口为
+// 默认档）：window = 独立 OS 小窗（Rust preview_win.rs，本 store 不持有其
+// 状态——每个 pv-* 窗是独立 WebView 自持快照）；pane/auto+有栏 = 停靠栏；
+// 全局浮层仅存「取消固定」显式回退路径（openPreview 仍被 PvDock 使用）。
 
 import { create } from "zustand";
 
 import { dfsPanes } from "../lib/layoutTree";
-import type { FileEntry } from "../lib/ipc";
+import { api, type FileEntry } from "../lib/ipc";
 import { bumpTool } from "../lib/toolStats";
 import { useLayout } from "./layout";
 import { usePanes } from "./panes";
 import { useSettings } from "./settings";
+import { useUi } from "./ui";
 
 interface PreviewStore {
   queue: FileEntry[];
   index: number;
   /** 预览内查找条开关（Ctrl+F 唤起；词/命中序号由宿主 QuickPreview 持有） */
   searchOpen: boolean;
+  /** 存活独立预览窗数（"pv-changed" 事件维护，Rust 注册表口径）：主窗 Esc
+   *  分支同步判定用——>0 时 Esc 逐关最新窗，=0 时 Esc 落回原阶梯 */
+  windowCount: number;
   /** 预览是否打开（queue 非空即视为打开） */
   openPreview(queue: FileEntry[], index: number): void;
-  /** 唤起统一路由（2026-12-07 停靠模式；Space 与功能区「预览」共用，三档
-   *  settings.pvMode）：global = 恒浮层；pane = 恒开活动窗格停靠栏 + 目标
-   *  置选；auto = 有停靠栏在场进停靠否则浮层（初始行为） */
+  /** 唤起统一路由（Space 与功能区「预览」共用，三档 settings.pvMode）：
+   *  window = 独立 OS 小窗（默认档，同文件聚焦去重）；pane = 恒开活动窗格
+   *  停靠栏 + 目标置选；auto = 有停靠栏在场进停靠否则独立窗口 */
   openRouted(queue: FileEntry[], index: number): void;
   close(): void;
   /** 循环切换（Quick Look 惯例：到尾回头） */
@@ -34,6 +40,8 @@ interface PreviewStore {
    *  当前项，序号 wrap 到同位（原下一项）或回绕末项；队列空即关预览 */
   removeCurrent(): void;
   setSearchOpen(v: boolean): void;
+  /** 存活独立预览窗数落库（App.tsx "pv-changed" 监听调用） */
+  setWindowCount(n: number): void;
 }
 
 function wrap(i: number, n: number): number {
@@ -61,6 +69,7 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
   queue: [],
   index: 0,
   searchOpen: false,
+  windowCount: 0,
 
   openPreview(queue, index) {
     if (!queue.length) return;
@@ -72,8 +81,11 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
 
   openRouted(queue, index) {
     if (!queue.length) return;
-    // 三档模式（settings.pvMode）：global 恒浮层；pane 恒停靠；auto = 有
-    // 停靠栏在场进停靠否则浮层（2026-12-07 用户定案原规则）
+    // 三档模式（settings.pvMode，2026-12-18 用户定案「改造为独立窗口」删
+    // 全局共享档）：pane 恒停靠；auto = 有停靠栏在场进停靠否则独立窗口；
+    // window = 每次预览开独立可拖动 OS 小窗（同文件已有存活窗 = Rust 侧
+    // pv_open 聚焦去重，上限 8 关最旧）。全局浮层不再是任何档的路由目标
+    //（仅存「取消固定」显式回退路径与全盘搜索内嵌宿主）
     const mode = useSettings.getState().pvMode;
     if (mode === "pane" || (mode === "auto" && anyPvDockOpen())) {
       // 停靠路径：活动窗格开栏 + 目标条目置选（停靠栏跟随选中显示；目标序位
@@ -97,7 +109,22 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
       }
       return;
     }
-    get().openPreview(queue, index);
+    // 独立窗口路径：几何档 settings.pvWindowGeom（预览窗移动/缩放后经
+    // pv_save_geometry 直写顶层键；null = 从未记录，Rust 建窗 880×560 居中
+    // 兜底）。建窗失败 toast（同名窗口创建冲突等极端场景）
+    const target = queue[wrap(index, queue.length)];
+    if (!target) return;
+    bumpTool("preview");
+    const g = useSettings.getState().pvWindowGeom;
+    const geometry = g ? { x: g.x, y: g.y, w: g.w, h: g.h } : null;
+    api
+      .pvOpen({
+        queue,
+        index: wrap(index, queue.length),
+        title: target.name,
+        geometry,
+      })
+      .catch((err) => useUi.getState().toast(String(err), "error"));
   },
 
   close() {
@@ -137,5 +164,9 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
 
   setSearchOpen(v) {
     if (get().queue.length) set({ searchOpen: v });
+  },
+
+  setWindowCount(n) {
+    if (get().windowCount !== n) set({ windowCount: n });
   },
 }));

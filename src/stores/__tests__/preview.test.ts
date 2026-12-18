@@ -1,7 +1,19 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileEntry } from "../../lib/ipc";
 import { pickStartIndex, usePreview } from "../preview";
+
+// openRouted 独立窗路径经 api.pvOpen 建窗（node 环境无 Tauri invoke，替身只留调用记录）
+const pvOpen = vi.hoisted(() =>
+  vi.fn((..._args: unknown[]) => Promise.resolve("pv-1")),
+);
+vi.mock("../../lib/ipc", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/ipc")>();
+  return { ...actual, api: { ...actual.api, pvOpen } };
+});
+
+// useSettings 为真 store，但 load 触 Tauri：测试只 setState 所需切片
+import { useSettings } from "../settings";
 
 function fe(name: string): FileEntry {
   return {
@@ -20,7 +32,7 @@ const FILES = ["a.png", "b.txt", "c.docx", "d.mp4"].map(fe);
 
 describe("预览队列 store（Quick Look 模型）", () => {
   beforeEach(() => {
-    usePreview.setState({ queue: [], index: 0 });
+    usePreview.setState({ queue: [], index: 0, windowCount: 0 });
   });
 
   it("openPreview 设置队列与起始下标", () => {
@@ -94,5 +106,45 @@ describe("pickStartIndex（Space 唤起起始下标）", () => {
     const files = [FILES[0], dup];
     expect(pickStartIndex(files, ["C:\\other\\a.png"])).toBe(1);
     expect(pickStartIndex(files, ["C:\\dir\\a.png"])).toBe(0);
+  });
+});
+
+describe("openRouted 路由（2026-12-18 三档：window 默认 / pane / auto）", () => {
+  beforeEach(() => {
+    pvOpen.mockClear();
+    usePreview.setState({ queue: [], index: 0, windowCount: 0 });
+    useSettings.setState({ pvMode: "window", pvWindowGeom: null });
+  });
+
+  it("window 档：经 api.pvOpen 建独立窗（几何档透传 + 标题 = 文件名），浮层不入队", () => {
+    useSettings.setState({ pvWindowGeom: { x: 10, y: 20, w: 880, h: 560 } });
+    usePreview.getState().openRouted(FILES, 2);
+    expect(pvOpen).toHaveBeenCalledTimes(1);
+    expect(pvOpen.mock.calls[0][0]).toMatchObject({
+      index: 2,
+      title: "c.docx",
+      geometry: { x: 10, y: 20, w: 880, h: 560 },
+    });
+    // 浮层队列不入：pv-* 窗是独立 WebView 自持快照，主窗 store 不持有
+    expect(usePreview.getState().queue).toEqual([]);
+  });
+
+  it("window 档无几何档：geometry = null（Rust 880×560 居中兜底）；index 负数 wrap 末项", () => {
+    usePreview.getState().openRouted(FILES, -1);
+    const spec = pvOpen.mock.calls[0][0] as {
+      geometry: unknown;
+      index: number;
+    };
+    expect(spec.geometry).toBeNull();
+    expect(spec.index).toBe(3);
+  });
+
+  it("setWindowCount 去重落库（同值不触发 set）", () => {
+    usePreview.getState().setWindowCount(3);
+    expect(usePreview.getState().windowCount).toBe(3);
+    usePreview.getState().setWindowCount(3);
+    expect(usePreview.getState().windowCount).toBe(3);
+    usePreview.getState().setWindowCount(0);
+    expect(usePreview.getState().windowCount).toBe(0);
   });
 });
