@@ -179,6 +179,10 @@ export function PvWindowApp() {
     setTextWrap(!(entry && !entry.isDir && codeLangOf(entry.name)));
     if (entryKey) {
       emitPvAction({ type: "select", paths: [entryKey], anchor: entryKey });
+      // 窗口标题跟随文件名（preview.html 的 document.title 会在页面加载后
+      // 覆盖 builder .title 的 OS 标题——换条目时同步改写，任务切换器/
+      // 窗口枚举可见的不是笼统的「X-Dir 预览」）
+      document.title = entry.name;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryKey]);
