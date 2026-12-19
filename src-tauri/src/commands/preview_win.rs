@@ -198,11 +198,69 @@ pub async fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String>
         .map_err(|e| format!("建窗线程失败：{e}"))?
 }
 
-/// 无激活提升（2026-12-19 用户反馈「空格预览后预览界面不到前台，在后台有什
-/// 么用」——不抢焦点（方案 1）后预览窗以非激活态显示，被最大化的主窗盖住
-/// 等于没开）：Space 打开/追加后把预览窗提到 Z 序最前——**视觉置顶但键盘留
-/// 在主窗**（SWP_NOACTIVATE，方案 1 语义不变）；置顶态由 topmost 样位继续保
-/// 证浮于一切之上
+/// 收回后台（2026-12-19 用户需求「点击文件窗格内容或预览界面外部，预览界面
+/// 收回后台；再次空格再弹出到前台」——弹出/收回节奏）：①清 topmost（置顶
+/// 钮偏好仍记在 settings.pvAlwaysOnTop，下次空格弹出时重申）；②Z 序插到主
+/// 窗之后（预览窗退到主窗背后，不再挡住最大化主窗的内容；仍高于更早的窗口）
+#[cfg(windows)]
+fn recede_below_main(window: &tauri::WebviewWindow, app: &AppHandle) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    };
+    let _ = window.set_always_on_top(false);
+    if let (Ok(pv), Some(m)) = (window.hwnd(), app.get_webview_window("main"))
+        && let Ok(main) = m.hwnd()
+    {
+        unsafe {
+            // hWndInsertAfter = 主窗 HWND：预览窗插到主窗之后（Z 序紧贴其下）
+            let _ = SetWindowPos(
+                HWND(pv.0),
+                Some(HWND(main.0)),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+
+/// pv_recede：收回后台命令（主窗点击 / 预览窗失焦两路触发，幂等）。无预览
+/// 窗返回 false（调用方可忽略）
+#[tauri::command]
+pub fn pv_recede(app: AppHandle) -> bool {
+    match app.get_webview_window(PV_LABEL) {
+        Some(w) => {
+            #[cfg(windows)]
+            recede_below_main(&w, &app);
+            true
+        }
+        None => false,
+    }
+}
+
+/// 弹出到前台并激活（2026-12-19 用户定案「空格 → 预览界面弹出到前台」——取
+/// 代早前「键盘留主窗」方案，激活模型下激活态 Esc/Ctrl+W 关全、Space 关聚焦
+/// 窗格的交互才有前提）：按置顶偏好重申 topmost（收回时清过，每次弹出重
+/// 申），激活预览窗（SetForegroundWindow 键盘就位），显式 HWND_TOP 顶到 Z
+/// 序最上。
+///
+/// 注意：实测 SetForegroundWindow 在主窗仍压在预览窗上方时只切前台不改 Z
+/// 序，必须再补一发提升才真正可见
+#[cfg(windows)]
+fn pv_raise_front(window: &tauri::WebviewWindow) {
+    let pinned = crate::config::load_settings_doc()
+        .and_then(|d| d.get("pvAlwaysOnTop").and_then(|v| v.as_bool()))
+        .unwrap_or(true);
+    let _ = window.set_always_on_top(pinned);
+    let _ = window.set_focus();
+    raise_no_activate(window);
+}
+
+/// 激活后补一发 HWND_TOP（无激活语义；此时预览窗已是活动窗，提升无条件生
+/// 效——激活前调用会被前台窗压住不生效，见 pv_raise_front 注释）
 #[cfg(windows)]
 fn raise_no_activate(window: &tauri::WebviewWindow) {
     use windows::Win32::Foundation::HWND;
@@ -243,10 +301,11 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         // 不抢焦点（2026-12-19 连续空格工作流优化，用户选定方案 1）：预览窗
         // 置顶可见但键盘留在主窗——↑↓ 继续逛列表、Space 连续追加不断线；预
         // 览窗内键盘（查找/重命名/队列循环）由用户点击预览窗自然获得。已存
-        // 活窗无激活提升到主窗之上（用户反馈「不到前台在后台有什么用」）
+        // 活窗弹出前台（收回过则重新置顶+提升，用户需求「再次空格再弹出到前
+        // 台」）
         #[cfg(windows)]
         if let Some(w) = app.get_webview_window(PV_LABEL) {
-            raise_no_activate(&w);
+            pv_raise_front(&w);
         }
         return Ok("focused".into());
     }
@@ -370,15 +429,12 @@ pub fn pv_ready(window: tauri::WebviewWindow) {
     if let Some((x, y)) = place {
         let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
     }
-    // 无激活提升（2026-12-19 用户反馈「不到前台在后台有什么用」）：上屏后提
-    // 到主窗之上，视觉到前台但键盘留在主窗。⚠ 顺序铁律：先把焦点还主窗（激
-    // 活主窗会把主窗顶回 Z 序最上，实测后提升的预览窗又被盖回），再提升预览
-    // 窗——终态 = 主窗持键盘、预览窗视觉在最前
-    if let Some(m) = window.app_handle().get_webview_window("main") {
-        let _ = m.set_focus();
-    }
+    // 弹出到前台并激活（2026-12-19 用户定案「空格 → 预览界面弹出到前台」，
+    // 取代早前「键盘留主窗」方案）：pv_raise_front = 置顶偏好重申 topmost +
+    // SetForegroundWindow 激活 + HWND_TOP 顶到 Z 序最上——预览窗可见、键盘
+    // 就位，激活态 Esc/Ctrl+W/Space 语义随即生效
     #[cfg(windows)]
-    raise_no_activate(&window);
+    pv_raise_front(&window);
 }
 
 /// 主窗 Esc 一铳关全（2026-12-18 用户定案）：关预览界面整窗（窗格与文件

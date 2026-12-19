@@ -158,6 +158,19 @@ export function PvWindowApp() {
     };
   }, []);
 
+  // ── 失焦即收回（2026-12-19 弹出/收回节奏）：预览窗激活时用户点击窗外任
+  //    何地方（主窗列表 / 其他应用）→ 退到主窗之后不再挡内容；下次空格再弹
+  //    出到前台。聚焦中的点击窗内元素不触发 ──
+  useEffect(() => {
+    const win = getCurrentWindow();
+    const un = win.onFocusChanged(({ payload }) => {
+      if (!payload) void api.pvRecede().catch(() => undefined);
+    });
+    return () => {
+      void un.then((f) => f()).catch(() => undefined);
+    };
+  }, []);
+
   // ── 窗几何无记忆（2026-12-19 同心圆环模型）：尺寸恒按主窗外框比例面积
   //    守恒展开、外框中心对齐主窗中心，全在 Rust 建窗路径；几何记忆 retired
   //    （旧记忆覆盖曾把手拖形状带回破坏同心比例），Moved/Resized 落盘钩子

@@ -319,6 +319,12 @@ export default function App() {
         });
         window.addEventListener("keydown", onGlobalKeyDown);
         window.addEventListener("wheel", onZoomWheel, { passive: false });
+        // 预览界面收回后台（2026-12-19 弹出/收回节奏）：主窗任意**点击**（列
+        // 表/导航等窗格内容）→ 预览窗退到主窗之后不再挡内容；下次空格重弹。
+        // 无预览窗时 pv_recede 幂等空转。⚠ 只挂 pointerdown 不挂 focus——
+        // pv_ready 上屏后会把焦点还给主窗，挂 focus 会在弹出的同一瞬间把预览
+        // 窗又收回（自相矛盾，实测复现）
+        window.addEventListener("pointerdown", onPvRecede);
         // V2：从 Explorer 复制后切回本窗口时同步系统剪贴板（CF_HDROP）
         window.addEventListener("focus", onFocusSyncClipboard);
         // 预览/对话框文本选区的右键「复制」菜单开启器（lib/contextMenu 经注册器
@@ -394,6 +400,7 @@ export default function App() {
       unsubPvFollow?.();
       window.removeEventListener("keydown", onGlobalKeyDown);
       window.removeEventListener("wheel", onZoomWheel);
+      window.removeEventListener("pointerdown", onPvRecede);
       window.removeEventListener("focus", onFocusSyncClipboard);
       registerTextCopyMenu(null);
     };
@@ -508,6 +515,15 @@ export default function App() {
 
 function onFocusSyncClipboard() {
   void useClipboard.getState().syncFromSystem();
+}
+
+/** 预览界面收回后台（2026-12-19 弹出/收回节奏）：主窗任意点击 / 主窗激活
+ *  时触发——预览窗退到主窗之后（清 topmost + Z 序插到主窗后），不再挡住列
+ *  表内容；下次空格 pv_raise_front 重弹。无预览窗时 Rust 侧幂等空转 */
+function onPvRecede() {
+  if (usePreview.getState().windowCount > 0) {
+    void api.pvRecede().catch(() => undefined);
+  }
 }
 
 /** Ctrl+滚轮 / 触控板捏合缩放：deltaY 累积过阈值才步进一档，

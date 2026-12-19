@@ -1696,6 +1696,9 @@ export const api = {
   pvTakeInit: () => cmd<PvInitPayload | null>("pv_take_init", {}),
   /** 预览窗首帧就绪回执：Rust 按预置落位移上屏 + focus */
   pvReady: () => cmd<void>("pv_ready", {}),
+  /** 预览界面收回后台（2026-12-19 弹出/收回节奏：主窗点击 / 预览窗失焦触
+   *  发；清 topmost + Z 序插到主窗之后，下次空格 pv_raise_front 重申置顶） */
+  pvRecede: () => cmd<boolean>("pv_recede", {}),
   /** 主窗 Esc 一铳关全：关预览界面整窗（窗格与文件一并收），无窗返回 false */
   pvClose: () => cmd<boolean>("pv_close", {}),
   /** 预览界面布局形状落盘（树序列化，前端已剥离文件路径；顶层键单键 RMW） */
