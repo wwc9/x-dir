@@ -6818,11 +6818,14 @@ body.np-pvw-body {
 .np-pvw-head-spacer {
   flex: 1;
 }
-/* 置顶钮：常态 muted 同邻钮；开启态强调色 */
+/* 置顶钮：常态 muted 同邻钮；开启态强调色。开启态选择器带 (0,3,0) 双类——
+   Blueprint 资产 .bp6-button.bp6-minimal.bp6-active 的 fg 色 (0,3,0) 会压过
+   旧 (0,2,0) 单类写法（激活即翻 fg 灰、accent 永不生效），源序在 np 之后故
+   同特异性即可胜出（同 §np-seg chip 的双类提特异性先例） */
 .np-pvw-head .np-pvw-aot {
   color: var(--np-muted);
 }
-.np-pvw-head .np-pvw-aot-on {
+.np-pvw-head .np-pvw-aot.np-pvw-aot-on {
   color: var(--np-accent);
 }
 /* 内容区：智能布局绝对定位网格（2026-12-19 重设计）——nodeRects 密铺，
