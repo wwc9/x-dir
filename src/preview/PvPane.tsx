@@ -111,6 +111,17 @@ export function PvPane({ pane }: { pane: PaneNode }) {
     if (searchOpen) requestAnimationFrame(() => searchRef.current?.focus());
   }, [searchOpen]);
 
+  // 预览窗 Ctrl+F 唤起（2026-12-19，PvWindowApp 键盘路由 → store 信号）：
+  // nonce 比对防陈旧重放；窗格内容不可查找（非 searchable）时静默忽略
+  const searchSignal = usePvGrid((s) => s.searchSignal);
+  const searchNonceRef = useRef(0);
+  useEffect(() => {
+    if (!searchSignal || searchSignal.paneId !== paneId) return;
+    if (searchSignal.nonce === searchNonceRef.current) return;
+    searchNonceRef.current = searchSignal.nonce;
+    if (searchable) setSearchOpen(true);
+  }, [searchSignal, paneId, searchable]);
+
   const searchCtl: PreviewSearchCtl | undefined = useMemo(
     () =>
       searchable && searchOpen

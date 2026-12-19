@@ -159,6 +159,17 @@ pub async fn save_settings(app: tauri::AppHandle, json: Value) -> Result<(), Str
         // 置顶缓存随写盘刷新（返回前完成，前端「冲刷 → 刷新列表」的时序
         // 契约依赖此点；刷新失败不阻断保存结果）
         refresh_pinned_cache(&app);
+        // 预览界面窗设置实时跟随（2026-12-19）：主窗保存设置后定点广播，pv
+        // 窗防抖重水合（load 内重放主题/玻璃/缩放/语言）；无预览窗在场时
+        // emit 无接收者静默，零成本
+        if r.is_ok() {
+            use tauri::Emitter;
+            let _ = app.emit_to(
+                crate::commands::preview_win::PV_LABEL,
+                "settings-changed",
+                (),
+            );
+        }
         r
     })
     .await

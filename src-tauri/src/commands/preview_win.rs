@@ -24,7 +24,8 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::fs::entry::FileEntry;
 
-const PV_LABEL: &str = "pv-main";
+/// 预览界面单例窗 label（save_settings 广播 settings-changed 也定点此 label）
+pub(crate) const PV_LABEL: &str = "pv-main";
 
 /// 无几何记忆时的默认窗尺寸（2026-12-19 用户需求「预览界面的尺寸大小根据
 /// 预览窗格的数量来智能确定」）：逻辑 px 按格数分档——少格小窗不空旷、多格

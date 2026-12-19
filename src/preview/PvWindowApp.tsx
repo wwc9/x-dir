@@ -17,6 +17,10 @@ import { Images, LayoutGrid, Pin, PinOff, X } from "lucide-react";
 import { api, type FileEntry } from "../lib/ipc";
 import { DENSITY } from "../lib/tokens";
 import { t } from "../lib/i18n";
+import { initTooltip } from "../lib/tooltip";
+import { zoomStep } from "../lib/zoom";
+import { previewKind } from "../lib/previewKind";
+import { SEARCHABLE_KINDS } from "../lib/previewSearch";
 import { dfsPanes, type LayoutNode } from "../lib/layoutTree";
 import { emitPvAction } from "../lib/pvBus";
 import { stripPaths, usePvGrid } from "./pvGridStore";
@@ -39,6 +43,9 @@ export function PvWindowApp() {
   // aotRef 供只注册一次的 pv-fill 监听读最新置顶态（置顶 = 追加窗格）
   const [aot, setAot] = useState(true);
   const aotRef = useRef(true);
+  // 语言订阅（2026-12-19 设置实时跟随）：t() 读 settings.lang，但本组件不订
+  // 阅则 settings 更新不触发重渲染、界面文案停留在旧语言——订阅即重渲染链
+  useSettings((s) => s.lang);
 
   const closeWin = () => void getCurrentWindow().close();
   const toggleAot = () => {
@@ -54,6 +61,9 @@ export function PvWindowApp() {
   //    填充网格 → 双 rAF 后 pvReady 原子上屏；"pv-fill" 监听承接已开窗补填 ──
   useEffect(() => {
     document.body.classList.add("np-pvw-body");
+    // data-tip 气泡引擎（2026-12-19 缺口补齐）：tooltip 委托单例此前只在主
+    // 窗/剪贴板浮窗/贴图窗初始化，预览窗整面 data-tip 全部哑然
+    const offTip = initTooltip();
     let raf2 = 0;
     let disposed = false;
     void (async () => {
@@ -83,12 +93,26 @@ export function PvWindowApp() {
     const unRelayout = listen("pv-relayout", () => {
       usePvGrid.getState().relayout();
     });
+    // 设置实时跟随（2026-12-19）：主窗 save_settings 成功后 Rust 定点广播，
+    // 防抖重跑 load——load 内对当前 WebView 重放主题/玻璃/缩放/字体/度量并
+    // 刷 store，语言经上方 lang 订阅触发重渲染。pv 自身 update 保存也会收到
+    // 回声（同值重放，无害）
+    let settingsT = 0;
+    const unSettings = listen("settings-changed", () => {
+      window.clearTimeout(settingsT);
+      settingsT = window.setTimeout(() => {
+        void useSettings.getState().load().catch(() => undefined);
+      }, 150);
+    });
     return () => {
       disposed = true;
+      offTip();
       cancelAnimationFrame(raf2);
+      window.clearTimeout(settingsT);
       document.body.classList.remove("np-pvw-body");
       void unFill.then((f) => f());
       void unRelayout.then((f) => f());
+      void unSettings.then((f) => f());
     };
   }, []);
 
@@ -117,15 +141,25 @@ export function PvWindowApp() {
     };
   }, []);
 
-  // ── 本地键盘：Esc 关窗（一铳关全）、Ctrl+W 关窗、Delete 删活动格文件、
-  //    Enter 打开、↑↓ 活动格队列循环（输入/按钮焦点让位）──
+  // ── 本地键盘：Esc 关窗（一铳关全）、Ctrl+W 关窗、Ctrl+±/0 界面缩放、
+  //    Ctrl+F 预览内查找、Delete 删活动格文件、Enter 打开、↑↓ 活动格队列
+  //    循环（输入/按钮焦点让位）──
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tgt = e.target as HTMLElement | null;
       if (tgt?.closest?.("input, textarea")) return;
       const k = e.key;
+      const ctrl = e.ctrlKey || e.metaKey;
       const g = usePvGrid.getState();
-      if (k === "Escape" || ((e.ctrlKey || e.metaKey) && !e.altKey && k.toLowerCase() === "w")) {
+      // 界面缩放（2026-12-19 缺口补齐，与主窗 keyboard.ts 同分支同口径）：
+      // 此前该组合落 WebView2 原生页面缩放，与受管 uiZoom 打架且无钳制
+      if (ctrl && ["=", "+", "-", "0"].includes(k)) {
+        const s = useSettings.getState();
+        s.update({ uiZoom: k === "0" ? 1 : zoomStep(s.uiZoom, k === "-" ? -1 : 1) });
+        e.preventDefault();
+        return;
+      }
+      if (k === "Escape" || (ctrl && !e.altKey && k.toLowerCase() === "w")) {
         e.preventDefault();
         closeWin();
         return;
@@ -134,6 +168,15 @@ export function PvWindowApp() {
       if (!pane) return;
       const path = pane.tabs[0].path;
       const entry = g.queue[g.queueIndex[path] ?? -1] ?? null;
+      // 预览内查找（2026-12-19 缺口补齐，shortcuts preview-search 承诺键位，
+      // 此前只能点击查找钮唤起；活动格内容不可查找时静默）
+      if (ctrl && !e.altKey && !e.shiftKey && k.toLowerCase() === "f") {
+        if (entry && !entry.isDir && SEARCHABLE_KINDS.has(previewKind(entry.name))) {
+          e.preventDefault();
+          g.requestSearch(pane.id);
+        }
+        return;
+      }
       const onBtn = document.activeElement?.tagName === "BUTTON";
       if (k === "Delete" && !e.repeat && entry) {
         e.preventDefault();
@@ -154,6 +197,25 @@ export function PvWindowApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // ── Ctrl+滚轮 / 触控板捏合缩放（2026-12-19 缺口补齐，App.onZoomWheel 同
+  //    款）：deltaY 累积过阈值步进一档防捏合连跳，preventDefault 拦下页面
+  //    原生缩放；图片上的滚轮由 ImagePreview 自行消费（阻断到 window）──
+  useEffect(() => {
+    let acc = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      acc += e.deltaY;
+      if (Math.abs(acc) < 40) return;
+      const dir = acc < 0 ? 1 : -1;
+      acc = 0;
+      const s = useSettings.getState();
+      s.update({ uiZoom: zoomStep(s.uiZoom, dir) });
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
   }, []);
 
   return (

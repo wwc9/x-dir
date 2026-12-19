@@ -62,9 +62,15 @@ function isWide(): boolean {
   return window.innerWidth >= window.innerHeight;
 }
 
+/** 查找唤起信号自增序号（同窗格连续两次 Ctrl+F 也要重放，nonce 防陈旧触发） */
+let searchSeq = 0;
+
 interface PvGridState {
   tree: LayoutNode;
   activePaneId: string;
+  /** 查找唤起信号（2026-12-19 预览窗 Ctrl+F）：PvWindowApp 键盘路由写入，
+   *  PvPane 订阅比对 nonce 唤起本窗格查找条（窗格内容不可查找时自忽略） */
+  searchSignal: { paneId: string; nonce: number } | null;
   /** 循环队列快照（窗格 上一/下一个 在此范围内循环；跨窗动作 reveal/删除
    *  等也以此为条目来源） */
   queue: FileEntry[];
@@ -91,6 +97,8 @@ interface PvGridState {
    *  格，窗口级退出由窗格级关闭自然收敛） */
   closePane(id: string): void;
   setActive(id: string): void;
+  /** 唤起指定窗格的预览内查找条（Ctrl+F 路由入口） */
+  requestSearch(paneId: string): void;
   setPaneDrag(from: string | null, over?: string | null): void;
   /** 窗格内 上一/下一个：沿循环队列移动该窗格展示的文件 */
   cycle(paneId: string, dir: 1 | -1): void;
@@ -99,6 +107,7 @@ interface PvGridState {
 export const usePvGrid = create<PvGridState>()((set, get) => ({
   tree: mkPane(""),
   activePaneId: "",
+  searchSignal: null,
   queue: [],
   queueIndex: {},
   paneDragFrom: null,
@@ -166,6 +175,10 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
 
   setActive(id) {
     set({ activePaneId: id });
+  },
+
+  requestSearch(paneId) {
+    set({ searchSignal: { paneId, nonce: ++searchSeq } });
   },
 
   /** 追加填充（2026-12-19 用户需求「置顶时选择其他文件按空格继续增加预览
