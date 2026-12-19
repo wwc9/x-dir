@@ -250,7 +250,14 @@ interface UiStore {
    *  当前悬停的目标窗格（accent 描边指示）；up 落在目标 = 互换两窗格位置 */
   paneDragFrom: string | null;
   paneDragOver: string | null;
-  setPaneDrag(from: string | null, over?: string | null): void;
+  /** 拖拽悬停目标格的落点边带（left/right/top/bottom = 移动插入该侧；null =
+   *  内心 = 交换，2026-12-19 与预览窗格同语义） */
+  paneDragSide: "left" | "right" | "top" | "bottom" | null;
+  setPaneDrag(
+      from: string | null,
+      over?: string | null,
+      side?: "left" | "right" | "top" | "bottom" | null,
+    ): void;
   /** 窗格临时放大开/关（同 id 再调 = 还原） */
   toggleZoomPane(paneId: string): void;
   closeZoomPane(): void;
@@ -324,12 +331,13 @@ export const useUi = create<UiStore>()((set, get) => ({
   zoomPaneId: null,
   paneDragFrom: null,
   paneDragOver: null,
+  paneDragSide: null,
   paneFx: null,
   tabDragCross: null,
   typeAhead: null,
 
-  setPaneDrag(from, over = null) {
-    set({ paneDragFrom: from, paneDragOver: from ? over : null });
+  setPaneDrag(from, over = null, side = null) {
+    set({ paneDragFrom: from, paneDragOver: from ? over : null, paneDragSide: from ? side ?? null : null });
   },
 
   firePaneFx(kind, ids) {

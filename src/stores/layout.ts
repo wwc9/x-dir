@@ -5,7 +5,9 @@ import {
   closePane,
   dfsPanes,
   mkTab,
+  movePaneBeside as treeMoveBeside,
   moveTab as treeMoveTab,
+  type PaneSide,
   reorderTab as treeReorderTab,
   paneIds,
   setPaneColWidths as treeSetPaneColWidths,
@@ -45,6 +47,9 @@ interface LayoutStore {
   splitAt(paneId: string, dir: SplitDir): string | null;
   /** 交换两窗格位置（互换 tabs/activeTab）；活动焦点留在发起方 a */
   exchangePanes(a: string, b: string): void;
+  /** 移动窗格到目标窗格指定侧（拖到四边落点，2026-12-19 与预览窗格同语
+   *  义）：树重构插入邻位（movePaneBeside 纯函数），活动焦点跟随移动格 */
+  moveBeside(draggedId: string, targetId: string, side: PaneSide): void;
   close(paneId: string): void;
   preset(p: Preset): void;
   /** 新标签：缺省继承本窗格当前路径（无标签时回落"此电脑"） */
@@ -141,6 +146,17 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     const newPane = paneIds(next).find((id) => !before.includes(id));
     set({ tree: next, activePaneId: newPane ?? paneId });
     return newPane ?? null;
+  },
+
+  moveBeside(draggedId, targetId, side) {
+    const { tree } = get();
+    if (!tree) return;
+    const next = treeMoveBeside(tree, draggedId, targetId, side);
+    if (next === tree) return;
+    set({
+      tree: next,
+      activePaneId: dfsPanes(next).some((p) => p.id === draggedId) ? draggedId : get().activePaneId,
+    });
   },
 
   exchangePanes(a, b) {

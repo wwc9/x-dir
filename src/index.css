@@ -6860,7 +6860,18 @@ body.np-pvw-body {
 .np-pvgrid-swapfx /* 拖到目标窗格四边 = 移动插入该侧（2026-12-19 用户需求「拖动到窗格左侧
    以及其他方向」）：落点边带 = 半格 accent 半透明覆盖层（拖拽悬停时显示
    在目标格对应半区，内心 40% = 交换走原 np-pane-drag-over 描边），四向
-   inset 定位、pointer-events none 不拦事件；np-dropside-* 四类仅差 inset */
+   inset 定位、pointer-events none 不拦事件；np-dropside-* 四类仅差 inset。
+   主窗文件窗格同语义复用（np-pane-dropside 容器类，np-pane 本身 position
+   relative 已就位） */
+.np-pane-dropside {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--np-accent) 16%, transparent);
+  outline: 1px solid var(--np-accent-border);
+  outline-offset: -1px;
+  border-radius: var(--np-radius-pane);
+}
 .np-pvpane-dropside {
   position: absolute;
   z-index: 30;

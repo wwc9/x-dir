@@ -24,7 +24,7 @@ import { builtinByKey, entryVisible, type BuiltinFn } from "../lib/menuCommands"
 import { getList } from "../lib/listRegistry";
 import { fileNameOf, joinPath } from "../lib/path";
 import { createFolderInline } from "../lib/operations";
-import { dfsPanes, type PaneNode } from "../lib/layoutTree";
+import { dfsPanes, type PaneNode, type PaneSide } from "../lib/layoutTree";
 import { useLayout } from "../stores/layout";
 import { useDrives } from "../stores/drives";
 import { usePanes } from "../stores/panes";
@@ -36,6 +36,7 @@ import { SEARCH_TYPE_OPTIONS } from "../lib/searchStream";
 import { closePaneConfirmed, type MenuItem as UiMenuItem, useUi } from "../stores/ui";
 import {
   ArrowLeftRight,
+  SquareSplitHorizontal,
   ChevronRight,
   Computer,
   Filter,
@@ -170,6 +171,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
   // 窗格指针拖拽交换（标签条空白处拖动发起）：源/悬停目标（跨实例共享态）
   const paneDragFrom = useUi((s) => s.paneDragFrom);
   const paneDragOver = useUi((s) => s.paneDragOver);
+  const paneDragSide = useUi((s) => s.paneDragSide);
   // 窗格动效（统一动效语言，2026-12-08）：涉及本窗格且 nonce 未消费过 →
   // 按事件类型播放（swap 的 ids[1] = 落点另有 accent 描边脉冲；close = 挤压
   // 消失退场，动画播毕由 LayoutView 从树中移除），时长后自摘
@@ -802,8 +804,24 @@ export function Pane({ pane }: { pane: PaneNode }) {
         ) as HTMLElement | undefined;
       const target = hit?.dataset.paneId ?? null;
       const over = target && target !== ss.paneId ? target : null;
-      if (useUi.getState().paneDragOver !== over) {
-        useUi.getState().setPaneDrag(ss.paneId, over);
+      // 落点分区（2026-12-19 与预览窗格同语义）：目标格四边 30% 边带 = 移动
+      // 插入该侧（moveBeside 树重构），内心 = 交换（原语义）
+      let side: PaneSide | null = null;
+      if (hit && over) {
+        const r = hit.getBoundingClientRect();
+        const relX = (ev.clientX - r.left) / Math.max(r.width, 1);
+        const relY = (ev.clientY - r.top) / Math.max(r.height, 1);
+        const near: [PaneSide, number][] = [
+          ["left", relX],
+          ["right", 1 - relX],
+          ["top", relY],
+          ["bottom", 1 - relY],
+        ];
+        const best = near.reduce((a2, b2) => (b2[1] < a2[1] ? b2 : a2));
+        side = best[1] < 0.3 ? best[0] : null;
+      }
+      if (useUi.getState().paneDragOver !== over || useUi.getState().paneDragSide !== side) {
+        useUi.getState().setPaneDrag(ss.paneId, over, side);
       }
     };
     const finish = (commit: boolean) => {
@@ -811,10 +829,17 @@ export function Pane({ pane }: { pane: PaneNode }) {
       paneDragRef.current = null;
       if (!ss?.moved) return;
       const over = useUi.getState().paneDragOver;
+      // side 在清场前读取（setPaneDrag(null) 连 side 一起清——与预览窗格同坑）
+      const side = useUi.getState().paneDragSide;
       useUi.getState().setPaneDrag(null);
       if (commit && over && over !== ss.paneId) {
-        useLayout.getState().exchangePanes(ss.paneId, over);
-        useUi.getState().firePaneFx("swap", [ss.paneId, over]);
+        if (side) {
+          useLayout.getState().moveBeside(ss.paneId, over, side);
+          useUi.getState().firePaneFx("receive", [ss.paneId]);
+        } else {
+          useLayout.getState().exchangePanes(ss.paneId, over);
+          useUi.getState().firePaneFx("swap", [ss.paneId, over]);
+        }
       }
     };
     const onUp = () => finish(true);
@@ -1570,7 +1595,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
             双击口径，2026-12-08 用户需求）；标签条空白处拖拽入口保留 */}
         <span
           className="np-pane-grip"
-          data-tip={t("拖动交换窗格位置 · 双击临时放大")}
+          data-tip={t("拖动交换/移动窗格位置 · 双击临时放大")}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.preventDefault();
@@ -1639,11 +1664,20 @@ export function Pane({ pane }: { pane: PaneNode }) {
       {/* 窗格交换落点徽标（2026-12-08 用户需求）：与文件拖放落点徽标同款
           accent pill（np-drop-badge，pointer-events none），仅窗格拖拽悬停
           在本窗格时显示——与 accent 内描边共同构成落点反馈 */}
-      {paneDragOver === pane.id && (
+      {paneDragOver === pane.id && paneDragSide && (
+        <span className="np-drop-badge" aria-hidden>
+          <AppIcon icon={SquareSplitHorizontal} size={DENSITY.iconSm} />
+          {t("释放移动到此侧")}
+        </span>
+      )}
+      {paneDragOver === pane.id && !paneDragSide && (
         <span className="np-drop-badge" aria-hidden>
           <AppIcon icon={ArrowLeftRight} size={DENSITY.iconSm} />
           {t("释放交换到此窗格")}
         </span>
+      )}
+      {paneDragOver === pane.id && paneDragSide && (
+        <div className={`np-pane-dropside np-dropside-${paneDragSide}`} aria-hidden />
       )}
     </div>
   );
