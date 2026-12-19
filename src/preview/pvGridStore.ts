@@ -408,3 +408,10 @@ export function entryOfPath(queue: FileEntry[], queueIndex: Record<string, numbe
   if (idx !== undefined) return queue[idx] ?? null;
   return queue.find((f) => f.path === path) ?? null;
 }
+
+// dev 调试钩子（仅 dev 构建注入，prod 零开销）：真机 CDP 回归经
+// window.__pvgrid 直接读/驱动布局树——动态 import 在 HMR 后会拿到分叉的旧
+// 模块实例读不到活动 store，钩子恒指当前实例
+if (import.meta.env.DEV) {
+  (window as unknown as { __pvgrid?: unknown }).__pvgrid = usePvGrid;
+}

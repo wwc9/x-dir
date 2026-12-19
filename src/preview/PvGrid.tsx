@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import {
   applyMergedCornerDrag,
   applyMergedDrag,
+  mergedLinePos,
   dfsPanes,
   equalizeMerged,
   mergedCorners,
@@ -47,7 +48,10 @@ interface SqueezeSub {
   victims: { id: string; el: HTMLElement }[];
 }
 
-/** 边拖会话：合并线的全局可拖区间 + 起始树；sq = 挤压臂展态（未进入 = null） */
+/** 边拖会话：合并线的全局可拖区间 + 起始树；sq = 挤压臂展态（未进入 = null）；
+ *  lastLine/lastPtr = 上次线位与指针位（贴墙自校准：指针继续走而线位不动 =
+ *  贴墙——lo/hi 是按下时刻的旧值，applyEdgeDrag 百分比写入 + DOM 取整后真
+ *  实墙位可偏差 1-3px，旧 hi 阈值会永远够不到） */
 interface EdgeSession {
   kind: "edge";
   seg: MergedSeg;
@@ -55,6 +59,8 @@ interface EdgeSession {
   start: number;
   segEl: HTMLElement;
   sq: SqueezeSub | null;
+  lastLine?: number;
+  lastPtr?: number;
 }
 
 /** 角拖会话：两条合并线各自独立钳制与独立臂展（任一轴提交即整会话收束） */
@@ -68,6 +74,10 @@ interface CornerSession {
   cornerEl: HTMLElement;
   vSq: SqueezeSub | null;
   hSq: SqueezeSub | null;
+  vLastLine?: number;
+  vLastPtr?: number;
+  hLastLine?: number;
+  hLastPtr?: number;
 }
 
 export function PvGrid({ node }: { node: LayoutNode }) {
@@ -104,6 +114,12 @@ export function PvGrid({ node }: { node: LayoutNode }) {
   const segsOut = zoomActive ? [] : segs;
   const cornersOut = zoomActive ? [] : corners;
 
+  // 按下起点同样取网格本地坐标（与 onMove 的本地化口径一致，见其注释）
+  const localXY = (e: React.PointerEvent) => {
+    const base = ref.current?.getBoundingClientRect();
+    return { x: e.clientX - (base?.left ?? 0), y: e.clientY - (base?.top ?? 0) };
+  };
+
   const beginEdge = useCallback(
     (seg: MergedSeg, e: React.PointerEvent) => {
       if (e.button !== 0) return;
@@ -112,7 +128,7 @@ export function PvGrid({ node }: { node: LayoutNode }) {
         kind: "edge",
         seg,
         origin: node,
-        start: seg.dir === "v" ? e.clientX : e.clientY,
+        start: seg.dir === "v" ? localXY(e).x : localXY(e).y,
         segEl: e.currentTarget as HTMLElement,
         sq: null,
       };
@@ -124,13 +140,14 @@ export function PvGrid({ node }: { node: LayoutNode }) {
     (v: MergedSeg, h: MergedSeg, e: React.PointerEvent) => {
       if (e.button !== 0) return;
       e.preventDefault();
+      const pt = localXY(e);
       dragRef.current = {
         kind: "corner",
         v,
         h,
         origin: node,
-        startX: e.clientX,
-        startY: e.clientY,
+        startX: pt.x,
+        startY: pt.y,
         cornerEl: e.currentTarget as HTMLElement,
         vSq: null,
         hSq: null,
@@ -145,6 +162,8 @@ export function PvGrid({ node }: { node: LayoutNode }) {
      *  逐格折叠（邻居吞并空间；守卫跳过已被其他路径关闭的格；动效关/系统减
      *  动效立即移除不等待） */
     const commitSqueeze = (victims: { id: string; el: HTMLElement }[]) => {
+      // @ts-ignore 临时诊断（回归完成后删除）
+      console.log("[sq-commit]", JSON.stringify({ ids: victims.map((v) => v.id) }));
       dragRef.current = null;
       const ids = victims.map((v) => v.id);
       const closeIds = () => {
@@ -185,6 +204,8 @@ export function PvGrid({ node }: { node: LayoutNode }) {
       delta: number,
       pos: number,
       axisSpan: number,
+      lastLine?: number,
+      lastPtr?: number,
     ) => {
       const ss = dragRef.current;
       if (!delta || !ss) return;
@@ -197,13 +218,23 @@ export function PvGrid({ node }: { node: LayoutNode }) {
         return;
       }
       const { lo, hi } = mergedSegRange(seg);
-      const pinned = sign > 0 ? pos > hi : pos < lo;
+      // 贴墙判定双路（2026-12-19）：①旧 lo/hi ±0.5px 容差（可行态即命中）；
+      // ②自校准——指针沿轴继续走 ≥2px 而实际线位不动（<0.5px）= 贴墙。②为
+      // 主判据：lo/hi 是按下时刻的旧值，applyEdgeDrag 百分比写入 + DOM 取整
+      // 后真实墙位可偏差 1-3px，旧阈值会永远够不到（回归实测：挤压永不触发，
+      // 线冻在真实墙位上） */
+      const frozen =
+        lastLine !== undefined &&
+        Math.abs(pos - lastLine) < 0.5 &&
+        Math.abs(delta - (lastPtr ?? 0)) >= 2;
+      const pinned =
+        (sign > 0 ? pos >= hi - 0.5 : pos <= lo + 0.5) || frozen;
       if (!sub) {
         const el = ref.current;
         if (!el) return;
         const W = el.clientWidth;
         const H = el.clientHeight;
-        const hits = squeezeVictims(usePvGrid.getState().tree, seg, sign, W, H, seg.gutter);
+        const hits = squeezeVictims(usePvGrid.getState().tree, seg, sign, W, H, seg.gutter, pos);
         if (!hits.length) return;
         const maxPct = Math.max(...hits.map((v) => (v.span / axisSpan) * 100));
         if (!pinned && maxPct > SQUEEZE_NEAR_MIN_PCT) return;
@@ -215,6 +246,8 @@ export function PvGrid({ node }: { node: LayoutNode }) {
           .filter((v): v is { id: string; el: HTMLElement } => v.el !== null);
         if (!victims.length) return;
         setSub({ sign, armPos: delta, atPin: pinned, victims });
+        // @ts-ignore 临时诊断（回归完成后删除）
+        console.log("[sq-arm]", JSON.stringify({ delta, pinned, ids: victims.map((v) => v.id) }));
         for (const v of victims) v.el.classList.add("np-victim-arm");
         markerEl.classList.add(ss.kind === "edge" ? "np-sep-arm" : "np-corner-arm");
         return;
@@ -234,14 +267,28 @@ export function PvGrid({ node }: { node: LayoutNode }) {
       const ss = dragRef.current;
       if (!ss) return;
       const g = usePvGrid.getState();
+      const el = ref.current;
+      if (!el) return;
+      // 指针视口坐标 → 网格本地坐标（网格上缘有窗格顶栏 ~41px，2026-12-19
+      // 修复：旧实现把 clientY 直接当网格坐标，横线/角拖落点恒偏下 41px；
+      // x 方向网格原点 ≈ 0 掩盖了同源问题）
+      const base = el.getBoundingClientRect();
+      const xLocal = ev.clientX - base.left;
+      const yLocal = ev.clientY - base.top;
       if (ss.kind === "edge") {
         const seg = ss.seg;
-        const pos = seg.dir === "v" ? ev.clientX : ev.clientY;
+        const pos = seg.dir === "v" ? xLocal : yLocal;
         const delta = pos - ss.start;
         if (!delta) return;
         g.applyTree(applyMergedDrag(ss.origin, seg, pos));
-        const el = ref.current;
-        if (!el) return;
+        // 实际线位（贴墙被钳回后 ≠ 指针位）：臂展 victim 命中与贴墙判定用
+        const linePos =
+          mergedLinePos(usePvGrid.getState().tree, seg.dir, seg.owners, el.clientWidth, el.clientHeight, seg.gutter) ??
+          pos;
+        const prevLine = ss.lastLine;
+        const prevPtr = ss.lastPtr;
+        ss.lastLine = linePos;
+        ss.lastPtr = delta;
         stepSqueeze(
           ss.segEl,
           seg,
@@ -250,13 +297,22 @@ export function PvGrid({ node }: { node: LayoutNode }) {
             ss.sq = s;
           },
           delta,
-          pos,
+          linePos,
           (seg.dir === "v" ? el.clientWidth : el.clientHeight) || 1,
+          prevLine,
+          prevPtr,
         );
       } else {
-        g.applyTree(applyMergedCornerDrag(ss.origin, ss.v, ss.h, ev.clientX, ev.clientY));
-        const el = ref.current;
-        if (!el) return;
+        g.applyTree(applyMergedCornerDrag(ss.origin, ss.v, ss.h, xLocal, yLocal));
+        const treeNow = usePvGrid.getState().tree;
+        const vLine =
+          mergedLinePos(treeNow, "v", ss.v.owners, el.clientWidth, el.clientHeight, ss.v.gutter) ?? xLocal;
+        const hLine =
+          mergedLinePos(treeNow, "h", ss.h.owners, el.clientWidth, el.clientHeight, ss.h.gutter) ?? yLocal;
+        const vPrevLine = ss.vLastLine;
+        const vPrevPtr = ss.vLastPtr;
+        ss.vLastLine = vLine;
+        ss.vLastPtr = xLocal - ss.startX;
         stepSqueeze(
           ss.cornerEl,
           ss.v,
@@ -264,11 +320,17 @@ export function PvGrid({ node }: { node: LayoutNode }) {
           (s) => {
             ss.vSq = s;
           },
-          ev.clientX - ss.startX,
-          ev.clientX,
+          xLocal - ss.startX,
+          vLine,
           el.clientWidth || 1,
+          vPrevLine,
+          vPrevPtr,
         );
         if (!dragRef.current) return; // v 轴已提交收束，h 轴不再步进
+        const hPrevLine = ss.hLastLine;
+        const hPrevPtr = ss.hLastPtr;
+        ss.hLastLine = hLine;
+        ss.hLastPtr = yLocal - ss.startY;
         stepSqueeze(
           ss.cornerEl,
           ss.h,
@@ -276,9 +338,11 @@ export function PvGrid({ node }: { node: LayoutNode }) {
           (s) => {
             ss.hSq = s;
           },
-          ev.clientY - ss.startY,
-          ev.clientY,
+          yLocal - ss.startY,
+          hLine,
           el.clientHeight || 1,
+          hPrevLine,
+          hPrevPtr,
         );
       }
     };

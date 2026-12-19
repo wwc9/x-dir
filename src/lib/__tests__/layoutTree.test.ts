@@ -9,11 +9,18 @@ import {
   expandAxisSegs,
   mergeAxisSegs,
   mkPane,
+  mkSplit,
   mkTab,
+  nodeRects,
+  dividerSegments,
   moveTab,
   paneIds,
   reorderTab,
+  mergedLinePos,
+  mergedSegments,
+  applyMergedDrag,
   sepShift,
+  squeezeVictims,
   setPaneColWidths,
   setPanePvDock,
   setPanePvDockW,
@@ -693,5 +700,95 @@ describe("sepShift（主窗角拖·单轴位移钳制）", () => {
     expect(sepShift([50, 50], 0, 30)).toBeNull();
     expect(sepShift([50, 50], 2, 30)).toBeNull();
     expect(sepShift([], 1, 30)).toBeNull();
+  });
+});
+
+describe("nodeRects / dividerSegments 末段补齐（2026-12-19 修复）", () => {
+  // 两格纵排 + gutter 6：avail = 194，两段各 97，网格铺满 200 无空带
+  const twoRows = mkSplit("vertical", [mkPane("C:\a"), mkPane("C:\b")]);
+
+  it("末格 = 总跨度 − 已铺排量，与首格同尺寸铺满到底", () => {
+    const rects = nodeRects(twoRows, 100, 200, 6);
+    const [a, b] = dfsPanes(twoRows).map((p) => rects.get(p.id)!);
+    expect(a.h).toBe(97);
+    expect(b.h).toBe(97);
+    expect(b.y + b.h).toBe(200); // 底缘无空隙带
+    expect(b.y).toBe(a.y + a.h + 6); // 段间 gutter
+  });
+
+  it("dividerSegments 末段同源：线位居空隙中线、两函数几何一致", () => {
+    const segs = dividerSegments(twoRows, 100, 200, 6);
+    expect(segs).toHaveLength(1);
+    expect(segs[0].dir).toBe("h");
+    expect(segs[0].pos).toBe(100); // 97 + gutter/2
+    // 横线 from/to = 竖向跨度无关的横向全线（0..rw），与格几何同源
+    expect(segs[0].from).toBe(0);
+    expect(segs[0].to).toBe(100);
+  });
+
+  it("三段横排：末列补齐到右缘（旧公式恒短 (k−1)*gutter）", () => {
+    const three = mkSplit("horizontal", [mkPane("C:\a"), mkPane("C:\b"), mkPane("C:\c")]);
+    const rects = nodeRects(three, 306, 100, 6);
+    const cols = dfsPanes(three).map((p) => rects.get(p.id)!);
+    // avail = 306 − 12 = 294，各 98；x = 0 / 104 / 208，末列右缘 = 306
+    expect(cols.map((c) => Math.round(c.w))).toEqual([98, 98, 98]);
+    expect(cols[2].x + cols[2].w).toBe(306);
+  });
+
+  it("gutter 0：末段公式与等分一致（回归保护）", () => {
+    const rects = nodeRects(twoRows, 100, 200, 0);
+    const [a, b] = dfsPanes(twoRows).map((p) => rects.get(p.id)!);
+    expect(a.h).toBe(100);
+    expect(b.h).toBe(100);
+    expect(b.y + b.h).toBe(200);
+  });
+});
+
+describe("applyMergedDrag 不可行态放行（2026-12-19 修复）", () => {
+  it("窗小于最小格合计（lo > hi）时跟随指针，不再瞬移到 hi 极端", () => {
+    // 网格高 216（两行各 ~105 < 最小格 150，不可行态）：下拖 +25 应随动而非
+    // 跳到 hi 极端（旧公式实测从 104.8 反向跳到 59.6 后冻结）
+    const tree = mkSplit("vertical", [mkPane("C:\a"), mkPane("C:\b")]);
+    const segs = mergedSegments(tree, 400, 216, 6);
+    const h = segs.find((x) => x.dir === "h")!;
+    const pos0 = h.pos;
+    const moved = applyMergedDrag(tree, h, pos0 + 25);
+    const after = mergedSegments(moved, 400, 216, 6).find((x) => x.dir === "h")!;
+    expect(Math.abs(after.pos - (pos0 + 25))).toBeLessThanOrEqual(1);
+    // 可行态回归保护：越界请求仍被钳到墙位
+    const tree2 = mkSplit("vertical", [mkPane("C:\a"), mkPane("C:\b")]);
+    const segs2 = mergedSegments(tree2, 400, 600, 6);
+    const h2 = segs2.find((x) => x.dir === "h")!;
+    const moved2 = applyMergedDrag(tree2, h2, -500);
+    const after2 = mergedSegments(moved2, 400, 600, 6).find((x) => x.dir === "h")!;
+    expect(after2.pos).toBeGreaterThanOrEqual(150 - 1);
+  });
+});
+
+describe("squeezeVictims posOverride / mergedLinePos（2026-12-19 拖拽修复）", () => {
+  it("线已随指针移动后：posOverride = 当前线位才命中 victim，旧 seg.pos 恒空", () => {
+    const tree = mkSplit("vertical", [mkPane("C:\a"), mkPane("C:\b")]);
+    const segs0 = mergedSegments(tree, 400, 600, 6);
+    const h0 = segs0.find((x) => x.dir === "h")!;
+    const stale = mergedSegments(tree, 400, 600, 6).find((x) => x.dir === "h")!;
+    const moved = applyMergedDrag(tree, h0, 200);
+    // 树里线已到 200；用旧 seg.pos（~297）查 = 恒空（回归：臂展永不触发的根因）
+    expect(squeezeVictims(moved, stale, 1, 400, 600, 6, stale.pos)).toEqual([]);
+    // 用实际线位 200 查 = 命中上格（底缘贴线）
+    const hits = squeezeVictims(moved, stale, 1, 400, 600, 6, 200);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].span).toBe(197);
+  });
+
+  it("mergedLinePos：按 dir + 首归属取实际线位（钳制后）", () => {
+    const tree = mkSplit("vertical", [mkPane("C:\a"), mkPane("C:\b")]);
+    const segs0 = mergedSegments(tree, 400, 600, 6);
+    const h = segs0.find((x) => x.dir === "h")!;
+    expect(mergedLinePos(tree, "h", h.owners, 400, 600, 6)).toBe(h.pos);
+    // 拖到墙外 → 钳回墙位，mergedLinePos 反映实际位置
+    const moved = applyMergedDrag(tree, h, -500);
+    const p = mergedLinePos(moved, "h", h.owners, 400, 600, 6);
+    expect(p).toBeGreaterThanOrEqual(150 - 1);
+    expect(p).toBeLessThanOrEqual(450 + 1);
   });
 });

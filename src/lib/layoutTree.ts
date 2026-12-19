@@ -527,7 +527,9 @@ function normalizedSizes(node: SplitNode): number[] {
 
 /** 布局树 → 各节点像素矩形（含 split 与 pane；拖拽热区需要 split 自身的
  *  跨度定位钳制区间）。paneRects = 仅叶窗格子集。gutter = 格间空隙 px：
- *  子段跨度按 (跨度 −(k−1)*gutter) 比例分配、段间留空隙 */
+ *  子段跨度按 (跨度 −(k−1)*gutter) 比例分配、段间留空隙；末段 = 总跨度 −
+ *  已铺排量补齐到边缘（2026-12-19 修复：旧公式 avail − base 把已计入的
+ *  gutter 又扣了一遍，每组末格恒短 (k−1)*gutter，网格底/右缘留出空隙带） */
 export function nodeRects(tree: LayoutNode, w: number, h: number, gutter = 0): Map<string, PaneRect> {
   const out = new Map<string, PaneRect>();
   const walk = (n: LayoutNode, x: number, y: number, rw: number, rh: number): void => {
@@ -544,7 +546,7 @@ export function nodeRects(tree: LayoutNode, w: number, h: number, gutter = 0): M
     const avail = Math.max(0, total - (k - 1) * gutter);
     let base = 0;
     n.children.forEach((c, i) => {
-      const span = i < k - 1 ? sizes[i] * avail : avail - base;
+      const span = i < k - 1 ? sizes[i] * avail : Math.max(0, total - base);
       if (horiz) walk(c, x + base, y, span, rh);
       else walk(c, x, y + base, rw, span);
       base += span + gutter;
@@ -576,7 +578,9 @@ export interface DividerSeg {
   to: number;
 }
 
-/** 全部可拖分割线段（像素级，供渲染热区与拖拽锚定）：pos = 格间空隙中线 */
+/** 全部可拖分割线段（像素级，供渲染热区与拖拽锚定）：pos = 格间空隙中线。
+ *  末段跨度 = 总跨度 − 已铺排量补齐到边缘（同 nodeRects 的 2026-12-19 修复，
+ *  两函数几何必须逐字同源） */
 export function dividerSegments(tree: LayoutNode, w: number, h: number, gutter = 0): DividerSeg[] {
   const segs: DividerSeg[] = [];
   const walk = (n: LayoutNode, x: number, y: number, rw: number, rh: number): void => {
@@ -592,7 +596,7 @@ export function dividerSegments(tree: LayoutNode, w: number, h: number, gutter =
     const avail = Math.max(0, total - (k - 1) * gutter);
     let base = 0;
     n.children.forEach((c, i) => {
-      const span = i < k - 1 ? sizes[i] * avail : avail - base;
+      const span = i < k - 1 ? sizes[i] * avail : Math.max(0, total - base);
       const end = base + span;
       if (horiz) walk(c, x + base, y, span, rh);
       else walk(c, x, y + base, rw, span);
@@ -735,7 +739,11 @@ export function mergedSegments(tree: LayoutNode, w: number, h: number, gutter = 
 }
 
 /** 合并线拖动（纯函数）：全局 pos 逐归属 split 联动（各自钳制），一次不可
- *  变更新 */
+ *  变更。钳制语义：可行态（lo ≤ hi）钳到 [lo, hi]；不可行态（lo > hi——窗
+ *  被缩到比最小格合计还小，两壁交叉）放行指针不二次钳制——2026-12-19 回归
+ *  实测：旧公式 min(max(pos, lo), hi) 在 lo > hi 时把线瞬移到 hi 极端（下
+ *  拖 +25 反向上跳 46px 后冻结），既有状态已在墙外，跟随指针让用户能把布局
+ *  拖回可行域 */
 export function applyMergedDrag(
   tree: LayoutNode,
   seg: MergedSeg,
@@ -743,7 +751,8 @@ export function applyMergedDrag(
 ): LayoutNode {
   let out = tree;
   for (const o of seg.owners) {
-    const clamped = Math.min(Math.max(posGlobal, o.lo), o.hi);
+    const clamped =
+      o.lo <= o.hi ? Math.min(Math.max(posGlobal, o.lo), o.hi) : posGlobal;
     out = applyEdgeDrag(out, o.splitId, o.index, clamped - o.relBase, o.total, 0, 0, seg.gutter);
   }
   return out;
@@ -785,19 +794,25 @@ export function squeezeVictims(
   w: number,
   h: number,
   gutter = seg.gutter,
+  /** 当前线位（网格本地，2026-12-19 补）：拖拽会话中线已随指针移动，格子
+   *  矩形是移动后的——沿用 seg.pos（按下时刻的旧线位）求贴边距离恒差一个
+   *  拖拽增量，臂展 victim 命中恒空（挤压永不触发，回归实测）。缺省回落
+   *  seg.pos 兼容旧调用 */
+  posOverride?: number,
 ): { id: string; span: number }[] {
   const rects = paneRects(tree, w, h, gutter);
+  const pos = posOverride ?? seg.pos;
   const tol = gutter / 2 + 1;
   const out: { id: string; span: number }[] = [];
   for (const [id, r] of rects) {
     const edgeDist =
       seg.dir === "v"
         ? sign > 0
-          ? r.x + r.w + gutter / 2 - seg.pos
-          : r.x - gutter / 2 - seg.pos
+          ? r.x + r.w + gutter / 2 - pos
+          : r.x - gutter / 2 - pos
         : sign > 0
-          ? r.y + r.h + gutter / 2 - seg.pos
-          : r.y - gutter / 2 - seg.pos;
+          ? r.y + r.h + gutter / 2 - pos
+          : r.y - gutter / 2 - pos;
     if (Math.abs(edgeDist) <= tol) {
       out.push({ id, span: seg.dir === "v" ? r.w : r.h });
     }
@@ -922,6 +937,23 @@ export function applyCornerDrag(
 ): LayoutNode {
   const moved = applyEdgeDrag(tree, corner.v.splitId, corner.v.index, xPx, minW.total, minW.vLeft, minW.vRight);
   return applyEdgeDrag(moved, corner.h.splitId, corner.h.index, yPx, minH.total, minH.hTop, minH.hBottom);
+}
+
+/** 线在树中的当前位（网格本地，纯函数，配 vitest）：拖拽钳制后指针目标
+ *  ≠ 实际线位（贴墙被钳回），臂展 victim 命中与贴墙判定必须用实际线位——
+ *  按 dir + 首归属 (splitId, index) 从重算的合并线里取 */
+export function mergedLinePos(
+  tree: LayoutNode,
+  dir: "v" | "h",
+  owners: { splitId: string; index: number }[],
+  w: number,
+  h: number,
+  gutter = 0,
+): number | null {
+  const hit = mergedSegments(tree, w, h, gutter).find(
+    (s) => s.dir === dir && owners.some((o) => o.splitId === s.owners[0]?.splitId && o.index === s.owners[0]?.index),
+  );
+  return hit ? hit.pos : null;
 }
 
 /** 智能排列（纯函数）：n 格 canonical 分割树——格数 = n（1-9 任意组合，
