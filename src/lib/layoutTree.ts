@@ -973,3 +973,112 @@ export function equalizeSplit(tree: LayoutNode, splitId: string): LayoutNode {
   }
   return { ...tree, children: tree.children.map((c) => equalizeSplit(c, splitId)) };
 }
+
+// ═══ 主窗文件窗格四角顶点拖拽（2026-12-19 用户需求「给文件窗格增加四角顶
+// 点拖拽调整宽度高度、拖拽把手圆形」）：主窗由 react-resizable-panels 渲
+// 染，角把手锚点取分隔条 DOM 实测几何（像素真值——树内 sizes 在库拖拽中不
+// 更新，DOM 才是布局事实源）；拖拽经 Group 命令式 setLayout 逐归属组联动、
+// 松手才写回 store（同挤压会话「拖拽中 setLayout 会打断拖拽」的规避口径）。
+// 本节四函数为该交互的纯函数层（外扩 / 合并 / 相交 / 位移钳制），配 vitest ═══
+
+/** 单轴可拖段（pos = 主轴坐标 px，from/to = 线段跨度 px）：主窗角把手由分
+ *  隔条 DOM 实测段合并/相交，与树内 DividerSeg（带 splitId/index）解耦 */
+export interface AxisSeg {
+  pos: number;
+  from: number;
+  to: number;
+}
+
+/** 共线段合并（纯函数，配 vitest）：pos 相差 <0.5px 且区间重叠（端点相触
+ *  ±0.5 容差，容得下相邻行的沟槽间隙）的段合并为一条最大跨度段——主窗各行
+ *  列宽独立，等宽预设下跨行竖线几何重合，合并后拖一条 = 整线随动（同预览
+ *  mergedSegments 语义）；members = 各段成员在输入数组的下标（按 pos 升序），
+ *  拖拽会话据此逐归属组联动 */
+export function mergeAxisSegs(
+  segs: AxisSeg[],
+): { seg: AxisSeg; members: number[] }[] {
+  const order = segs
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => a.s.pos - b.s.pos || a.s.from - b.s.from);
+  const out: { seg: AxisSeg; members: number[] }[] = [];
+  for (const { s, i } of order) {
+    const hit = out.find(
+      (m) =>
+        Math.abs(m.seg.pos - s.pos) < 0.5 &&
+        m.seg.from <= s.to + 0.5 &&
+        s.from <= m.seg.to + 0.5,
+    );
+    if (hit) {
+      hit.seg = {
+        pos: hit.seg.pos,
+        from: Math.min(hit.seg.from, s.from),
+        to: Math.max(hit.seg.to, s.to),
+      };
+      hit.members.push(i);
+    } else {
+      out.push({ seg: { ...s }, members: [i] });
+    }
+  }
+  return out;
+}
+
+/** 段跨度扩展（纯函数，配 vitest）：按正交分隔带厚度外扩（pad = 带厚 / 2 +
+ *  0.25）——主窗相邻行的竖分隔段之间隔着横分隔带（带厚 = max(gutter, 6px)），
+ *  实测 DOM 段互不重叠，按 ±0.5 原样合并/相交恒空手；外扩后几何重合的段才
+ *  能合并成整线、横竖段才能交出角点（同预览网格以无沟槽模型计算角点几何的
+ *  口径）。pos 不动，只扩 from/to */
+export function expandAxisSegs(segs: AxisSeg[], pad: number): AxisSeg[] {
+  return segs.map((s) => ({ pos: s.pos, from: s.from - pad, to: s.to + pad }));
+}
+
+/** 十字交点（纯函数，配 vitest）：竖段与横段相交（v.pos 落在横段跨度内且
+ *  h.pos 落在竖段跨度内，±0.5 容差覆盖边界相触）= 主窗角把手锚点；vi/hi =
+ *  命中的输入段下标（调用方据此配对合并线成员） */
+export function crossPoints(
+  vs: AxisSeg[],
+  hs: AxisSeg[],
+): { x: number; y: number; vi: number; hi: number }[] {
+  const out: { x: number; y: number; vi: number; hi: number }[] = [];
+  for (let vi = 0; vi < vs.length; vi++) {
+    const v = vs[vi];
+    for (let hi = 0; hi < hs.length; hi++) {
+      const h = hs[hi];
+      if (
+        v.pos >= h.from - 0.5 &&
+        v.pos <= h.to + 0.5 &&
+        h.pos >= v.from - 0.5 &&
+        h.pos <= v.to + 0.5
+      ) {
+        out.push({ x: v.pos, y: h.pos, vi, hi });
+      }
+    }
+  }
+  return out;
+}
+
+/** 主窗 Panel 占比地板（与 LayoutView 的 Panel minSize="8%" 同源同值——改
+ *  一处必须改另一处） */
+export const PANE_MIN_PCT = 8;
+
+/** 分隔线位移换算（纯函数，配 vitest）：子面板链（sizes 按孩子序）中第
+ *  sepIndex 条分隔线（children[sepIndex-1] 与 children[sepIndex] 之间）的
+ *  累积占比移到 targetCum——钳制只作用在两侧这一对面板上（其余孩子不动，
+ *  累积和地板由「每格 ≥ floor」自然保证），越界请求钳到地板即停（「拖到
+ *  极限」的墙位）；返回 [前一侧新占比, 后一侧新占比]，sepIndex 非法返回
+ *  null（调用方跳过该归属组） */
+export function sepShift(
+  sizes: number[],
+  sepIndex: number,
+  targetCum: number,
+  floor: number = PANE_MIN_PCT,
+): [number, number] | null {
+  const k = sizes.length;
+  if (sepIndex < 1 || sepIndex >= k) return null;
+  let cum = 0;
+  for (let i = 0; i < sepIndex; i++) cum += sizes[i];
+  const d = Math.min(
+    Math.max(targetCum - cum, floor - sizes[sepIndex - 1]),
+    sizes[sepIndex] - floor,
+  );
+  return [sizes[sepIndex - 1] + d, sizes[sepIndex] - d];
+}

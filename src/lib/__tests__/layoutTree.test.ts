@@ -4,12 +4,16 @@ import {
   applyPreset,
   closePane,
   clampRatio,
+  crossPoints,
   dfsPanes,
+  expandAxisSegs,
+  mergeAxisSegs,
   mkPane,
   mkTab,
   moveTab,
   paneIds,
   reorderTab,
+  sepShift,
   setPaneColWidths,
   setPanePvDock,
   setPanePvDockW,
@@ -593,5 +597,101 @@ describe("reorderTab（窗格内标签指针拖拽重排，2026-11-27）", () =>
     expect(names(moved, id)).toEqual(["C:\b", "C:\c", "C:\a"]);
     const single = mkPane("C:\\x");
     expect(reorderTab(single, dfsPanes(single)[0].id, 0, 0)).toBe(single);
+  });
+});
+
+describe("mergeAxisSegs（主窗角把手·共线段合并）", () => {
+  it("同位重叠段合并为一条最大跨度段，members 保输入下标", () => {
+    const segs = [
+      { pos: 100, from: 0, to: 300 },
+      { pos: 100, from: 300, to: 600 },
+    ];
+    const merged = mergeAxisSegs(segs);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].seg).toEqual({ pos: 100, from: 0, to: 600 });
+    expect(merged[0].members).toEqual([0, 1]);
+  });
+
+  it("外扩后半宽重叠的隔带段（实测几何，沟槽带隔开）合并为整线", () => {
+    // 相邻两行的竖分隔段隔着 6px 横分隔带（300→306），实测段不重叠：
+    // 按正交带半厚 +0.25 外扩后（padOf = 6/2 + 0.25 = 3.25）合为整线
+    const raw = [
+      { pos: 100, from: 0, to: 300 },
+      { pos: 100, from: 306, to: 600 },
+    ];
+    expect(mergeAxisSegs(raw)).toHaveLength(2);
+    const expanded = expandAxisSegs(raw, 6 / 2 + 0.25);
+    const merged = mergeAxisSegs(expanded);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].seg.from).toBeLessThan(0);
+    expect(merged[0].seg.to).toBeGreaterThan(600);
+    expect(merged[0].members).toEqual([0, 1]);
+  });
+
+  it("亚像素位差（<0.5px）算共线；大间隙不合并且保持 pos 升序", () => {
+    const jitter = mergeAxisSegs([
+      { pos: 100.3, from: 0, to: 300 },
+      { pos: 100.6, from: 300, to: 600 },
+    ]);
+    expect(jitter).toHaveLength(1);
+    const merged = mergeAxisSegs([
+      { pos: 200, from: 0, to: 100 },
+      { pos: 100, from: 0, to: 100 },
+      { pos: 100, from: 400, to: 500 },
+    ]);
+    expect(merged.map((m) => m.seg.pos)).toEqual([100, 100, 200]);
+    expect(merged[0].members).toEqual([1]);
+    expect(merged[1].members).toEqual([2]);
+    expect(merged[2].members).toEqual([0]);
+  });
+
+  it("expandAxisSegs：from/to 对称外扩、pos 不动", () => {
+    expect(expandAxisSegs([{ pos: 100, from: 10, to: 20 }], 3)).toEqual([
+      { pos: 100, from: 7, to: 23 },
+    ]);
+  });
+});
+
+describe("crossPoints（主窗角把手·十字交点）", () => {
+  const vs = [
+    { pos: 100, from: 0, to: 300 },
+    { pos: 100, from: 306, to: 600 },
+    { pos: 250, from: 0, to: 600 },
+  ];
+  const hs = [{ pos: 300, from: 0, to: 600 }];
+
+  it("竖段跨度覆盖横线位且横段跨度覆盖竖线位才产出交点", () => {
+    const pts = crossPoints(vs, hs);
+    // v0 在横线上方止步（to=300 边界相触容差内命中）；v1 起点 306 在横线下
+    // 方（306 > 300.5）不命中；v3 全高命中
+    expect(pts).toEqual([
+      { x: 100, y: 300, vi: 0, hi: 0 },
+      { x: 250, y: 300, vi: 2, hi: 0 },
+    ]);
+  });
+
+  it("竖线位不在横段跨度内不产出", () => {
+    const pts = crossPoints(vs, [{ pos: 300, from: 110, to: 600 }]);
+    expect(pts.map((p) => p.vi)).toEqual([2]);
+  });
+});
+
+describe("sepShift（主窗角拖·单轴位移钳制）", () => {
+  it("两侧占比一步转移：累积占比移到目标位", () => {
+    expect(sepShift([50, 50], 1, 30)).toEqual([30, 70]);
+    expect(sepShift([25, 50, 25], 2, 85)).toEqual([60, 15]);
+  });
+
+  it("每格 ≥ 8% 地板钳制：越过地板的请求钳到地板即停", () => {
+    expect(sepShift([50, 50], 1, 2)).toEqual([8, 92]);
+    expect(sepShift([50, 50], 1, 98)).toEqual([92, 8]);
+    // 三格中缝：前格 8% 地板比累积和地板（16%）先触墙
+    expect(sepShift([30, 40, 30], 2, 12)).toEqual([8, 62]);
+  });
+
+  it("sepIndex 非法（0 / 越界）返回 null", () => {
+    expect(sepShift([50, 50], 0, 30)).toBeNull();
+    expect(sepShift([50, 50], 2, 30)).toBeNull();
+    expect(sepShift([], 1, 30)).toBeNull();
   });
 });

@@ -1697,6 +1697,10 @@ body:has(
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* 主窗文件窗格四角顶点拖拽把手层（.np-corner-layer）的定位上下文：
+     np-main 与根 Group（width/height 100% 内联）矩形恒重合，把手层 inset 0
+     即全域覆盖 */
+  position: relative;
 }
 
 /* 自绘顶栏（2026-11-11 方案 A 三段居中）：三段网格挂下方 .np-tb-grid 内衬层；
@@ -4695,6 +4699,18 @@ html.nofx-anim .np-welcome-card.is-action,
   margin-block: calc(min(var(--np-gutter) - 6px, 0px) / 2);
   align-self: stretch;
 }
+/* 主窗文件窗格四角顶点拖拽把手层（2026-12-19 用户需求「给文件窗格增加四角
+   顶点拖拽调整宽度高度，拖拽的把手也是圆形」）：np-main 全域透明覆盖层，
+   pointer-events none 不拦事件、只有圆形把手可命中；把手本体配方（18px 热
+   区 + hover 强调色圆点）与预览格 .np-pvgrid-corner 同脸，规则见预览网格段。
+   z 40 = 分隔条（z 5）之上、临时放大窗格（z 80）之下；库分隔条拖拽期间整
+   层隐藏（LayoutView 切换渲染，无独立样式态） */
+.np-corner-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
 /* 分隔条细线配方与悬停/拖拽着色走上方「拖拽条统一规范」段；库 v4 的
    悬停/拖拽驱动是 data-separator 状态属性，旧版 data-resize-handle-state 已不存在 */
 .np-nav {
@@ -6919,17 +6935,24 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 .np-pvgrid-seg:hover::after {
   background: var(--np-accent);
 }
-/* 角热区：分割线十字交点 18px 方块，压在边热区之上（z 40）；move 光标 =
-   横竖两线同时随动手势；hover 显现强调色小方点提示 */
-.np-pvgrid-corner {
+/* 角热区（预览格 + 主窗文件窗格共用一张脸）：分割线十字交点 18px 方块热区，
+   压在边热区之上（z 40）；move 光标 = 横竖两线同时随动手势；hover 显现强调
+   色圆点提示（2026-12-19 用户需求「四角拖拽顶点改成圆形，文件窗格把手也是
+   圆形」——旧 1.5px 圆角方点退役，全圆角走 --np-radius-pill token）。
+   .np-pane-corner = 主窗把手层（.np-corner-layer pointer-events none）内的
+   可命中成员，补 pointer-events auto */
+.np-pvgrid-corner,
+.np-pane-corner {
   position: absolute;
   z-index: 40;
   width: 18px;
   height: 18px;
   cursor: move;
   touch-action: none;
+  pointer-events: auto;
 }
-.np-pvgrid-corner::after {
+.np-pvgrid-corner::after,
+.np-pane-corner::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -6937,11 +6960,12 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   width: 7px;
   height: 7px;
   margin: -3.5px 0 0 -3.5px;
-  border-radius: 1.5px;
+  border-radius: var(--np-radius-pill);
   background: transparent;
   transition: background 120ms ease;
 }
-.np-pvgrid-corner:hover::after {
+.np-pvgrid-corner:hover::after,
+.np-pane-corner:hover::after {
   background: var(--np-accent);
 }
 
