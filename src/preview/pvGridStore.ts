@@ -9,7 +9,9 @@ import { create } from "zustand";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type { FileEntry } from "../lib/ipc";
-import {
+import {  movePaneBeside,
+  type PaneSide,
+
   closePane as treeClose,
   dfsPanes,
   inheritPaneIds,
@@ -124,6 +126,7 @@ interface PvGridState {
   /** path → 循环队列序位（窗格路径可经 cycle 变化，按 path 记账随内容走） */
   queueIndex: Record<string, number>;
   paneDragFrom: string | null;
+  paneDragSide: PaneSide | null;
   paneDragOver: string | null;
   /** 交换动效（2026-12-19 用户需求「拖拽换位置统一动效」）：刚完成交换的
    *  两格 id + 截止时刻，PvGrid 据此给单元格挂 np-pvgrid-swapfx 弹入动画 */
@@ -168,7 +171,10 @@ interface PvGridState {
    *  ——内容替换为选中条目、队列收敛为该条目（上一/下一个随之禁用，Quick
    *  Look 单文件口径）；多窗格布局不跟随（格数恒等命中数不变式不被破坏） */
   followEntry(entry: FileEntry): void;
-  setPaneDrag(from: string | null, over?: string | null): void;
+  setPaneDrag(from: string | null, over?: string | null, side?: PaneSide | null): void;
+  /** 移动窗格到目标窗格指定侧（拖到四边落点，2026-12-19）：树重构插入邻位，
+   *  内容跟格走；动效复用 appendFx（移动格入场脉冲） */
+  moveBeside(draggedId: string, targetId: string, side: PaneSide): void;
   /** 窗格内 上一/下一个：沿循环队列移动该窗格展示的文件 */
   cycle(paneId: string, dir: 1 | -1): void;
 }
@@ -182,6 +188,7 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
   queue: [],
   queueIndex: {},
   paneDragFrom: null,
+  paneDragSide: null,
   paneDragOver: null,
   swapFx: null,
   appendFx: null,
@@ -381,8 +388,27 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
     }
   },
 
-  setPaneDrag(from, over = null) {
-    set({ paneDragFrom: from, paneDragOver: from ? over : null });
+  setPaneDrag(from, over = null, side = null) {
+    set({ paneDragFrom: from, paneDragOver: from ? over : null, paneDragSide: from ? side : null });
+  },
+
+  moveBeside(draggedId, targetId, side) {
+    const { tree, zoomedPaneId } = get();
+    const next = movePaneBeside(tree, draggedId, targetId, side);
+    // @ts-ignore 临时诊断（回归完成后删除）
+    console.log("[mb]", JSON.stringify({ side, dragged: draggedId.slice(-4), target: targetId.slice(-4), next: JSON.stringify(next).slice(0, 160) }));
+    if (next === tree) return;
+    const nextPanes = dfsPanes(next);
+    set({
+      tree: next,
+      activePaneId: nextPanes.some((p) => p.id === draggedId) ? draggedId : get().activePaneId,
+      zoomedPaneId: zoomedPaneId !== null && nextPanes.some((p) => p.id === zoomedPaneId) ? zoomedPaneId : null,
+      appendFx: { ids: [draggedId], until: Date.now() + 800 },
+    });
+    window.setTimeout(() => {
+      const fx = get().appendFx;
+      if (fx && fx.until <= Date.now()) set({ appendFx: null });
+    }, 840);
   },
 
   cycle(paneId, dir) {

@@ -8,6 +8,7 @@ import {
   dfsPanes,
   expandAxisSegs,
   mergeAxisSegs,
+  movePaneBeside,
   mkPane,
   mkSplit,
   mkTab,
@@ -32,6 +33,7 @@ import {
   treeDividers,
   updatePane,
   type LayoutNode,
+  type SplitNode,
   type PaneNode,
   type Preset,
 } from "../layoutTree";
@@ -792,3 +794,77 @@ describe("squeezeVictims posOverride / mergedLinePos（2026-12-19 拖拽修复�
     expect(p).toBeLessThanOrEqual(450 + 1);
   });
 });
+
+describe("movePaneBeside（预览窗格拖到目标四边 = 移动插入该侧）", () => {
+  // 用户举例场景：第一行 [A,B] + 下格 C → 把 C 拖到 A 左侧 → 一行三格并列
+  const bento = mkSplit("vertical", [
+    mkSplit("horizontal", [mkPane("C:\A"), mkPane("C:\B")]),
+    mkPane("C:\C"),
+  ]);
+  const names = (t: LayoutNode) => dfsPanes(t).map((p) => (p.tabs[0]?.path ?? "").slice(-1));
+
+  it("用户场景：下格拖到上格左侧 → 一行三格并列 [C,A,B]", () => {
+    const [a, , c] = dfsPanes(bento);
+    const moved = movePaneBeside(bento, c.id, a.id, "left");
+    expect(dumpShape(moved)).toBe("horizontal[](P:C,P:A,P:B)");
+    expect(names(moved)).toEqual(["C", "A", "B"]);
+  });
+
+  it("同向父组内插入：右侧插到邻位、份额按比例让出", () => {
+    const pair = mkSplit("horizontal", [mkPane("C:\A"), mkPane("C:\B")]);
+    const b = dfsPanes(pair).find((p) => (p.tabs[0]?.path ?? "").endsWith("B"))!;
+    const x = mkPane("C:\X");
+    const moved = movePaneBeside(mkSplit("horizontal", [pair, x]), x.id, b.id, "right");
+    // X 移除后剩 horizontal[A,B]，X 插到 B 右侧 → [A,B,X]
+    expect(names(moved)).toEqual(["A", "B", "X"]);
+    const sizes = (moved as SplitNode).sizes!.map((v) => Math.round(v * 10) / 10);
+    expect(sizes[0]).toBeCloseTo(100 / 3, 0);
+    expect(sizes[2]).toBeCloseTo(100 / 3, 0);
+  });
+
+  it("方向不同且目标父组仍有多格 → 新 split 包住目标格（上侧）", () => {
+    // horizontal[A,B,C]：把 A 拖到 B 上侧 → B 的父组 horizontal ≠ top 纵轴
+    // → 包成 vertical[A,B]，C 保持在外层：horizontal[vertical[A,B],C]
+    const tree = mkSplit("horizontal", [
+      mkPane("C:\A"),
+      mkPane("C:\B"),
+      mkPane("C:\C"),
+    ]);
+    const a = dfsPanes(tree).find((p) => (p.tabs[0]?.path ?? "").endsWith("A"))!;
+    const b = dfsPanes(tree).find((p) => (p.tabs[0]?.path ?? "").endsWith("B"))!;
+    const moved = movePaneBeside(tree, a.id, b.id, "top");
+    expect(dumpShape(moved)).toBe("horizontal[](vertical[](P:A,P:B),P:C)");
+  });
+
+  it("方向不同 + 移除后单子组折叠 → 并入外层（上侧）", () => {
+    // horizontal[A,B]：把 A 拖到 B 上侧 → A 移除后 horizontal 单子组折叠，
+    // B 升为根单格 → 包成 vertical[A,B]
+    const pair = mkSplit("horizontal", [mkPane("C:\A"), mkPane("C:\B")]);
+    const a = dfsPanes(pair).find((p) => (p.tabs[0]?.path ?? "").endsWith("A"))!;
+    const moved = movePaneBeside(pair, a.id, dfsPanes(pair).find((p) => (p.tabs[0]?.path ?? "").endsWith("B"))!.id, "top");
+    expect(dumpShape(moved)).toBe("vertical[](P:A,P:B)");
+  });
+
+  it("拖拽格 id 与标签全保留（内容跟格走）", () => {
+    const pair = mkSplit("horizontal", [mkPane("C:\A"), mkPane("C:\B")]);
+    const x = mkPane("C:\X");
+    const tree = mkSplit("horizontal", [pair, x]);
+    const a = dfsPanes(tree).find((p) => (p.tabs[0]?.path ?? "").endsWith("A"))!;
+    const moved = movePaneBeside(tree, x.id, a.id, "top");
+    const xPane = dfsPanes(moved).find((p) => (p.tabs[0]?.path ?? "").endsWith("X"))!;
+    expect(xPane.id).toBe(x.id);
+    expect(xPane.tabs).toBe(x.tabs);
+  });
+
+  it("同格 / 拖拽格不存在 → 原树返回", () => {
+    const [a] = dfsPanes(bento);
+    expect(movePaneBeside(bento, a.id, a.id, "left")).toBe(bento);
+    expect(movePaneBeside(bento, "nope", a.id, "left")).toBe(bento);
+  });
+});
+
+function dumpShape(n: LayoutNode): string {
+  return n.type === "pane"
+    ? "P:" + (n.tabs[0]?.path ?? "").slice(-1)
+    : n.dir + "[](" + n.children.map(dumpShape) + ")";
+}

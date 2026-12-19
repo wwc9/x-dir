@@ -1114,3 +1114,69 @@ export function sepShift(
   );
   return [sizes[sepIndex - 1] + d, sizes[sepIndex] - d];
 }
+
+// ═══ 预览窗格拖到目标窗格四边 = 移动插入该侧（2026-12-19 用户需求「拖动
+// 到窗格左侧以及其他方向：把窗格移动到窗格 1 左边，之前第一行两格的布局
+// 变成一行三格并列」——拖拽语义从「只交换」扩展为「中心交换 + 四边移动
+// 插入」，树重构纯函数，配 vitest）═══
+
+/** 拖放落点方位（相对目标窗格） */
+export type PaneSide = "left" | "right" | "top" | "bottom";
+
+/** 移动窗格到目标窗格指定侧（纯函数）：先按树折叠移除拖拽格（邻居吞并），
+ *  再把拖拽格（原 id/标签/状态全保留）插入目标格在该侧的邻位——目标父组
+ *  方向与侧轴同向时原组内插入（份额按比例让出），方向不同时用新 split 包
+ *  住目标格。例：vertical[horizontal[A,B], C] 中把 C 拖到 A 左侧 →
+ *  horizontal[C,A,B]（一行三格并列）。拖拽格不存在/与目标同格/目标不存在
+ *  时原树返回 */
+export function movePaneBeside(
+  tree: LayoutNode,
+  draggedId: string,
+  targetId: string,
+  side: PaneSide,
+): LayoutNode {
+  if (draggedId === targetId) return tree;
+  const dragged = dfsPanes(tree).find((p) => p.id === draggedId);
+  if (!dragged) return tree;
+  if (!dfsPanes(tree).some((p) => p.id === targetId)) return tree;
+  const rest = closePane(tree, draggedId);
+  if (rest === tree) return tree; // 根唯一格不可移除
+  const axis: SplitDir = side === "left" || side === "right" ? "horizontal" : "vertical";
+  const before = side === "left" || side === "top";
+  let done = false;
+  const insert = (n: LayoutNode): LayoutNode => {
+    if (done) return n;
+    if (n.type === "pane") {
+      // 根单格（防御路径）：用新 split 包住
+      if (n.id === targetId) {
+        done = true;
+        return mkSplit(axis, before ? [dragged, n] : [n, dragged]);
+      }
+      return n;
+    }
+    const idx = n.children.findIndex((c) => c.type === "pane" && c.id === targetId);
+    if (idx >= 0) {
+      done = true;
+      if (n.dir === axis) {
+        // 同轴父组：原组内插入邻位，份额按比例让出
+        const at = before ? idx : idx + 1;
+        const fr = normalizedSizes(n);
+        const shift = 1 / (n.children.length + 1);
+        const children = [...n.children];
+        children.splice(at, 0, dragged);
+        const sizes = children.map((_, j) =>
+          j === at ? shift * 100 : fr[j < at ? j : j - 1] * (1 - shift) * 100,
+        );
+        return { ...n, children, sizes };
+      }
+      // 方向不同：新 split 包住目标格（上下拖进左右组 / 左右拖进上下组）
+      const pair = before ? [dragged, n.children[idx]] : [n.children[idx], dragged];
+      const children = [...n.children];
+      children[idx] = mkSplit(axis, pair);
+      return { ...n, children };
+    }
+    return { ...n, children: n.children.map(insert) };
+  };
+  const out = insert(rest);
+  return done ? out : tree;
+}

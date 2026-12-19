@@ -6857,7 +6857,32 @@ body.np-pvw-body {
    （swapFx.ids[1]）另加 accent 描边脉冲一圈（np-swap-ring 0.6s）——键帧与
    .np-pane.np-swap-fx 同源（本窗整份加载 index.css）；340ms 后 swapFx 自清
    复位类名，下一次交换重放 */
-.np-pvgrid-swapfx .np-pvpane {
+.np-pvgrid-swapfx /* 拖到目标窗格四边 = 移动插入该侧（2026-12-19 用户需求「拖动到窗格左侧
+   以及其他方向」）：落点边带 = 半格 accent 半透明覆盖层（拖拽悬停时显示
+   在目标格对应半区，内心 40% = 交换走原 np-pane-drag-over 描边），四向
+   inset 定位、pointer-events none 不拦事件；np-dropside-* 四类仅差 inset */
+.np-pvpane-dropside {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--np-accent) 16%, transparent);
+  outline: 1px solid var(--np-accent-border);
+  outline-offset: -1px;
+  border-radius: var(--np-radius-pane);
+}
+.np-dropside-left {
+  inset: 0 50% 0 0;
+}
+.np-dropside-right {
+  inset: 0 0 0 50%;
+}
+.np-dropside-top {
+  inset: 0 0 50% 0;
+}
+.np-dropside-bottom {
+  inset: 50% 0 0 0;
+}
+.np-pvpane {
   animation: np-swap-content 0.32s ease;
 }
 .np-pvgrid-swapfx-target .np-pvpane {

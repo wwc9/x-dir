@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 
-import { dfsPanes, type PaneNode } from "../lib/layoutTree";
+import { dfsPanes, type PaneNode, type PaneSide } from "../lib/layoutTree";
 import type { PreviewKind } from "../lib/previewKind";
 import type { FileEntry } from "../lib/ipc";
 import { api } from "../lib/ipc";
@@ -72,6 +72,7 @@ export function PvPane({ pane }: { pane: PaneNode }) {
   const isActive = usePvGrid((s) => s.activePaneId) === paneId;
   const dragFrom = usePvGrid((s) => s.paneDragFrom);
   const dragOver = usePvGrid((s) => s.paneDragOver);
+  const dragSide = usePvGrid((s) => s.paneDragSide);
   const single = usePvGrid((s) => dfsPanes(s.tree).length <= 1);
   const entry: FileEntry | null = entryOfPath(queue, queueIndex, path);
   const kind: PreviewKind | null = entry
@@ -207,8 +208,25 @@ export function PvPane({ pane }: { pane: PaneNode }) {
         | undefined;
       const target = hit?.dataset.paneId ?? null;
       const over = target && target !== ss.paneId ? target : null;
-      if (usePvGrid.getState().paneDragOver !== over) {
-        usePvGrid.getState().setPaneDrag(ss.paneId, over);
+      // 落点分区（2026-12-19 用户需求「拖到窗格左侧以及其他方向 = 移动插入
+      // 该侧」）：目标格四边 30% 边带 = 移动插入该侧（树重构邻位插入），内
+      // 心 = 交换（原语义）。边带取四向距边最近者
+      let side: PaneSide | null = null;
+      if (hit && over) {
+        const r = hit.getBoundingClientRect();
+        const relX = (ev.clientX - r.left) / Math.max(r.width, 1);
+        const relY = (ev.clientY - r.top) / Math.max(r.height, 1);
+        const near: [PaneSide, number][] = [
+          ["left", relX],
+          ["right", 1 - relX],
+          ["top", relY],
+          ["bottom", 1 - relY],
+        ];
+        const best = near.reduce((a2, b2) => (b2[1] < a2[1] ? b2 : a2));
+        side = best[1] < 0.3 ? best[0] : null;
+      }
+      if (usePvGrid.getState().paneDragOver !== over || usePvGrid.getState().paneDragSide !== side) {
+        usePvGrid.getState().setPaneDrag(ss.paneId, over, side);
       }
     };
     const finish = (commit: boolean) => {
@@ -216,9 +234,15 @@ export function PvPane({ pane }: { pane: PaneNode }) {
       dragRef.current = null;
       if (!ss?.moved) return;
       const over = usePvGrid.getState().paneDragOver;
+      // side 必须在 setPaneDrag(null) 清场前读取（清场连 side 一起清 → 恒走
+      // 交换路径，四边移动永远不触发——回归实测）
+      const side = usePvGrid.getState().paneDragSide;
+      // @ts-ignore 临时诊断（回归完成后删除）
+      console.log("[drag-finish]", JSON.stringify({ commit, over, side }));
       usePvGrid.getState().setPaneDrag(null);
       if (commit && over && over !== ss.paneId) {
-        usePvGrid.getState().swap(ss.paneId, over);
+        if (side) usePvGrid.getState().moveBeside(ss.paneId, over, side);
+        else usePvGrid.getState().swap(ss.paneId, over);
       }
     };
     const onUp = () => finish(true);
@@ -255,6 +279,9 @@ export function PvPane({ pane }: { pane: PaneNode }) {
         if (!isActive) usePvGrid.getState().setActive(paneId);
       }}
     >
+      {dragOver === paneId && dragSide && (
+        <div className={`np-pvpane-dropside np-dropside-${dragSide}`} aria-hidden />
+      )}
       <header
         className="np-pvpane-head"
         onPointerDown={beginDrag}
