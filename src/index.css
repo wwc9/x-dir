@@ -3173,12 +3173,18 @@ html.nofx-anim .np-tree-chev svg {
   box-shadow: var(--np-shadow);
 }
 
-/* 窗格拖拽交换会话（标签条空白处拖动发起）：源半透明、悬停目标 accent 描边 */
-.np-pane.np-pane-dragging {
+/* 窗格拖拽交换会话（标签条空白处拖动发起）：源半透明、悬停目标 accent
+   描边 + accent 蓝色阴影（2026-12-19 用户需求「拖动到中间和拖动到四周都
+   要加上蓝色的阴影」——主窗文件窗格与预览窗格同脸：选择器含 .np-pvpane
+   变体，两窗格一体生效） */
+.np-pane.np-pane-dragging,
+.np-pvpane.np-pane-dragging {
   opacity: 0.55;
 }
-.np-pane.np-pane-drag-over {
-  box-shadow: inset 0 0 0 2px var(--np-accent);
+.np-pane.np-pane-drag-over,
+.np-pvpane.np-pane-drag-over {
+  box-shadow: inset 0 0 0 2px var(--np-accent),
+    0 8px 24px color-mix(in srgb, var(--np-accent) 30%, transparent);
 }
 /* 窗格交换落位动效（2026-12-08 用户需求）：两窗格内容轻淡入示意内容互换，
    落点窗格（b）另加 accent 描边脉冲一圈；性能模式关动效（nofx-anim）与
@@ -6858,12 +6864,18 @@ body.np-pvw-body {
    （swapFx.ids[1]）另加 accent 描边脉冲一圈（np-swap-ring 0.6s）——键帧与
    .np-pane.np-swap-fx 同源（本窗整份加载 index.css）；340ms 后 swapFx 自清
    复位类名，下一次交换重放 */
-.np-pvgrid-swapfx /* 拖到目标窗格四边 = 移动插入该侧（2026-12-19 用户需求「拖动到窗格左侧
+.np-pvgrid-swapfx .np-pvgrid-swapfx-target .np-pvpane {
+  animation:
+    np-swap-content 0.32s ease,
+    np-swap-ring 0.6s ease;
+}
+/* 拖到目标窗格四边 = 移动插入该侧（2026-12-19 用户需求「拖动到窗格左侧
    以及其他方向」）：落点边带 = 半格 accent 半透明覆盖层（拖拽悬停时显示
    在目标格对应半区，内心 40% = 交换走原 np-pane-drag-over 描边），四向
    inset 定位、pointer-events none 不拦事件；np-dropside-* 四类仅差 inset。
    主窗文件窗格同语义复用（np-pane-dropside 容器类，np-pane 本身 position
-   relative 已就位） */
+   relative 已就位）。蓝色阴影与内心落点同源（2026-12-19 用户需求统一动
+   效）：两窗格一体 */
 .np-pane-dropside {
   position: absolute;
   z-index: 30;
@@ -6872,6 +6884,7 @@ body.np-pvw-body {
   outline: 1px solid var(--np-accent-border);
   outline-offset: -1px;
   border-radius: var(--np-radius-pane);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--np-accent) 30%, transparent);
 }
 .np-pvpane-dropside {
   position: absolute;
@@ -6881,6 +6894,11 @@ body.np-pvw-body {
   outline: 1px solid var(--np-accent-border);
   outline-offset: -1px;
   border-radius: var(--np-radius-pane);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--np-accent) 30%, transparent);
+}
+/* 预览格徽标浮于边带覆盖层之上（与主窗同款 np-badge-in 入场动效） */
+.np-pvpane .np-drop-badge {
+  z-index: 31;
 }
 .np-dropside-left {
   inset: 0 50% 0 0;

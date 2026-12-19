@@ -13,8 +13,10 @@ import {
   ClipboardCopy,
   Copy,
   FolderOpen,
+  ArrowLeftRight,
   GripHorizontal,
   PanelRight,
+  SquareSplitHorizontal,
   RotateCw,
   Search,
   SquareArrowOutUpRight,
@@ -281,6 +283,15 @@ export function PvPane({ pane }: { pane: PaneNode }) {
     >
       {dragOver === paneId && dragSide && (
         <div className={`np-pvpane-dropside np-dropside-${dragSide}`} aria-hidden />
+      )}
+      {dragOver === paneId && (
+        <span className="np-drop-badge" aria-hidden>
+          <AppIcon
+            icon={dragSide ? SquareSplitHorizontal : ArrowLeftRight}
+            size={DENSITY.iconSm}
+          />
+          {dragSide ? t("释放移动到此侧") : t("释放交换到此窗格")}
+        </span>
       )}
       <header
         className="np-pvpane-head"
