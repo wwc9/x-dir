@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { Button } from "@blueprintjs/core";
-import { Images, LayoutGrid, Pin, PinOff, X } from "lucide-react";
+import { Eye, Images, LayoutGrid, Pin, PinOff, X } from "lucide-react";
 
 import { api, type FileEntry } from "../lib/ipc";
 import { DENSITY } from "../lib/tokens";
@@ -46,6 +46,13 @@ export function PvWindowApp() {
   // 语言订阅（2026-12-19 设置实时跟随）：t() 读 settings.lang，但本组件不订
   // 阅则 settings 更新不触发重渲染、界面文案停留在旧语言——订阅即重渲染链
   useSettings((s) => s.lang);
+  // 跟随选中开关（2026-12-19 跟随模式）：Eye 钮切换，settings.pvFollowSelection
+  // 持久化（单窗格时主窗选中变化自动换内容，多窗格布局不跟随）
+  const follow = useSettings((s) => s.pvFollowSelection);
+  // 最大化态（2026-12-19 双击界面顶栏拖动区切换）：随 tauri://resize 读
+  // isMaximized；放大态八向缩放热区让位（handler 读 maximizedRef）。仅 ref
+  // 不入 state——无随动视觉，免整窗重渲染
+  const maximizedRef = useRef(false);
 
   const closeWin = () => void getCurrentWindow().close();
   const toggleAot = () => {
@@ -55,6 +62,9 @@ export function PvWindowApp() {
     void getCurrentWindow()
       .setAlwaysOnTop(next)
       .catch(() => undefined);
+    // 置顶态跨会话记忆（2026-12-19 改定案）：写回 settings，Rust 建窗读此键
+    // 定初始置顶
+    void useSettings.getState().update({ pvAlwaysOnTop: next });
   };
 
   // ── 挂载：pvTakeInit 取载荷 + settings 水合（含持久化布局形状恢复）→
@@ -72,6 +82,11 @@ export function PvWindowApp() {
       } catch {
         /* 水合失败按默认主题走 */
       }
+      // 置顶态水合（2026-12-19 改定案置顶跨会话记忆）：Rust 建窗已按
+      // settings.pvAlwaysOnTop 定初始置顶，前端仅镜像钉钮显示
+      const aotSaved = useSettings.getState().pvAlwaysOnTop;
+      setAot(aotSaved);
+      aotRef.current = aotSaved;
       const restored = asLayout(useSettings.getState().pvWindowLayout);
       const payload = await api.pvTakeInit().catch(() => null);
       if (disposed) return;
@@ -93,6 +108,11 @@ export function PvWindowApp() {
     const unRelayout = listen("pv-relayout", () => {
       usePvGrid.getState().relayout();
     });
+    // 跟随选中（2026-12-19 跟随模式）：主窗转发器定点推送的选中条目，store
+    // 仅单窗格换内容（多窗格布局不跟随）
+    const unFollowEvt = listen<FileEntry>("pv-follow", ({ payload }) => {
+      usePvGrid.getState().followEntry(payload);
+    });
     // 设置实时跟随（2026-12-19）：主窗 save_settings 成功后 Rust 定点广播，
     // 防抖重跑 load——load 内对当前 WebView 重放主题/玻璃/缩放/字体/度量并
     // 刷 store，语言经上方 lang 订阅触发重渲染。pv 自身 update 保存也会收到
@@ -112,7 +132,20 @@ export function PvWindowApp() {
       document.body.classList.remove("np-pvw-body");
       void unFill.then((f) => f());
       void unRelayout.then((f) => f());
+      void unFollowEvt.then((f) => f());
       void unSettings.then((f) => f());
+    };
+  }, []);
+
+  // ── 最大化态跟踪（2026-12-19 双击界面顶栏切换）：resize 事件读 isMaximized
+  //    同步热区守卫 ref ──
+  useEffect(() => {
+    const win = getCurrentWindow();
+    const un = win.onResized(async () => {
+      maximizedRef.current = await win.isMaximized().catch(() => false);
+    });
+    return () => {
+      void un.then((f) => f()).catch(() => undefined);
     };
   }, []);
 
@@ -161,6 +194,11 @@ export function PvWindowApp() {
       }
       if (k === "Escape" || (ctrl && !e.altKey && k.toLowerCase() === "w")) {
         e.preventDefault();
+        // Esc 阶梯：临时放大态先还原（2026-12-19），再一铳关全；Ctrl+W 恒关窗
+        if (k === "Escape" && g.zoomedPaneId) {
+          g.setZoomed(null);
+          return;
+        }
         closeWin();
         return;
       }
@@ -178,6 +216,13 @@ export function PvWindowApp() {
       if (!pane) return;
       const path = pane.tabs[0].path;
       const entry = g.queue[g.queueIndex[path] ?? -1] ?? null;
+      // Ctrl+M 临时放大/还原活动窗格（2026-12-19，与主窗 Ctrl+M 同键位族；
+      // 双击窗格顶栏同效，Esc 还原）
+      if (ctrl && !e.altKey && !e.shiftKey && k.toLowerCase() === "m") {
+        e.preventDefault();
+        g.setZoomed(g.zoomedPaneId === pane.id ? null : pane.id);
+        return;
+      }
       // 预览内查找（2026-12-19 缺口补齐，shortcuts preview-search 承诺键位，
       // 此前只能点击查找钮唤起；活动格内容不可查找时静默）
       if (ctrl && !e.altKey && !e.shiftKey && k.toLowerCase() === "f") {
@@ -249,7 +294,17 @@ export function PvWindowApp() {
 
   return (
     <div className="np-pvw">
-      <header className="np-pvw-head" data-tauri-drag-region>
+      <header
+        className="np-pvw-head"
+        data-tauri-drag-region
+        onDoubleClick={(e) => {
+          // 双击拖动区最大化/还原（2026-12-19；按钮上双击不劫持）
+          if ((e.target as HTMLElement).closest("button")) return;
+          void getCurrentWindow()
+            .toggleMaximize()
+            .catch(() => undefined);
+        }}
+      >
         <AppIcon icon={Images} size={DENSITY.iconSm} colorVar="--np-accent" />
         <span className="np-pvw-title" data-tauri-drag-region>
           {t("预览界面")}
@@ -261,6 +316,19 @@ export function PvWindowApp() {
           icon={ic(LayoutGrid)}
           data-tip={t("智能排列") + " · " + t("双击窗格交点同效")}
           onClick={() => usePvGrid.getState().relayout()}
+        />
+        <Button
+          minimal
+          size="small"
+          icon={ic(Eye)}
+          active={follow}
+          data-tip={
+            follow
+              ? t("跟随主窗选中：开（点击关闭；单窗格时主窗选中变化自动换内容）")
+              : t("跟随主窗选中：关（点击开启；单窗格时主窗选中变化自动换内容）")
+          }
+          aria-pressed={follow}
+          onClick={() => void useSettings.getState().update({ pvFollowSelection: !follow })}
         />
         <Button
           minimal
@@ -291,6 +359,7 @@ export function PvWindowApp() {
           className={`np-pvw-rz np-pvw-rz-${d.toLowerCase()}`}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
+            if (maximizedRef.current) return; // 放大态禁八向缩放（先还原再调）
             e.preventDefault();
             e.stopPropagation();
             void getCurrentWindow().startResizeDragging(d);

@@ -193,6 +193,14 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         label: "关闭快速预览（主窗 / 预览界面内按 Esc 或 Ctrl+W 一铳关全）",
         scope: "global",
       },
+      {
+        // 2026-12-19 预览界面临时放大单格：键在预览窗内由 PvWindowApp 本地处
+        // 理（scope=system 清单展示口径）
+        id: "preview-zoom",
+        keys: ["Ctrl+M"],
+        label: "临时放大 / 还原预览窗格（双击窗格顶栏同效；Esc 还原）",
+        scope: "system",
+      },
     ],
   },
   {

@@ -273,7 +273,6 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         .decorations(false)
         .resizable(true)
         .min_inner_size(420.0, 320.0)
-        .maximizable(false)
         .minimizable(false)
         .skip_taskbar(true)
         .shadow(true)
@@ -304,9 +303,12 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         crate::commands::shot::disable_dwm_transitions(hwnd);
     }
     crate::commands::native::apply_rounded_corners(&app);
-    // 默认置顶（2026-12-19 用户需求）：预览界面浮于其他窗之上，便于边选文
-    // 件边按空格追加窗格；钉钮可取消（会话级，重开恢复默认置顶）
-    let _ = win.set_always_on_top(true);
+    // 默认置顶（2026-12-19 用户需求；同日改定案：置顶态随 settings.pvAlways
+    // OnTop 跨会话记忆——预览窗钉钮切换写回该键，建窗读此键定初始置顶）
+    let aot_saved = crate::config::load_settings_doc()
+        .and_then(|d| d.get("pvAlwaysOnTop").and_then(|v| v.as_bool()))
+        .unwrap_or(true);
+    let _ = win.set_always_on_top(aot_saved);
 
     // 预置落位（物理坐标）存注册表 → 原子挪屏外停靠 → show（可见但停靠屏
     // 外，webview 正常渲染 rAF 正常跑，56b3625 协议）→ 前端就绪 pv_ready
@@ -348,6 +350,11 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
                         let (Ok(p), Ok(s)) = (win3.outer_position(), win3.inner_size()) else {
                             return;
                         };
+                        // 最大化态尺寸不落盘（2026-12-19 双击顶栏最大化）：记忆
+                        // 档存用户常规尺寸，整屏尺寸落盘会让下次开窗直接全屏
+                        if win3.is_maximized().unwrap_or(false) {
+                            return;
+                        }
                         // 建窗期 -32700 屏外停靠位不落盘
                         if p.x < -30000 || p.y < -30000 {
                             return;

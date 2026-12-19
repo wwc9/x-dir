@@ -96,6 +96,12 @@ export function PvGrid({ node }: { node: LayoutNode }) {
   const segs = useMemo(() => (w > 0 && h > 0 ? mergedSegments(node, w, h, gutter) : []), [node, w, h, gutter]);
   const corners = useMemo(() => (w > 0 && h > 0 ? mergedCorners(node, w, h) : []), [node, w, h, gutter]);
   const swapFx = usePvGrid((s) => s.swapFx);
+  // 临时放大态（2026-12-19）：放大格覆盖式铺满、其余格隐藏（React 保活），
+  // 分割线/交点热区一并隐藏；渲染守卫兜陈旧 id（store 已在布局改写时清位）
+  const zoomedId = usePvGrid((s) => s.zoomedPaneId);
+  const zoomActive = zoomedId !== null && paneIds.includes(zoomedId);
+  const segsOut = zoomActive ? [] : segs;
+  const cornersOut = zoomActive ? [] : corners;
 
   const beginEdge = useCallback(
     (seg: MergedSeg, e: React.PointerEvent) => {
@@ -309,15 +315,20 @@ export function PvGrid({ node }: { node: LayoutNode }) {
           const fx = swap
             ? `np-pvgrid-swapfx${swapFx.ids[1] === id ? " np-pvgrid-swapfx-target" : ""}`
             : undefined;
+          const style: CSSProperties = zoomActive
+            ? id === zoomedId
+              ? { left: 0, top: 0, width: w, height: h, zIndex: 60 }
+              : { display: "none" }
+            : { left: r.x, top: r.y, width: r.w, height: r.h };
           return (
-            <div key={id} className="np-pvgrid-cell" style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
+            <div key={id} className="np-pvgrid-cell" style={style}>
               <div className={fx}>
                 <PvGridPane id={id} loadDelay={Math.min(idx * 80, 400)} />
               </div>
             </div>
           );
         })}
-      {segs.map((s) => {
+      {segsOut.map((s) => {
         const style: CSSProperties =
           s.dir === "v"
             ? { left: s.pos - 5, top: s.from, width: 10, height: s.to - s.from }
@@ -332,7 +343,7 @@ export function PvGrid({ node }: { node: LayoutNode }) {
           />
         );
       })}
-      {corners.map((c) => (
+      {cornersOut.map((c) => (
         <div
           key={`${c.v.pos}@${c.h.pos}`}
           className="np-pvgrid-corner"

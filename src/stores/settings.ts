@@ -152,6 +152,8 @@ function toPlain(s: SettingsStore): SettingsSavePayload {  return {
     pvDockWidth: s.pvDockWidth,
     pvMode: s.pvMode,
     pvModeWindowMigrated: s.pvModeWindowMigrated,
+    pvFollowSelection: s.pvFollowSelection,
+    pvAlwaysOnTop: s.pvAlwaysOnTop,
     // pvWindowGeom/pvWindowLayout 不在落盘 payload（2026-12-19 所有权收归
     // Rust）：预览窗 pv_save_geometry/pv_save_layout 直写，store 陈旧副本经
     // save_settings 竞态顶掉磁盘新值实测复现（报成功即丢）；store 字段保留
@@ -858,6 +860,12 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     //（与本地自动备份同口径；Rust 调度线程读档同口径钳制）
     if (typeof merged.cloudAutoBackupEnabled !== "boolean") merged.cloudAutoBackupEnabled = false;
     merged.cloudAutoBackupMinutes = clampNum(merged.cloudAutoBackupMinutes, 3, 1440, 180, true);
+    // 预览界面跟随选中（2026-12-19 跟随模式）：布尔钳制（默认关）
+    if (typeof merged.pvFollowSelection !== "boolean")
+      merged.pvFollowSelection = DEFAULT_SETTINGS.pvFollowSelection;
+    // 预览界面默认置顶记忆（2026-12-19 改定案：取消置顶跨会话保留）：布尔钳制
+    if (typeof merged.pvAlwaysOnTop !== "boolean")
+      merged.pvAlwaysOnTop = DEFAULT_SETTINGS.pvAlwaysOnTop;
     // 旧档迁移：folderSizePlaceholder（横线占位开关）→ showFolderSize 同布尔折算
     const legacySaved = saved as { folderSizePlaceholder?: unknown } | null;
     if (saved?.showFolderSize === undefined && legacySaved?.folderSizePlaceholder !== undefined) {

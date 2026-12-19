@@ -730,6 +730,13 @@ export interface Settings {
   /** 一次性迁移标记（2026-12-18 独立窗口设为默认，强制翻档一次；全新键，
    *  不复用 12-12 旧 flag pvWindowMigrated——可能 true 残留用户磁盘配置） */
   pvModeWindowMigrated: boolean;
+  /** 预览界面跟随选中（2026-12-19 跟随模式，默认关）：开 = 预览界面顶栏
+   *  Eye 钮切换；单窗格时主窗活动窗格选中变化（防抖 150ms）自动换内容不扩
+   *  格，多窗格布局不跟随（格数恒等命中数不变式） */
+  pvFollowSelection: boolean;
+  /** 预览界面默认置顶（2026-12-19 用户需求默认置顶；同日改定案置顶态跨会
+   *  话记忆——Rust 建窗读此键定初始置顶，预览窗钉钮切换写回） */
+  pvAlwaysOnTop: boolean;
   /** 预览独立窗几何记忆（Rust 窗口事件钩子直写顶层键物理 px，前端只读；
    *  null = 从未记录，Rust 建窗默认 1180×760 居中兜底） */
   pvWindowGeom: { x: number; y: number; w: number; h: number } | null;
@@ -1017,6 +1024,8 @@ export const DEFAULT_SETTINGS: Settings = {
   pvDockWidth: 340,
   pvMode: "window",
   pvModeWindowMigrated: false,
+  pvFollowSelection: false,
+  pvAlwaysOnTop: true,
   pvWindowGeom: null,
   pvWindowLayout: null,
   navTreeWidth: 200,

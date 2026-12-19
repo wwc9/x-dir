@@ -1170,6 +1170,12 @@ export const EN: Record<string, string> = {
   "关闭快速预览": "Close quick preview",
   "关闭快速预览（主窗 / 预览界面内按 Esc 或 Ctrl+W 一铳关全）":
     "Close quick preview (Esc or Ctrl+W in the main window or the preview window closes it all at once)",
+  "临时放大 / 还原预览窗格（双击窗格顶栏同效；Esc 还原）":
+    "Temporarily zoom / restore a preview pane (double-click the pane header works too; Esc restores)",
+  "跟随主窗选中：开（点击关闭；单窗格时主窗选中变化自动换内容）":
+    "Follow main-window selection: on (click to turn off; the single-pane preview switches content as the selection changes)",
+  "跟随主窗选中：关（点击开启；单窗格时主窗选中变化自动换内容）":
+    "Follow main-window selection: off (click to turn on; the single-pane preview switches content as the selection changes)",
   "移动选择（配合 Shift 为范围选）": "Move selection (hold Shift for range select)",
   "翻页移动选择（配合 Shift 为范围选）": "Move selection by page (hold Shift for range select)",
   "跳到首项 / 末项（配合 Shift 为范围选）": "Jump to first / last item (hold Shift for range select)",

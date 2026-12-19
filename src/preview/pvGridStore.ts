@@ -105,6 +105,11 @@ export function closePaneWithExitFx(ids: string[]): void {
 interface PvGridState {
   tree: LayoutNode;
   activePaneId: string;
+  /** 临时放大单格（2026-12-19，与主窗 Ctrl+M 临时放大同语义）：该格覆盖式
+   *  铺满、其余格隐藏（display:none 保活 React 状态，还原即恢复）；双击窗格
+   *  顶栏 / Ctrl+M / Esc 还原。布局改写路径（init/append/relayout）统一清
+   *  位——格 id 随 smartTree 重建，陈旧 id 由 PvGrid 渲染守卫兜底 */
+  zoomedPaneId: string | null;
   /** 查找唤起信号（2026-12-19 预览窗 Ctrl+F）：PvWindowApp 键盘路由写入，
    *  PvPane 订阅比对 nonce 唤起本窗格查找条（窗格内容不可查找时自忽略） */
   searchSignal: { paneId: string; nonce: number } | null;
@@ -136,6 +141,8 @@ interface PvGridState {
    *  格，窗口级退出由窗格级关闭自然收敛） */
   closePane(id: string): void;
   setActive(id: string): void;
+  /** 临时放大 / 还原（传入格 id = 放大，null = 还原；再按同格 = 还原） */
+  setZoomed(id: string | null): void;
   /** 唤起指定窗格的预览内查找条（Ctrl+F 路由入口） */
   requestSearch(paneId: string): void;
   /** 唤起指定窗格的就地重命名（F2 路由入口） */
@@ -143,6 +150,10 @@ interface PvGridState {
   /** 就地重命名落库（2026-12-19 预览窗 F2）：队列条目换新（name/path 随改）、
    *  queueIndex 重建（位置序不变）、引用旧路径的窗格改指新路径 */
   renameEntry(oldPath: string, next: FileEntry): void;
+  /** 跟随选中（2026-12-19 跟随模式，主窗 "pv-follow" 事件）：仅单窗格生效
+   *  ——内容替换为选中条目、队列收敛为该条目（上一/下一个随之禁用，Quick
+   *  Look 单文件口径）；多窗格布局不跟随（格数恒等命中数不变式不被破坏） */
+  followEntry(entry: FileEntry): void;
   setPaneDrag(from: string | null, over?: string | null): void;
   /** 窗格内 上一/下一个：沿循环队列移动该窗格展示的文件 */
   cycle(paneId: string, dir: 1 | -1): void;
@@ -151,6 +162,7 @@ interface PvGridState {
 export const usePvGrid = create<PvGridState>()((set, get) => ({
   tree: mkPane(""),
   activePaneId: "",
+  zoomedPaneId: null,
   searchSignal: null,
   renameSignal: null,
   queue: [],
@@ -183,13 +195,14 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
       queue,
       queueIndex,
       activePaneId: nextPanes[0]?.id ?? "",
+      zoomedPaneId: null,
     });
   },
 
   relayout() {
     const paths = dfsPanes(get().tree).map((x) => x.tabs[0].path);
     const next = buildSmart(paths.length, isWide(), paths);
-    set({ tree: next, activePaneId: dfsPanes(next)[0]?.id ?? "" });
+    set({ tree: next, activePaneId: dfsPanes(next)[0]?.id ?? "", zoomedPaneId: null });
   },
 
   applyTree(tree) {
@@ -207,7 +220,7 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
   },
 
   closePane(id) {
-    const { tree } = get();
+    const { tree, zoomedPaneId } = get();
     const panes = dfsPanes(tree);
     if (panes.length <= 1) {
       // 最后一格关闭 = 关闭预览界面（不留空窗格；窗口级退出由格级关闭收敛）
@@ -215,7 +228,26 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
       return;
     }
     const next = treeClose(tree, id);
-    set({ tree: next, activePaneId: dfsPanes(next)[0]?.id ?? "" });
+    set({
+      tree: next,
+      activePaneId: dfsPanes(next)[0]?.id ?? "",
+      zoomedPaneId: zoomedPaneId === id ? null : zoomedPaneId,
+    });
+  },
+
+  setZoomed(id) {
+    set({ zoomedPaneId: id });
+  },
+
+  followEntry(entry) {
+    if (dfsPanes(get().tree).length !== 1) return;
+    const t = withPanePaths(get().tree, [entry.path]);
+    set({
+      tree: t,
+      queue: [entry],
+      queueIndex: { [entry.path]: 0 },
+      activePaneId: dfsPanes(t)[0]?.id ?? "",
+    });
   },
 
   setActive(id) {
@@ -271,7 +303,13 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
     merged.forEach((f, i) => {
       if (!(f.path in queueIndex)) queueIndex[f.path] = i;
     });
-    set({ tree: next, queue: merged, queueIndex, activePaneId: dfsPanes(next)[0]?.id ?? "" });
+    set({
+      tree: next,
+      queue: merged,
+      queueIndex,
+      activePaneId: dfsPanes(next)[0]?.id ?? "",
+      zoomedPaneId: null,
+    });
   },
 
   setPaneDrag(from, over = null) {

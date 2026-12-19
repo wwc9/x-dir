@@ -255,7 +255,18 @@ export function PvPane({ pane }: { pane: PaneNode }) {
         if (!isActive) usePvGrid.getState().setActive(paneId);
       }}
     >
-      <header className="np-pvpane-head" onPointerDown={beginDrag}>
+      <header
+        className="np-pvpane-head"
+        onPointerDown={beginDrag}
+        onDoubleClick={(e) => {
+          // 双击顶栏临时放大/还原该格（2026-12-19，与主窗双击标签条放大同语
+          // 义；按钮/输入/查找条上的双击不劫持）
+          if ((e.target as HTMLElement).closest("button, input")) return;
+          const g = usePvGrid.getState();
+          g.setZoomed(g.zoomedPaneId === paneId ? null : paneId);
+          g.setActive(paneId);
+        }}
+      >
         <span className="np-pvpane-grip" data-tip={t("拖动交换位置")}>
           <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />
         </span>

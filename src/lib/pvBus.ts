@@ -8,11 +8,14 @@ import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type { FileEntry } from "./ipc";
+import { getList } from "./listRegistry";
 import { enqueueDelete } from "./operations";
 import { revealInActivePane } from "./reveal";
 import { useClipboard } from "../stores/clipboard";
 import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
+import { anyPvDockOpen, usePreview } from "../stores/preview";
+import { useSettings } from "../stores/settings";
 
 export type PvAction =
   /** 打开所在文件夹：主窗置前 + 活动窗格导航定位 */
@@ -37,6 +40,44 @@ export function emitPvAction(action: PvAction): void {
  *  emitTo 定点 pv-main（barTip.ts 跨窗定点先例） */
 export async function emitPvFill(queue: FileEntry[], selected: string[]): Promise<void> {
   await emitTo("pv-main", "pv-fill", { queue, selected }).catch(() => undefined);
+}
+
+/** 主窗 → 预览界面窗跟随选中（2026-12-19 跟随模式）：预览窗侧仅单窗格生效 */
+export async function emitPvFollow(entry: FileEntry): Promise<void> {
+  await emitTo("pv-main", "pv-follow", entry).catch(() => undefined);
+}
+
+/** 主窗跟随选中转发器（App.tsx 启动 effect 调用一次，返回反注册函数）：
+ *  活动窗格选中尾部变化防抖 150ms（PvDock FOLLOW_DEBOUNCE_MS 同口径，合并
+ *  按住方向键划选的连环触发）→ 跟随开关开 + 预览窗在场 + 无停靠栏在场时，
+ *  按路径回查列表快照取 FileEntry 定点推送。停靠栏在场不转发（停靠栏自身
+ *  实时跟随选中）；pv 窗 select 回写主窗选中为同路径时经 last 去重不回声 */
+export async function installPvFollowForwarder(): Promise<() => void> {
+  let t = 0;
+  let last = "";
+  const check = () => {
+    const pane = useLayout.getState().activePane();
+    const tabId = pane?.tabs[pane.activeTab]?.id;
+    if (!tabId) return;
+    const sel = usePanes.getState().tabs[tabId]?.selected ?? [];
+    const tail = sel[sel.length - 1] ?? "";
+    if (!tail || tail === last) return;
+    last = tail;
+    window.clearTimeout(t);
+    t = window.setTimeout(() => {
+      if (!useSettings.getState().pvFollowSelection) return;
+      if (usePreview.getState().windowCount <= 0) return;
+      if (anyPvDockOpen()) return;
+      const snap = getList(tabId)?.getSnapshot();
+      const entry = snap?.entries.find((en) => en.path === tail);
+      if (entry) void emitPvFollow(entry);
+    }, 150);
+  };
+  const unsub = usePanes.subscribe(check);
+  return () => {
+    window.clearTimeout(t);
+    unsub();
+  };
 }
 
 /** 主窗接线（App.tsx 启动 effect 调用一次）：返回反注册函数 */
