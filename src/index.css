@@ -6825,6 +6825,35 @@ body.np-pvw-body {
   flex-direction: column;
   overflow: hidden;
 }
+/* cell 内包裹层撑满（交换动效挂在这一层，PvPane 尺寸链不断） */
+.np-pvgrid-cell > * {
+  width: 100%;
+  height: 100%;
+}
+/* 交错加载占位（2026-12-19 多文件提速：N 格错峰挂载，未起格先垫面底） */
+.np-pvgrid-cell-defer {
+  background: var(--np-surface);
+  border: 1px solid var(--np-border);
+  border-radius: var(--np-radius-pane);
+}
+/* 交换统一动效（2026-12-19 用户需求）：刚交换的两格弹入 + 强调色描边，
+   340ms 内自动消退（store.swapFx 驱动） */
+.np-pvgrid-swapfx {
+  animation: np-pv-swap-in 300ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.np-pvgrid-swapfx .np-pvpane {
+  border-color: var(--np-accent);
+}
+@keyframes np-pv-swap-in {
+  from {
+    opacity: 0.25;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 /* 分割线拖拽热区：10px 宽条覆盖线位；视觉线 = ::after 1px 发丝线，
    hover 点亮强调色（与主窗 .np-sep 同语言） */
 .np-pvgrid-seg {
@@ -6897,6 +6926,10 @@ body.np-pvw-body {
   min-width: 0;
   min-height: 0;
   background: var(--np-surface);
+  /* 窗格外观对齐主窗文件窗格（2026-12-19 用户需求「UI 类似文件窗格」）：
+     描边 + 圆角与 .np-pane 同 token */
+  border: 1px solid var(--np-border);
+  border-radius: var(--np-radius-pane);
   overflow: hidden;
 }
 .np-pvpane.is-active .np-pvpane-head {

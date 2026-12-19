@@ -16,6 +16,7 @@ import {
   mergedCorners,
   mergedSegments,
   nodeRects,
+  PV_GRID_GUTTER,
   type LayoutNode,
   type MergedSeg,
   type PaneNode,
@@ -53,10 +54,16 @@ export function PvGrid({ node }: { node: LayoutNode }) {
   }, []);
 
   const { w, h } = size;
-  const rects = useMemo(() => nodeRects(node, w, h), [node, w, h]);
+  // 格间间隔跟随用户度量设置（--np-gutter，与主窗窗格沟槽同源；缺省 6px）
+  const gutter = useMemo(() => {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--np-gutter"));
+    return Number.isFinite(v) && v >= 0 ? v : PV_GRID_GUTTER;
+  }, []);
+  const rects = useMemo(() => nodeRects(node, w, h, gutter), [node, w, h, gutter]);
   const paneIds = useMemo(() => dfsPanes(node).map((p) => p.id), [node]);
-  const segs = useMemo(() => (w > 0 && h > 0 ? mergedSegments(node, w, h) : []), [node, w, h]);
-  const corners = useMemo(() => (w > 0 && h > 0 ? mergedCorners(node, w, h) : []), [node, w, h]);
+  const segs = useMemo(() => (w > 0 && h > 0 ? mergedSegments(node, w, h, gutter) : []), [node, w, h, gutter]);
+  const corners = useMemo(() => (w > 0 && h > 0 ? mergedCorners(node, w, h) : []), [node, w, h, gutter]);
+  const swapFx = usePvGrid((s) => s.swapFx);
 
   const beginEdge = useCallback(
     (seg: MergedSeg, e: React.PointerEvent) => {
@@ -104,12 +111,15 @@ export function PvGrid({ node }: { node: LayoutNode }) {
     <div ref={ref} className="np-pvgrid">
       {w > 0 &&
         h > 0 &&
-        paneIds.map((id) => {
+        paneIds.map((id, idx) => {
           const r = rects.get(id);
           if (!r) return null;
+          const fx = swapFx !== null && (swapFx.ids[0] === id || swapFx.ids[1] === id);
           return (
             <div key={id} className="np-pvgrid-cell" style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
-              <PvGridPane id={id} />
+              <div className={fx ? "np-pvgrid-swapfx" : undefined}>
+                <PvGridPane id={id} loadDelay={Math.min(idx * 80, 400)} />
+              </div>
             </div>
           );
         })}
@@ -141,9 +151,21 @@ export function PvGrid({ node }: { node: LayoutNode }) {
   );
 }
 
-/** 当前树中按 id 取窗格（矩形渲染器按 id 查内容；≤9 格线性查足够） */
-function PvGridPane({ id }: { id: string }) {
+/** 当前树中按 id 取窗格（矩形渲染器按 id 查内容；≤9 格线性查足够）。
+ *  loadDelay = 交错加载延迟（2026-12-19 用户需求「提高多文件同时预览的打
+ *  开速度」——N 格同时挂载会并发 N 路 IPC 取数 + 解码互相挤兑，按格序错峰
+ *  80ms 起步、上限 400ms，首格即时渲染） */
+function PvGridPane({ id, loadDelay = 0 }: { id: string; loadDelay?: number }) {
   const pane = usePvGrid((s) => dfsPanes(s.tree).find((p) => p.id === id) as PaneNode | undefined);
+  const [bodyReady, setBodyReady] = useState(loadDelay <= 0);
+  useEffect(() => {
+    if (loadDelay <= 0) {
+      setBodyReady(true);
+      return;
+    }
+    const t = window.setTimeout(() => setBodyReady(true), loadDelay);
+    return () => window.clearTimeout(t);
+  }, [loadDelay]);
   if (!pane) return null;
-  return <PvPane pane={pane} />;
+  return bodyReady ? <PvPane pane={pane} /> : <div className="np-pvgrid-cell-defer" />;
 }

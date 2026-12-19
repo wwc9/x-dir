@@ -25,8 +25,20 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use crate::fs::entry::FileEntry;
 
 const PV_LABEL: &str = "pv-main";
-const PV_DEFAULT_W: f64 = 1180.0;
-const PV_DEFAULT_H: f64 = 760.0;
+
+/// 无几何记忆时的默认窗尺寸（2026-12-19 用户需求「预览界面的尺寸大小根据
+/// 预览窗格的数量来智能确定」）：逻辑 px 按格数分档——少格小窗不空旷、多格
+/// 大窗不挤；有记忆档时记忆优先（用户手动调过的尺寸不被覆盖）
+fn pv_window_size_for(panes: usize) -> (f64, f64) {
+    match panes.clamp(1, 9) {
+        1 => (760.0, 540.0),
+        2 => (980.0, 600.0),
+        3 => (1100.0, 640.0),
+        4 => (1180.0, 720.0),
+        5..=6 => (1320.0, 780.0),
+        _ => (1440.0, 840.0),
+    }
+}
 
 /// 持久化几何档（settings.pvWindowGeom，预览窗经 pv_save_geometry 直写，
 /// Rust 独有读写权）：**物理 px**，x/y = 窗口外框左上角，w/h = 客户区尺寸。
@@ -222,16 +234,25 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         return Ok("focused".into());
     }
 
-    let (w, h) = (PV_DEFAULT_W, PV_DEFAULT_H);
-
-    // 几何记忆：Rust 直读档（物理 px），不经前端透传
+    // 几何记忆：Rust 直读档（物理 px），不经前端透传；无记忆时窗尺寸按命
+    // 中窗格数智能确定（2026-12-19），有记忆沿用用户上次的物理尺寸
     let remembered = load_pv_geom();
+    let pane_count = spec.selected.len();
 
     {
         let mut reg = registry().lock().map_err(|e| e.to_string())?;
         reg.init.insert(PV_LABEL.to_string(), spec);
     }
 
+    // 记忆档尺寸是物理 px，builder.inner_size 收逻辑 px——用主窗 scale factor 换算
+    let sf_approx = app
+        .get_webview_window("main")
+        .and_then(|m| m.scale_factor().ok())
+        .unwrap_or(1.0);
+    let (w, h) = match &remembered {
+        Some(g) => (g.w / sf_approx, g.h / sf_approx),
+        None => pv_window_size_for(pane_count),
+    };
     let builder = WebviewWindowBuilder::new(&app, PV_LABEL, WebviewUrl::App("preview.html".into()))
         .additional_browser_args(crate::commands::shot::WEBVIEW_BROWSER_ARGS)
         .title("预览")
@@ -270,6 +291,9 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         crate::commands::shot::disable_dwm_transitions(hwnd);
     }
     crate::commands::native::apply_rounded_corners(&app);
+    // 默认置顶（2026-12-19 用户需求）：预览界面浮于其他窗之上，便于边选文
+    // 件边按空格追加窗格；钉钮可取消（会话级，重开恢复默认置顶）
+    let _ = win.set_always_on_top(true);
 
     // 预置落位（物理坐标）存注册表 → 原子挪屏外停靠 → show（可见但停靠屏
     // 外，webview 正常渲染 rAF 正常跑，56b3625 协议）→ 前端就绪 pv_ready
@@ -420,6 +444,24 @@ mod tests {
     use super::*;
 
     const MON: (f64, f64, f64, f64) = (0.0, 0.0, 2772.0, 1272.0);
+
+    #[test]
+    fn pv_window_size_grows_with_pane_count() {
+        // 单格小窗、九格大窗；同档内稳定、跨档单调不减
+        let (w1, h1) = pv_window_size_for(1);
+        let (w4, h4) = pv_window_size_for(4);
+        let (w9, h9) = pv_window_size_for(9);
+        assert_eq!((w1, h1), (760.0, 540.0));
+        assert!(w1 < w4 && h1 < h4);
+        assert!(w4 <= w9 && h4 <= h9);
+        assert_eq!(pv_window_size_for(6), pv_window_size_for(5));
+        assert_eq!(pv_window_size_for(8), pv_window_size_for(9));
+        // 域外钳制（0 或超 9 均有 sane 档）
+        let (w0, _) = pv_window_size_for(0);
+        let (w20, _) = pv_window_size_for(20);
+        assert_eq!(w0, w1);
+        assert_eq!(w20, w9);
+    }
 
     #[test]
     fn clamp_keeps_inscreen_rect() {

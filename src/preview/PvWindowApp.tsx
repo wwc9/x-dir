@@ -8,7 +8,7 @@
 // 上屏协议：Rust 隐藏建窗 → pvTakeInit 取载荷渲染 → 首帧双 rAF 后 pvReady
 // 原子上屏（防闪白口径）。填充协议：首开载荷走 pvTakeInit；已开窗补填走
 // "pv-fill" 事件（主窗 emitTo pv-main）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { Button } from "@blueprintjs/core";
@@ -34,12 +34,17 @@ function asLayout(v: unknown): LayoutNode | null {
 
 export function PvWindowApp() {
   const tree = usePvGrid((s) => s.tree);
-  const [aot, setAot] = useState(false);
+  // 默认置顶（2026-12-19 用户需求；Rust 建窗即 set_always_on_top(true)，
+  // 此处状态仅驱动钉钮显示——取消置顶 = 会话级，重开恢复默认置顶）。
+  // aotRef 供只注册一次的 pv-fill 监听读最新置顶态（置顶 = 追加窗格）
+  const [aot, setAot] = useState(true);
+  const aotRef = useRef(true);
 
   const closeWin = () => void getCurrentWindow().close();
   const toggleAot = () => {
     const next = !aot;
     setAot(next);
+    aotRef.current = next;
     void getCurrentWindow()
       .setAlwaysOnTop(next)
       .catch(() => undefined);
@@ -68,8 +73,11 @@ export function PvWindowApp() {
       });
       void raf1;
     })();
+    // 已开窗补填：置顶 = 追加窗格（2026-12-19 用户需求「置顶时选择其他文件
+    // 按空格继续增加预览窗格」）；未置顶 = 替换当前内容（Quick Look 原语义）
     const unFill = listen<{ queue: FileEntry[]; selected: string[] }>("pv-fill", ({ payload }) => {
-      usePvGrid.getState().init(payload.queue, payload.selected, null);
+      if (aotRef.current) usePvGrid.getState().append(payload.queue, payload.selected);
+      else usePvGrid.getState().init(payload.queue, payload.selected, null);
     });
     // 主窗胶囊菜单「智能排列」（"pv-relayout" 定点事件）
     const unRelayout = listen("pv-relayout", () => {

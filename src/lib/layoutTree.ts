@@ -478,7 +478,12 @@ export function treeDividers(
 export const PV_PANE_MIN_W = 220;
 export const PV_PANE_MIN_H = 150;
 
-/** 窗格矩形（px，密铺无 gutter——分割线热区覆盖在窗格边沿上） */
+/** 窗格间隔（CSS px，2026-12-19 用户需求「窗格边界不清晰加间隔，UI 类似文
+ *  件窗格」）：与主窗 --np-gutter 同值口径；PvGrid 运行时读 CSS 变量跟随用
+ *  户度量设置，纯函数一律显式传参 */
+export const PV_GRID_GUTTER = 6;
+
+/** 窗格矩形（px；格间 gutter 空隙，分割线热区居于空隙中线） */
 export interface PaneRect {
   x: number;
   y: number;
@@ -495,8 +500,9 @@ function normalizedSizes(node: SplitNode): number[] {
 }
 
 /** 布局树 → 各节点像素矩形（含 split 与 pane；拖拽热区需要 split 自身的
- *  跨度定位钳制区间）。paneRects = 仅叶窗格子集 */
-export function nodeRects(tree: LayoutNode, w: number, h: number): Map<string, PaneRect> {
+ *  跨度定位钳制区间）。paneRects = 仅叶窗格子集。gutter = 格间空隙 px：
+ *  子段跨度按 (跨度 −(k−1)*gutter) 比例分配、段间留空隙 */
+export function nodeRects(tree: LayoutNode, w: number, h: number, gutter = 0): Map<string, PaneRect> {
   const out = new Map<string, PaneRect>();
   const walk = (n: LayoutNode, x: number, y: number, rw: number, rh: number): void => {
     if (n.type === "pane") {
@@ -508,20 +514,22 @@ export function nodeRects(tree: LayoutNode, w: number, h: number): Map<string, P
     out.set(n.id, { x, y, w: rw, h: rh });
     const sizes = normalizedSizes(n);
     const horiz = n.dir === "horizontal";
+    const total = horiz ? rw : rh;
+    const avail = Math.max(0, total - (k - 1) * gutter);
     let base = 0;
     n.children.forEach((c, i) => {
-      const end = i < k - 1 ? base + sizes[i] * (horiz ? rw : rh) : horiz ? rw : rh;
-      if (horiz) walk(c, x + base, y, end - base, rh);
-      else walk(c, x, y + base, rw, end - base);
-      base = end;
+      const span = i < k - 1 ? sizes[i] * avail : avail - base;
+      if (horiz) walk(c, x + base, y, span, rh);
+      else walk(c, x, y + base, rw, span);
+      base += span + gutter;
     });
   };
   walk(tree, 0, 0, w, h);
   return out;
 }
 
-export function paneRects(tree: LayoutNode, w: number, h: number): Map<string, PaneRect> {
-  const all = nodeRects(tree, w, h);
+export function paneRects(tree: LayoutNode, w: number, h: number, gutter = 0): Map<string, PaneRect> {
+  const all = nodeRects(tree, w, h, gutter);
   const out = new Map<string, PaneRect>();
   for (const p of dfsPanes(tree)) {
     const r = all.get(p.id);
@@ -542,8 +550,8 @@ export interface DividerSeg {
   to: number;
 }
 
-/** 全部可拖分割线段（像素级，供渲染热区与拖拽锚定） */
-export function dividerSegments(tree: LayoutNode, w: number, h: number): DividerSeg[] {
+/** 全部可拖分割线段（像素级，供渲染热区与拖拽锚定）：pos = 格间空隙中线 */
+export function dividerSegments(tree: LayoutNode, w: number, h: number, gutter = 0): DividerSeg[] {
   const segs: DividerSeg[] = [];
   const walk = (n: LayoutNode, x: number, y: number, rw: number, rh: number): void => {
     if (n.type === "pane") return;
@@ -554,20 +562,23 @@ export function dividerSegments(tree: LayoutNode, w: number, h: number): Divider
     }
     const sizes = normalizedSizes(n);
     const horiz = n.dir === "horizontal";
+    const total = horiz ? rw : rh;
+    const avail = Math.max(0, total - (k - 1) * gutter);
     let base = 0;
     n.children.forEach((c, i) => {
-      const span = i < k - 1 ? sizes[i] * (horiz ? rw : rh) : horiz ? rw : rh;
-      const end = i < k - 1 ? base + span : horiz ? rw : rh;
-      if (horiz) walk(c, x + base, y, end - base, rh);
-      else walk(c, x, y + base, rw, end - base);
+      const span = i < k - 1 ? sizes[i] * avail : avail - base;
+      const end = base + span;
+      if (horiz) walk(c, x + base, y, span, rh);
+      else walk(c, x, y + base, rw, span);
       if (i < k - 1) {
+        const pos = (horiz ? x : y) + end + gutter / 2;
         segs.push(
           horiz
-            ? { splitId: n.id, index: i, dir: "v", pos: x + end, from: y, to: y + rh }
-            : { splitId: n.id, index: i, dir: "h", pos: y + end, from: x, to: x + rw },
+            ? { splitId: n.id, index: i, dir: "v", pos, from: y, to: y + rh }
+            : { splitId: n.id, index: i, dir: "h", pos, from: x, to: x + rw },
         );
       }
-      base = end;
+      base = end + gutter;
     });
   };
   walk(tree, 0, 0, w, h);
@@ -621,6 +632,8 @@ export interface MergedSeg {
   pos: number;
   from: number;
   to: number;
+  /** 格间空隙 px（拖拽 cum 换算与归属钳制共用） */
+  gutter: number;
   owners: SegOwner[];
 }
 
@@ -635,9 +648,9 @@ function splitById(tree: LayoutNode, splitId: string): SplitNode | null {
 }
 
 /** 全部合并线（纯函数）：v 横纵各自合并，owners 带各自钳制区间 */
-export function mergedSegments(tree: LayoutNode, w: number, h: number): MergedSeg[] {
-  const rects = nodeRects(tree, w, h);
-  const raw = dividerSegments(tree, w, h);
+export function mergedSegments(tree: LayoutNode, w: number, h: number, gutter = 0): MergedSeg[] {
+  const rects = nodeRects(tree, w, h, gutter);
+  const raw = dividerSegments(tree, w, h, gutter);
   const enriched = raw.map((s) => {
     const sn = splitById(tree, s.splitId);
     const r = rects.get(s.splitId);
@@ -654,23 +667,25 @@ export function mergedSegments(tree: LayoutNode, w: number, h: number): MergedSe
       const k = sn.children.length;
       const sizes = sn.sizes?.length === k ? sn.sizes : Array.from({ length: k }, () => 100 / k);
       const sum = sizes.reduce((a, b) => a + b, 0) || 1;
-      const rel = (i: number): number => (sizes[i] / sum) * owner.total;
+      const avail = Math.max(0, owner.total - (k - 1) * gutter);
+      const rel = (i: number): number => (sizes[i] / sum) * avail;
       const axis = axisX ? ("x" as const) : ("y" as const);
+      // 线位 = 原点 + Σ左侧内容段 + i*gutter + gutter/2；gutter 定项在
+      // lo/hi 差值式中自然抵消，只差内容跨度与内容最小跨度
       let leftSpan = 0;
       let leftMin = 0;
       for (let i = 0; i <= s.index; i++) {
         leftSpan += rel(i);
         const cw = axisX ? rel(i) : r.w;
         const ch = axisX ? r.h : rel(i);
-        leftMin += subtreeMinSpan(sn.children[i], axis, cw, ch);
+        leftMin += subtreeMinSpan(sn.children[i], axis, cw, ch, gutter);
       }
-      let rightSpan = 0;
+      let rightSpan = avail - leftSpan;
       let rightMin = 0;
       for (let i = s.index + 1; i < k; i++) {
-        rightSpan += rel(i);
         const cw = axisX ? rel(i) : r.w;
         const ch = axisX ? r.h : rel(i);
-        rightMin += subtreeMinSpan(sn.children[i], axis, cw, ch);
+        rightMin += subtreeMinSpan(sn.children[i], axis, cw, ch, gutter);
       }
       owner.lo = s.pos - (leftSpan - leftMin);
       owner.hi = s.pos + (rightSpan - rightMin);
@@ -687,7 +702,7 @@ export function mergedSegments(tree: LayoutNode, w: number, h: number): MergedSe
       hit.to = Math.max(hit.to, s.to);
       hit.owners.push(owner);
     } else {
-      out.push({ dir: s.dir, pos: s.pos, from: s.from, to: s.to, owners: [owner] });
+      out.push({ dir: s.dir, pos: s.pos, from: s.from, to: s.to, gutter, owners: [owner] });
     }
   }
   return out;
@@ -703,7 +718,7 @@ export function applyMergedDrag(
   let out = tree;
   for (const o of seg.owners) {
     const clamped = Math.min(Math.max(posGlobal, o.lo), o.hi);
-    out = applyEdgeDrag(out, o.splitId, o.index, clamped - o.relBase, o.total, 0, 0);
+    out = applyEdgeDrag(out, o.splitId, o.index, clamped - o.relBase, o.total, 0, 0, seg.gutter);
   }
   return out;
 }
@@ -752,6 +767,7 @@ export function subtreeMinSpan(
   axis: "x" | "y",
   w: number,
   h: number,
+  gutter = 0,
 ): number {
   if (node.type === "pane") return axis === "x" ? PV_PANE_MIN_W : PV_PANE_MIN_H;
   const k = node.children.length;
@@ -759,20 +775,21 @@ export function subtreeMinSpan(
   const sizes = normalizedSizes(node);
   const horiz = node.dir === "horizontal";
   const sameAxis = (horiz && axis === "x") || (!horiz && axis === "y");
+  const avail = Math.max(0, (horiz ? w : h) - (k - 1) * gutter);
   if (sameAxis) {
-    let sum = 0;
+    let sum = (k - 1) * gutter;
     node.children.forEach((c, i) => {
-      const cw = horiz ? sizes[i] * w : w;
-      const ch = horiz ? h : sizes[i] * h;
-      sum += subtreeMinSpan(c, axis, cw, ch);
+      const cw = horiz ? sizes[i] * avail : w;
+      const ch = horiz ? h : sizes[i] * avail;
+      sum += subtreeMinSpan(c, axis, cw, ch, gutter);
     });
     return sum;
   }
   return Math.max(
     ...node.children.map((c, i) => {
-      const cw = horiz ? w : sizes[i] * w;
-      const ch = horiz ? sizes[i] * h : h;
-      return subtreeMinSpan(c, axis, cw, ch);
+      const cw = horiz ? w : sizes[i] * avail;
+      const ch = horiz ? sizes[i] * avail : h;
+      return subtreeMinSpan(c, axis, cw, ch, gutter);
     }),
   );
 }
@@ -790,15 +807,18 @@ export function applyEdgeDrag(
   totalPx: number,
   minLeftPx: number,
   minRightPx: number,
+  gutter = 0,
 ): LayoutNode {
   if (tree.type === "pane") return tree;
   if (tree.id === splitId) {
+    const k = tree.children.length;
     const sizes = normalizedSizes(tree);
+    const avail = Math.max(0, totalPx - (k - 1) * gutter);
     let cum = 0;
     for (let j = 0; j <= index; j++) cum += sizes[j];
-    const loC = Math.max(0.02, minLeftPx / totalPx);
-    const hiC = Math.min(0.98, 1 - minRightPx / totalPx);
-    const c = Math.min(Math.max(hiC, loC), Math.max(loC, Math.min(hiC, posPx / totalPx)));
+    const loC = Math.max(0.02, minLeftPx / avail);
+    const hiC = Math.min(0.98, 1 - minRightPx / avail);
+    const c = Math.min(Math.max(hiC, loC), Math.max(loC, Math.min(hiC, (posPx - index * gutter - gutter / 2) / avail)));
     const delta = c - cum;
     return {
       ...tree,

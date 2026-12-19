@@ -72,6 +72,9 @@ interface PvGridState {
   queueIndex: Record<string, number>;
   paneDragFrom: string | null;
   paneDragOver: string | null;
+  /** 交换动效（2026-12-19 用户需求「拖拽换位置统一动效」）：刚完成交换的
+   *  两格 id + 截止时刻，PvGrid 据此给单元格挂 np-pvgrid-swapfx 弹入动画 */
+  swapFx: { ids: [string, string]; until: number } | null;
   /** 填充：selected = 命中集（队列序，上限 9 由调用方截断）。格数恒等于命
    *  中数（1-9 任意组合，不留空窗格）；baseTree = 持久化形状，**仅当其格数
    *  与命中数一致**才采用（保留用户拖拽比例），否则按命中数智能排列；再次
@@ -79,6 +82,8 @@ interface PvGridState {
   init(queue: FileEntry[], selected: string[], baseTree?: LayoutNode | null): void;
   /** 智能重排：按当前窗格数重新 canonical 排列（保留内容与激活格） */
   relayout(): void;
+  /** 追加填充（置顶时按空格继续增加窗格，2026-12-19） */
+  append(queue: FileEntry[], selected: string[]): void;
   /** 拖拽写入（applyEdgeDrag/applyCornerDrag 的不可变结果整树替换） */
   applyTree(tree: LayoutNode): void;
   swap(a: string, b: string): void;
@@ -98,6 +103,7 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
   queueIndex: {},
   paneDragFrom: null,
   paneDragOver: null,
+  swapFx: null,
 
   init(queue, selected, baseTree) {
     const hits = selected.filter(Boolean);
@@ -139,7 +145,11 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
   swap(a, b) {
     const { tree } = get();
     const next = treeSwap(tree, a, b);
-    if (next !== tree) set({ tree: next, activePaneId: a });
+    if (next !== tree) set({ tree: next, activePaneId: a, swapFx: { ids: [a, b], until: Date.now() + 340 } });
+    window.setTimeout(() => {
+      const fx = get().swapFx;
+      if (fx && fx.until <= Date.now()) set({ swapFx: null });
+    }, 380);
   },
 
   closePane(id) {
@@ -156,6 +166,35 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
 
   setActive(id) {
     set({ activePaneId: id });
+  },
+
+  /** 追加填充（2026-12-19 用户需求「置顶时选择其他文件按空格继续增加预览
+   *  窗格」）：已显示内容保留，命中集中未显示的文件扩格新增（智能重排到新
+   *  格数）；超 9 格上限截断（超额文件入队列可经 上一/下一个 循环到）。队
+   *  列 = 新快照 + 旧窗格仍在显示但不在新快照中的条目（跨目录追加的循环语
+   *  义保持） */
+  append(queue, selected) {
+    const { tree } = get();
+    const shown = dfsPanes(tree).map((p) => p.tabs[0].path).filter(Boolean);
+    const hits = selected.filter(Boolean).slice(0, 9);
+    const fresh = hits.filter((p) => !shown.includes(p));
+    const slots = Math.max(0, 9 - shown.length);
+    const toAdd = fresh.slice(0, slots);
+    const paths = [...shown, ...toAdd];
+    const next = buildSmart(paths.length, isWide(), paths);
+    const merged: FileEntry[] = [...queue];
+    const seen = new Set(merged.map((f) => f.path));
+    for (const p of shown) {
+      if (!seen.has(p)) {
+        const old = get().queue.find((f) => f.path === p);
+        if (old) merged.push(old);
+      }
+    }
+    const queueIndex: Record<string, number> = {};
+    merged.forEach((f, i) => {
+      if (!(f.path in queueIndex)) queueIndex[f.path] = i;
+    });
+    set({ tree: next, queue: merged, queueIndex, activePaneId: dfsPanes(next)[0]?.id ?? "" });
   },
 
   setPaneDrag(from, over = null) {
