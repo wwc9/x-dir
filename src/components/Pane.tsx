@@ -1315,6 +1315,26 @@ export function Pane({ pane }: { pane: PaneNode }) {
       {/* 导航栏（§7.1：仅作用于本窗格）；历史经地址栏右侧下拉。
           工具栏由「定制」页编排（settings.toolbarEntries）*/}
       <div className="np-nav">
+        {/* 窗格拖拽把手（2026-12-19 用户需求「固定到文件窗格顶栏的左上角，像
+            预览窗格的拖动把手一样」）：恒驻顶栏左端首位（顶栏不横向滚动，天
+            然固定），GripHorizontal 常显 grab 光标——拖到目标窗格边带松手即
+            移动/交换位置，内心松手交换；双击 = 临时放大/还原（同标签条空白
+            处双击口径；标签条空白处拖拽入口保留） */}
+        <span
+          className="np-pane-grip"
+          data-tip={t("拖动交换/移动窗格位置 · 双击临时放大")}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            paneDragRef.current = { paneId: pane.id, x: e.clientX, y: e.clientY, moved: false };
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            useUi.getState().toggleZoomPane(pane.id);
+          }}
+        >
+          <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />
+        </span>
         {toolDefs.map(renderTool)}
         {/* 递归搜索浮层：挂导航栏层级（与补全下拉同款定位，不被下邻行遮挡），
             left 由锚点实测下发 */}
@@ -1501,26 +1521,6 @@ export function Pane({ pane }: { pane: PaneNode }) {
           if (e.target === e.currentTarget) useUi.getState().toggleZoomPane(pane.id);
         }}
       >
-        {/* 窗格拖拽把手（2026-12-19 用户需求「放到窗格的左上角固定住，像预览
-            窗格的拖动把手一样」）：从标签条右端迁至左上角——sticky left:0 恒
-            钉在标签条左缘（横向滚动时也不随标签滚走），GripHorizontal 常显
-            grab 光标——拖到目标窗格边带松手即移动/交换位置，内心松手交换；
-            双击 = 临时放大/还原（同标签条空白处双击口径） */}
-        <span
-          className="np-pane-grip"
-          data-tip={t("拖动交换/移动窗格位置 · 双击临时放大")}
-          onPointerDown={(e) => {
-            if (e.button !== 0) return;
-            e.preventDefault();
-            paneDragRef.current = { paneId: pane.id, x: e.clientX, y: e.clientY, moved: false };
-          }}
-          onDoubleClick={(e) => {
-            e.stopPropagation();
-            useUi.getState().toggleZoomPane(pane.id);
-          }}
-        >
-          <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />
-        </span>
         {pane.tabs.map((tab, i) => {
           const isActive = i === pane.activeTab;
           // 真实图标优先（realIcons 开启且非此电脑）；未到位渲染预留空位防

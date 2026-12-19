@@ -3252,17 +3252,14 @@ html.nofx-anim .np-pane.np-pane-exit {
   }
 }
 /* 窗格拖拽把手（2026-12-08 用户反馈「顶栏没有空白处可拖拽」；2026-12-19
-   用户需求「放到窗格的左上角固定住，像预览窗格的拖动把手一样」——从标签条
-   右端迁至左上角首元素，sticky left:0 恒钉在标签条左缘，横向滚动时也不随
-   标签滚走；底色 surface 遮住滑过下面的标签，grab 光标承载可拖语义） */
+   用户需求「固定到文件窗格顶栏的左上角，像预览窗格的拖动把手一样」——从
+   标签条右端迁至顶栏（np-nav）左端首位，顶栏不横向滚动天然固定；grab 光
+   标承载可拖语义） */
 .np-pane-grip {
-  position: sticky;
-  left: 0;
-  height: var(--np-tab-h);
+  height: var(--np-nav-h);
   display: flex;
   align-items: center;
   padding: 0 2px;
-  background: var(--np-surface);
   color: var(--np-muted);
   cursor: grab;
 }
