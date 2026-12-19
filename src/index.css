@@ -6836,22 +6836,43 @@ body.np-pvw-body {
   border: 1px solid var(--np-border);
   border-radius: var(--np-radius-pane);
 }
-/* 交换统一动效（2026-12-19 用户需求）：刚交换的两格弹入 + 强调色描边，
-   340ms 内自动消退（store.swapFx 驱动） */
-.np-pvgrid-swapfx {
-  animation: np-pv-swap-in 300ms cubic-bezier(0.2, 0.8, 0.3, 1);
-}
+/* 交换动效对齐主窗文件窗格（2026-12-19 用户需求「拖动交换位置的动效也要
+   和文件窗格一样」）：两窗格内容轻淡入（np-swap-content 0.32s），落点窗格
+   （swapFx.ids[1]）另加 accent 描边脉冲一圈（np-swap-ring 0.6s）——键帧与
+   .np-pane.np-swap-fx 同源（本窗整份加载 index.css）；340ms 后 swapFx 自清
+   复位类名，下一次交换重放 */
 .np-pvgrid-swapfx .np-pvpane {
-  border-color: var(--np-accent);
+  animation: np-swap-content 0.32s ease;
 }
-@keyframes np-pv-swap-in {
-  from {
-    opacity: 0.25;
-    transform: scale(0.94);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+.np-pvgrid-swapfx-target .np-pvpane {
+  animation:
+    np-swap-content 0.32s ease,
+    np-swap-ring 0.6s ease;
+}
+/* 拖到极限挤压消失（2026-12-19 用户需求「挤压消失的逻辑也要和文件窗格一致
+   」）：臂展态 = 分割线/交点 accent 常亮（hover 淡染之上的强一档）+ 被挤压
+   格淡化预告退场（.np-victim-arm 主窗通用类直接复用）；提交移除 = np-pane-
+   exit 淡出+微缩放（与主窗退场同键帧，forwards 定格防回闪），播毕 280ms
+   closePane 折叠邻居吞并空间 */
+.np-pvgrid-seg.np-sep-arm::after {
+  background: var(--np-accent);
+}
+.np-pvgrid-corner.np-corner-arm::after {
+  background: var(--np-accent);
+}
+.np-pvpane.np-pane-exit {
+  animation: np-pane-exit 0.24s ease forwards;
+}
+html.nofx-anim .np-pvgrid-swapfx .np-pvpane,
+html.nofx-anim .np-pvgrid-swapfx-target .np-pvpane,
+html.nofx-anim .np-pvpane.np-pane-exit {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-pvgrid-swapfx .np-pvpane,
+  .np-pvgrid-swapfx-target .np-pvpane,
+  .np-pvpane.np-pane-exit {
+    animation: none;
   }
 }
 /* 分割线拖拽热区：10px 宽条覆盖线位；视觉线 = ::after 1px 发丝线，

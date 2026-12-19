@@ -732,6 +732,53 @@ export function equalizeMerged(tree: LayoutNode, seg: MergedSeg): LayoutNode {
   return out;
 }
 
+/** 合并线全局钳制区间（纯函数，配 vitest）：全部归属 split 各自 [lo,hi] 的
+ *  交集——任一归属触底整线即被钳住（「拖到极限」的墙位）。挤压会话据此判
+ *  定请求位是否越过墙 */
+export function mergedSegRange(seg: MergedSeg): { lo: number; hi: number } {
+  let lo = -Infinity;
+  let hi = Infinity;
+  for (const o of seg.owners) {
+    lo = Math.max(lo, o.lo);
+    hi = Math.min(hi, o.hi);
+  }
+  return { lo, hi: Math.max(hi, lo) };
+}
+
+/** 挤压受害叶窗格（纯函数，配 vitest）：合并线沿轴拖动方向 sign（+1 = 线
+ *  正向移动，左/上侧被挤压；-1 = 右/下侧被挤压）下，紧贴该线被挤压侧的叶
+ *  窗格集合——叶缘与线距 = gutter/2（线位居空隙中线，容差只覆盖浮点噪声，
+ *  非相邻叶距线 ≥ gutter 必然排除）。span = 该叶沿合并线轴的当前跨度（调用
+ *  方算占比供臂展判定）。多主段线跨多 split 时各段贴线叶一并入选——预览合
+ *  并线视觉上是同一条线，整列/整行同挤压语义（与主窗「单一邻居叶」口径的
+ *  刻意差异：主窗分隔条按 split 逐条、无合并层） */
+export function squeezeVictims(
+  tree: LayoutNode,
+  seg: MergedSeg,
+  sign: number,
+  w: number,
+  h: number,
+  gutter = seg.gutter,
+): { id: string; span: number }[] {
+  const rects = paneRects(tree, w, h, gutter);
+  const tol = gutter / 2 + 1;
+  const out: { id: string; span: number }[] = [];
+  for (const [id, r] of rects) {
+    const edgeDist =
+      seg.dir === "v"
+        ? sign > 0
+          ? r.x + r.w + gutter / 2 - seg.pos
+          : r.x - gutter / 2 - seg.pos
+        : sign > 0
+          ? r.y + r.h + gutter / 2 - seg.pos
+          : r.y - gutter / 2 - seg.pos;
+    if (Math.abs(edgeDist) <= tol) {
+      out.push({ id, span: seg.dir === "v" ? r.w : r.h });
+    }
+  }
+  return out;
+}
+
 /** 合并线交点（角拖锚点，纯函数）：合并后 v×h 唯一相交点 */
 export function mergedCorners(tree: LayoutNode, w: number, h: number): { x: number; y: number; v: MergedSeg; h: MergedSeg }[] {
   const segs = mergedSegments(tree, w, h);

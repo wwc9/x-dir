@@ -6,6 +6,13 @@
 // 整线联动），边拖 = 线随动（applyMergedDrag，两侧子树最小跨度钳制），角拖
 // = 十字交点横竖两条线同时随动（applyMergedCornerDrag）；双击边均分该线全
 // 部归属组、双击角智能重排。全部几何来自 lib/layoutTree 纯函数（配 vitest）。
+// 拖到极限挤压消失（2026-12-19 用户需求「挤压消失的逻辑也要和文件窗格一致
+// 」，主窗 LayoutView squeezeSession 同款语义）：线被最小格钳住（贴墙）后
+// 继续同向拖满 SQUEEZE_ARM_PX 提交移除——贴线受害叶先入臂展态（分割线/交
+// 点 accent 常亮 + np-victim-arm 淡化预告退场），反向回拖解除；提交 = 受害
+// 叶 np-pane-exit 淡出（280ms）后 closePane 逐格折叠、邻居吞并空间。
+// 交换动效同主窗（np-swap-content 内容淡入 + 落点 np-swap-ring accent 描边
+// 脉冲，np-pvgrid-swapfx[-target] 挂格包裹层）。
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import {
@@ -14,9 +21,13 @@ import {
   dfsPanes,
   equalizeMerged,
   mergedCorners,
+  mergedSegRange,
   mergedSegments,
   nodeRects,
   PV_GRID_GUTTER,
+  SQUEEZE_ARM_PX,
+  SQUEEZE_NEAR_MIN_PCT,
+  squeezeVictims,
   type LayoutNode,
   type MergedSeg,
   type PaneNode,
@@ -24,25 +35,46 @@ import {
 import { usePvGrid } from "./pvGridStore";
 import { PvPane } from "./PvPane";
 
-/** 边拖会话：合并线的全局可拖区间 + 起始树 */
+/** 挤压臂展子会话（单轴，主窗 LayoutView SqueezeSession 同构）：sign = 挤
+ *  压方向（+1 = 线正向移动、左/上侧被挤压），armPos = 进入臂展态时的沿轴位
+ *  移（臂展确认窗口 SQUEEZE_ARM_PX 起点），atPin = 臂展发生在贴墙时（贴墙
+ *  即臂展的典型档不享贴墙即收——提交恒需 24px 推进确认），victims = 贴线受
+ *  害叶窗格（id + 根元素，np-victim-arm / np-pane-exit 类挂 .np-pvpane 根） */
+interface SqueezeSub {
+  sign: number;
+  armPos: number;
+  atPin: boolean;
+  victims: { id: string; el: HTMLElement }[];
+}
+
+/** 边拖会话：合并线的全局可拖区间 + 起始树；sq = 挤压臂展态（未进入 = null） */
 interface EdgeSession {
   kind: "edge";
   seg: MergedSeg;
   origin: LayoutNode;
+  start: number;
+  segEl: HTMLElement;
+  sq: SqueezeSub | null;
 }
 
-/** 角拖会话：两条合并线各自独立钳制 */
+/** 角拖会话：两条合并线各自独立钳制与独立臂展（任一轴提交即整会话收束） */
 interface CornerSession {
   kind: "corner";
   v: MergedSeg;
   h: MergedSeg;
   origin: LayoutNode;
+  startX: number;
+  startY: number;
+  cornerEl: HTMLElement;
+  vSq: SqueezeSub | null;
+  hSq: SqueezeSub | null;
 }
 
 export function PvGrid({ node }: { node: LayoutNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const dragRef = useRef<EdgeSession | CornerSession | null>(null);
+  const exitTimerRef = useRef(0);
 
   useEffect(() => {
     const el = ref.current;
@@ -69,7 +101,14 @@ export function PvGrid({ node }: { node: LayoutNode }) {
     (seg: MergedSeg, e: React.PointerEvent) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      dragRef.current = { kind: "edge", seg, origin: node };
+      dragRef.current = {
+        kind: "edge",
+        seg,
+        origin: node,
+        start: seg.dir === "v" ? e.clientX : e.clientY,
+        segEl: e.currentTarget as HTMLElement,
+        sq: null,
+      };
     },
     [node],
   );
@@ -78,29 +117,181 @@ export function PvGrid({ node }: { node: LayoutNode }) {
     (v: MergedSeg, h: MergedSeg, e: React.PointerEvent) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      dragRef.current = { kind: "corner", v, h, origin: node };
+      dragRef.current = {
+        kind: "corner",
+        v,
+        h,
+        origin: node,
+        startX: e.clientX,
+        startY: e.clientY,
+        cornerEl: e.currentTarget as HTMLElement,
+        vSq: null,
+        hSq: null,
+      };
     },
     [node],
   );
 
   useEffect(() => {
+    /** 提交挤压移除（主窗 LayoutView commitClose 同款）：清会话 → 被挤压窗
+     *  格 np-pane-exit 淡出微缩放（forwards 定格防回闪）→ 280ms 后 closePane
+     *  逐格折叠（邻居吞并空间；守卫跳过已被其他路径关闭的格；动效关/系统减
+     *  动效立即移除不等待） */
+    const commitSqueeze = (victims: { id: string; el: HTMLElement }[]) => {
+      dragRef.current = null;
+      const ids = victims.map((v) => v.id);
+      const closeIds = () => {
+        const g = usePvGrid.getState();
+        for (const id of ids) {
+          if (!dfsPanes(g.tree).some((p) => p.id === id)) continue;
+          g.closePane(id);
+        }
+      };
+      if (
+        document.documentElement.classList.contains("nofx-anim") ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        closeIds();
+        return;
+      }
+      for (const v of victims) {
+        v.el.classList.remove("np-victim-arm");
+        v.el.classList.add("np-pane-exit");
+      }
+      exitTimerRef.current = window.setTimeout(closeIds, 280);
+    };
+
+    /** 挤压臂展状态机（单轴步进；主窗 LayoutView squeezeSession.onMove 同款
+     *  语义）：反向回拖解除；未臂展时占比降到 SQUEEZE_NEAR_MIN_PCT 或线已被
+     *  最小格钳住（贴墙）进入臂展态；臂展后同向满 SQUEEZE_ARM_PX 提交，臂
+     *  展发生在开放区（大窗小钳位占比档）时贴墙同样即收——与主窗的差异仅在
+     *  典型档：预览最小格是固定 px（220×150，占格轴比例随窗宽浮动）无主窗
+     *  8% 地板之下的贴墙带，贴墙即臂展时「贴墙即收」收敛为「贴墙后继续同
+     *  向推满 24px 臂展」（预览格关闭无撤销栈，多一道推进确认防误删；快速
+     *  划过同样会瞬间攒满臂展，手感一致）。sub/setSub = 当前轴臂展态及其回
+     *  写（边拖单轴 / 角拖两轴各自独立持有） */
+    const stepSqueeze = (
+      markerEl: HTMLElement,
+      seg: MergedSeg,
+      sub: SqueezeSub | null,
+      setSub: (s: SqueezeSub | null) => void,
+      delta: number,
+      pos: number,
+      axisSpan: number,
+    ) => {
+      const ss = dragRef.current;
+      if (!delta || !ss) return;
+      const sign = delta > 0 ? 1 : -1;
+      if (sub && sign !== sub.sign) {
+        // 反向回拖 = 放弃移除意图，解除臂展态重新按占比/贴墙判定
+        for (const v of sub.victims) v.el.classList.remove("np-victim-arm");
+        setSub(null);
+        markerEl.classList.remove(ss.kind === "edge" ? "np-sep-arm" : "np-corner-arm");
+        return;
+      }
+      const { lo, hi } = mergedSegRange(seg);
+      const pinned = sign > 0 ? pos > hi : pos < lo;
+      if (!sub) {
+        const el = ref.current;
+        if (!el) return;
+        const W = el.clientWidth;
+        const H = el.clientHeight;
+        const hits = squeezeVictims(usePvGrid.getState().tree, seg, sign, W, H, seg.gutter);
+        if (!hits.length) return;
+        const maxPct = Math.max(...hits.map((v) => (v.span / axisSpan) * 100));
+        if (!pinned && maxPct > SQUEEZE_NEAR_MIN_PCT) return;
+        const victims = hits
+          .map((v) => ({
+            id: v.id,
+            el: document.querySelector<HTMLElement>(`.np-pvpane[data-pane-id="${v.id}"]`),
+          }))
+          .filter((v): v is { id: string; el: HTMLElement } => v.el !== null);
+        if (!victims.length) return;
+        setSub({ sign, armPos: delta, atPin: pinned, victims });
+        for (const v of victims) v.el.classList.add("np-victim-arm");
+        markerEl.classList.add(ss.kind === "edge" ? "np-sep-arm" : "np-corner-arm");
+        return;
+      }
+      // 贴墙即收（仅限开放区臂展档，「拖到极限」的极限即是墙本身）或臂展
+      // 确认窗口内同向满 SQUEEZE_ARM_PX 提交移除
+      if (
+        (!sub.atPin && pinned) ||
+        Math.abs(delta - sub.armPos) >= SQUEEZE_ARM_PX
+      ) {
+        markerEl.classList.remove(ss.kind === "edge" ? "np-sep-arm" : "np-corner-arm");
+        commitSqueeze(sub.victims);
+      }
+    };
+
     const onMove = (ev: PointerEvent) => {
       const ss = dragRef.current;
       if (!ss) return;
+      const g = usePvGrid.getState();
       if (ss.kind === "edge") {
-        const pos = ss.seg.dir === "v" ? ev.clientX : ev.clientY;
-        usePvGrid.getState().applyTree(applyMergedDrag(ss.origin, ss.seg, pos));
+        const seg = ss.seg;
+        const pos = seg.dir === "v" ? ev.clientX : ev.clientY;
+        const delta = pos - ss.start;
+        if (!delta) return;
+        g.applyTree(applyMergedDrag(ss.origin, seg, pos));
+        const el = ref.current;
+        if (!el) return;
+        stepSqueeze(
+          ss.segEl,
+          seg,
+          ss.sq,
+          (s) => {
+            ss.sq = s;
+          },
+          delta,
+          pos,
+          (seg.dir === "v" ? el.clientWidth : el.clientHeight) || 1,
+        );
       } else {
-        usePvGrid.getState().applyTree(applyMergedCornerDrag(ss.origin, ss.v, ss.h, ev.clientX, ev.clientY));
+        g.applyTree(applyMergedCornerDrag(ss.origin, ss.v, ss.h, ev.clientX, ev.clientY));
+        const el = ref.current;
+        if (!el) return;
+        stepSqueeze(
+          ss.cornerEl,
+          ss.v,
+          ss.vSq,
+          (s) => {
+            ss.vSq = s;
+          },
+          ev.clientX - ss.startX,
+          ev.clientX,
+          el.clientWidth || 1,
+        );
+        if (!dragRef.current) return; // v 轴已提交收束，h 轴不再步进
+        stepSqueeze(
+          ss.cornerEl,
+          ss.h,
+          ss.hSq,
+          (s) => {
+            ss.hSq = s;
+          },
+          ev.clientY - ss.startY,
+          ev.clientY,
+          el.clientHeight || 1,
+        );
       }
     };
     const finish = () => {
+      const ss = dragRef.current;
+      if (ss) {
+        const subs = ss.kind === "edge" ? [ss.sq] : [ss.vSq, ss.hSq];
+        for (const s of subs) {
+          for (const v of s?.victims ?? []) v.el.classList.remove("np-victim-arm");
+        }
+        if (ss.kind === "edge") ss.segEl.classList.remove("np-sep-arm");
+        else ss.cornerEl.classList.remove("np-corner-arm");
+      }
       dragRef.current = null;
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", finish);
     window.addEventListener("pointercancel", finish);
     return () => {
+      window.clearTimeout(exitTimerRef.current);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
@@ -114,10 +305,13 @@ export function PvGrid({ node }: { node: LayoutNode }) {
         paneIds.map((id, idx) => {
           const r = rects.get(id);
           if (!r) return null;
-          const fx = swapFx !== null && (swapFx.ids[0] === id || swapFx.ids[1] === id);
+          const swap = swapFx !== null && (swapFx.ids[0] === id || swapFx.ids[1] === id);
+          const fx = swap
+            ? `np-pvgrid-swapfx${swapFx.ids[1] === id ? " np-pvgrid-swapfx-target" : ""}`
+            : undefined;
           return (
             <div key={id} className="np-pvgrid-cell" style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
-              <div className={fx ? "np-pvgrid-swapfx" : undefined}>
+              <div className={fx}>
                 <PvGridPane id={id} loadDelay={Math.min(idx * 80, 400)} />
               </div>
             </div>

@@ -7,16 +7,19 @@ import {
   applyEdgeDrag,
   applyMergedCornerDrag,
   applyMergedDrag,
+  closePane,
   cornerIntersections,
   dfsPanes,
   dividerSegments,
   equalizeMerged,
+  mergedSegRange,
   mkPane,
   mergedCorners,
   mergedSegments,
   nodeRects,
   paneRects,
   smartTree,
+  squeezeVictims,
   subtreeMinSpan,
   PV_PANE_MIN_H,
   PV_PANE_MIN_W,
@@ -200,5 +203,69 @@ describe("equalizeMerged（双击线均分）", () => {
     const fixed = equalizeMerged(dragged, v);
     const rects = [...paneRects(fixed, 1000, 800).values()];
     expect(rects.every((r) => Math.round(r.w) === 500)).toBe(true);
+  });
+});
+
+describe("squeezeVictims / mergedSegRange（拖到极限挤压消失，2026-12-19 用户需求「挤压消失的逻辑也要和文件窗格一致」）", () => {
+  it("2 格竖线：正向拖左格被挤压、反向拖右格被挤压，span = 沿轴当前跨度", () => {
+    const tree = smartTree(2, true, mkPane);
+    const seg = mergedSegments(tree, 1000, 800).find((s) => s.dir === "v")!;
+    const ids = dfsPanes(tree).map((p) => p.id);
+    expect(squeezeVictims(tree, seg, 1, 1000, 800)).toEqual([{ id: ids[0], span: 500 }]);
+    expect(squeezeVictims(tree, seg, -1, 1000, 800)).toEqual([{ id: ids[1], span: 500 }]);
+    // 无位移方向入参不存在第三态：sign 仅 ±1（调用方保证），非贴线叶必排除
+    expect(squeezeVictims(tree, seg, 1, 1000, 800).length).toBe(1);
+  });
+
+  it("3×3 合并横线（三归属）：正向拖 = 顶行三格一并被挤压（整行语义）、反向拖 = 中行三格", () => {
+    const tree = smartTree(9, true, mkPane);
+    const seg = mergedSegments(tree, 1200, 900).find((s) => s.dir === "h")!;
+    expect(seg.owners.length).toBe(3);
+    const down = squeezeVictims(tree, seg, 1, 1200, 900);
+    expect(down.length).toBe(3);
+    // h 线沿轴 = 纵向：span = 行高 300（三列同高）
+    expect(down.every((v) => Math.round(v.span) === 300)).toBe(true);
+    const rects = paneRects(tree, 1200, 900);
+    const midIds = [...rects.entries()]
+      .filter(([, r]) => Math.round(r.y) === 300)
+      .map(([id]) => id)
+      .sort();
+    const up = squeezeVictims(tree, seg, -1, 1200, 900).map((v) => v.id).sort();
+    expect(up).toEqual(midIds);
+    // 顶行与中行无交集
+    expect(up.some((id) => down.some((v) => v.id === id))).toBe(false);
+  });
+
+  it("gutter 空隙下线位居空隙中线：贴线叶命中、非相邻叶排除", () => {
+    const tree = smartTree(2, true, mkPane);
+    const seg = mergedSegments(tree, 1000, 800, 6).find((s) => s.dir === "v")!;
+    const ids = dfsPanes(tree).map((p) => p.id);
+    expect(squeezeVictims(tree, seg, 1, 1000, 800, 6).map((v) => v.id)).toEqual([ids[0]]);
+    expect(squeezeVictims(tree, seg, -1, 1000, 800, 6).map((v) => v.id)).toEqual([ids[1]]);
+  });
+
+  it("mergedSegRange = 全部归属钳区间的交集（贴墙位）", () => {
+    const two = mergedSegments(smartTree(2, true, mkPane), 1000, 800).find(
+      (s) => s.dir === "v",
+    )!;
+    // 均分 500/500：左钳到最小格宽、右对称 → [220, 780]
+    expect(mergedSegRange(two)).toEqual({ lo: PV_PANE_MIN_W, hi: 1000 - PV_PANE_MIN_W });
+    const nine = mergedSegments(smartTree(9, true, mkPane), 1200, 900).find(
+      (s) => s.dir === "h",
+    )!;
+    // 首条横线（y=300）三归属各自 [150, 600]：上侧行高 300 最小 150、下侧
+    // 两行 600 最小和 300 → 交集同域（钳区间沿轴天然不对称）
+    expect(mergedSegRange(nine)).toEqual({ lo: PV_PANE_MIN_H, hi: 600 });
+  });
+
+  it("挤压提交链路：整行受害格 closePane 逐格折叠 → 3×2，密铺不变式保持", () => {
+    const tree = smartTree(9, true, mkPane);
+    const seg = mergedSegments(tree, 1200, 900).find((s) => s.dir === "h")!;
+    const victims = squeezeVictims(tree, seg, 1, 1200, 900).map((v) => v.id);
+    let next = tree;
+    for (const id of victims) next = closePane(next, id);
+    expect(dfsPanes(next).length).toBe(6);
+    const rects = [...paneRects(next, 1200, 900).values()];
+    expect(Math.round(rects.reduce((a, r) => a + r.w * r.h, 0))).toBe(1200 * 900);
   });
 });
