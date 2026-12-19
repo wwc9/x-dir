@@ -1168,7 +1168,8 @@ export const EN: Record<string, string> = {
   "预览内查找（PDF / 文本 / 表格 / 文档；Enter / Shift+Enter 跳命中）": "Find in preview (PDF / text / sheet / doc; Enter / Shift+Enter to jump matches)",
   "预览中用默认程序打开": "Open in default app from preview",
   "关闭快速预览": "Close quick preview",
-  "关闭快速预览（独立窗口：主窗逐个关闭最新窗 / 窗内关本窗）": "Close quick preview (independent windows: main window closes the newest one by one / inside a window closes it)",
+  "关闭快速预览（主窗 / 预览界面内按 Esc 或 Ctrl+W 一铳关全）":
+    "Close quick preview (Esc or Ctrl+W in the main window or the preview window closes it all at once)",
   "移动选择（配合 Shift 为范围选）": "Move selection (hold Shift for range select)",
   "翻页移动选择（配合 Shift 为范围选）": "Move selection by page (hold Shift for range select)",
   "跳到首项 / 末项（配合 Shift 为范围选）": "Jump to first / last item (hold Shift for range select)",

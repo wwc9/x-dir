@@ -185,7 +185,14 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { id: "preview-cycle", keys: ["↑ / ↓"], label: "预览中切换上一个 / 下一个文件", scope: "global" },
       { id: "preview-search", keys: ["Ctrl+F"], label: "预览内查找（PDF / 文本 / 表格 / 文档；Enter / Shift+Enter 跳命中）", scope: "global" },
       { id: "preview-open-file", keys: ["Enter"], label: "预览中用默认程序打开", scope: "global" },
-      { id: "preview-close", keys: ["Esc"], label: "关闭快速预览（独立窗口：主窗逐个关闭最新窗 / 窗内关本窗）", scope: "global" },
+      {
+        // 2026-12-19 用户定案「Esc 或者 Ctrl+W 都要支持关闭整个预览界面」：
+        // 主窗两键均走 pv_close 一铳关全；预览界面内两键由 PvWindowApp 本地处理
+        id: "preview-close",
+        keys: ["Esc", "Ctrl+W"],
+        label: "关闭快速预览（主窗 / 预览界面内按 Esc 或 Ctrl+W 一铳关全）",
+        scope: "global",
+      },
     ],
   },
   {

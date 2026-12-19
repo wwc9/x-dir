@@ -6932,8 +6932,12 @@ body.np-pvw-body {
   border-radius: var(--np-radius-pane);
   overflow: hidden;
 }
+/* 激活指示 = 窗格顶栏染色（2026-12-19 用户定案「跟文件窗格一样，只是窗格
+   顶栏稍微加一点蓝色」）：镜像主窗 .np-pane-active .np-nav 同款 accent 9%
+   淡染 + 底缘分隔线 22% 随染，弃旧顶部 2px 强调色内描线 */
 .np-pvpane.is-active .np-pvpane-head {
-  box-shadow: inset 0 2px 0 var(--np-accent);
+  background: color-mix(in srgb, var(--np-accent) 9%, var(--np-surface));
+  border-bottom-color: color-mix(in srgb, var(--np-accent) 22%, transparent);
 }
 .np-pvpane-head {
   display: flex;

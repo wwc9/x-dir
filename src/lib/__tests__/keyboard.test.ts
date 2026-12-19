@@ -717,6 +717,21 @@ describe("快速预览", () => {
     usePreview.setState({ windowCount: 0 });
   });
 
+  it("Ctrl+W 关预览界面：windowCount>0 一铳关全不碰标签；=0 关标签照旧（2026-12-19）", () => {
+    const pvClose = api.pvClose as unknown as Mock;
+    // 无存活窗：Ctrl+W 落回关标签阶梯（2 标签收回 1），绝不调 pv_close
+    useLayout.getState().newTab(useLayout.getState().activePaneId!);
+    expect(fire({ key: "w", ctrl: true }).prevented).toBe(true);
+    expect(pvClose).not.toHaveBeenCalled();
+    expect(dfsPanes(useLayout.getState().tree!)[0].tabs.length).toBe(1);
+    // 预览界面存活：Ctrl+W 与 Esc 同义一铳关全（用户定案），关标签阶梯让位
+    usePreview.setState({ windowCount: 1 });
+    expect(fire({ key: "w", ctrl: true }).prevented).toBe(true);
+    expect(pvClose).toHaveBeenCalledTimes(1);
+    expect(dfsPanes(useLayout.getState().tree!)[0].tabs.length).toBe(1);
+    usePreview.setState({ windowCount: 0 });
+  });
+
 });
 
 describe("列表选择", () => {

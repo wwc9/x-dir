@@ -300,6 +300,14 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     void api.pvClose().catch(() => undefined);
     return;
+  } else if (ctrl && !e.altKey && lower === "w" && pv.windowCount > 0) {
+    // Ctrl+W 同 Esc 一铳关全（2026-12-19 用户需求「Esc 或者 Ctrl+W 都要支持
+    // 关闭整个预览界面」；预览界面内两键由 PvWindowApp 本地处理，此处承接主
+    // 窗焦点侧——旧路径 Ctrl+W 直落下方关标签阶梯，预览界面开着时却关掉主窗
+    // 标签，违背直觉）。未开预览界面（windowCount=0）不命中、关标签照旧
+    e.preventDefault();
+    void api.pvClose().catch(() => undefined);
+    return;
   } else if (k === " " && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
     // 预览路由（2026-12-18 用户定案「改造为独立窗口」删全局共享档，三档
     // settings.pvMode）：pane 恒切换活动窗格停靠栏（无栏也开）；auto = 有

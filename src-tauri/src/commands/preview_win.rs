@@ -226,9 +226,21 @@ pub async fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String>
         .map_err(|e| format!("建窗线程失败：{e}"))?
 }
 
+/// pv_open 串行闸（2026-12-19 用户报告「预览界面同时开了多个」根治）：pv_open
+/// 是 spawn_blocking 异步任务，两次快速空格的并发 open 在「查存活 → 建窗」
+/// 之间互不互斥；而 Tauri attach_window 对同 label **不做查重**（HashMap 直
+/// 接覆盖注册表映射），后建窗会把先建窗顶成孤儿——pv_close/主窗 Esc 永远只
+/// 关得到映射上那一扇，孤儿窗只能靠自身按钮关。整函数持闸串行后，后到者在
+/// 闸内复查到已存活窗即聚焦返回 "focused"，单例成为硬不变式
+fn open_gate() -> &'static Mutex<()> {
+    static GATE: OnceLock<Mutex<()>> = OnceLock::new();
+    GATE.get_or_init(|| Mutex::new(()))
+}
+
 /// 单例开关：已存活 → 聚焦返回 "focused"（主窗据此补发 pv-fill）；未存活 →
 /// 建窗返回 "open"（载荷经 pv_take_init 投递，无需补发）
 fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
+    let _gate = open_gate().lock().map_err(|e| e.to_string())?;
     if let Some(w) = app.get_webview_window(PV_LABEL) {
         let _ = w.set_focus();
         return Ok("focused".into());
