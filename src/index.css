@@ -7558,10 +7558,19 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 窄容器韧性（2026-12-19 用户报告「表格预览的参数选择样式有点奇怪」）：
+     三组 Seg 恒自然宽（下方 flex:none——Seg 一旦被压缩，chips 会在段内换行
+     竖排堆叠、滑块层只横向平移而高度拉满整段，错位成蓝色圆团），容器放不下
+     时整组换行到下一行；坐标条（np-ellipsis）先收缩省略让位 */
+  flex-wrap: wrap;
+  row-gap: 3px;
   min-width: 0;
 }
-/* 选中格坐标条（2026-11-26 单元格选中态）：A1 坐标 + 内容摘要，muted 弱化 */
+/* 选中格坐标条（2026-11-26 单元格选中态）：A1 坐标 + 内容摘要，muted 弱化；
+   窄容器先于 Seg 收缩省略 */
 .np-pv-sheet-coord {
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 180px;
   font-size: var(--np-font-sm);
   color: var(--np-muted);
@@ -7570,7 +7579,11 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 /* footer 内嵌紧凑档：仅收紧尺寸（chip min-height 16 + 字号 sm，组件总高 20px），
    不撑高 footer——与 PDF 页码跳转输入同层排布（ui-standards np-seg 条款：
    变体只覆写尺寸，禁止复写选中态）。特异性 (0,4,0) 稳压 chip 基础规则
-   .bp6-button-group.np-seg .bp6-button (0,3,0)，不依赖文件顺序 */
+   .bp6-button-group.np-seg .bp6-button (0,3,0)，不依赖文件顺序。
+   Seg 组恒自然宽不收缩（收缩 = chips 段内换行竖排 + 滑块层错位，见上） */
+.np-pv-sheet-footctl .bp6-button-group.np-seg {
+  flex: none;
+}
 .np-pv-sheet-footctl .bp6-button-group.np-seg .bp6-button {
   min-height: 16px;
   padding: 0 10px;

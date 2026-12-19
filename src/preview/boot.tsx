@@ -4,6 +4,13 @@
 // index.css。主窗口仍走 index.html。
 import ReactDOM from "react-dom/client";
 
+// Blueprint 结构样式必须先于 index.css（与 main.tsx 同序）——2026-12-19 用户
+// 报告「表格预览的参数选择样式有点奇怪」根因：本入口漏引 blueprint.css，预览
+// 窗缺全部 Blueprint 结构规则（.bp6-button-group{display:inline-flex} 等），
+// np-seg 分段退化为 block 布局、chips 每行一个竖排堆叠 + 滑块层错位成蓝色圆
+// 团。index.css 的 np-* 覆写全部按「Blueprint 在场」编写——浮层（主窗，有
+// Blueprint）与预览窗（无）同一 PreviewBody 两副面孔即此根因
+import "@blueprintjs/core/lib/css/blueprint.css";
 import { suppressDefaultContextMenu } from "../lib/contextMenu";
 import "../index.css";
 import { PvWindowApp } from "./PvWindowApp";
