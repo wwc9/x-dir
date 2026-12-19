@@ -698,6 +698,73 @@ html.glasswin[data-glassbg="custom"].bp6-dark > body {
     rgba(36 41 55 / calc(var(--np-glass-pop-alpha, 0.5) * 0.92))
   );
 }
+/* ═══ 暮霞 afterglow（2026-12-19 用户需求「再绘制一套类似极光的这种主题」）：
+   Big Sur 同语言暖调晚霞渐变，与极光冷暖互补——radial 层位/尺寸/alpha 与
+   极光逐层对位镜像，仅换色相家族（浅：杏金光带/晚橙/玫瑰/暮紫 + 暖米→
+   暖粉→雾藤底；深：琥珀晕/深可可/赭红余烬/暮紫 + 深可可→酒红→暗紫底）。
+   随案配置（features.md §12.9 条款）：深色卡片同 hue 霜面（暖可可）、深色
+   文字提亮两档（暖调白，同极光/custom 先例）、弹窗染色浅（暖白→暖杏→暮粉）
+   / 深（深可可→酒红→暗紫）双套。绘制稿 design/glassbg-proposal-afterglow.html。
+   双锚点陷阱同前（浅/深块均含 > body 直声明）；变量声明式不直铺 background，
+   盖板消费 var(--np-bg) 自动跟随（winedgePair 成对口径不变）；
+   每主题推荐参数档见 lib/glassTune.ts（切图案自动应用，12/45/22/55） ═══ */
+html.glasswin[data-glassbg="afterglow"],
+html.glasswin[data-glassbg="afterglow"] > body {
+  /* 画布（暮霞浅色：杏金光带 / 晚橙 / 玫瑰 / 暮紫） */
+  --np-bg: radial-gradient(
+      75% 50% at 60% 16%,
+      rgba(255, 214, 165, 0.9),
+      transparent 58%
+    ),
+    radial-gradient(110% 80% at 88% 2%, rgba(255, 138, 101, 0.45), transparent 62%),
+    radial-gradient(100% 80% at 52% 42%, rgba(255, 176, 167, 0.42), transparent 60%),
+    radial-gradient(130% 100% at 8% 96%, rgba(167, 118, 214, 0.4), transparent 64%),
+    linear-gradient(160deg, #faf3ed, #f7ebe9 50%, #efe9f4);
+  /* 霜面暖白（同极光 alpha 参数化：--np-glass-alpha 可调，默认 0.4） */
+  --np-surface: rgba(255, 253, 250, var(--np-glass-alpha, 0.4));
+  /* 玻璃子面（同极光口径：半透白，子面无文字穿透风险） */
+  --np-surface-2: rgba(255, 255, 255, 0.45);
+  /* 强霜面（alpha 随弹层浓度参数，默认 0.5 同极光） */
+  --np-surface-glass-strong: rgba(255, 253, 250, var(--np-glass-pop-alpha, 0.5));
+  /* 弹窗染色暮霞玻璃：暖白顶 / 暖杏中 / 暮粉底，各档 alpha 按
+     弹层浓度参数比例缩放（系数结构同极光 1.03/0.87/0.8） */
+  --np-dialog-glass: linear-gradient(
+    165deg,
+    rgba(255 253 250 / calc(var(--np-glass-pop-alpha, 0.5) * 1.03)),
+    rgba(255 240 232 / calc(var(--np-glass-pop-alpha, 0.5) * 0.87)) 45%,
+    rgba(255 231 240 / calc(var(--np-glass-pop-alpha, 0.5) * 0.8))
+  );
+}
+html.glasswin[data-glassbg="afterglow"].bp6-dark,
+html.glasswin[data-glassbg="afterglow"].bp6-dark > body {
+  /* 画布（暮霞深色：琥珀晕 / 深可可 / 赭红余烬 / 暮紫） */
+  --np-bg: radial-gradient(
+      90% 70% at 78% 30%,
+      rgba(255, 158, 100, 0.4),
+      transparent 62%
+    ),
+    radial-gradient(100% 80% at 90% 8%, rgba(64, 34, 30, 0.9), transparent 65%),
+    radial-gradient(110% 85% at 62% 55%, rgba(178, 84, 74, 0.42), transparent 62%),
+    radial-gradient(130% 100% at 6% 92%, rgba(122, 68, 180, 0.42), transparent 64%),
+    linear-gradient(160deg, #2e2028, #33202a 45%, #2a1834);
+  /* 深色卡片霜面随图案染色（同 hue 条款）：暮霞画布琥珀/暮紫 → 卡片暖
+     可可，与弹窗染色同语言（对照极光冷紫灰 40,38,66）；alpha 可调同浅色 */
+  --np-surface: rgba(58, 40, 46, var(--np-glass-alpha, 0.4));
+  --np-surface-2: rgba(255, 255, 255, 0.07);
+  --np-surface-glass-strong: rgba(44, 30, 36, var(--np-glass-pop-alpha, 0.5));
+  /* 文字提亮（同极光/custom 深色块先例，暖调白随画布色温）：
+     双锚点陷阱同前，本块含 > body 直声明 */
+  --np-fg: #f7f2f4;
+  --np-muted: #c8bcc2;
+  /* 弹窗染色暮霞玻璃深色映射：深可可顶 / 酒红中 / 暗紫底，各档 alpha 按
+     弹层浓度参数比例缩放（系数结构同极光 1.05/0.9/0.8） */
+  --np-dialog-glass: linear-gradient(
+    165deg,
+    rgba(46 30 36 / calc(var(--np-glass-pop-alpha, 0.5) * 1.05)),
+    rgba(64 32 44 / calc(var(--np-glass-pop-alpha, 0.5) * 0.9)) 45%,
+    rgba(50 28 60 / calc(var(--np-glass-pop-alpha, 0.5) * 0.8))
+  );
+}
 
 /* glasswin 零遮罩（2026-11-18 用户定案 = 遮罩方案 A，design/modal-scrim-proposal-a-noscrim.html）：
    弹窗开合不再压暗画布——染色极光玻璃 blur(40)+染色面自持可读性，极光画布

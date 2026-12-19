@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>毛玻璃背景图案 · 暮霞 Afterglow 提案（浅 / 深）</title>
+<!-- 独立静态设计预览，不参与构建（同 design/preview.html 约定）。
+     暮霞（2026-12-19 用户需求「再绘制一套类似极光的这种主题」）：Big Sur 同语言
+     暖调晚霞渐变——浅色 = 杏金光带 / 晚橙 / 玫瑰 / 暮紫 + 暖米→暖粉→雾藤底；
+     深色 = 琥珀晕 / 深可可 / 赭红余烬 / 暮紫 + 深可可→酒红→暗紫底。
+     与极光（冷调蓝紫）冷暖互补成对，色相差异大、饱和度与明度结构同极光镜像
+     （radial 层位 / alpha / linear 底逐层对位，仅换色相家族）。
+     预览模拟真实实现：画布 --np-bg 渐变 + 霜面卡片 backdrop-filter + 弹窗染色
+     --np-dialog-glass（回灌模板 = index.css glasswin 段极光块结构，
+     深色卡片同 hue 霜面 + 深色文字提亮两档随案配置，features.md §12.9 条款）。 -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    background: #eceef2; color: #1c2430; padding: 28px 20px 60px;
+  }
+  .wrap { max-width: 1020px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 6px; }
+  .sub { font-size: 13px; color: #5a6472; line-height: 1.7; margin-bottom: 14px; }
+  .sub b { color: #1c2430; }
+  .nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; }
+  .nav a {
+    font-size: 12px; text-decoration: none; color: #33404e;
+    background: #fff; border: 1px solid #d5dae2; border-radius: 999px; padding: 4px 12px;
+  }
+  .nav a:hover { border-color: #9fb0c4; }
+
+  /* ── 调色速览 ── */
+  .wheel { display: flex; gap: 10px; margin-bottom: 26px; flex-wrap: wrap; }
+  .wheel .w { text-align: center; font-size: 11px; color: #5a6472; }
+  .wheel .w i { display: block; width: 34px; height: 34px; border-radius: 50%; margin: 0 auto 4px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+
+  /* ── 每案区块 ── */
+  .set { margin-bottom: 34px; }
+  .set-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+  .set-head .no { font-size: 13px; font-weight: 600; color: #8a94a4; }
+  .set-head .name { font-size: 17px; font-weight: 700; }
+  .set-head .en { font-size: 12.5px; color: #7a8494; }
+  .mix { font-size: 11px; font-weight: 700; color: #fff; border-radius: 999px; padding: 2px 10px; }
+  .pitch { font-size: 12.5px; color: #5a6472; margin-bottom: 10px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
+  .mode-tag { font-size: 11px; color: #7a8494; margin: 0 0 4px 2px; }
+  .swatches { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+  .swatches i { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .swatches span { font-size: 11px; color: #7a8494; margin-left: 6px; }
+
+  /* ── 预览窗 mock：画布 + 霜面卡片 + 染色弹窗（backdrop-filter 与实装同语言） ── */
+  .mock {
+    position: relative; height: 208px; border-radius: 12px; overflow: hidden;
+    border: 1px solid rgba(0,0,0,.1); box-shadow: 0 2px 10px rgba(0,0,0,.1);
+    font-size: 9.5px; line-height: 1.5;
+  }
+  .mock .card {
+    position: absolute; border-radius: 7px;
+    backdrop-filter: blur(12px) saturate(1.4);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  }
+  .mock .tb { top: 10px; left: 10px; right: 10px; height: 27px; display: flex; align-items: center; gap: 5px; padding: 0 9px; }
+  .mock .tb i { width: 7px; height: 7px; border-radius: 50%; background: rgba(128,132,140,.45); }
+  .mock .tb b { font-size: 9px; font-weight: 600; margin-left: 3px; }
+  .mock .pane { top: 44px; bottom: 12px; left: 10px; width: 55%; padding: 8px 10px; }
+  .mock .pane .ph { font-size: 9px; font-weight: 700; margin-bottom: 4px; }
+  .mock .row { display: flex; justify-content: space-between; padding: 2.5px 0; border-top: 1px solid rgba(128,132,140,.14); }
+  .mock .row:first-of-type { border-top: 0; }
+  .mock .row em { font-style: normal; opacity: .55; }
+  .mock .side { top: 44px; right: 10px; width: calc(45% - 22px); height: 74px; padding: 8px 10px; }
+  .mock .side .ph { font-size: 9px; font-weight: 700; margin-bottom: 3px; }
+  .mock .side div.item { padding: 1.5px 0; opacity: .8; }
+  .mock .dlg {
+    position: absolute; right: 26px; bottom: 16px; width: 172px; border-radius: 9px; padding: 9px 11px;
+    backdrop-filter: blur(16px) saturate(1.6);
+    -webkit-backdrop-filter: blur(16px) saturate(1.6);
+    box-shadow: 0 6px 22px rgba(0,0,0,.22);
+  }
+  .mock .dlg .dt { font-size: 10px; font-weight: 700; margin-bottom: 3px; }
+  .mock .dlg .dd { opacity: .78; margin-bottom: 7px; }
+  .mock .dlg .btns { display: flex; justify-content: flex-end; gap: 6px; }
+  .mock .dlg .btns u { text-decoration: none; font-size: 8.5px; padding: 2.5px 9px; border-radius: 5px; border: 1px solid rgba(128,132,140,.3); opacity: .85; }
+  .mock .dlg .btns b { font-size: 8.5px; font-weight: 600; padding: 2.5px 9px; border-radius: 5px; color: #fff; background: var(--acc); }
+  .mock.light { --txt: rgba(28,36,48,.88); }
+  .mock.dark  { --txt: rgba(238,242,250,.92); }
+  .mock { color: var(--txt); }
+  .mock.light .card { background: rgba(255,255,255,.55); border: 1px solid rgba(255,255,255,.45); }
+  .mock.dark  .card { background: var(--surf-d); border: 1px solid rgba(255,255,255,.16); }
+  .mock.light .dlg  { background: var(--dlg-l); border: 1px solid rgba(255,255,255,.5); }
+  .mock.dark  .dlg  { background: var(--dlg-d); border: 1px solid rgba(255,255,255,.16); }
+  .mock.light { background: var(--cv-l); }
+  .mock.dark  { background: var(--cv-d); }
+
+  /* ═══ 暮霞 Afterglow：暖调晚霞，与极光冷暖互补（层位/alpha 与极光逐层对位镜像） ═══
+     浅：杏金光带(.9) / 晚橙(.45) / 玫瑰(.42) / 暮紫(.4) + 暖米→暖粉→雾藤
+     深：琥珀晕(.4) / 深可可(.9) / 赭红余烬(.42) / 暮紫(.42) + 深可可→酒红→暗紫
+     弹窗染色浅：暖白 → 暖杏 → 暮粉（165deg，同极光三档系数 1.03/.87/.8）
+     弹窗染色深：深可可 → 酒红 → 暗紫（同极光三档系数 1.05/.9/.8）
+     深卡片霜面同 hue：暖可可 rgba(58,40,46,.55)（对照极光冷紫灰 40,38,66） */
+  .pa { --acc: #e8613c;
+    --cv-l: radial-gradient(75% 50% at 60% 16%, rgba(255, 214, 165, 0.9), transparent 58%),
+            radial-gradient(110% 80% at 88% 2%, rgba(255, 138, 101, 0.45), transparent 62%),
+            radial-gradient(100% 80% at 52% 42%, rgba(255, 176, 167, 0.42), transparent 60%),
+            radial-gradient(130% 100% at 8% 96%, rgba(167, 118, 214, 0.4), transparent 64%),
+            linear-gradient(160deg, #faf3ed, #f7ebe9 50%, #efe9f4);
+    --dlg-l: linear-gradient(165deg, rgba(255,253,250,.8), rgba(255,240,232,.68) 45%, rgba(255,231,240,.62));
+    --cv-d: radial-gradient(90% 70% at 78% 30%, rgba(255, 158, 100, 0.4), transparent 62%),
+            radial-gradient(100% 80% at 90% 8%, rgba(64, 34, 30, 0.9), transparent 65%),
+            radial-gradient(110% 85% at 62% 55%, rgba(178, 84, 74, 0.42), transparent 62%),
+            radial-gradient(130% 100% at 6% 92%, rgba(122, 68, 180, 0.42), transparent 64%),
+            linear-gradient(160deg, #2e2028, #33202a 45%, #2a1834);
+    --surf-d: rgba(58, 40, 46, .55);
+    --dlg-d: linear-gradient(165deg, rgba(46,30,36,.82), rgba(64,32,44,.7) 45%, rgba(50,28,60,.62)); }
+
+  /* 对照组：极光基座（已保留，实装 index.css 原值——冷暖对照） */
+  .pb { --acc: #d0447c;
+    --cv-l: radial-gradient(75% 50% at 60% 16%, rgba(238,244,250,.9), transparent 58%),
+            radial-gradient(110% 80% at 88% 2%, rgba(59,130,196,.5), transparent 62%),
+            radial-gradient(100% 80% at 52% 42%, rgba(255,163,71,.34), transparent 60%),
+            radial-gradient(130% 100% at 8% 96%, rgba(244,78,128,.42), transparent 64%),
+            linear-gradient(160deg,#f7f1f4,#f2eaef 50%,#e7ecf5);
+    --dlg-l: linear-gradient(165deg, rgba(255,255,255,.8), rgba(238,244,250,.68) 45%, rgba(255,236,228,.62));
+    --cv-d: radial-gradient(90% 70% at 78% 30%, rgba(139,92,246,.4), transparent 62%),
+            radial-gradient(100% 80% at 90% 8%, rgba(26,34,56,.9), transparent 65%),
+            radial-gradient(110% 85% at 62% 55%, rgba(61,110,140,.5), transparent 62%),
+            radial-gradient(130% 100% at 6% 92%, rgba(196,60,92,.5), transparent 64%),
+            linear-gradient(160deg,#1e2436,#241d31 45%,#33141f);
+    --surf-d: rgba(40,38,66,.55);
+    --dlg-d: linear-gradient(165deg, rgba(30,35,50,.82), rgba(40,34,58,.7) 45%, rgba(52,26,40,.62)); }
+
+  .foot { font-size: 12.5px; color: #5a6472; line-height: 1.8; border-top: 1px solid #d5dae2; padding-top: 14px; }
+  .foot b { color: #1c2430; }
+  code { font-family: Consolas, monospace; font-size: 11.5px; background: #fff; border: 1px solid #d5dae2; border-radius: 4px; padding: 1px 5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>毛玻璃背景图案 · 暮霞 Afterglow 提案</h1>
+  <p class="sub">
+    用户需求（2026-12-19）「再绘制一套类似极光的这种主题」：Big Sur 同语言<b>暖调晚霞渐变</b>，
+    与极光（冷调蓝紫）冷暖互补成对。构图与极光逐层对位镜像（四个 radial 光斑的层位 /
+    尺寸 / alpha 同极光，仅换色相家族——杏金 / 晚橙 / 玫瑰 / 暮紫；深色 = 琥珀晕 /
+    深可可 / 赭红余烬 / 暮紫），饱和度与明度结构同极光同级，保证同等的「鲜艳但柔」质感。
+    随案配置：深色卡片同 hue 霜面（暖可可）、深色文字提亮两档（暖调白）、弹窗染色浅深双套。
+    回灌模板 = <code>index.css</code> glasswin 段极光块结构（双锚点陷阱同前）。
+    预览模拟真实实现：画布渐变 + 霜面卡片（backdrop-filter）+ 染色弹窗，浅 / 深各一扇窗。
+  </p>
+  <div class="wheel">
+    <div class="w"><i style="background:conic-gradient(from 40deg,#ffd6a5 0 30%,#ff8a65 30% 60%,#b076d6 60% 100%)"></i>暮霞（新案）</div>
+    <div class="w"><i style="background:conic-gradient(from 200deg,#3b82c4 0 30%,#ffa347 30% 55%,#f44e80 55% 80%,#8b5cf6 80% 100%)"></i>极光（对照）</div>
+  </div>
+  <div class="nav">
+    <a href="#afterglow">暮霞 Afterglow</a><a href="#aurora">极光对照组</a>
+  </div>
+
+  <!-- ═══ 暮霞 ═══ -->
+  <section class="set pa" id="afterglow">
+    <div class="set-head"><span class="no">01</span><span class="name">暮霞</span><span class="en">Afterglow</span><span class="mix" style="background:linear-gradient(100deg,#ffd6a5,#ff8a65 55%,#b076d6)">杏金 · 晚橙 · 玫瑰 · 暮紫</span></div>
+    <p class="pitch">日落后的余晖：杏金光带悬顶、晚橙烧右上、玫瑰漫中天、暮紫沉左下——极光的暖色镜像，浅深都暖而不燥。</p>
+    <div class="pair">
+      <div><p class="mode-tag">浅色 Light</p>
+        <div class="mock light"><div class="card tb"><i></i><i></i><i></i><b>X-Dir — 文件管理器</b></div>
+          <div class="card pane"><div class="ph">文档</div>
+            <div class="row"><span>项目计划书.docx</span><em>128 KB</em></div>
+            <div class="row"><span>季度报表.xlsx</span><em>2.4 MB</em></div>
+            <div class="row"><span>设计稿.png</span><em>860 KB</em></div>
+            <div class="row"><span>会议纪要.md</span><em>12 KB</em></div>
+            <div class="row"><span>数据备份.zip</span><em>96 MB</em></div>
+          </div>
+          <div class="card side"><div class="ph">快速访问</div><div class="item">桌面</div><div class="item">下载</div><div class="item">图片</div></div>
+          <div class="dlg"><div class="dt">删除确认</div><div class="dd">确定要将 2 个项目移入回收站吗？</div><div class="btns"><u>取消</u><b>删除</b></div></div>
+        </div>
+        <div class="swatches"><i style="background:#faf3ed"></i><i style="background:#ffd6a5"></i><i style="background:#ff8a65"></i><i style="background:#a769c9"></i><i style="background:#2e2028"></i><i style="background:rgba(58,40,46,.9)"></i><span>浅底 / 杏金 / 晚橙 / 暮紫 / 深底 / 深霜面</span></div>
+      </div>
+      <div><p class="mode-tag">深色 Dark</p>
+        <div class="mock dark"><div class="card tb"><i></i><i></i><i></i><b>X-Dir — 文件管理器</b></div>
+          <div class="card pane"><div class="ph">文档</div>
+            <div class="row"><span>项目计划书.docx</span><em>128 KB</em></div>
+            <div class="row"><span>季度报表.xlsx</span><em>2.4 MB</em></div>
+            <div class="row"><span>设计稿.png</span><em>860 KB</em></div>
+            <div class="row"><span>会议纪要.md</span><em>12 KB</em></div>
+            <div class="row"><span>数据备份.zip</span><em>96 MB</em></div>
+          </div>
+          <div class="card side"><div class="ph">快速访问</div><div class="item">桌面</div><div class="item">下载</div><div class="item">图片</div></div>
+          <div class="dlg"><div class="dt">删除确认</div><div class="dd">确定要将 2 个项目移入回收站吗？</div><div class="btns"><u>取消</u><b>删除</b></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 极光对照组 ═══ -->
+  <section class="set pb" id="aurora">
+    <div class="set-head"><span class="no">对照</span><span class="name">极光</span><span class="en">Aurora（已保留）</span><span class="mix" style="background:linear-gradient(100deg,#3b82c4,#ffa347 55%,#f44e80)">天空蓝 · 橙浪 · 珊瑚粉</span></div>
+    <p class="pitch">现有极光基座（实装原值），供冷暖对照——暮霞与极光层位/alpha 逐层对位，仅色相家族互换。</p>
+    <div class="pair">
+      <div><p class="mode-tag">浅色 Light</p>
+        <div class="mock light"><div class="card tb"><i></i><i></i><i></i><b>X-Dir — 文件管理器</b></div>
+          <div class="card pane"><div class="ph">文档</div>
+            <div class="row"><span>项目计划书.docx</span><em>128 KB</em></div>
+            <div class="row"><span>季度报表.xlsx</span><em>2.4 MB</em></div>
+            <div class="row"><span>设计稿.png</span><em>860 KB</em></div>
+            <div class="row"><span>会议纪要.md</span><em>12 KB</em></div>
+            <div class="row"><span>数据备份.zip</span><em>96 MB</em></div>
+          </div>
+          <div class="card side"><div class="ph">快速访问</div><div class="item">桌面</div><div class="item">下载</div><div class="item">图片</div></div>
+          <div class="dlg"><div class="dt">删除确认</div><div class="dd">确定要将 2 个项目移入回收站吗？</div><div class="btns"><u>取消</u><b>删除</b></div></div>
+        </div>
+      </div>
+      <div><p class="mode-tag">深色 Dark</p>
+        <div class="mock dark"><div class="card tb"><i></i><i></i><i></i><b>X-Dir — 文件管理器</b></div>
+          <div class="card pane"><div class="ph">文档</div>
+            <div class="row"><span>项目计划书.docx</span><em>128 KB</em></div>
+            <div class="row"><span>季度报表.xlsx</span><em>2.4 MB</em></div>
+            <div class="row"><span>设计稿.png</span><em>860 KB</em></div>
+            <div class="row"><span>会议纪要.md</span><em>12 KB</em></div>
+            <div class="row"><span>数据备份.zip</span><em>96 MB</em></div>
+          </div>
+          <div class="card side"><div class="ph">快速访问</div><div class="item">桌面</div><div class="item">下载</div><div class="item">图片</div></div>
+          <div class="dlg"><div class="dt">删除确认</div><div class="dd">确定要将 2 个项目移入回收站吗？</div><div class="btns"><u>取消</u><b>删除</b></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">
+    <b>回灌清单</b>（按 index.css glasswin 段极光块模板）：<code>html.glasswin[data-glassbg="afterglow"]</code>
+    浅/深两块（双锚点含 <code>&gt; body</code> 直声明）；随案配置深色卡片同 hue 霜面
+    <code>rgba(58,40,46, var(--np-glass-alpha))</code>、深色文字提亮（暖调白 #f7f2f4 / #c8bcc2）、
+    弹窗染色浅（暖白→暖杏→暮粉）/ 深（深可可→酒红→暗紫）双套，各档 alpha 随
+    <code>--np-glass-pop-alpha</code> calc 缩放。变量声明式不直铺 background，
+    winedgePair 盖板成对规则自动满足（盖板消费 <code>var(--np-bg)</code>）。
+  </p>
+</div>
+</body>
+</html>

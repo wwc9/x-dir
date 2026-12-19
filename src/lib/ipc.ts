@@ -1,6 +1,8 @@
 // 与 Rust 结构体一一对应的 IPC 类型与封装（serde rename_all = "camelCase"）
 import type { RenameOp } from "./batchRename";
 import type { SheetRowMode } from "./sheetGrid";
+import type { GlassTune } from "./glassTune";
+import { GLASS_TUNE_PRESETS } from "./glassTune";
 import { invoke } from "@tauri-apps/api/core";
 
 export const THIS_PC = "::{ThisPC}";
@@ -510,10 +512,11 @@ export interface RenameScheme {
   ops: RenameOp[];
 }
 
-/** 2026-11-18 用户定案收敛：五案（dawn/geo/silk/blueprint/mountain）删除，
- *  仅留极光基座 + 自定义图片；待 10 套高色差新案比选后补位
- *  （候选预览 design/glassbg-proposals-v2.html） */
-export type GlassBg = "aurora" | "custom";
+/** 玻璃背景图案 = 玻璃主题名单（2026-11-18 收敛为极光基座+自定义图片；
+ *  2026-12-19 用户需求「再绘制一套类似极光的这种主题」回灌暖调暮霞
+ *  afterglow——浅/深双套画布+弹窗染色见 index.css glassbg 段与
+ *  design/glassbg-proposal-afterglow.html；旧档值经 GLASS_BG_KEYS 守卫回落极光） */
+export type GlassBg = "aurora" | "afterglow" | "custom";
 
 /** 快速预览唤起模式三档（2026-12-18 用户定案「改造为独立窗口，删全局共享
  *  档」）：决定 Space 与功能区「预览」的路由口径（单源在 stores/preview.
@@ -602,6 +605,14 @@ export interface Settings {
    *  alpha 直接随（默认 50），弹窗染色渐变各档按原比例
    *  （÷0.78）缩放，经 --np-glass-pop-alpha 下发 */
   glassPopFrost: number;
+  /** 每图案玻璃参数记忆（2026-12-19 用户需求「切换主题自动适应主题相应
+   *  参数」）：四参数按背景图案独立存档——顶层 glassBlur 等四字段 = 当前
+   *  生效值镜像（= glassTune[glassBg]，applyGlassParams 与剪贴板浮窗等
+   *  消费点只读镜像，无感本机制）；切换 glassBg 时由 update 回填目标图案
+   *  的参数组到镜像字段，滑杆调参写穿回 glassTune[当前图案]。旧档缺键由
+   *  load 迁移：aurora/custom 用旧顶层四字段 seed（用户已调值原样保留），
+   *  afterglow 用内置推荐档 */
+  glassTune: Record<GlassBg, GlassTune>;
   restoreLastSession: boolean;
   /** 开机自启（2026-11-15）：单一事实源在 settings.json，注册表 Run 键为派生态
    *  （Rust 启动回放 apply_autostart_pref；切换经 api.autostartSet 刷注册表） */
@@ -956,6 +967,10 @@ export const DEFAULT_SETTINGS: Settings = {
   glassFrost: 40,
   glassPopBlur: 20,
   glassPopFrost: 50,
+  // 每图案玻璃参数记忆默认 = 内置推荐档（2026-12-19 每主题参数自动适应，
+  // 单源在 lib/glassTune.ts；glassBg 默认 aurora，其推荐档与上方顶层四
+  // 默认值同值——两处同步口径，glassTune.test.ts 锁定）
+  glassTune: GLASS_TUNE_PRESETS,
   toolbarEntries: [],
   restoreLastSession: true,
   // 开机自启默认关（2026-11-15）：自启属显式选择，不替用户决定

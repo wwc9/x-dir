@@ -250,4 +250,56 @@ describe("脏档归一化守卫（2026-12-08 审计批，fixture 回归锁）", 
     const s3 = await loadWith({ pvWindowGeom: { x: 10, y: 20, w: 880, h: 560 } });
     expect(s3.pvWindowGeom).toEqual({ x: 10, y: 20, w: 880, h: 560 });
   });
+
+  it("glassTune 旧档迁移（2026-12-19）：缺键时 aurora/custom 用旧顶层四字段 seed、afterglow 用推荐档", async () => {
+    const s = await loadWith({ glassBlur: 32, glassFrost: 60, glassPopBlur: 28, glassPopFrost: 70 });
+    expect(s.glassTune.aurora).toEqual({ blur: 32, frost: 60, popBlur: 28, popFrost: 70 });
+    expect(s.glassTune.custom).toEqual({ blur: 32, frost: 60, popBlur: 28, popFrost: 70 });
+    expect(s.glassTune.afterglow).toEqual({ blur: 12, frost: 45, popBlur: 22, popFrost: 55 });
+    // 顶层镜像字段不动（当前生效值 = 用户已调值）
+    expect(s.glassBlur).toBe(32);
+  });
+
+  it("glassTune 已有记忆档逐项钳制，单项脏值回落 seed", async () => {
+    const s = await loadWith({
+      glassBlur: 32,
+      glassTune: { afterglow: { blur: 999, frost: "x", popBlur: 30, popFrost: 55 } },
+    });
+    expect(s.glassTune.afterglow).toEqual({ blur: 48, frost: 45, popBlur: 30, popFrost: 55 });
+    // aurora 无该键 → 用旧顶层字段 seed（999 只影响 afterglow 档）
+    expect(s.glassTune.aurora).toEqual({ blur: 32, frost: 40, popBlur: 20, popFrost: 50 });
+  });
+
+  it("切换 glassBg 自动适应：回填目标图案参数组到顶层镜像，切回原样恢复", async () => {
+    await loadWith({ glassBlur: 32, glassFrost: 60, glassPopBlur: 28, glassPopFrost: 70 });
+    useSettings.getState().update({ glassBg: "afterglow" });
+    let s = useSettings.getState();
+    expect(s.glassBg).toBe("afterglow");
+    expect(s.glassBlur).toBe(12);
+    expect(s.glassFrost).toBe(45);
+    expect(s.glassPopBlur).toBe(22);
+    expect(s.glassPopFrost).toBe(55);
+    // 切回极光：该图案记忆档（旧档迁移来的用户已调值）原样恢复
+    useSettings.getState().update({ glassBg: "aurora" });
+    s = useSettings.getState();
+    expect(s.glassBlur).toBe(32);
+    expect(s.glassFrost).toBe(60);
+    expect(s.glassPopBlur).toBe(28);
+    expect(s.glassPopFrost).toBe(70);
+  });
+
+  it("滑杆调参写穿当前图案记忆档，其他图案不受影响", async () => {
+    await loadWith(null);
+    useSettings.getState().update({ glassBlur: 30, glassPopFrost: 80 });
+    let s = useSettings.getState();
+    expect(s.glassTune.aurora.blur).toBe(30);
+    expect(s.glassTune.aurora.popFrost).toBe(80);
+    expect(s.glassTune.afterglow.blur).toBe(12); // 其他图案记忆档不动
+    // 写穿后的记忆档切换跟手：切暮霞回极光，恢复的是 30/80 而非旧默认
+    useSettings.getState().update({ glassBg: "afterglow" });
+    useSettings.getState().update({ glassBg: "aurora" });
+    s = useSettings.getState();
+    expect(s.glassBlur).toBe(30);
+    expect(s.glassPopFrost).toBe(80);
+  });
 });

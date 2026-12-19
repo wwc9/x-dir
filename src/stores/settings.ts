@@ -8,9 +8,12 @@ import { api, DEFAULT_SETTINGS, THIS_PC, type GlassBg, type MenuEntry, type Sett
 
 /** 任务分类可用色（2026-11-18 自 SettingsPanel 提升单源：设置规则调色板与日历页分类管理共用） */
 /** 玻璃背景图案选项（2026-11-18 收敛为极光基座+自定义图片，设置 → 外观 → 毛玻璃；
- *  五案已删，高色差新案比选后回灌；旧档值经 GLASS_BG_KEYS 守卫回落极光 */
+ *  2026-12-19 用户需求「再绘制一套类似极光的这种主题」回灌暖调暮霞 afterglow
+ *  （浅深双套画布/弹窗染色，design/glassbg-proposal-afterglow.html）；
+ *  旧档值经 GLASS_BG_KEYS 守卫回落极光 */
 export const GLASS_BGS: { key: GlassBg; label: string }[] = [
   { key: "aurora", label: "极光（默认）" },
+  { key: "afterglow", label: "暮霞" },
   { key: "custom", label: "自定义图片" },
 ];
 const GLASS_BG_KEYS = GLASS_BGS.map((x) => x.key);
@@ -24,6 +27,7 @@ export const TAG_COLORS: { key: TagColor; label: string }[] = [
   { key: "purple", label: "紫" },
 ];
 import { ACCENT_PRESETS, DEFAULT_ACCENT_ID, resolveAccent } from "../lib/accent";
+import { GLASS_TUNE_PRESETS, resolveTune } from "../lib/glassTune";
 import { buildFontStack, isDefaultFontFace, sanitizeFontFace } from "../lib/fonts";
 import {
   clampGsPreviewW,
@@ -109,6 +113,7 @@ function toPlain(s: SettingsStore): SettingsSavePayload {  return {
     glassFrost: s.glassFrost,
     glassPopBlur: s.glassPopBlur,
     glassPopFrost: s.glassPopFrost,
+    glassTune: s.glassTune,
     autostart: s.autostart,
     backupMaxKeep: s.backupMaxKeep,
     autoBackupEnabled: s.autoBackupEnabled,
@@ -636,6 +641,21 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     merged.glassFrost = clampMetric(merged.glassFrost, 20, 80, DEFAULT_SETTINGS.glassFrost);
     merged.glassPopBlur = clampMetric(merged.glassPopBlur, 0, 64, DEFAULT_SETTINGS.glassPopBlur);
     merged.glassPopFrost = clampMetric(merged.glassPopFrost, 40, 95, DEFAULT_SETTINGS.glassPopFrost);
+    // 每图案玻璃参数迁移（2026-12-19 每主题参数自动适应）：旧档缺键时
+    // aurora/custom 用旧顶层四字段 seed（用户已调值原样保留 = 现状不变），
+    // afterglow 用内置推荐档；已有记忆档逐项清洗钳制（seed 兜同域回落）
+    const legacyTune = {
+      blur: merged.glassBlur,
+      frost: merged.glassFrost,
+      popBlur: merged.glassPopBlur,
+      popFrost: merged.glassPopFrost,
+    };
+    const savedTune = saved?.glassTune;
+    merged.glassTune = {
+      aurora: resolveTune(savedTune?.aurora, legacyTune),
+      afterglow: resolveTune(savedTune?.afterglow, GLASS_TUNE_PRESETS.afterglow),
+      custom: resolveTune(savedTune?.custom, legacyTune),
+    };
     // 图标视图已删除（2026-10-13）：旧档存过 icons 时回落详细信息
     if ((merged.defaultView as string) === "icons") merged.defaultView = "details";
     // 截图十字辅助线（2026-11-11）：脏数据（非布尔，旧档缺键由 DEFAULT 兜底）
@@ -894,11 +914,41 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     applyAccent(get().accent);
   },
 
-  update(p) {
+  update(input) {
     // 未完成 load 前仅内存生效、不写盘（2026-10-22 修复）：启动早期（会话恢复
     // 等）的 update 会把未加载的默认态（menuEntries/toolbarEntries 为空数组）
     // 写盘覆盖用户方案，下一次 load 固化——表现为重启后菜单/工具栏方案"丢失"。
     // load() 自身走 set 直写不经此处；load 完成后（loaded=true）恢复落盘
+    // 每主题参数联动（2026-12-19 用户需求「切换主题自动适应主题相应参数」）：
+    // ① 切图案 = 回填目标图案的参数组到顶层镜像四字段（首次用内置推荐档，
+    //   调过的用该图案记忆档）；② 滑杆调参 = 写穿当前图案记忆档。顶层
+    //   glassBlur 等四字段保持「当前生效值」镜像口径——applyGlassParams、
+    //   剪贴板浮窗等消费点只读镜像，无感本机制
+    const p: Partial<Settings> = { ...input };
+    if (p.glassBg !== undefined && p.glassBg !== get().glassBg) {
+      const tune = get().glassTune[p.glassBg] ?? GLASS_TUNE_PRESETS[p.glassBg];
+      p.glassBlur = tune.blur;
+      p.glassFrost = tune.frost;
+      p.glassPopBlur = tune.popBlur;
+      p.glassPopFrost = tune.popFrost;
+    } else if (
+      p.glassBlur !== undefined ||
+      p.glassFrost !== undefined ||
+      p.glassPopBlur !== undefined ||
+      p.glassPopFrost !== undefined
+    ) {
+      const bg = get().glassBg;
+      const cur = get().glassTune[bg];
+      p.glassTune = {
+        ...get().glassTune,
+        [bg]: {
+          blur: p.glassBlur ?? cur.blur,
+          frost: p.glassFrost ?? cur.frost,
+          popBlur: p.glassPopBlur ?? cur.popBlur,
+          popFrost: p.glassPopFrost ?? cur.popFrost,
+        },
+      };
+    }
     set(p);
     if (!get().loaded) return;
     if (p.windowGlass !== undefined) applyWindowGlass(get().windowGlass);
