@@ -1669,6 +1669,14 @@ export function SettingsPanel() {
                       {cur && <span className="np-uhist-cur">{t("当前版本")}</span>}
                       <span className="np-uhist-date">{v.date}</span>
                     </div>
+                    {/* 版本简介（2026-12-19）：发行说明头部「📌 本版简介」一句话，
+                        与关于浮窗更新区共用 np-versum 样式；早期版本无此字段不渲染 */}
+                    {v.summary && (
+                      <div className="np-versum">
+                        <span className="np-versum-tag">{t("本版简介")}</span>
+                        <span className="np-versum-text">{lang === "en" ? v.summary.en : v.summary.zh}</span>
+                      </div>
+                    )}
                   <ul className="np-uhist-notes">
                     {v.notes.map((n, i) => {
                       const text = lang === "en" ? n.en : n.zh;

@@ -74,8 +74,23 @@ if (-not (Test-Path $exe)) { throw "未找到 $exe（先完整构建一次，或
 # ── 4/5 便携包组装（版本化输出目录，先清掉本次产物再组装，杜绝旧物混入） ──────
 $OutDir = Join-Path $Root "dist-release\v$Version"
 $PortableDir = Join-Path $OutDir "portable\X-Dir"
-if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
+# release-notes.md 豁免清理（2026-12-19 实战踩坑）：发行说明在 bump 阶段先于此脚本
+# 定稿，且是 gen-update-history 的数据源——全删会把数据源连根拔掉（v0.9.1 的
+# 发行说明就此丢失，生成器跳过该版本致更新历史缩水）。先备份，清完即还原
+$NotesBackup = $null
+if (Test-Path $OutDir) {
+    $NotesFile = Join-Path $OutDir "release-notes.md"
+    if (Test-Path $NotesFile) {
+        $NotesBackup = Join-Path $env:TEMP "xdir-release-notes-v$Version.md"
+        Copy-Item $NotesFile $NotesBackup -Force
+    }
+    Remove-Item $OutDir -Recurse -Force
+}
 New-Item -ItemType Directory -Force -Path $PortableDir | Out-Null
+if ($NotesBackup) {
+    Copy-Item $NotesBackup (Join-Path $OutDir "release-notes.md") -Force
+    Remove-Item $NotesBackup -Force
+}
 
 Copy-Item $exe (Join-Path $PortableDir "X-Dir.exe")
 Copy-Item (Join-Path $Root "LICENSE") $PortableDir

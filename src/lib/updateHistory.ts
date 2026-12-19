@@ -3,12 +3,16 @@
 // 设置 → 更新历史 的数据源：版本号 / 发布日期 / 更新内容（notes = { zh, en }
 // 双语行，中文随界面语言切换；条目可含（感谢@名字）致谢标注，EN 为
 // (Thanks @名字)，由渲染端 splitNoteCredit 拆分后主题色单独标记）。
+// summary = 版本简介（发行说明头部「📌 本版简介」块，2026-12-19）：
+// 关于浮窗更新区与更新历史页版本块顶部的简短摘要；早期版本无此字段。
 
 export interface UpdateHistoryEntry {
   /** 标签形如 v0.5.0（与发行 tag 一致） */
   version: string;
   /** 发布日期 YYYY-MM-DD（取 latest.json pub_date，早期版本取 git tag 日期） */
   date: string;
+  /** 版本简介（双语一行，zh 随界面语言切换；仅 2026-12 起的版本携带） */
+  summary?: { zh: string; en: string };
   /** 更新内容（中文行随界面语言切换为英文行；条目可含（感谢@名字）致谢标注） */
   notes: { zh: string; en: string }[];
 }
@@ -16,8 +20,30 @@ export interface UpdateHistoryEntry {
 /** 全部已发布版本，新版本在前 */
 export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
+    version: "v0.9.5",
+    date: "2026-12-19",
+    summary: { zh: "本版把空格预览重造为独立的多窗格预览界面——智能布局、拖拽交换与移动插入、连续空格追加；玻璃主题新增「鼠尾草」，玻璃参数按主题记忆自动适应。", en: "This release rebuilds Space preview into a standalone multi-pane window — smart layout, drag to swap or move, streaming Space — and adds the Sage glass theme with per-theme glass parameters." },
+    notes: [
+      { zh: "✨ 新增 多窗格预览界面 Multi-Pane Preview（感谢@雪之下 路漫漫） —— 空格预览重构为独立「预览界面」：主界面同款多窗格布局，窗格可拖动交换、各带操作顶栏，还可开启「跟随选中」自动预览当前文件；整窗默认按主窗比例居中悬停、可拖出主窗，进任务栏随时找回，Esc/Ctrl+W 一键全关", en: "✨ Added Multi-Pane Preview (Thanks @雪之下 路漫漫) — Space now opens a standalone preview window with the same multi-pane layout as the main window — panes swap by drag, each with its own toolbar, plus an optional follow-selection mode; the window floats over the main one by default, can be dragged anywhere, lives in the taskbar, and Esc closes it all at once" },
+      { zh: "✨ 新增 智能布局 Smart Layout（感谢@雪之下 路漫漫） —— 窗格数量自动跟随预览文件数（1–9 格、永无空格），拖窗格边或角其余窗格同步缩放，拖到极限相邻窗格挤压消失，与文件窗格完全同款", en: "✨ Added Smart Layout (Thanks @雪之下 路漫漫) — Pane count follows the files being previewed (1–9, never an empty slot); dragging an edge or corner resizes the neighbors in sync, and dragging to the limit squeezes panes away just like file panes" },
+      { zh: "✨ 新增 连续空格追加 Stream with Space —— 连按空格逐格追加、多选按空格一次铺开：键盘留在文件列表继续浏览，已开窗格不再闪重载，再按已在预览中的文件即关闭该格", en: "✨ Added Stream with Space — Keep tapping Space to add panes one by one, or select several files and lay them out at once — the keyboard stays on the file list, opened panes never flash-reload, and Space on a previewed file closes its pane" },
+      { zh: "✨ 新增 弹出与收回 Pop & Recede —— 空格把预览界面弹到前台，点击文件窗格或预览外任意位置自动收回主窗背后，再次空格原样弹出", en: "✨ Added Pop & Recede — Space pops the preview window to the front; clicking the file pane or anywhere outside tucks it behind the main window, and Space brings it right back" },
+      { zh: "✨ 新增 窗格工具条 Pane Toolbar —— 预览窗格顶栏直达常用操作：F2 重命名、Ctrl+X 剪切、Ctrl+F 查找、定位回所在文件夹、上一/下一个切换，双击顶栏或 Ctrl+M 临时放大单格", en: "✨ Added Pane Toolbar — Each pane's toolbar offers F2 rename, Ctrl+X cut, Ctrl+F find, locate-in-folder and prev/next, plus double-click (or Ctrl+M) to zoom a pane fullsize" },
+      { zh: "✨ 新增 四边落点移动 Move-Beside Drop（感谢@雪之下 路漫漫） —— 文件窗格与预览窗格统一拖拽语义：拖到目标格中心 = 交换位置，拖到四边 = 移动插入该侧，落点蓝色阴影与提示角标明示去向", en: "✨ Added Move-Beside Drop (Thanks @雪之下 路漫漫) — Unified drop semantics for file and preview panes: drop on the center to swap, drop near an edge to move beside it — blue shadows and badges show where it lands" },
+      { zh: "✨ 新增 四角圆点把手 Corner Grips —— 文件窗格分隔线十字交点新增圆形把手，抓一角横竖两轴同步调整、多条分隔线整线联动；预览窗格角把手同步圆形化", en: "✨ Added Corner Grips — Round grips appear where file-pane dividers cross, resizing both axes at once with linked divider lines; preview pane corners get the same round look" },
+      { zh: "✨ 新增 玻璃主题「鼠尾草」Sage Glass Theme —— 新增静奢鼠尾草绿·暖沙·骨白主题：低饱和水彩晕染 + 中性锚底，与极光的鲜艳多彩差异鲜明", en: "✨ Added Glass Theme — A new muted sage-green · warm-sand · bone-white glass theme, watercolor-washed and distinctly calmer than Aurora" },
+      { zh: "✨ 新增 玻璃参数按主题记忆 Per-Theme Glass Tune —— 浓度/模糊强度/弹窗参数每套主题独立存档，切换主题自动换用该主题的推荐参数，调过的主题切回原样恢复", en: "✨ Added Per-Theme Glass Tune — Blur, frost and popup parameters are now stored per theme; switching themes applies that theme's tuned values automatically, and your adjustments come back when you return" },
+      { zh: "⚡ 改进 置顶图钉行为 Pin Button —— 预览窗格与剪贴板浮窗默认不再置顶，点击图钉置顶后图标变蓝，选择跨会话记忆", en: "⚡ Improved Pin Button — Preview and clipboard windows now start non-topmost; the pin turns blue when pinned, and the choice is remembered across sessions" },
+      { zh: "⚡ 改进 反馈链接全量 Issues Full List —— 反馈面板 Gitee/GitHub 链接改列开放与已关闭的全部 issue，不再只显示开放中条目", en: "⚡ Improved Issues Full List — The feedback panel now links to the full issue lists (open and closed) on Gitee/GitHub instead of open-only" },
+      { zh: "⚡ 改进 拖拽把手六点竖排 Grip Icon —— 两窗拖拽把手改用 VS Code 同款六点竖排，文件窗格把手固定在窗格顶栏左上角", en: "⚡ Improved Grip Icon — The pane-drag handle becomes the VS Code-style six-dot grip, fixed at the top-left of the file pane toolbar" },
+      { zh: "🐛 修复 预览大图甩动黑屏 Image Drag Crash（感谢@雪之下 路漫漫） —— 放大图片后快速拖到窗口边缘甩放不再白屏/黑屏，壁纸也不再被带丢", en: "🐛 Fixed Image Drag Crash (Thanks @雪之下 路漫漫) — Quickly flinging an enlarged image toward the window edge no longer crashes the render to a white or black screen" },
+      { zh: "🐛 修复 一键更新「通道不可用」Update Channel Error —— 发版后 Gitee CDN 短暂吐旧清单导致误报「更新通道不可用」，更新检查已按版本号穿透缓存根治", en: "🐛 Fixed Channel Error — Fixed the false \"update channel unavailable\" right after a release, caused by the Gitee CDN serving a stale manifest; update checks now bust the CDN cache per version" },
+    ],
+  },
+  {
     version: "v0.9.1",
     date: "2026-12-18",
+    summary: { zh: "本版集中修复社区反馈三处问题：同目录粘贴「保留两者」恢复生效、自定义背景图不再全白、灵动岛旁双击不再闪切。", en: "A community-feedback fix round: \"Keep Both\" on same-folder paste works again, custom backgrounds no longer blank out, and double-clicking near the island no longer flickers." },
     notes: [
       { zh: "🐛 修复 原地粘贴保留两者 Same-Dir Keep Both（感谢@李二） —— 同目录复制粘贴选「保留两者」不再失效，正常生成「名称 (2)」副本", en: "🐛 Fixed Same-Dir Keep Both (Thanks @李二) — Pasting a copy within the same folder with \"Keep Both\" now creates the numbered duplicate as expected" },
       { zh: "🐛 修复 自定义背景图不再全白 Custom Background Fix（感谢@李二） —— 背景图案选「自定义图片」后画布不再变白（未选图时回落极光基座），且会自动弹出选图窗口", en: "🐛 Fixed Custom Background Fix (Thanks @李二) — Picking the Custom Background pattern no longer blanks the canvas — it falls back to the aurora base until an image is chosen, and the file picker now opens automatically" },
@@ -27,6 +53,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.9.0",
     date: "2026-12-18",
+    summary: { zh: "本版上线灵动岛任务卡与 Ctrl+K 命令面板，新增批量打开、窗格文件对比与覆盖安全网；ZIP 压缩并行提速 4 倍、回收站删除提速 3 倍，解压加密包等一批问题集中修复。", en: "The island grows in-place task cards and Ctrl+K summons a command palette; batch open, pane file-compare and an overwrite safety net land, ZIP compresses 4× faster, recycle-bin deletes run 3× faster, and a batch of extraction bugs is fixed." },
     notes: [
       { zh: "✨ 新增 灵动岛任务卡原地生长 Island Growth Card —— 任务进行时点击灵动岛，胶囊原地生长成大卡片：进度条、暂停/继续/取消全部在卡内完成；折叠与展开同一套皮肤连续变形（弹簧动效），收起平滑回落小胶囊；长报错文本可点击展开全文并确认", en: "✨ Added Island Growth Card — Clicking the island during a task grows the pill in place into a card with progress, pause/resume and cancel — one skin, spring-smooth morphing both ways; long error texts expand in place" },
       { zh: "✨ 新增 功能库命令面板 Command Palette —— Ctrl+K 呼出全部内置功能，可搜索直达执行；面板出现在鼠标位置，选中上下文与右键菜单同源", en: "✨ Added Command Palette — Ctrl+K summons a searchable palette of all built-in commands, appearing at the mouse position with the same selection context as the context menu" },
@@ -56,6 +83,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.8.0",
     date: "2026-12-13",
+    summary: { zh: "本版打通云盘生态：WebDAV 云端备份与定时自动备份、Explorer 同款同步角标与占用锁定徽章；置顶与收藏夹支持拖拽排序分组，工作日历胶囊式拖拽改期。", en: "Cloud-drive integration lands: WebDAV backup with scheduling, Explorer-style sync badges and occupancy locks; pins and favorites reorder by drag, and calendar tasks reschedule with a ghost capsule." },
     notes: [
       { zh: "✨ 新增 WebDAV 云端备份 WebDAV Cloud Backup —— 通用 WebDAV 云端备份：坚果云等任意 WebDAV 服务填上地址即可用，配置与工作日历自动同步上云；云端不限数量、完整保留全部备份历史，本地仍按保留上限轮换", en: "✨ Added WebDAV Cloud Backup — Generic WebDAV cloud backup works with any WebDAV server such as Jianguoyun; config and the work calendar sync to the cloud, where backups are kept in full with no count limit — local rotation limits don't apply" },
       { zh: "✨ 新增 定时自动备份 Scheduled Auto Backup —— 本地与云端备份都支持定时自动执行：默认关闭，间隔 3 分钟到 24 小时自由设定，两种备份可同时运行", en: "✨ Added Scheduled Auto Backup — Both local and cloud backups can run on a schedule — off by default, with intervals from 3 minutes to 24 hours, and the two can run side by side" },
@@ -79,6 +107,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.7.0",
     date: "2026-12-10",
+    summary: { zh: "本版适配 OneDrive 与坚果云：云文件状态列、离线保存与释放空间一键直达；新增单击文件名重命名与顶栏反馈入口，全局动效整体升级。", en: "OneDrive and Jianguoyun support arrives with cloud status columns and one-click offline / free-up-space; renaming by clicking the filename, a title-bar feedback hub, and a full motion overhaul." },
     notes: [
       { zh: "✨ 新增 OneDrive 适配 OneDrive Support（感谢@戴小蝉） —— 此电脑页与导航树新增 OneDrive 同步根，个人与企业多账号全收，云端文件和本地磁盘一样直接浏览", en: "✨ Added OneDrive Support (Thanks @戴小蝉) — OneDrive sync roots — personal and business — now appear in This PC and the sidebar, browsable just like local drives" },
       { zh: "✨ 新增 坚果云适配 Jianguoyun Support（感谢@小老头） —— 适配坚果云 7.x 云桥模式与自选同步文件夹，坚果云根出现在此电脑页与导航树，云端文件开箱即用", en: "✨ Added Jianguoyun Support (Thanks @小老头) — Jianguoyun 7.x cloud-bridge mode and custom sync folders are now supported, with Nutstore roots listed in This PC and the sidebar" },
@@ -99,6 +128,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.6.1",
     date: "2026-12-09",
+    summary: { zh: "本版新增配置备份与恢复，顶栏直达工作日历；修复深色二级界面灰框、部分机器 CLI 查询无响应等问题。", en: "Config backup & restore arrives and the work calendar is one click from the title bar; fixes include dark-mode popup borders and unresponsive CLI queries on some machines." },
     notes: [
       { zh: "✨ 新增 配置备份管理 Config Backup & Restore —— 设置 → 配置新增「配置备份」：一键手动备份整份配置（设置、布局方案、工作日志）；备份清单按时间列出升级 / 手动 / 恢复前三类备份（含版本、时间、体积），选择任一份即可恢复，恢复前会自动快照当前配置、随时可反悔；备份保留数量可在设置中调整（1–100，默认 20），超限自动淘汰最旧", en: "✨ Added Config Backup & Restore — Config backups land in Settings → Config: back up the whole config manually with one click, browse the backup list (upgrade / manual / pre-restore, with version, time and size) and restore any of them — the current config is auto-snapshotted before each restore; retention is adjustable in Settings (1–100, default 20) with the oldest pruned automatically" },
       { zh: "⚡ 改进 顶栏日历直达 Calendar from Title Bar —— 点击顶栏「工作日历」图标：未打开则打开并直接定位到今天；已打开时再点一键回到今天（原来再点一次是关闭整页，容易误触）", en: "⚡ Improved Calendar from Title Bar — Clicking the work-calendar icon in the title bar opens the calendar straight to today — and jumps back to today when it is already open (previously a second click closed the whole page)" },
@@ -115,6 +145,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.6.0",
     date: "2026-12-09",
+    summary: { zh: "本版重塑多窗格体验：预览停靠栏、窗格拖拽交换/临时放大/挤压消失、文件置顶与收藏夹分组；新增命令行接口与字号缩放，工作日历全面升级为任务清单。", en: "The pane experience is rebuilt — dockable preview, drag-to-swap panes, pane zoom, squeeze-to-close, pinned files and favorite groups — plus a CLI, font-size scaling, and a work-calendar overhaul with task lists." },
     notes: [
       { zh: "✨ 新增 窗格预览停靠栏 Dockable Preview（感谢@雪之下 路漫漫） —— 快速预览可「固定到窗格右侧」（资源管理器预览窗格口径），跟随选中实时联动，宽度每窗格独立（上限窗格宽 80%）并随工作区记忆；设置 → 浏览新增预览模式三档：自动 / 全局共享 / 窗格独立", en: "✨ Added Dockable Preview (Thanks @雪之下 路漫漫) — Quick preview can dock to the right of any pane — following your selection live, with per-pane width (capped at 80% of the pane) remembered per workspace; the setting offers Auto / Shared overlay / Per-pane dock" },
       { zh: "✨ 新增 命令行接口 CLI Integration（感谢@雪之下 路漫漫） —— 全新对外 CLI：从命令行与启动器（Listary / Everything / Quicker）打开 / 定位 / 焦点标签定位 / 当前文件夹内选中（--select / --locate / --set-selection），查询运行中实例（--get-selection / --get-cwd / --json）与最近文件、全窗格目录，另有 --check-updates / --minimized / --config 工具参数；设置 → 命令参数页提供真实路径示例、复制与终端试运行", en: "✨ Added CLI Integration (Thanks @雪之下 路漫漫) — A brand-new CLI for launchers like Listary, Everything and Quicker: open or locate paths, focus a tab, select files in the current folder, and query the running instance (selection, cwd, recent files, pane directories), plus utility flags. The new Settings → CLI page ships copy-ready examples with a try-run terminal" },
@@ -158,6 +189,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.5.0",
     date: "2026-12-05",
+    summary: { zh: "本版新增工具使用统计并实时刷新，搜索结果改为真定位；修复剪贴板浮窗占满整屏等问题。", en: "Tool usage stats land with live refresh, search results reveal files in place, and the clipboard flyout no longer takes over the whole screen." },
     notes: [
       { zh: "✨ 新增 工具使用统计 Usage Stats —— 全新使用统计整页：成果量指标卡、最常用功能 Top 排行、近 30 天趋势、分组占比环形图与 GitHub 风格全年热力图，支持切换统计时间范围", en: "✨ Added Usage Stats — A brand-new usage dashboard: achievement cards, a top-features ranking, 30-day trends, a donut chart of category mix and a GitHub-style year-long activity heatmap, with switchable time ranges" },
       { zh: "✨ 新增 统计实时刷新 Live Stats —— 统计页开着时，在任何应用里复制或使用工具，数字与图表即时更新", en: "✨ Added Live Stats — With the stats page open, copying or using tools anywhere updates its numbers and charts in real time" },
@@ -170,6 +202,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.4.1",
     date: "2026-11-28",
+    summary: { zh: "本版是稳定性批次：修复全盘搜索索引卡死、索引模式开关失效、「更多系统选项」菜单不显示等一批问题。", en: "A stability round: fixes for a frozen search index, a dead index-daemon toggle, missing \"More system options\" menus, and more." },
     notes: [
       { zh: "⚡ 改进 开关状态更醒目 Clearer Switch Off-State —— 开关关闭态改实底深灰轨道并带悬停反馈，浅深主题与实底/毛玻璃下都清晰可辨", en: "⚡ Improved Clearer Switch Off-State — Switches in the off position now sit on a solid dark track with hover feedback, clearly readable in both themes and on frosted glass" },
       { zh: "⚡ 改进 索引守护更可靠 Daemon Reliability —— 索引守护笔记本电池下不再被终止，也不再被计划任务 72 小时强制结束", en: "⚡ Improved Daemon Reliability — The index daemon no longer gets killed on battery or terminated by the scheduler's default 72-hour limit" },
@@ -187,6 +220,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.4.0",
     date: "2026-11-26",
+    summary: { zh: "本版大幅增强表格预览与回收站管理，新增缩略图视图、删除可撤销、强调色自定义与设置搜索，全局快捷键全面升级。", en: "Spreadsheet previews gain power tools alongside a recycle-bin manager, thumbnail view, undoable deletes, custom accent colors, settings search — and a full shortcut overhaul." },
     notes: [
       { zh: "✨ 新增 表格预览全面增强 Spreadsheet Power Tools —— 超宽表列虚拟化流畅滚动、冻结首列（底栏可开关）、搜索命中横向跟随、合并区滚动不再消失、截断角标、表头行数手动纠正、列宽手拖", en: "✨ Added Spreadsheet Power Tools — Wide sheets scroll smoothly with virtualized columns; freeze the first column (toggle in the footer), follow search hits across columns, keep merged cells visible, spot truncated cells at a glance, fix header rows manually, and drag column widths" },
       { zh: "✨ 新增 单元格选中与详情 Cell Selection & Detail —— 点击选中显示 A1 坐标，方向键移动，双击或回车浮层查看全文，Ctrl+C 一键复制", en: "✨ Added Cell Selection & Detail — Click to select a cell with its A1 coordinate shown, move with arrow keys, open full text in a popover via Enter or double-click, and copy with Ctrl+C" },
@@ -220,6 +254,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.3.1",
     date: "2026-11-24",
+    summary: { zh: "本版新增 GIF 屏幕录制、截图 OCR 文字识别与表格预览增强；分段控件与开关滑杆化重做，截图启动黑屏等一批问题修复。", en: "GIF screen recording, screenshot OCR and stronger spreadsheet previews arrive; segmented controls and switches get a slider redesign, with capture black-flash and more fixed." },
     notes: [
       { zh: "✨ 新增 会话 GIF 录制 GIF Recording —— 截图框选后一键录制 GIF：三态浮条点「开始」才录，支持暂停/保存/取消与底部进度条，鼠标指针可选拍入", en: "✨ Added GIF Recording — After framing a shot you can record it as a GIF: a three-state bar starts recording on demand, with pause/save/cancel, a bottom progress bar, and optional cursor capture" },
       { zh: "✨ 新增 GIF 体积优化 Smart GIF Size —— 智能剔除重复帧 + 帧间差异编码，另有色数/有损/缩放三个压缩旋钮，导出提速并带进度与耗时预估，常见场景体积降 70%–90%", en: "✨ Added Smart GIF Size — Smart duplicate-frame removal plus inter-frame delta encoding, with color/lossy/scale knobs; faster exports show progress and ETA — typical files shrink 70–90%" },
@@ -248,6 +283,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.3.0",
     date: "2026-11-19",
+    summary: { zh: "本版上线窗口毛玻璃与真实文件夹体积，新增性能设置页与开机自启；一键更新后不重开、撤销栈损坏等问题集中修复。", en: "Frosted windows and real folder sizes land with a performance settings tab and launch-at-startup; core fixes cover auto-relaunch after updates, undo-stack corruption and more." },
     notes: [
       { zh: "✨ 新增 窗口毛玻璃 Frosted Window —— 整窗换极光渐变底，全部窗格实时霜玻璃模糊；模糊强度、霜面浓度、弹层模糊、弹层浓度四条滑条随喜好调校，低配置设备自动关闭", en: "✨ Added Frosted Window — The whole window sits on an aurora-gradient canvas with every pane blurred in real time; four sliders tune blur and frost (including popovers), auto-off on low-end devices" },
       { zh: "✨ 新增 性能设置页 Performance Tab —— 依据远程会话、CPU、内存与核显自动判定低配置，高性能 / 低性能两档差异一目了然，点击即切换", en: "✨ Added Performance Tab — A new tab auto-detects low-end hardware (remote session, CPU, RAM, GPU), lays out the High/Low preset differences, and switches on click" },
@@ -279,6 +315,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.2.0",
     date: "2026-11-14",
+    summary: { zh: "本版首秀工作日历：条目搜索与分类、定期任务、XLSX 范围导出与年视图热力图；数据自动备份同步落地。", en: "The work calendar debuts with entry search and categories, recurring tasks, XLSX range exports and a year heatmap, plus automatic data backup." },
     notes: [
       { zh: "✨ 新增 工作日历 Work Calendar —— 月视图工作日志全新功能域：班休角标、农历节气、当日条目三态记录（待办/执行中/已完成），月块长图式连续滚动跨月浏览，点年月直达任意年月", en: "✨ Added Work Calendar — A brand-new month-view work journal: holiday/workday badges, lunar dates and solar terms, three-state daily entries (to-do/in-progress/done), continuous scrolling across months, with a year-month picker for instant jumps" },
       { zh: "✨ 新增 条目搜索与任务分类 Entry Search & Categories —— 子串与拼音首字母全量搜索命中跳月；自定义分类六色标注，下拉即席创建，格子竖条支持按状态/分类着色切换", en: "✨ Added Entry Search & Categories — Full-text search over entries with pinyin-initial matching that jumps to the hit day; custom six-color categories created inline from the dropdown, with per-status or per-category bar coloring" },
@@ -297,6 +334,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.1.9",
     date: "2026-11-12",
+    summary: { zh: "本版实现英文界面全量覆盖与右键菜单玻璃拟态，截图 OCR 转可用，更新完成后自动重启应用。", en: "The full English UI ships with a frosted-glass context menu, screenshot OCR becomes usable, and the app relaunches itself after updates." },
     notes: [
       { zh: "✨ 新增 右键菜单玻璃拟态 Glass Context Menu —— 右键菜单换装 Win11 亚克力玻璃质感：毛玻璃模糊、内高光描边与悬停强调色指示条，无毛玻璃能力的旧环境自动回退实底卡片", en: "✨ Added Glass Context Menu — The context menu gets a Windows-11-style acrylic look — frosted blur, inner highlight and a hover accent bar — falling back to solid cards where backdrop blur isn't available" },
       { zh: "✨ 新增 英文界面全量覆盖 Full English UI —— 英文界面补齐约 600 处漏翻：文件类型列、设置说明、全部工具对话框、布局预设与快捷键清单不再夹中文", en: "✨ Added Full English UI — The English UI is now complete across every surface — file type column, settings descriptions, all tool dialogs, layout presets and shortcut lists (~600 strings)" },
@@ -319,6 +357,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.1.8",
     date: "2026-11-11",
+    summary: { zh: "本版新增功能库快速命令面板与可折叠暂存区，窗格标签与剪贴板浮窗更紧凑。", en: "Adds a quick command palette for the function library and a collapsible staging area, with tighter pane tabs and a slimmer clipboard flyout." },
     notes: [
       { zh: "✨ 新增 功能库快速命令面板 —— 右键菜单新增「功能库…」，全部内置功能即搜即执行，右键选中的文件/文件夹与所在窗格自动作为功能运行的上下文", en: "✨ Added Function library palette — search & run any built-in function from the context menu; the selected files/folders and pane are passed in as context" },
       { zh: "✨ 新增 折叠边栏的暂存区 —— 折叠后收为带计数的迷你按钮，拖文件到按钮上即可暂存，点击弹出条目面板，拖出/移出/清空一应俱全", en: "✨ Added Collapsed-sidebar staging — the shelf becomes a count badge: drop files on it to stage, click for a flyout with drag-out/remove/clear" },
@@ -332,6 +371,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.1.7",
     date: "2026-11-11",
+    summary: { zh: "安装包升级改覆盖安装：升级不再要求先卸载，任务栏固定图标与配置全保留。", en: "Upgrading switches to overwrite-first installs — no uninstalling first, with taskbar pins and all config preserved." },
     notes: [
       { zh: "✨ 新增 安装包升级改覆盖安装 —— 升级安装不再要求先卸载，任务栏固定图标与配置全保留", en: "✨ Added Overwrite-First Upgrade — upgrading no longer requires uninstalling; taskbar pins and all config are preserved" },
     ],
@@ -339,6 +379,7 @@ export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
     version: "v0.1.5",
     date: "2026-11-09",
+    summary: { zh: "早期版本：压缩三档与 AES-256 密码、RAR/XZ/BZ2 解压（内嵌 7-Zip）、批量重命名规则链大改版、PDF/图片参数界面优化批。", en: "Early releases — three-tier compression with AES-256, RAR/XZ/BZ2 extraction (bundled 7-Zip), a batch-rename rule-chain overhaul and a PDF/image dialog polish batch." },
     notes: [
       { zh: "早期版本 —— 压缩三档与 AES-256 密码、RAR/XZ/BZ2 解压（内嵌 7-Zip）、批量重命名语句卡规则链大改版、PDF/图片参数界面优化批（发行说明未留存，摘要取自版本 bump 记录）", en: "Early releases — three-tier compression with AES-256, RAR/XZ/BZ2 extraction (bundled 7-Zip), a batch-rename rule-chain overhaul and a PDF/image dialog polish batch (notes not retained; summarized from bump records)" },
     ],

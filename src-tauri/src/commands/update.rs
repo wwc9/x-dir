@@ -42,6 +42,8 @@ struct ManifestFile {
     version: String,
     pub_date: Option<String>,
     notes: Option<Vec<String>>,
+    /// 版本简介（2026-12-19）：一句话摘要，关于浮窗更新区展示；旧清单缺省
+    summary: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -50,6 +52,8 @@ pub struct UpdateManifestDto {
     pub version: String,
     pub pub_date: Option<String>,
     pub notes: Vec<String>,
+    /// 版本简介一句话（空串 = 清单未提供，UI 不渲染简介行）
+    pub summary: String,
     pub source: String,
 }
 
@@ -60,7 +64,7 @@ pub struct UpdateFetchResult {
     pub errors: Vec<String>,
 }
 
-/// 解析清单文本：version 必需非空；notes/pubDate 容缺省
+/// 解析清单文本：version 必需非空；notes/pubDate/summary 容缺省
 fn parse_manifest(text: &str, source: &str) -> Result<UpdateManifestDto, String> {
     let file: ManifestFile =
         serde_json::from_str(text).map_err(|e| format!("响应格式异常（{e}）"))?;
@@ -72,6 +76,7 @@ fn parse_manifest(text: &str, source: &str) -> Result<UpdateManifestDto, String>
         version,
         pub_date: file.pub_date,
         notes: file.notes.unwrap_or_default(),
+        summary: file.summary.unwrap_or_default().trim().to_string(),
         source: source.to_string(),
     })
 }
@@ -184,7 +189,18 @@ mod tests {
         assert_eq!(m.version, "0.2.0");
         assert_eq!(m.pub_date.as_deref(), Some("2026-10-20"));
         assert_eq!(m.notes, vec!["新增 A", "修复 B"]);
+        assert_eq!(m.summary, "");
         assert_eq!(m.source, "Gitee");
+    }
+
+    #[test]
+    fn parse_summary_passes_through_and_trims() {
+        let m = parse_manifest(
+            r#"{"version":"0.10.0","summary":"  本版简介一句话。  ","notes":[]}"#,
+            "Gitee",
+        )
+        .unwrap();
+        assert_eq!(m.summary, "本版简介一句话。");
     }
 
     #[test]
@@ -193,6 +209,7 @@ mod tests {
         assert_eq!(m.version, "1.0");
         assert_eq!(m.pub_date, None);
         assert!(m.notes.is_empty());
+        assert_eq!(m.summary, "");
     }
 
     #[test]

@@ -35,6 +35,17 @@ describe("updateHistory 数据", () => {
     }
   });
 
+  it("版本简介 summary（2026-12-19 全历史补齐）：全部版本携带且双语非空", () => {
+    expect(UPDATE_HISTORY.length).toBeGreaterThan(0);
+    for (const v of UPDATE_HISTORY) {
+      const s = v.summary;
+      expect(s, `${v.version} 缺版本简介`).toBeDefined();
+      if (!s) continue; // 仅供 tsc 收窄；运行时缺字段已被上行断言拦截
+      expect(s.zh.trim()).not.toBe("");
+      expect(s.en.trim()).not.toBe("");
+    }
+  });
+
   it("EN 行语言口径：分类前缀英文，早期版本摘要为英文专行", () => {
     for (const n of UPDATE_HISTORY.flatMap((v) => v.notes)) {
       expect(

@@ -31,7 +31,7 @@ describe("isUpdateAvailable", () => {
       ? { current, manifest: null, source: null, errors: ["Gitee：HTTP 403"] }
       : {
           current,
-          manifest: { version, pubDate: null, notes: [], source: "Gitee" },
+          manifest: { version, pubDate: null, notes: [], summary: "", source: "Gitee" },
           source: "Gitee",
           errors: [],
         };

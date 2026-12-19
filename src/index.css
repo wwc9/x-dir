@@ -4156,6 +4156,33 @@ html.nofx-anim .np-welcome-card.is-action,
   color: var(--np-muted);
   line-height: 1.45;
 }
+/* 版本简介行（2026-12-19 用户需求「版本更新简介在发行页/关于页/更新历史都展示」）：
+   accent 竖标 + surface-2 底的一句话摘要；数据源 = 发行说明头部「📌 本版简介」块
+   （设置→更新历史 = 生成物 summary 字段；关于浮窗有新版 = update.json summary，
+   已最新 = 查 UPDATE_HISTORY 本版 summary），两处共用本样式 */
+.np-versum {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--np-gap);
+  margin: var(--np-gap) 0;
+  padding: var(--np-gap);
+  border-left: 2px solid var(--np-accent);
+  border-radius: var(--np-radius);
+  background: var(--np-surface-2);
+  font-size: var(--np-font-ui);
+  line-height: 1.45;
+}
+.np-versum-tag {
+  flex: none;
+  font-size: var(--np-font-sm);
+  font-weight: 600;
+  color: var(--np-accent);
+}
+.np-versum-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--np-fg);
+}
 .np-set-pathline .bp6-button {
   flex: none;
   white-space: nowrap;

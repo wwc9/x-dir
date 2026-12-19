@@ -850,6 +850,7 @@ export const EN: Record<string, string> = {
   "已拉起索引守护进程，后台建索引中…": "Index daemon started — building in the background…",
   "布局": "Layout",
   "开源地址": "Open source",
+  "本版简介": "In a nutshell",
   "当前已是最新版本。": "You're on the latest version.",
   "运行环境": "Runtime",
   "设备环境": "System",

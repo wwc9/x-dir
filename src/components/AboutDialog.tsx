@@ -9,6 +9,7 @@ import { Copy, Download, Info, Link2, RefreshCw } from "lucide-react";
 
 import { RELEASE_URLS, REPO_URLS, checkForUpdate, groupNotes, isUpdateAvailable } from "../lib/update";
 import { api, type SystemInfo } from "../lib/ipc";
+import { UPDATE_HISTORY } from "../lib/updateHistory";
 import { useUi } from "../stores/ui";
 import { ic } from "./AppIcon";
 import { BrandLogo } from "./BrandLogo";
@@ -252,7 +253,16 @@ export function AboutDialog() {
               </div>
             )}
             {!busy && manifest && !hasNew && (
-              <div className="np-dialog-muted">{t("当前已是最新版本。")}</div>
+              <>
+                <div className="np-dialog-muted">{t("当前已是最新版本。")}</div>
+                {/* 已最新：展示当前版本的简介（生成物 UPDATE_HISTORY 里查本版） */}
+                {(() => {
+                  const sum = check?.current
+                    ? UPDATE_HISTORY.find((v) => v.version === `v${check.current}`)?.summary
+                    : undefined;
+                  return sum ? <VersionSummary text={sum.zh} /> : null;
+                })()}
+              </>
             )}
             {!busy && manifest && hasNew && (
               <div className="np-about-update">
@@ -263,6 +273,8 @@ export function AboutDialog() {
                     <span className="np-about-ver-date">{manifest.pubDate}</span>
                   )}
                 </div>
+                {/* 版本简介（2026-12-19）：update.json summary 一句话，置于版本号与三段计数之间 */}
+                {manifest.summary && <VersionSummary text={manifest.summary} />}
                 {(() => {
                   const secs = groupNotes(manifest.notes);
                   if (!secs.length) return null;
@@ -404,6 +416,18 @@ function AboutProp({ k, v, wrap }: { k: string; v: ReactNode; wrap?: boolean }) 
       ) : (
         <span className="np-prop-val np-ellipsis">{v}</span>
       )}
+    </div>
+  );
+}
+
+/** 版本简介行（2026-12-19）：发行说明头部「📌 本版简介」一句话摘要，
+ *  有新版 = update.json summary；已最新 = 本版 UPDATE_HISTORY 摘要。
+ *  样式与设置 → 更新历史的版本简介共用（np-versum，index.css） */
+function VersionSummary({ text }: { text: string }) {
+  return (
+    <div className="np-versum">
+      <span className="np-versum-tag">{t("本版简介")}</span>
+      <span className="np-versum-text">{text}</span>
     </div>
   );
 }

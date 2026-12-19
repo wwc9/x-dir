@@ -234,6 +234,8 @@ export interface UpdateManifestDto {
   version: string;
   pubDate: string | null;
   notes: string[];
+  /** 版本简介一句话（空串 = 清单未提供，关于浮窗不渲染简介行） */
+  summary: string;
   /** 命中的拉取源："Gitee" | "GitHub" */
   source: string;
 }
