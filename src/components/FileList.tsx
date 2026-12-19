@@ -405,7 +405,7 @@ function RowFileIcon({
 function SharedBadge() {
   return (
     <span className="np-ovbadge np-ovbadge-sys" data-tip={t("已共享")}>
-      <AppIcon icon={Users} size={12} className="np-ovbadge-svg" colorVar="--np-muted" />
+      <AppIcon icon={Users} size={DENSITY.iconXs} className="np-ovbadge-svg" colorVar="--np-muted" />
     </span>
   );
 }

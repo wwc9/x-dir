@@ -1152,7 +1152,7 @@ html.glasswin .np-winedge-top {
    如顶栏更新徽标 tip 的「点击查看更新内容」 */
 .np-tip-sub {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--np-font-sm);
   color: var(--np-muted);
 }
 .np-tip kbd {
@@ -3164,7 +3164,12 @@ html.nofx-anim .np-tree-chev svg {
    岛展开期顶栏整体（.np-titlebar:has(.np-island.is-open)，收起途中由
    is-closing 落位定时器延续，见 .np-island 段）——glasswin 下顶栏
    backdrop-filter 成 stacking context 锁死岛自身 z，展开卡必须随顶栏盖过
-   方案条带（条带 z auto 文档序在后），低于窗格放大 80 */
+   方案条带（条带 z auto 文档序在后），低于窗格放大 80。
+   契约外登记档（2026-12-19 全局审查补记，新建浮层不得仿设）：对话框内
+   portal 面板 120 = .np-rs-clspanel（批量重命名字符类型面板，必须盖住
+   自家对话框 100）；调试浮层 99 = .np-bench-fps（--bench FPS 读数，允许
+   被对话框压）；独立 WebView 窗不经本契约（预览窗本地比例 np-pvbadge 50 /
+   PvGrid 放大格 60，窗内自洽即可） */
 .np-pane.np-pane-zoom {
   position: fixed;
   inset: var(--np-gutter);
@@ -7083,7 +7088,7 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
   background: color-mix(in srgb, var(--np-fg) 7%, transparent);
-  border-radius: 999px;
+  border-radius: var(--np-radius-pill);
   padding: 1px 8px;
   flex: none;
 }
@@ -7222,7 +7227,7 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   height: 24px;
   padding: 0 10px;
   border: 1px solid var(--np-hairline);
-  border-radius: 999px;
+  border-radius: var(--np-radius-pill);
   background: var(--np-surface);
   color: var(--np-muted);
   font-size: var(--np-font-sm);
@@ -9983,10 +9988,10 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   z-index: 6;
   background: rgba(0, 0, 0, 0.65);
   color: #fff;
-  font-size: 13px;
+  font-size: var(--np-font-ui);
   line-height: 1;
   padding: 7px 13px;
-  border-radius: 999px;
+  border-radius: var(--np-radius-pill);
   white-space: nowrap;
   opacity: 0;
   will-change: transform;
@@ -10428,7 +10433,7 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   justify-content: center;
   min-width: 16px;
   height: 16px;
-  font-size: 13px;
+  font-size: var(--np-font-ui);
   line-height: 1;
 }
 .np-shot-tglyph-hl {
@@ -10467,7 +10472,7 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 4px;
   color: #fff;
-  font-size: 11px;
+  font-size: var(--np-font-sm);
   line-height: 16px;
   text-align: center;
   white-space: nowrap;
@@ -13025,13 +13030,13 @@ button.np-cal-ym:hover {
 .np-glow-track {
   height: 12px;
   background: color-mix(in srgb, var(--np-accent) 8%, var(--np-surface-2));
-  border-radius: 999px;
+  border-radius: var(--np-radius-pill);
   overflow: hidden;
 }
 .np-glow-fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--np-radius-pill);
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--np-accent) 72%, var(--np-surface)),
