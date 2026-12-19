@@ -1026,7 +1026,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pvMode: "window",
   pvModeWindowMigrated: false,
   pvFollowSelection: false,
-  pvAlwaysOnTop: true,
+  pvAlwaysOnTop: false,
   pvWindowGeom: null,
   pvWindowLayout: null,
   navTreeWidth: 200,

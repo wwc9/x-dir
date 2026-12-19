@@ -253,7 +253,7 @@ pub fn pv_recede(app: AppHandle) -> bool {
 fn pv_raise_front(window: &tauri::WebviewWindow) {
     let pinned = crate::config::load_settings_doc()
         .and_then(|d| d.get("pvAlwaysOnTop").and_then(|v| v.as_bool()))
-        .unwrap_or(true);
+        .unwrap_or(false);
     let _ = window.set_always_on_top(pinned);
     let _ = window.set_focus();
     raise_no_activate(window);
@@ -365,11 +365,11 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         crate::commands::shot::disable_dwm_transitions(hwnd);
     }
     crate::commands::native::apply_rounded_corners(&app);
-    // 默认置顶（2026-12-19 用户需求；同日改定案：置顶态随 settings.pvAlways
-    // OnTop 跨会话记忆——预览窗钉钮切换写回该键，建窗读此键定初始置顶）
+    // 初始置顶读 settings.pvAlwaysOnTop 跨会话记忆（预览窗钉钮切换写回该键）；
+    // 默认不置顶（2026-12-19 用户需求改定案，原「默认置顶」废止）
     let aot_saved = crate::config::load_settings_doc()
         .and_then(|d| d.get("pvAlwaysOnTop").and_then(|v| v.as_bool()))
-        .unwrap_or(true);
+        .unwrap_or(false);
     let _ = win.set_always_on_top(aot_saved);
 
     // 预置落位（物理坐标）存注册表 → 原子挪屏外停靠 → show（可见但停靠屏

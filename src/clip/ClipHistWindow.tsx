@@ -681,7 +681,7 @@ export function ClipHistWindow() {
           aria-label="浮窗常驻开关"
           onClick={togglePinWindow}
         >
-          <AppIcon icon={winPinned ? PinOff : Pin} size={DENSITY.iconSm} />
+          <AppIcon icon={Pin} size={DENSITY.iconSm} />
         </button>
         <button
           className="np-winbtn"

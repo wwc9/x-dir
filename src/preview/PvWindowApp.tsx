@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { Button } from "@blueprintjs/core";
-import { Copy, Eye, Images, LayoutGrid, Pin, PinOff, Square, X } from "lucide-react";
+import { Copy, Eye, Images, LayoutGrid, Pin, Square, X } from "lucide-react";
 
 import { api, type FileEntry } from "../lib/ipc";
 import { DENSITY } from "../lib/tokens";
@@ -40,8 +40,9 @@ export function PvWindowApp() {
   const tree = usePvGrid((s) => s.tree);
   // 置顶显示（2026-12-19；settings.pvAlwaysOnTop 跨会话记忆，Rust 建窗按键
   // 定初始置顶，钉钮切换写回）——仅管窗口置顶，不再影响填充语义（同日废止
-  // 「未置顶 = 替换内容」：用户定案空格恒为追加窗格，预览界面永不主动关闭）
-  const [aot, setAot] = useState(true);
+  // 「未置顶 = 替换内容」：用户定案空格恒为追加窗格，预览界面永不主动关闭）。
+  // 默认不置顶（2026-12-19 用户需求改定案，settings 缺省同改 false）
+  const [aot, setAot] = useState(false);
   // 语言订阅（2026-12-19 设置实时跟随）：t() 读 settings.lang，但本组件不订
   // 阅则 settings 更新不触发重渲染、界面文案停留在旧语言——订阅即重渲染链
   useSettings((s) => s.lang);
@@ -365,7 +366,7 @@ export function PvWindowApp() {
           minimal
           size="small"
           className={`np-pvw-aot${aot ? " np-pvw-aot-on" : ""}`}
-          icon={ic(aot ? PinOff : Pin)}
+          icon={ic(Pin)}
           active={aot}
           data-tip={aot ? t("取消置顶") : t("窗口置顶")}
           aria-pressed={aot}
