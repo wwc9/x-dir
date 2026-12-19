@@ -88,8 +88,10 @@ export function GithubIcon({ size = DENSITY.iconSm, color, className }: BrandIco
 
 /** 四点窗格拖拽把手（2026-12-19 用户点名形态「换成 4 个点的」——§4.5「换字形路线
  *  并逐个与用户确认」落地特例；lucide 把手全系无 4 点〔Grip 9 / GripHorizontal 6 /
- *  GripVertical 8〕）：2×2 四圆点，点距 8、r=1 描边式圆点与 lucide 把手点径一致，
- *  供主窗/预览窗拖拽把手与预览空态示意消费。 */
+ *  GripVertical 8〕）：2×2 四圆点，点距 8，供主窗/预览窗拖拽把手与预览空态示意
+ *  消费。点形 = r 1.5 + 描边 2.5（同日用户反馈「每个点加粗、放大一点点」：点径
+ *  4→5.5 单位，点间距仍 2.5 单位清晰分离；描边在 lucide 传入值上 +0.5 不受
+ *  AppIcon 缺省 2 钳制）。 */
 export function GripDotsIcon({
   size = DENSITY.iconSm,
   strokeWidth = 2,
@@ -103,15 +105,15 @@ export function GripDotsIcon({
       viewBox="0 0 24 24"
       fill="none"
       stroke={color ?? "currentColor"}
-      strokeWidth={strokeWidth}
+      strokeWidth={strokeWidth + 0.5}
       strokeLinecap="round"
       className={className}
       aria-hidden
     >
-      <circle cx="8" cy="8" r="1" />
-      <circle cx="16" cy="8" r="1" />
-      <circle cx="8" cy="16" r="1" />
-      <circle cx="16" cy="16" r="1" />
+      <circle cx="8" cy="8" r="1.5" />
+      <circle cx="16" cy="8" r="1.5" />
+      <circle cx="8" cy="16" r="1.5" />
+      <circle cx="16" cy="16" r="1.5" />
     </svg>
   );
 }
