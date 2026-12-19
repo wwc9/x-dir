@@ -86,6 +86,36 @@ export function GithubIcon({ size = DENSITY.iconSm, color, className }: BrandIco
   );
 }
 
+/** 四点窗格拖拽把手（2026-12-19 用户点名形态「换成 4 个点的」——§4.5「换字形路线
+ *  并逐个与用户确认」落地特例；lucide 把手全系无 4 点〔Grip 9 / GripHorizontal 6 /
+ *  GripVertical 8〕）：2×2 四圆点，点距 8、r=1 描边式圆点与 lucide 把手点径一致，
+ *  供主窗/预览窗拖拽把手与预览空态示意消费。 */
+export function GripDotsIcon({
+  size = DENSITY.iconSm,
+  strokeWidth = 2,
+  color,
+  className,
+}: BrandIconProps & { strokeWidth?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color ?? "currentColor"}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      className={className}
+      aria-hidden
+    >
+      <circle cx="8" cy="8" r="1" />
+      <circle cx="16" cy="8" r="1" />
+      <circle cx="8" cy="16" r="1" />
+      <circle cx="16" cy="16" r="1" />
+    </svg>
+  );
+}
+
 /** 状态列三态同框组件组（2026-12-10 用户三案比选定案「方案一 · 同框拉伸」，
  *  ui-standards §4.5「换字形路线并逐个与用户确认」的落地特例）：lucide 各字形
  *  撑格率不一（Cloud 含描边外沿高仅 67% 视框），名义同档仍视觉不齐且不可靠
