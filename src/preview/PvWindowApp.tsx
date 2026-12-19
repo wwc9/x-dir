@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { Button } from "@blueprintjs/core";
-import { Eye, Images, LayoutGrid, Pin, PinOff, X } from "lucide-react";
+import { Copy, Eye, Images, LayoutGrid, Pin, PinOff, Square, X } from "lucide-react";
 
 import { api, type FileEntry } from "../lib/ipc";
 import { DENSITY } from "../lib/tokens";
@@ -49,12 +49,17 @@ export function PvWindowApp() {
   // 跟随选中开关（2026-12-19 跟随模式）：Eye 钮切换，settings.pvFollowSelection
   // 持久化（单窗格时主窗选中变化自动换内容，多窗格布局不跟随）
   const follow = useSettings((s) => s.pvFollowSelection);
-  // 最大化态（2026-12-19 双击界面顶栏拖动区切换）：随 tauri://resize 读
-  // isMaximized；放大态八向缩放热区让位（handler 读 maximizedRef）。仅 ref
-  // 不入 state——无随动视觉，免整窗重渲染
+  // 最大化态（2026-12-19 双击界面顶栏拖动区 / 顶栏钮切换）：随 tauri://resize
+  // 读 isMaximized 同步按钮图标（Square/Copy 与主窗 TitleBar 同语言）；放大态
+  // 八向缩放热区让位（handler 读 maximizedRef）
+  const [maximized, setMaximized] = useState(false);
   const maximizedRef = useRef(false);
 
   const closeWin = () => void getCurrentWindow().close();
+  const toggleMax = () =>
+    void getCurrentWindow()
+      .toggleMaximize()
+      .catch(() => undefined);
   const toggleAot = () => {
     const next = !aot;
     setAot(next);
@@ -137,12 +142,14 @@ export function PvWindowApp() {
     };
   }, []);
 
-  // ── 最大化态跟踪（2026-12-19 双击界面顶栏切换）：resize 事件读 isMaximized
-  //    同步热区守卫 ref ──
+  // ── 最大化态跟踪（2026-12-19 顶栏钮 + 双击拖动区）：resize 事件读
+  //    isMaximized 同步按钮图标与热区守卫 ──
   useEffect(() => {
     const win = getCurrentWindow();
     const un = win.onResized(async () => {
-      maximizedRef.current = await win.isMaximized().catch(() => false);
+      const m = await win.isMaximized().catch(() => false);
+      maximizedRef.current = m;
+      setMaximized(m);
     });
     return () => {
       void un.then((f) => f()).catch(() => undefined);
@@ -339,6 +346,14 @@ export function PvWindowApp() {
           data-tip={aot ? t("取消置顶") : t("窗口置顶")}
           aria-pressed={aot}
           onClick={toggleAot}
+        />
+        <Button
+          minimal
+          size="small"
+          icon={ic(maximized ? Copy : Square)}
+          data-tip={maximized ? t("还原") : t("最大化")}
+          aria-pressed={maximized}
+          onClick={toggleMax}
         />
         <Button
           minimal

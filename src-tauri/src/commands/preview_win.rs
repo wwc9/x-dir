@@ -28,17 +28,26 @@ use crate::fs::entry::FileEntry;
 pub(crate) const PV_LABEL: &str = "pv-main";
 
 /// 无几何记忆时的默认窗尺寸（2026-12-19 用户需求「预览界面的尺寸大小根据
-/// 预览窗格的数量来智能确定」）：逻辑 px 按格数分档——少格小窗不空旷、多格
-/// 大窗不挤；有记忆档时记忆优先（用户手动调过的尺寸不被覆盖）
-fn pv_window_size_for(panes: usize) -> (f64, f64) {
-    match panes.clamp(1, 9) {
+/// 预览窗格的数量来智能确定」+ 同日「激活默认尺寸跟主窗口的长宽比例保持一
+/// 致」）：格数档先定**面积量级**（少格小窗不空旷、多格大窗不挤，与原固定
+/// 档同值），再按主窗外框长宽比**面积守恒**展开（w=√(area·r)、h=√(area/r)
+/// ——比例恒随主窗，量级随格数）；主窗外框不可得/比例非法时回落原固定档。
+/// 有记忆档时记忆优先（用户手动调过的尺寸不被覆盖），本函数只服务默认路径
+fn pv_window_size_for(panes: usize, main_ratio: Option<f64>) -> (f64, f64) {
+    let (w0, h0) = match panes.clamp(1, 9) {
         1 => (760.0, 540.0),
         2 => (980.0, 600.0),
         3 => (1100.0, 640.0),
         4 => (1180.0, 720.0),
         5..=6 => (1320.0, 780.0),
         _ => (1440.0, 840.0),
-    }
+    };
+    let r = match main_ratio {
+        Some(r) if r.is_finite() && r > 0.0 => r,
+        _ => return (w0, h0),
+    };
+    let area = w0 * h0;
+    ((area * r).sqrt().round(), (area / r).sqrt().round())
 }
 
 /// 持久化几何档（settings.pvWindowGeom，预览窗经 pv_save_geometry 直写，
@@ -248,10 +257,17 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     }
 
     // 几何记忆：Rust 直读档（物理 px），不经前端透传；无记忆时窗尺寸按命
-    // 中窗格数智能确定（2026-12-19），有记忆沿用用户上次的物理尺寸
+    // 中窗格数智能确定（2026-12-19）+ 长宽比跟随主窗外框（同日用户需求），
+    // 有记忆沿用用户上次的物理尺寸
     let remembered = load_pv_geom();
     let pane_count = spec.selected.len();
-
+    let main_ratio = app.get_webview_window("main").and_then(|m| {
+        let s = m.outer_size().ok()?;
+        if s.width == 0 || s.height == 0 {
+            return None;
+        }
+        Some(s.width as f64 / s.height as f64)
+    });
     {
         let mut reg = registry().lock().map_err(|e| e.to_string())?;
         reg.init.insert(PV_LABEL.to_string(), spec);
@@ -264,7 +280,7 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         .unwrap_or(1.0);
     let (w, h) = match &remembered {
         Some(g) => (g.w / sf_approx, g.h / sf_approx),
-        None => pv_window_size_for(pane_count),
+        None => pv_window_size_for(pane_count, main_ratio),
     };
     let builder = WebviewWindowBuilder::new(&app, PV_LABEL, WebviewUrl::App("preview.html".into()))
         .additional_browser_args(crate::commands::shot::WEBVIEW_BROWSER_ARGS)
@@ -467,20 +483,41 @@ mod tests {
 
     #[test]
     fn pv_window_size_grows_with_pane_count() {
-        // 单格小窗、九格大窗；同档内稳定、跨档单调不减
-        let (w1, h1) = pv_window_size_for(1);
-        let (w4, h4) = pv_window_size_for(4);
-        let (w9, h9) = pv_window_size_for(9);
+        // 单格小窗、九格大窗；同档内稳定、跨档单调不减（无主窗比例回落档）
+        let (w1, h1) = pv_window_size_for(1, None);
+        let (w4, h4) = pv_window_size_for(4, None);
+        let (w9, h9) = pv_window_size_for(9, None);
         assert_eq!((w1, h1), (760.0, 540.0));
         assert!(w1 < w4 && h1 < h4);
         assert!(w4 <= w9 && h4 <= h9);
-        assert_eq!(pv_window_size_for(6), pv_window_size_for(5));
-        assert_eq!(pv_window_size_for(8), pv_window_size_for(9));
+        assert_eq!(pv_window_size_for(6, None), pv_window_size_for(5, None));
+        assert_eq!(pv_window_size_for(8, None), pv_window_size_for(9, None));
         // 域外钳制（0 或超 9 均有 sane 档）
-        let (w0, _) = pv_window_size_for(0);
-        let (w20, _) = pv_window_size_for(20);
+        let (w0, _) = pv_window_size_for(0, None);
+        let (w20, _) = pv_window_size_for(20, None);
         assert_eq!(w0, w1);
         assert_eq!(w20, w9);
+    }
+
+    #[test]
+    fn pv_window_size_matches_main_ratio() {
+        // 主窗 16:9：格数档面积守恒展开到同比例（含浮点取整余差）
+        let (w, h) = pv_window_size_for(1, Some(16.0 / 9.0));
+        assert!(((w / h) - 16.0 / 9.0).abs() < 0.03);
+        let (w9, h9) = pv_window_size_for(9, Some(16.0 / 9.0));
+        assert!(((w9 / h9) - 16.0 / 9.0).abs() < 0.03);
+        // 量级随格数不减（面积守恒下等价于两维均不减）
+        assert!(w < w9 && h < h9);
+        // 竖屏主窗（1:2）同样成立
+        let (wv, hv) = pv_window_size_for(4, Some(0.5));
+        assert!(((wv / hv) - 0.5).abs() < 0.03);
+        // 主窗外框不可得（None）：回落原固定档
+        assert_eq!(pv_window_size_for(1, None), (760.0, 540.0));
+        assert_eq!(pv_window_size_for(9, None), (1440.0, 840.0));
+        // 非法比例（0/负/NaN）同回落
+        assert_eq!(pv_window_size_for(1, Some(0.0)), (760.0, 540.0));
+        assert_eq!(pv_window_size_for(1, Some(-2.0)), (760.0, 540.0));
+        assert_eq!(pv_window_size_for(1, Some(f64::NAN)), (760.0, 540.0));
     }
 
     #[test]
