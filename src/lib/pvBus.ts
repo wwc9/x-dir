@@ -21,6 +21,9 @@ export type PvAction =
   | { type: "delete"; paths: string[] }
   /** 复制文件到应用剪贴板（可在窗格中粘贴） */
   | { type: "copyFile"; paths: string[] }
+  /** 剪切文件到应用剪贴板（2026-12-19 预览窗 Ctrl+X；文本选区在场时前端
+   *  已让路浏览器原生剪切，到这里的恒为文件动作） */
+  | { type: "cutFile"; paths: string[] }
   /** 选中同步（打开/↑↓ 导航时跟随，与浮层同语义） */
   | { type: "select"; paths: string[]; anchor: string | null }
   /** 固定到窗格右侧：主窗活动窗格开停靠栏并置选（预览窗随后自行关闭） */
@@ -53,6 +56,9 @@ export async function installPvActionHandler(): Promise<() => void> {
         break;
       case "copyFile":
         useClipboard.getState().set("copy", payload.paths);
+        break;
+      case "cutFile":
+        useClipboard.getState().set("cut", payload.paths);
         break;
       case "select": {
         const pane = useLayout.getState().activePane();

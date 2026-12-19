@@ -64,6 +64,43 @@ function isWide(): boolean {
 
 /** 查找唤起信号自增序号（同窗格连续两次 Ctrl+F 也要重放，nonce 防陈旧触发） */
 let searchSeq = 0;
+let renameSeq = 0;
+
+/** 关格退场动效统一口（2026-12-19 用户需求「关格也要有消失动效，和挤压消
+ *  失一致」）：np-pane-exit 淡出微缩放（与主窗退场/挤压提交同键帧）→ 280ms
+ *  后 closePane 逐格折叠（守卫跳过已被其他路径关闭的格）；动效关/系统减弱
+ *  动效立即移除不等待；最后一格 = 关闭预览界面，直接 closePane 走窗口级退
+ *  出（窗级关闭无格退场）。视图辅助函数放 store 模块（PvPane 关闭钮与
+ *  PvWindowApp Delete 两处调用单源），DOM 类操作是动效关注点不入 store
+ *  state */
+export function closePaneWithExitFx(ids: string[]): void {
+  const g = usePvGrid.getState();
+  const alive = ids.filter((id) => dfsPanes(g.tree).some((p) => p.id === id));
+  if (!alive.length) return;
+  const closeAll = () => {
+    const g2 = usePvGrid.getState();
+    for (const id of alive) {
+      if (dfsPanes(g2.tree).some((p) => p.id === id)) g2.closePane(id);
+    }
+  };
+  if (dfsPanes(g.tree).length <= 1) {
+    g.closePane(alive[0]);
+    return;
+  }
+  if (
+    document.documentElement.classList.contains("nofx-anim") ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    closeAll();
+    return;
+  }
+  for (const id of alive) {
+    document
+      .querySelector<HTMLElement>(`.np-pvpane[data-pane-id="${id}"]`)
+      ?.classList.add("np-pane-exit");
+  }
+  window.setTimeout(closeAll, 280);
+}
 
 interface PvGridState {
   tree: LayoutNode;
@@ -71,6 +108,8 @@ interface PvGridState {
   /** 查找唤起信号（2026-12-19 预览窗 Ctrl+F）：PvWindowApp 键盘路由写入，
    *  PvPane 订阅比对 nonce 唤起本窗格查找条（窗格内容不可查找时自忽略） */
   searchSignal: { paneId: string; nonce: number } | null;
+  /** 就地重命名唤起信号（2026-12-19 预览窗 F2，与 searchSignal 同机制） */
+  renameSignal: { paneId: string; nonce: number } | null;
   /** 循环队列快照（窗格 上一/下一个 在此范围内循环；跨窗动作 reveal/删除
    *  等也以此为条目来源） */
   queue: FileEntry[];
@@ -99,6 +138,11 @@ interface PvGridState {
   setActive(id: string): void;
   /** 唤起指定窗格的预览内查找条（Ctrl+F 路由入口） */
   requestSearch(paneId: string): void;
+  /** 唤起指定窗格的就地重命名（F2 路由入口） */
+  requestRename(paneId: string): void;
+  /** 就地重命名落库（2026-12-19 预览窗 F2）：队列条目换新（name/path 随改）、
+   *  queueIndex 重建（位置序不变）、引用旧路径的窗格改指新路径 */
+  renameEntry(oldPath: string, next: FileEntry): void;
   setPaneDrag(from: string | null, over?: string | null): void;
   /** 窗格内 上一/下一个：沿循环队列移动该窗格展示的文件 */
   cycle(paneId: string, dir: 1 | -1): void;
@@ -108,6 +152,7 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
   tree: mkPane(""),
   activePaneId: "",
   searchSignal: null,
+  renameSignal: null,
   queue: [],
   queueIndex: {},
   paneDragFrom: null,
@@ -179,6 +224,25 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
 
   requestSearch(paneId) {
     set({ searchSignal: { paneId, nonce: ++searchSeq } });
+  },
+
+  requestRename(paneId) {
+    set({ renameSignal: { paneId, nonce: ++renameSeq } });
+  },
+
+  renameEntry(oldPath, next) {
+    const { tree, queue } = get();
+    if (!queue.some((f) => f.path === oldPath)) return;
+    const q = queue.map((f) => (f.path === oldPath ? next : f));
+    const qi: Record<string, number> = {};
+    q.forEach((f, i) => {
+      if (!(f.path in qi)) qi[f.path] = i;
+    });
+    const t = withPanePaths(
+      tree,
+      dfsPanes(tree).map((p) => (p.tabs[0].path === oldPath ? next.path : p.tabs[0].path)),
+    );
+    set({ tree: t, queue: q, queueIndex: qi });
   },
 
   /** 追加填充（2026-12-19 用户需求「置顶时选择其他文件按空格继续增加预览

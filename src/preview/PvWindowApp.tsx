@@ -23,7 +23,7 @@ import { previewKind } from "../lib/previewKind";
 import { SEARCHABLE_KINDS } from "../lib/previewSearch";
 import { dfsPanes, type LayoutNode } from "../lib/layoutTree";
 import { emitPvAction } from "../lib/pvBus";
-import { stripPaths, usePvGrid } from "./pvGridStore";
+import { closePaneWithExitFx, stripPaths, usePvGrid } from "./pvGridStore";
 import { PvGrid } from "./PvGrid";
 import { useSettings } from "../stores/settings";
 import { AppIcon, ic } from "../components/AppIcon";
@@ -164,6 +164,16 @@ export function PvWindowApp() {
         closeWin();
         return;
       }
+      // Ctrl+1~9 聚焦第 N 预览窗格（2026-12-19，与主窗 Ctrl+数字聚焦窗格同
+      // 族；只依赖布局树，置于活动格解析之前）
+      if (ctrl && !e.altKey && !e.shiftKey && /^[1-9]$/.test(k)) {
+        const target = dfsPanes(g.tree)[parseInt(k, 10) - 1];
+        if (target) {
+          e.preventDefault();
+          g.setActive(target.id);
+        }
+        return;
+      }
       const pane = dfsPanes(g.tree).find((p) => p.id === g.activePaneId) ?? dfsPanes(g.tree)[0];
       if (!pane) return;
       const path = pane.tabs[0].path;
@@ -178,11 +188,30 @@ export function PvWindowApp() {
         return;
       }
       const onBtn = document.activeElement?.tagName === "BUTTON";
+      // Ctrl+X 剪切活动格文件（2026-12-19，pvBus 走主窗应用剪贴板）；正文选
+      // 区在场时交还浏览器原生剪切（主窗 keyboard 文本复制让路同口径）
+      if (ctrl && !e.altKey && !e.shiftKey && k.toLowerCase() === "x") {
+        const sel = typeof window.getSelection === "function" ? window.getSelection() : null;
+        if (sel && sel.type === "Range" && !sel.isCollapsed) return;
+        if (entry) {
+          e.preventDefault();
+          emitPvAction({ type: "cutFile", paths: [entry.path] });
+        }
+        return;
+      }
+      // F2 就地重命名（2026-12-19，窗格顶栏文件名变输入框，Enter 提交 / Esc
+      // 或失焦退出）
+      if (k === "F2" && !e.repeat && entry) {
+        e.preventDefault();
+        g.requestRename(pane.id);
+        return;
+      }
       if (k === "Delete" && !e.repeat && entry) {
         e.preventDefault();
         emitPvAction({ type: "delete", paths: [entry.path] });
-        // 删除后本格折叠（不留空窗格；最后一格 = 关闭预览界面）
-        g.closePane(pane.id);
+        // 删除后本格退场折叠（np-pane-exit 淡出；不留空窗格；最后一格 = 关
+        // 闭预览界面）
+        closePaneWithExitFx([pane.id]);
         return;
       }
       if (k === "Enter" && !onBtn && entry) {

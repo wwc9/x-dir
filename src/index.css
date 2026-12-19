@@ -6980,6 +6980,12 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   flex: 0 1 auto;
   min-width: 56px;
 }
+/* 就地重命名（2026-12-19 预览窗 F2）：复用主窗行内重命名 .np-rename 基方，
+   头栏内保持名字槽位档（基方 flex:1 会横跨头栏把按钮组挤走） */
+.np-pvpane-head .np-rename {
+  flex: 0 1 auto;
+  min-width: 120px;
+}
 .np-pvpane-kind {
   font-size: var(--np-font-sm);
   color: var(--np-muted);

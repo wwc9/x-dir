@@ -4,7 +4,6 @@
 // Pane.tsx 指针会话套路照抄（pointerdown 把手 → move ≥6px →
 // elementsFromPoint 命中 data-pane-id → up 交换），高亮类复用既有样式。
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Button, InputGroup } from "@blueprintjs/core";
 import {
   ChevronDown,
@@ -35,7 +34,7 @@ import { emitPvAction } from "../lib/pvBus";
 import { recordRecentFile } from "../lib/recentFiles";
 import { fileIcon } from "../lib/fileIcons";
 import { t } from "../lib/i18n";
-import { entryOfPath, usePvGrid } from "./pvGridStore";
+import { entryOfPath, closePaneWithExitFx, usePvGrid } from "./pvGridStore";
 import { AppIcon, ic } from "../components/AppIcon";
 import { codeLangOf } from "../components/preview/DocPreview";
 import {
@@ -83,19 +82,22 @@ export function PvPane({ pane }: { pane: PaneNode }) {
   const spec = entry ? fileIcon(entry.name, entry.isDir, false) : null;
   const searchable = kind !== null && SEARCHABLE_KINDS.has(kind);
 
-  // ── 窗格级 UI 状态（旋转/换行/查找，换文件复位——与散窗旧口径一致）──
+  // ── 窗格级 UI 状态（旋转/换行/查找/重命名，换文件复位——与散窗旧口径一致）──
   const [rotateTick, setRotateTick] = useState(0);
   const [textWrap, setTextWrap] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [term, setTerm] = useState("");
   const [matchActive, setMatchActive] = useState(0);
   const [matchTotal, setMatchTotal] = useState(0);
+  const [renaming, setRenaming] = useState(false);
+  const [renameVal, setRenameVal] = useState("");
   const [meta, setMeta] = useState<PreviewMeta>({
     load: { stage: "loading" },
     pdfPages: null,
     infoText: null,
   });
   const searchRef = useRef<HTMLInputElement>(null);
+  const renameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setRotateTick(0);
@@ -104,6 +106,7 @@ export function PvPane({ pane }: { pane: PaneNode }) {
     setTerm("");
     setMatchActive(0);
     setMatchTotal(0);
+    setRenaming(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 
@@ -121,6 +124,41 @@ export function PvPane({ pane }: { pane: PaneNode }) {
     searchNonceRef.current = searchSignal.nonce;
     if (searchable) setSearchOpen(true);
   }, [searchSignal, paneId, searchable]);
+
+  // 预览窗 F2 就地重命名唤起（与 searchSignal 同机制）；进入时预填原名并全选
+  const renameSignal = usePvGrid((s) => s.renameSignal);
+  const renameNonceRef = useRef(0);
+  useEffect(() => {
+    if (!renameSignal || renameSignal.paneId !== paneId) return;
+    if (renameSignal.nonce === renameNonceRef.current) return;
+    renameNonceRef.current = renameSignal.nonce;
+    if (entry) {
+      setRenameVal(entry.name);
+      setRenaming(true);
+    }
+  }, [renameSignal, paneId, entry]);
+
+  useEffect(() => {
+    if (renaming) requestAnimationFrame(() => renameRef.current?.select());
+  }, [renaming]);
+
+  /** 就地重命名提交（2026-12-19 预览窗 F2）：空名/原名/非法字符一律原样退
+   *  出；rename_item 成功后队列条目与引用窗格换新路径（失败静默保留旧名，
+   *  主窗列表刷新后以磁盘为准）。落点路径 = 父目录 + 新名（entry.path 恒以
+   *  name 结尾） */
+  const commitRename = () => {
+    const en = entry;
+    setRenaming(false);
+    if (!en) return;
+    const name = renameVal.trim();
+    if (!name || name === en.name || /[\\/:*?"<>|]/.test(name)) return;
+    const dir = en.path.slice(0, en.path.length - en.name.length);
+    const next: FileEntry = { ...en, name, path: dir + name };
+    void api
+      .renameItem(en.path, name)
+      .then(() => usePvGrid.getState().renameEntry(en.path, next))
+      .catch(() => undefined);
+  };
 
   const searchCtl: PreviewSearchCtl | undefined = useMemo(
     () =>
@@ -145,10 +183,10 @@ export function PvPane({ pane }: { pane: PaneNode }) {
   }
 
   function askDelete(en: FileEntry) {
-    // 删除经 pvBus 走主窗任务引擎（带进度/撤销回执）；完成后本格折叠
+    // 删除经 pvBus 走主窗任务引擎（带进度/撤销回执）；完成后本格退场折叠
     //（不留空窗格；最后一格 = 关闭预览界面）
     emitPvAction({ type: "delete", paths: [en.path] });
-    usePvGrid.getState().closePane(paneId);
+    closePaneWithExitFx([paneId]);
   }
 
   // ── 指针拖拽交换会话（Pane.tsx L782 套路照抄，store 换 usePvGrid）──
@@ -224,7 +262,31 @@ export function PvPane({ pane }: { pane: PaneNode }) {
         {entry && spec ? (
           <>
             <AppIcon icon={spec.icon} size={DENSITY.iconSm} colorVar={spec.colorVar} />
-            <span className="np-pvpane-name np-ellipsis">{entry.name}</span>
+            {renaming ? (
+              <input
+                ref={renameRef}
+                className="np-rename"
+                value={renameVal}
+                onChange={(e) => setRenameVal(e.target.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitRename();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setRenaming(false);
+                  }
+                }}
+                onBlur={commitRename}
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <span className="np-pvpane-name np-ellipsis" data-tip={entry.path}>
+                {entry.name}
+              </span>
+            )}
             <span className="np-pvpane-kind np-pvw-sec">{kind !== null ? t(PREVIEW_LABELS[kind]) : ""}</span>
           </>
         ) : (
@@ -387,14 +449,7 @@ export function PvPane({ pane }: { pane: PaneNode }) {
           size="small"
           icon={ic(X)}
           data-tip={single ? t("关闭预览界面") : t("关闭窗格")}
-          onClick={() => {
-            // 最后一格关闭 = 关闭预览界面（不留空窗格）
-            if (single) {
-              void getCurrentWindow().close().catch(() => undefined);
-              return;
-            }
-            usePvGrid.getState().closePane(paneId);
-          }}
+          onClick={() => closePaneWithExitFx([paneId])}
         />
       </header>
       {entry ? (
