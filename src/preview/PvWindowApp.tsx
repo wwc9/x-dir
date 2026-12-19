@@ -38,11 +38,10 @@ function asLayout(v: unknown): LayoutNode | null {
 
 export function PvWindowApp() {
   const tree = usePvGrid((s) => s.tree);
-  // 默认置顶（2026-12-19 用户需求；Rust 建窗即 set_always_on_top(true)，
-  // 此处状态仅驱动钉钮显示——取消置顶 = 会话级，重开恢复默认置顶）。
-  // aotRef 供只注册一次的 pv-fill 监听读最新置顶态（置顶 = 追加窗格）
+  // 置顶显示（2026-12-19；settings.pvAlwaysOnTop 跨会话记忆，Rust 建窗按键
+  // 定初始置顶，钉钮切换写回）——仅管窗口置顶，不再影响填充语义（同日废止
+  // 「未置顶 = 替换内容」：用户定案空格恒为追加窗格，预览界面永不主动关闭）
   const [aot, setAot] = useState(true);
-  const aotRef = useRef(true);
   // 语言订阅（2026-12-19 设置实时跟随）：t() 读 settings.lang，但本组件不订
   // 阅则 settings 更新不触发重渲染、界面文案停留在旧语言——订阅即重渲染链
   useSettings((s) => s.lang);
@@ -63,7 +62,6 @@ export function PvWindowApp() {
   const toggleAot = () => {
     const next = !aot;
     setAot(next);
-    aotRef.current = next;
     void getCurrentWindow()
       .setAlwaysOnTop(next)
       .catch(() => undefined);
@@ -91,7 +89,6 @@ export function PvWindowApp() {
       // settings.pvAlwaysOnTop 定初始置顶，前端仅镜像钉钮显示
       const aotSaved = useSettings.getState().pvAlwaysOnTop;
       setAot(aotSaved);
-      aotRef.current = aotSaved;
       const restored = asLayout(useSettings.getState().pvWindowLayout);
       const payload = await api.pvTakeInit().catch(() => null);
       if (disposed) return;
@@ -103,16 +100,15 @@ export function PvWindowApp() {
       });
       void raf1;
     })();
-    // 已开窗补填：置顶 = 追加窗格（2026-12-19 用户需求「置顶时选择其他文件
-    // 按空格继续增加预览窗格」）；未置顶 = 替换当前内容（Quick Look 原语义）。
-    // sameQueue = 主窗列表快照未变（方案 5 免重传）：队列沿用已有，只换命中
-    // 集——队列字段缺省（[]）不可直接用
+    // 已开窗补填（2026-12-19 用户定案「空格恒为追加窗格」）：预览界面永不主
+    // 动关闭/替换——每次空格都在现有界面上新增窗格（「已在预览中的文件再按
+    // = 关闭该格」toggle 见 store.append）；sameQueue = 主窗列表快照未变（方
+    // 案 5 免重传）：队列沿用已有，只换命中集——队列字段缺省不可直接用
     const unFill = listen<{ queue?: FileEntry[]; selected: string[]; sameQueue?: boolean }>(
       "pv-fill",
       ({ payload }) => {
         const q = payload.sameQueue ? usePvGrid.getState().queue : payload.queue ?? [];
-        if (aotRef.current) usePvGrid.getState().append(q, payload.selected);
-        else usePvGrid.getState().init(q, payload.selected, null);
+        usePvGrid.getState().append(q, payload.selected);
       },
     );
     // 主窗胶囊菜单「智能排列」（"pv-relayout" 定点事件）
@@ -247,6 +243,14 @@ export function PvWindowApp() {
         return;
       }
       const onBtn = document.activeElement?.tagName === "BUTTON";
+      // Space 关闭聚焦窗格（2026-12-19 用户需求）：预览界面激活（聚焦）时按
+      // 空格 = 关闭当前聚焦窗格（树折叠邻居吞并）；仅一个窗格时连闭整个预览
+      // 界面。按钮聚焦时空格让位原生激活（与 Enter 同口径）
+      if (k === " " && !e.repeat && !onBtn) {
+        e.preventDefault();
+        closePaneWithExitFx([pane.id]);
+        return;
+      }
       // Ctrl+X 剪切活动格文件（2026-12-19，pvBus 走主窗应用剪贴板）；正文选
       // 区在场时交还浏览器原生剪切（主窗 keyboard 文本复制让路同口径）
       if (ctrl && !e.altKey && !e.shiftKey && k.toLowerCase() === "x") {

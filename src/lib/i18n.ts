@@ -1163,7 +1163,10 @@ export const EN: Record<string, string> = {
   "上级目录": "Parent folder",
   "刷新活动窗格": "Refresh the active pane",
   "后退 / 前进（活动标签历史）": "Back / forward (active tab history)",
-  "独立窗口模式：新增预览窗（同文件聚焦已开窗）；停靠 / 浮层：开 / 关预览": "Independent windows: open another preview window (re-focuses the existing one for the same file); Dock / overlay: toggle preview",
+  "预览：主窗空格打开 / 追加预览窗格（已在预览中的文件再按 = 关闭该格）；停靠 / 浮层模式：开 / 关预览":
+    "Preview: Space in the main window opens / adds a preview pane (Space on a file already in preview closes its pane); Dock / overlay mode toggles preview",
+  "关闭聚焦预览窗格（仅一个窗格时关闭整个预览界面；预览界面激活/聚焦时生效）":
+    "Close the focused preview pane (with a single pane, closes the whole preview window; active while the preview window is focused)",
   "预览中切换上一个 / 下一个文件": "Switch to previous / next file in preview",
   "预览内查找（PDF / 文本 / 表格 / 文档；Enter / Shift+Enter 跳命中）": "Find in preview (PDF / text / sheet / doc; Enter / Shift+Enter to jump matches)",
   "预览中用默认程序打开": "Open in default app from preview",

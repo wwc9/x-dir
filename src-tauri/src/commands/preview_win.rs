@@ -13,7 +13,9 @@
 // 默认位置 = 主窗外框中心（2026-12-19 用户需求「同心圆环：中心一致，长宽
 // 比例一致」——尺寸按主窗比例面积守恒展开并等比缩进主窗外框内，几何记忆
 // retired：旧记忆档曾把手拖形状带回来破坏同心比例；pv-changed 事件广播 0/1
-// 存活〔主窗 Esc 一铳关全判定〕）。
+// 存活〔主窗 Esc 一铳关全判定〕）。独立任务栏入口（2026-12-19 用户需求「展
+// 示在任务栏，和 xdir 任务栏窗口一起」）：同进程同应用组并列展示，标题「预
+// 览界面」，可点击切换 / Alt+Tab。
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -239,13 +241,12 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     let (w, h) = pv_window_size_for(pane_count, main_logical);
     let builder = WebviewWindowBuilder::new(&app, PV_LABEL, WebviewUrl::App("preview.html".into()))
         .additional_browser_args(crate::commands::shot::WEBVIEW_BROWSER_ARGS)
-        .title("预览")
+        .title("预览界面")
         .inner_size(w, h)
         .decorations(false)
         .resizable(true)
         .min_inner_size(420.0, 320.0)
         .minimizable(false)
-        .skip_taskbar(true)
         .shadow(true)
         .visible(false)
         .center();

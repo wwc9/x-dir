@@ -181,7 +181,23 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: "快速预览",
     items: [
-      { id: "preview-toggle", keys: ["Space"], label: "独立窗口模式：新增预览窗（同文件聚焦已开窗）；停靠 / 浮层：开 / 关预览", scope: "global" },
+      {
+        // 2026-12-19 用户定案「空格恒为追加窗格，预览界面不主动关闭；已在
+        // 预览中的文件再按 = 关闭该格」
+        id: "preview-toggle",
+        keys: ["Space"],
+        label: "预览：主窗空格打开 / 追加预览窗格（已在预览中的文件再按 = 关闭该格）；停靠 / 浮层模式：开 / 关预览",
+        scope: "global",
+      },
+      {
+        // 2026-12-19 用户定案「对着当前聚焦的预览窗格按空格关闭它，仅一个窗
+        // 格时连闭整个预览界面」：键在预览窗内由 PvWindowApp 本地处理（scope
+        // system 清单展示口径）
+        id: "preview-pane-close",
+        keys: ["Space"],
+        label: "关闭聚焦预览窗格（仅一个窗格时关闭整个预览界面；预览界面激活/聚焦时生效）",
+        scope: "system",
+      },
       { id: "preview-cycle", keys: ["↑ / ↓"], label: "预览中切换上一个 / 下一个文件", scope: "global" },
       { id: "preview-search", keys: ["Ctrl+F"], label: "预览内查找（PDF / 文本 / 表格 / 文档；Enter / Shift+Enter 跳命中）", scope: "global" },
       { id: "preview-open-file", keys: ["Enter"], label: "预览中用默认程序打开", scope: "global" },
