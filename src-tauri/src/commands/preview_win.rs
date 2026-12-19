@@ -198,6 +198,32 @@ pub async fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String>
         .map_err(|e| format!("建窗线程失败：{e}"))?
 }
 
+/// 无激活提升（2026-12-19 用户反馈「空格预览后预览界面不到前台，在后台有什
+/// 么用」——不抢焦点（方案 1）后预览窗以非激活态显示，被最大化的主窗盖住
+/// 等于没开）：Space 打开/追加后把预览窗提到 Z 序最前——**视觉置顶但键盘留
+/// 在主窗**（SWP_NOACTIVATE，方案 1 语义不变）；置顶态由 topmost 样位继续保
+/// 证浮于一切之上
+#[cfg(windows)]
+fn raise_no_activate(window: &tauri::WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    };
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            let _ = SetWindowPos(
+                HWND(hwnd.0),
+                Some(HWND(std::ptr::null_mut())), // HWND_TOP
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+
 /// pv_open 串行闸（2026-12-19 用户报告「预览界面同时开了多个」根治）：pv_open
 /// 是 spawn_blocking 异步任务，两次快速空格的并发 open 在「查存活 → 建窗」
 /// 之间互不互斥；而 Tauri attach_window 对同 label **不做查重**（HashMap 直
@@ -216,7 +242,12 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     if app.get_webview_window(PV_LABEL).is_some() {
         // 不抢焦点（2026-12-19 连续空格工作流优化，用户选定方案 1）：预览窗
         // 置顶可见但键盘留在主窗——↑↓ 继续逛列表、Space 连续追加不断线；预
-        // 览窗内键盘（查找/重命名/队列循环）由用户点击预览窗自然获得
+        // 览窗内键盘（查找/重命名/队列循环）由用户点击预览窗自然获得。已存
+        // 活窗无激活提升到主窗之上（用户反馈「不到前台在后台有什么用」）
+        #[cfg(windows)]
+        if let Some(w) = app.get_webview_window(PV_LABEL) {
+            raise_no_activate(&w);
+        }
         return Ok("focused".into());
     }
 
@@ -339,9 +370,15 @@ pub fn pv_ready(window: tauri::WebviewWindow) {
     if let Some((x, y)) = place {
         let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
     }
+    // 无激活提升（2026-12-19 用户反馈「不到前台在后台有什么用」）：上屏后提
+    // 到主窗之上，视觉到前台但键盘留在主窗。⚠ 顺序铁律：先把焦点还主窗（激
+    // 活主窗会把主窗顶回 Z 序最上，实测后提升的预览窗又被盖回），再提升预览
+    // 窗——终态 = 主窗持键盘、预览窗视觉在最前
     if let Some(m) = window.app_handle().get_webview_window("main") {
         let _ = m.set_focus();
     }
+    #[cfg(windows)]
+    raise_no_activate(&window);
 }
 
 /// 主窗 Esc 一铳关全（2026-12-18 用户定案）：关预览界面整窗（窗格与文件
