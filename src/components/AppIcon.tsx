@@ -86,12 +86,11 @@ export function GithubIcon({ size = DENSITY.iconSm, color, className }: BrandIco
   );
 }
 
-/** 四点窗格拖拽把手（2026-12-19 用户点名形态「换成 4 个点的」——§4.5「换字形路线
- *  并逐个与用户确认」落地特例；lucide 把手全系无 4 点〔Grip 9 / GripHorizontal 6 /
- *  GripVertical 8〕）：2×2 四圆点，点距 8，供主窗/预览窗拖拽把手与预览空态示意
- *  消费。点形 = r 1.5 + 描边 2.5（同日用户反馈「每个点加粗、放大一点点」：点径
- *  4→5.5 单位，点间距仍 2.5 单位清晰分离；描边在 lucide 传入值上 +0.5 不受
- *  AppIcon 缺省 2 钳制）。 */
+/** 六点竖排窗格拖拽把手（2026-12-19 用户选型「用 VS Code 的 6 点竖排」，对齐
+ *  codicon `gripper` 的 2 列×3 行阵形——§4.5「换字形路线并逐个与用户确认」落地
+ *  特例；lucide 把手系只有 3×2 横排 6 点 / 9 点 3×3 / 2×4 竖排 8 点，无 2×3 阵形）：
+ *  列距/行距各 6、r=1 描边式圆点（点径 4 单位，点间净距 2 单位），供主窗/预览窗
+ *  拖拽把手与预览空态示意消费。 */
 export function GripDotsIcon({
   size = DENSITY.iconSm,
   strokeWidth = 2,
@@ -105,15 +104,17 @@ export function GripDotsIcon({
       viewBox="0 0 24 24"
       fill="none"
       stroke={color ?? "currentColor"}
-      strokeWidth={strokeWidth + 0.5}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       className={className}
       aria-hidden
     >
-      <circle cx="8" cy="8" r="1.5" />
-      <circle cx="16" cy="8" r="1.5" />
-      <circle cx="8" cy="16" r="1.5" />
-      <circle cx="16" cy="16" r="1.5" />
+      <circle cx="9" cy="6" r="1" />
+      <circle cx="15" cy="6" r="1" />
+      <circle cx="9" cy="12" r="1" />
+      <circle cx="15" cy="12" r="1" />
+      <circle cx="9" cy="18" r="1" />
+      <circle cx="15" cy="18" r="1" />
     </svg>
   );
 }
