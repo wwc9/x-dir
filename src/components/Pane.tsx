@@ -1501,6 +1501,26 @@ export function Pane({ pane }: { pane: PaneNode }) {
           if (e.target === e.currentTarget) useUi.getState().toggleZoomPane(pane.id);
         }}
       >
+        {/* 窗格拖拽把手（2026-12-19 用户需求「放到窗格的左上角固定住，像预览
+            窗格的拖动把手一样」）：从标签条右端迁至左上角——sticky left:0 恒
+            钉在标签条左缘（横向滚动时也不随标签滚走），GripHorizontal 常显
+            grab 光标——拖到目标窗格边带松手即移动/交换位置，内心松手交换；
+            双击 = 临时放大/还原（同标签条空白处双击口径） */}
+        <span
+          className="np-pane-grip"
+          data-tip={t("拖动交换/移动窗格位置 · 双击临时放大")}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            paneDragRef.current = { paneId: pane.id, x: e.clientX, y: e.clientY, moved: false };
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            useUi.getState().toggleZoomPane(pane.id);
+          }}
+        >
+          <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />
+        </span>
         {pane.tabs.map((tab, i) => {
           const isActive = i === pane.activeTab;
           // 真实图标优先（realIcons 开启且非此电脑）；未到位渲染预留空位防
@@ -1589,25 +1609,6 @@ export function Pane({ pane }: { pane: PaneNode }) {
           data-kbd="Ctrl+T"
           onClick={() => useLayout.getState().newTab(pane.id)}
         />
-        {/* 窗格拖拽把手（2026-12-08 用户反馈「顶栏没有空白处可拖拽」）：常显
-            GripHorizontal，贴标签条右端（margin-left auto 吸右缘）——拖到目标
-            窗格上松手即互换两窗格位置；双击 = 临时放大/还原（同标签条空白处
-            双击口径，2026-12-08 用户需求）；标签条空白处拖拽入口保留 */}
-        <span
-          className="np-pane-grip"
-          data-tip={t("拖动交换/移动窗格位置 · 双击临时放大")}
-          onPointerDown={(e) => {
-            if (e.button !== 0) return;
-            e.preventDefault();
-            paneDragRef.current = { paneId: pane.id, x: e.clientX, y: e.clientY, moved: false };
-          }}
-          onDoubleClick={(e) => {
-            e.stopPropagation();
-            useUi.getState().toggleZoomPane(pane.id);
-          }}
-        >
-          <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />
-        </span>
       </div>
 
       {/* 视图过滤条（Ctrl+Shift+F）：就地收窄当前目录（Rust 端 nameFilter，不递归）；

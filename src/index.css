@@ -3251,14 +3251,18 @@ html.nofx-anim .np-pane.np-pane-exit {
     animation: none;
   }
 }
-/* 窗格拖拽把手（2026-12-08 用户反馈「顶栏没有空白处可拖拽」）：常显
-   GripHorizontal 贴标签条右缘，grab 光标承载可拖语义 */
+/* 窗格拖拽把手（2026-12-08 用户反馈「顶栏没有空白处可拖拽」；2026-12-19
+   用户需求「放到窗格的左上角固定住，像预览窗格的拖动把手一样」——从标签条
+   右端迁至左上角首元素，sticky left:0 恒钉在标签条左缘，横向滚动时也不随
+   标签滚走；底色 surface 遮住滑过下面的标签，grab 光标承载可拖语义） */
 .np-pane-grip {
-  margin-left: auto;
+  position: sticky;
+  left: 0;
   height: var(--np-tab-h);
   display: flex;
   align-items: center;
   padding: 0 2px;
+  background: var(--np-surface);
   color: var(--np-muted);
   cursor: grab;
 }
