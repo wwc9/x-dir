@@ -6795,29 +6795,6 @@ body.np-pvw-body {
 .np-pvw-head-spacer {
   flex: 1;
 }
-/* 布局预设 picker（PopoverNext 内容面：4 列描线缩略格） */
-.np-pvw-picker {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  padding: 10px;
-}
-.np-pvw-preset {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 40px;
-  border: 1px solid var(--np-hairline);
-  border-radius: 6px;
-  background: var(--np-surface-2, transparent);
-  color: var(--np-muted);
-  cursor: pointer;
-}
-.np-pvw-preset:hover {
-  color: var(--np-accent);
-  border-color: var(--np-accent);
-}
 /* 置顶钮：常态 muted 同邻钮；开启态强调色 */
 .np-pvw-head .np-pvw-aot {
   color: var(--np-muted);
@@ -6825,7 +6802,8 @@ body.np-pvw-body {
 .np-pvw-head .np-pvw-aot-on {
   color: var(--np-accent);
 }
-/* 内容区网格容器（分割线/面板尺寸由 react-resizable-panels 接管） */
+/* 内容区：智能布局绝对定位网格（2026-12-19 重设计）——nodeRects 密铺，
+   分割线热区覆盖在窗格边沿（不再有独立 gutter 元素） */
 .np-pvw-body-grid {
   flex: 1;
   min-height: 0;
@@ -6833,6 +6811,78 @@ body.np-pvw-body {
 }
 .np-pvw-body-grid > * {
   flex: 1;
+}
+.np-pvgrid {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.np-pvgrid-cell {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* 分割线拖拽热区：10px 宽条覆盖线位；视觉线 = ::after 1px 发丝线，
+   hover 点亮强调色（与主窗 .np-sep 同语言） */
+.np-pvgrid-seg {
+  position: absolute;
+  z-index: 30;
+  touch-action: none;
+}
+.np-pvgrid-seg-v {
+  cursor: col-resize;
+}
+.np-pvgrid-seg-h {
+  cursor: row-resize;
+}
+.np-pvgrid-seg::after {
+  content: "";
+  position: absolute;
+  background: transparent;
+  transition: background 120ms ease;
+}
+.np-pvgrid-seg-v::after {
+  left: 4.5px;
+  top: 0;
+  width: 1px;
+  height: 100%;
+}
+.np-pvgrid-seg-h::after {
+  top: 4.5px;
+  left: 0;
+  height: 1px;
+  width: 100%;
+}
+.np-pvgrid-seg:hover::after {
+  background: var(--np-accent);
+}
+/* 角热区：分割线十字交点 18px 方块，压在边热区之上（z 40）；move 光标 =
+   横竖两线同时随动手势；hover 显现强调色小方点提示 */
+.np-pvgrid-corner {
+  position: absolute;
+  z-index: 40;
+  width: 18px;
+  height: 18px;
+  cursor: move;
+  touch-action: none;
+}
+.np-pvgrid-corner::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 1.5px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+.np-pvgrid-corner:hover::after {
+  background: var(--np-accent);
 }
 
 /* ── 预览窗格（PvPane）：容器查询锚点——窗格可随布局分格缩到很窄，顶栏

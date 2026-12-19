@@ -4,6 +4,7 @@
 // Pane.tsx 指针会话套路照抄（pointerdown 把手 → move ≥6px →
 // elementsFromPoint 命中 data-pane-id → up 交换），高亮类复用既有样式。
 import { useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Button, InputGroup } from "@blueprintjs/core";
 import {
   ChevronDown,
@@ -133,9 +134,10 @@ export function PvPane({ pane }: { pane: PaneNode }) {
   }
 
   function askDelete(en: FileEntry) {
-    // 删除经 pvBus 走主窗任务引擎（带进度/撤销回执）；完成后清空本格
+    // 删除经 pvBus 走主窗任务引擎（带进度/撤销回执）；完成后本格折叠
+    //（不留空窗格；最后一格 = 关闭预览界面）
     emitPvAction({ type: "delete", paths: [en.path] });
-    usePvGrid.getState().clearPane(paneId);
+    usePvGrid.getState().closePane(paneId);
   }
 
   // ── 指针拖拽交换会话（Pane.tsx L782 套路照抄，store 换 usePvGrid）──
@@ -373,9 +375,15 @@ export function PvPane({ pane }: { pane: PaneNode }) {
           minimal
           size="small"
           icon={ic(X)}
-          data-tip={t("关闭窗格")}
-          disabled={single}
-          onClick={() => usePvGrid.getState().closePane(paneId)}
+          data-tip={single ? t("关闭预览界面") : t("关闭窗格")}
+          onClick={() => {
+            // 最后一格关闭 = 关闭预览界面（不留空窗格）
+            if (single) {
+              void getCurrentWindow().close().catch(() => undefined);
+              return;
+            }
+            usePvGrid.getState().closePane(paneId);
+          }}
         />
       </header>
       {entry ? (

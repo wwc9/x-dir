@@ -1,93 +1,40 @@
-// 多窗格预览界面宿主（preview.html / pv-main 窗，2026-12-18 用户需求「预览
-// 做成像主界面一样的多窗格模式：预设布局快速切换、窗格拖动交换、所有预览
-// 窗格在一个独立预览界面里，默认出现在主界面中间，可拖到主界面外，每个
-// 窗格有独立顶栏按钮」；散开的逐文件多窗模型同日被本界面整体取代）：窗壳
-// 自绘顶栏（拖动区 + 布局预设 picker + 置顶 + 关闭）+ 内容区 PvGrid 布局
-// 树网格。渲染核心 PreviewBody 与浮层/停靠同源；主题/语言/缩放/玻璃经
-// settings store 只读水合对齐主窗。
+// 多窗格预览界面宿主（preview.html / pv-main 窗；2026-12-18 用户需求「预览
+// 做成像主界面一样的多窗格模式」+ 2026-12-19 智能布局重设计「不留空窗格、
+// 窗格四角/四边可拖拽调整尺寸邻居同步缩放、窗格数量根据预览内容确定 1-9
+// 任意组合」——预设 picker 退役，布局 = 智能排列）：窗壳自绘顶栏（拖动区 +
+// 智能重排 + 置顶 + 关闭）+ 内容区 PvGrid 绝对定位网格。渲染核心
+// PreviewBody 与浮层/停靠同源；主题/语言/缩放/玻璃经 settings store 只读水
+// 合对齐主窗。
 // 上屏协议：Rust 隐藏建窗 → pvTakeInit 取载荷渲染 → 首帧双 rAF 后 pvReady
 // 原子上屏（防闪白口径）。填充协议：首开载荷走 pvTakeInit；已开窗补填走
 // "pv-fill" 事件（主窗 emitTo pv-main）。
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { Button, PopoverNext } from "@blueprintjs/core";
-import { Images, LayoutTemplate, Pin, PinOff, X } from "lucide-react";
+import { Button } from "@blueprintjs/core";
+import { Images, LayoutGrid, Pin, PinOff, X } from "lucide-react";
 
 import { api, type FileEntry } from "../lib/ipc";
 import { DENSITY } from "../lib/tokens";
 import { t } from "../lib/i18n";
-import {
-  applyPreset,
-  dfsPanes,
-  mkPane,
-  treeDividers,
-  type LayoutNode,
-  type Preset,
-} from "../lib/layoutTree";
+import { dfsPanes, type LayoutNode } from "../lib/layoutTree";
 import { emitPvAction } from "../lib/pvBus";
 import { stripPaths, usePvGrid } from "./pvGridStore";
 import { PvGrid } from "./PvGrid";
 import { useSettings } from "../stores/settings";
 import { AppIcon, ic } from "../components/AppIcon";
 
-/** 预设清单（与主窗 Sidebar PRESET_LIST 同源数据副本——不 import Sidebar
- *  避免 bundle 拖带；标签词条主窗已收录） */
-const PRESET_LIST: { id: Preset; label: string; tip: string }[] = [
-  { id: "1x1", label: "单格", tip: "单窗格" },
-  { id: "1x2", label: "左右两栏 1×2", tip: "左右两栏" },
-  { id: "2x1", label: "上下两行 2×1", tip: "上下两行" },
-  { id: "1x3", label: "三栏 1×3", tip: "三栏" },
-  { id: "3x1", label: "三行 3×1", tip: "三行" },
-  { id: "2x2", label: "四宫格 2×2", tip: "四宫格" },
-  { id: "2x3", label: "六宫格·竖 2×3", tip: "两行三列" },
-  { id: "3x2", label: "六宫格·横 3×2", tip: "三行两列" },
-  { id: "3x3", label: "九宫格 3×3", tip: "九宫格" },
-  { id: "1|2", label: "左侧栏 + 右上下", tip: "左侧栏，右侧上下两格" },
-  { id: "2|1", label: "右侧栏 + 左上下", tip: "右侧栏，左侧上下两格" },
-  { id: "1+2", label: "顶栏 + 下左右", tip: "顶栏，下方左右两格" },
-  { id: "2+1", label: "底栏 + 上左右", tip: "底栏，上方左右两格" },
-  { id: "1+3", label: "顶栏 + 双侧栏", tip: "顶栏，下方三栏" },
-  { id: "bento-t", label: "便当·上二下一", tip: "上两格 + 下整行（均分）" },
-  { id: "bento-l", label: "便当·左一右二", tip: "左整列 + 右两格（均分）" },
-];
-
 /** 布局形状恢复校验（settings.pvWindowLayout 脏档兜底）：树根 type 合法即
- *  采纳（深层形状由 layoutTree 纯函数与渲染端兜底） */
+ *  采纳（格数一致性由 store.init 判断，不一致按命中数智能重排） */
 function asLayout(v: unknown): LayoutNode | null {
   if (!v || typeof v !== "object") return null;
   const t = (v as { type?: unknown }).type;
   return t === "pane" || t === "split" ? (v as LayoutNode) : null;
 }
 
-// 预设树缓存（缩略图描线用；applyPreset 结果仅取结构，路径为空占位）
-const _presetTrees = new Map<Preset, LayoutNode>();
-function previewTreeCache(preset: Preset): LayoutNode {
-  let tree = _presetTrees.get(preset);
-  if (!tree) {
-    tree = applyPreset(mkPane(""), preset);
-    _presetTrees.set(preset, tree);
-  }
-  return tree;
-}
-
-/** 预设描线缩略（主窗 MiniTreeSvg 同款 treeDividers 描线，轻量副本） */
-function MiniTree({ preset, size }: { preset: Preset; size: number }) {
-  const dividers = treeDividers(previewTreeCache(preset), size);
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-      <rect x={0.5} y={0.5} width={size - 1} height={size - 1} rx={2.5} fill="none" stroke="currentColor" />
-      {dividers.map((l, i) => (
-        <line key={i} x1={l[0]} y1={l[1]} x2={l[2]} y2={l[3]} stroke="currentColor" />
-      ))}
-    </svg>
-  );
-}
-
 export function PvWindowApp() {
   const tree = usePvGrid((s) => s.tree);
   const [aot, setAot] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
 
   const closeWin = () => void getCurrentWindow().close();
   const toggleAot = () => {
@@ -124,16 +71,16 @@ export function PvWindowApp() {
     const unFill = listen<{ queue: FileEntry[]; selected: string[] }>("pv-fill", ({ payload }) => {
       usePvGrid.getState().init(payload.queue, payload.selected, null);
     });
-    // 主窗胶囊菜单「布局预设」快速切换（"pv-preset" 定点事件）
-    const unPreset = listen<Preset>("pv-preset", ({ payload }) => {
-      usePvGrid.getState().applyPreset(payload);
+    // 主窗胶囊菜单「智能排列」（"pv-relayout" 定点事件）
+    const unRelayout = listen("pv-relayout", () => {
+      usePvGrid.getState().relayout();
     });
     return () => {
       disposed = true;
       cancelAnimationFrame(raf2);
       document.body.classList.remove("np-pvw-body");
       void unFill.then((f) => f());
-      void unPreset.then((f) => f());
+      void unRelayout.then((f) => f());
     };
   }, []);
 
@@ -183,7 +130,8 @@ export function PvWindowApp() {
       if (k === "Delete" && !e.repeat && entry) {
         e.preventDefault();
         emitPvAction({ type: "delete", paths: [entry.path] });
-        g.clearPane(pane.id);
+        // 删除后本格折叠（不留空窗格；最后一格 = 关闭预览界面）
+        g.closePane(pane.id);
         return;
       }
       if (k === "Enter" && !onBtn && entry) {
@@ -208,37 +156,13 @@ export function PvWindowApp() {
           {t("预览界面")}
         </span>
         <span className="np-pvw-head-spacer" data-tauri-drag-region />
-        <PopoverNext
-          isOpen={pickerOpen}
-          onClose={() => setPickerOpen(false)}
-          placement="bottom-end"
-          arrow={false}
-          content={
-            <div className="np-pvw-picker">
-              {PRESET_LIST.map((p) => (
-                <button
-                  key={p.id}
-                  className="np-pvw-preset"
-                  data-tip={`${t(p.label)} · ${t(p.tip)}`}
-                  onClick={() => {
-                    usePvGrid.getState().applyPreset(p.id);
-                    setPickerOpen(false);
-                  }}
-                >
-                  <MiniTree preset={p.id} size={30} />
-                </button>
-              ))}
-            </div>
-          }
-        >
-          <Button
-            minimal
-            size="small"
-            icon={ic(LayoutTemplate)}
-            data-tip={t("布局预设")}
-            onClick={() => setPickerOpen((v) => !v)}
-          />
-        </PopoverNext>
+        <Button
+          minimal
+          size="small"
+          icon={ic(LayoutGrid)}
+          data-tip={t("智能排列") + " · " + t("双击窗格交点同效")}
+          onClick={() => usePvGrid.getState().relayout()}
+        />
         <Button
           minimal
           size="small"

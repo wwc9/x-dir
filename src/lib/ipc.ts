@@ -523,13 +523,14 @@ export type GlassBg = "aurora" | "custom";
  *  径与全盘搜索内嵌宿主） */
 export type PreviewLaunchMode = "window" | "pane" | "auto";
 
-/** 预览窗格上限（3x3 满配；镜像 src/lib/previewLayout.ts PV_MAX_PANES，
+/** 预览窗格上限（2026-12-19 智能布局：格数 = 命中文件数，3×3 满配，
  *  超出 toast 截断。散窗时代 8 窗上限已废弃） */
 export const PV_MAX_PANES = 9;
 
-/** pv_open 入参：循环队列快照 + 选中命中集（窗格填充由前端 previewLayout
- *  纯函数分配；几何记忆全链归 Rust——pv_open 直读档、窗口 Moved/Resized 事
- *  件防抖直写 settings.pvWindowGeom〔物理 px〕，不经任何前端 API） */
+/** pv_open 入参：循环队列快照 + 选中命中集（窗格数 = 命中数，布局由
+ *  lib/layoutTree smartTree 智能排列；几何记忆全链归 Rust——pv_open 直读
+ *  档、窗口 Moved/Resized 事件防抖直写 settings.pvWindowGeom〔物理 px〕，
+ *  不经任何前端 API） */
 export interface PvOpenSpec {
   queue: FileEntry[];
   selected: string[];

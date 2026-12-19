@@ -469,3 +469,414 @@ export function treeDividers(
   walk(node, pad, pad, size - 2 * pad, size - 2 * pad);
   return lines;
 }
+
+// ═══ 多窗格预览界面智能布局（2026-12-19 用户需求「不要留空窗格；窗格四角/
+// 四边可拖拽调整尺寸、邻居同步缩放；窗格数量根据预览内容确定，1-9 任意组
+// 合」）：绝对定位渲染 + 分割线/交点拖拽的全部几何均为本文件纯函数，配 vitest ═══
+
+/** 窗格最小尺寸（CSS px，预览格含顶栏+底栏，低于此不可读） */
+export const PV_PANE_MIN_W = 220;
+export const PV_PANE_MIN_H = 150;
+
+/** 窗格矩形（px，密铺无 gutter——分割线热区覆盖在窗格边沿上） */
+export interface PaneRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** split 节点归一占比数组（sizes 缺省 = 均分） */
+function normalizedSizes(node: SplitNode): number[] {
+  const k = node.children.length;
+  const s = node.sizes?.length === k ? node.sizes : Array.from({ length: k }, () => 100 / k);
+  const sum = s.reduce((a, b) => a + b, 0) || 1;
+  return s.map((v) => v / sum);
+}
+
+/** 布局树 → 各节点像素矩形（含 split 与 pane；拖拽热区需要 split 自身的
+ *  跨度定位钳制区间）。paneRects = 仅叶窗格子集 */
+export function nodeRects(tree: LayoutNode, w: number, h: number): Map<string, PaneRect> {
+  const out = new Map<string, PaneRect>();
+  const walk = (n: LayoutNode, x: number, y: number, rw: number, rh: number): void => {
+    if (n.type === "pane") {
+      out.set(n.id, { x, y, w: rw, h: rh });
+      return;
+    }
+    const k = n.children.length;
+    if (k === 0) return;
+    out.set(n.id, { x, y, w: rw, h: rh });
+    const sizes = normalizedSizes(n);
+    const horiz = n.dir === "horizontal";
+    let base = 0;
+    n.children.forEach((c, i) => {
+      const end = i < k - 1 ? base + sizes[i] * (horiz ? rw : rh) : horiz ? rw : rh;
+      if (horiz) walk(c, x + base, y, end - base, rh);
+      else walk(c, x, y + base, rw, end - base);
+      base = end;
+    });
+  };
+  walk(tree, 0, 0, w, h);
+  return out;
+}
+
+export function paneRects(tree: LayoutNode, w: number, h: number): Map<string, PaneRect> {
+  const all = nodeRects(tree, w, h);
+  const out = new Map<string, PaneRect>();
+  for (const p of dfsPanes(tree)) {
+    const r = all.get(p.id);
+    if (r) out.set(p.id, r);
+  }
+  return out;
+}
+
+/** 可拖分割线段：dir 'v' = 竖线（分左右列，拖拽改 x）、'h' = 横线（分上下
+ *  行，拖拽改 y）；pos = 线在窗内的主轴坐标 px；from/to = 线段跨度 px；
+ *  splitId/index 定位「children[index] 与 children[index+1] 之间」 */
+export interface DividerSeg {
+  splitId: string;
+  index: number;
+  dir: "v" | "h";
+  pos: number;
+  from: number;
+  to: number;
+}
+
+/** 全部可拖分割线段（像素级，供渲染热区与拖拽锚定） */
+export function dividerSegments(tree: LayoutNode, w: number, h: number): DividerSeg[] {
+  const segs: DividerSeg[] = [];
+  const walk = (n: LayoutNode, x: number, y: number, rw: number, rh: number): void => {
+    if (n.type === "pane") return;
+    const k = n.children.length;
+    if (k < 2) {
+      n.children.forEach((c) => walk(c, x, y, rw, rh));
+      return;
+    }
+    const sizes = normalizedSizes(n);
+    const horiz = n.dir === "horizontal";
+    let base = 0;
+    n.children.forEach((c, i) => {
+      const span = i < k - 1 ? sizes[i] * (horiz ? rw : rh) : horiz ? rw : rh;
+      const end = i < k - 1 ? base + span : horiz ? rw : rh;
+      if (horiz) walk(c, x + base, y, end - base, rh);
+      else walk(c, x, y + base, rw, end - base);
+      if (i < k - 1) {
+        segs.push(
+          horiz
+            ? { splitId: n.id, index: i, dir: "v", pos: x + end, from: y, to: y + rh }
+            : { splitId: n.id, index: i, dir: "h", pos: y + end, from: x, to: x + rw },
+        );
+      }
+      base = end;
+    });
+  };
+  walk(tree, 0, 0, w, h);
+  return segs;
+}
+
+/** 十字交点（角拖锚点）：竖线与横线段的交（竖线 x 落在横线跨度内且横线 y
+ *  落在竖线跨度内）；corner 拖 = 两条线同时随动 */
+export interface CornerPt {
+  x: number;
+  y: number;
+  v: DividerSeg;
+  h: DividerSeg;
+}
+
+export function cornerIntersections(tree: LayoutNode, w: number, h: number): CornerPt[] {
+  const segs = dividerSegments(tree, w, h);
+  const vs = segs.filter((s) => s.dir === "v");
+  const hs = segs.filter((s) => s.dir === "h");
+  const out: CornerPt[] = [];
+  for (const v of vs) {
+    for (const hh of hs) {
+      if (v.pos >= hh.from && v.pos <= hh.to && hh.pos >= v.from && hh.pos <= v.to) {
+        out.push({ x: v.pos, y: hh.pos, v, h: hh });
+      }
+    }
+  }
+  return out;
+}
+
+// ── 共线合并层（多主段线）：3×3 等网格中每行的内部横线几何重合（同 y 全
+//    宽），独立拖只动一行会让线断成 T 形且交点重复计数。合并 = 同 dir 等
+//    pos（±0.5px）且区间重叠的段 → 一条最大跨度线 + 全部归属 split（拖动
+//    时各归属线同步随动到同一全局坐标——「其他窗格同步缩小或放大」）──
+
+/** 合并线的归属 split：拖动时该 split 的第 index 条线随全局坐标 pos 联动 */
+export interface SegOwner {
+  splitId: string;
+  index: number;
+  /** split 主轴起点（窗口坐标，全局 pos → split 局部换算） */
+  relBase: number;
+  /** split 主轴跨度 */
+  total: number;
+  /** 全局可拖下/上界（两侧子树最小跨度钳制） */
+  lo: number;
+  hi: number;
+}
+
+export interface MergedSeg {
+  dir: "v" | "h";
+  pos: number;
+  from: number;
+  to: number;
+  owners: SegOwner[];
+}
+
+function splitById(tree: LayoutNode, splitId: string): SplitNode | null {
+  if (tree.type === "pane") return null;
+  if (tree.id === splitId) return tree;
+  for (const c of tree.children) {
+    const hit = splitById(c, splitId);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** 全部合并线（纯函数）：v 横纵各自合并，owners 带各自钳制区间 */
+export function mergedSegments(tree: LayoutNode, w: number, h: number): MergedSeg[] {
+  const rects = nodeRects(tree, w, h);
+  const raw = dividerSegments(tree, w, h);
+  const enriched = raw.map((s) => {
+    const sn = splitById(tree, s.splitId);
+    const r = rects.get(s.splitId);
+    const axisX = s.dir === "v";
+    const owner: SegOwner = {
+      splitId: s.splitId,
+      index: s.index,
+      relBase: r ? (axisX ? r.x : r.y) : 0,
+      total: r ? (axisX ? r.w : r.h) : 1,
+      lo: s.pos,
+      hi: s.pos,
+    };
+    if (sn && r) {
+      const k = sn.children.length;
+      const sizes = sn.sizes?.length === k ? sn.sizes : Array.from({ length: k }, () => 100 / k);
+      const sum = sizes.reduce((a, b) => a + b, 0) || 1;
+      const rel = (i: number): number => (sizes[i] / sum) * owner.total;
+      const axis = axisX ? ("x" as const) : ("y" as const);
+      let leftSpan = 0;
+      let leftMin = 0;
+      for (let i = 0; i <= s.index; i++) {
+        leftSpan += rel(i);
+        const cw = axisX ? rel(i) : r.w;
+        const ch = axisX ? r.h : rel(i);
+        leftMin += subtreeMinSpan(sn.children[i], axis, cw, ch);
+      }
+      let rightSpan = 0;
+      let rightMin = 0;
+      for (let i = s.index + 1; i < k; i++) {
+        rightSpan += rel(i);
+        const cw = axisX ? rel(i) : r.w;
+        const ch = axisX ? r.h : rel(i);
+        rightMin += subtreeMinSpan(sn.children[i], axis, cw, ch);
+      }
+      owner.lo = s.pos - (leftSpan - leftMin);
+      owner.hi = s.pos + (rightSpan - rightMin);
+    }
+    return { s, owner };
+  });
+  const out: MergedSeg[] = [];
+  for (const { s, owner } of enriched) {
+    const hit = out.find(
+      (m) => m.dir === s.dir && Math.abs(m.pos - s.pos) < 0.5 && m.from <= s.to + 0.5 && s.from <= m.to + 0.5,
+    );
+    if (hit) {
+      hit.from = Math.min(hit.from, s.from);
+      hit.to = Math.max(hit.to, s.to);
+      hit.owners.push(owner);
+    } else {
+      out.push({ dir: s.dir, pos: s.pos, from: s.from, to: s.to, owners: [owner] });
+    }
+  }
+  return out;
+}
+
+/** 合并线拖动（纯函数）：全局 pos 逐归属 split 联动（各自钳制），一次不可
+ *  变更新 */
+export function applyMergedDrag(
+  tree: LayoutNode,
+  seg: MergedSeg,
+  posGlobal: number,
+): LayoutNode {
+  let out = tree;
+  for (const o of seg.owners) {
+    const clamped = Math.min(Math.max(posGlobal, o.lo), o.hi);
+    out = applyEdgeDrag(out, o.splitId, o.index, clamped - o.relBase, o.total, 0, 0);
+  }
+  return out;
+}
+
+/** 合并线均分（纯函数）：双击线 = 全部归属 split 各自复位均分 */
+export function equalizeMerged(tree: LayoutNode, seg: MergedSeg): LayoutNode {
+  let out = tree;
+  for (const o of seg.owners) {
+    out = equalizeSplit(out, o.splitId);
+  }
+  return out;
+}
+
+/** 合并线交点（角拖锚点，纯函数）：合并后 v×h 唯一相交点 */
+export function mergedCorners(tree: LayoutNode, w: number, h: number): { x: number; y: number; v: MergedSeg; h: MergedSeg }[] {
+  const segs = mergedSegments(tree, w, h);
+  const vs = segs.filter((s) => s.dir === "v");
+  const hs = segs.filter((s) => s.dir === "h");
+  const out: { x: number; y: number; v: MergedSeg; h: MergedSeg }[] = [];
+  for (const v of vs) {
+    for (const hh of hs) {
+      if (v.pos >= hh.from && v.pos <= hh.to && hh.pos >= v.from && hh.pos <= v.to) {
+        out.push({ x: v.pos, y: hh.pos, v, h: hh });
+      }
+    }
+  }
+  return out;
+}
+
+/** 合并角拖（纯函数）：两条合并线同时随动（各归属 split 全联动） */
+export function applyMergedCornerDrag(
+  tree: LayoutNode,
+  v: MergedSeg,
+  h: MergedSeg,
+  xGlobal: number,
+  yGlobal: number,
+): LayoutNode {
+  return applyMergedDrag(applyMergedDrag(tree, v, xGlobal), h, yGlobal);
+}
+
+/** 子树在 axis 主轴上的最小像素跨度（递归：同轴 split = Σ 各段最小〔按当
+ *  前比例分配的 px 递归〕；正交 split = max 各层最小〔层间共享整段跨度〕；
+ *  叶 = 固定最小格尺寸） */
+export function subtreeMinSpan(
+  node: LayoutNode,
+  axis: "x" | "y",
+  w: number,
+  h: number,
+): number {
+  if (node.type === "pane") return axis === "x" ? PV_PANE_MIN_W : PV_PANE_MIN_H;
+  const k = node.children.length;
+  if (k === 0) return 0;
+  const sizes = normalizedSizes(node);
+  const horiz = node.dir === "horizontal";
+  const sameAxis = (horiz && axis === "x") || (!horiz && axis === "y");
+  if (sameAxis) {
+    let sum = 0;
+    node.children.forEach((c, i) => {
+      const cw = horiz ? sizes[i] * w : w;
+      const ch = horiz ? h : sizes[i] * h;
+      sum += subtreeMinSpan(c, axis, cw, ch);
+    });
+    return sum;
+  }
+  return Math.max(
+    ...node.children.map((c, i) => {
+      const cw = horiz ? w : sizes[i] * w;
+      const ch = horiz ? sizes[i] * h : h;
+      return subtreeMinSpan(c, axis, cw, ch);
+    }),
+  );
+}
+
+/** 移动分割线（纯函数）：把 splitId 的第 index 条线（children[index] 与
+ *  children[index+1] 之间，线位 = Σ sizes[0..index]）挪到主轴 posPx——
+ *  相邻两侧 sizes 一步转移（两侧子树整体同步缩放，子树内部比例不变），
+ *  minLeftPx/minRightPx = 两侧子树最小跨度（subtreeMinSpan 预先算好），
+ *  pos 钳制后写回百分比 */
+export function applyEdgeDrag(
+  tree: LayoutNode,
+  splitId: string,
+  index: number,
+  posPx: number,
+  totalPx: number,
+  minLeftPx: number,
+  minRightPx: number,
+): LayoutNode {
+  if (tree.type === "pane") return tree;
+  if (tree.id === splitId) {
+    const sizes = normalizedSizes(tree);
+    let cum = 0;
+    for (let j = 0; j <= index; j++) cum += sizes[j];
+    const loC = Math.max(0.02, minLeftPx / totalPx);
+    const hiC = Math.min(0.98, 1 - minRightPx / totalPx);
+    const c = Math.min(Math.max(hiC, loC), Math.max(loC, Math.min(hiC, posPx / totalPx)));
+    const delta = c - cum;
+    return {
+      ...tree,
+      sizes: sizes.map((s, j) => {
+        if (j === index) return (s + delta) * 100;
+        if (j === index + 1) return (s - delta) * 100;
+        return s * 100;
+      }),
+    };
+  }
+  return {
+    ...tree,
+    children: tree.children.map((c) =>
+      applyEdgeDrag(c, splitId, index, posPx, totalPx, minLeftPx, minRightPx),
+    ),
+  };
+}
+
+/** 角拖（纯函数）：十字交点随 (xPx, yPx) 移动——竖线与横线两条分割线各自
+ *  独立钳制、一次不可变更新 */
+export function applyCornerDrag(
+  tree: LayoutNode,
+  corner: CornerPt,
+  xPx: number,
+  yPx: number,
+  minW: { vLeft: number; vRight: number; total: number },
+  minH: { hTop: number; hBottom: number; total: number },
+): LayoutNode {
+  const moved = applyEdgeDrag(tree, corner.v.splitId, corner.v.index, xPx, minW.total, minW.vLeft, minW.vRight);
+  return applyEdgeDrag(moved, corner.h.splitId, corner.h.index, yPx, minH.total, minH.hTop, minH.hBottom);
+}
+
+/** 智能排列（纯函数）：n 格 canonical 分割树——格数 = n（1-9 任意组合，
+ *  永无空格），wide = 窗宽 ≥ 窗高（横窗用横向系、竖窗用纵向系）。填格由
+ *  调用方按 DFS 序灌入 */
+export function smartTree(n: number, wide: boolean, mk: (path: string) => LayoutNode): LayoutNode {
+  const count = Math.min(Math.max(n, 1), 9);
+  const leaf = (): LayoutNode => mk("");
+  const row = (...kids: LayoutNode[]): LayoutNode => mkSplit("vertical", kids); // 上下堆叠
+  const col = (...kids: LayoutNode[]): LayoutNode => mkSplit("horizontal", kids); // 左右并排
+  const seq = (maker: (kids: LayoutNode[]) => LayoutNode, k: number): LayoutNode =>
+    maker(Array.from({ length: k }, leaf));
+  const rowN = (k: number): LayoutNode => seq((kids) => row(...kids), k);
+  const colN = (k: number): LayoutNode => seq((kids) => col(...kids), k);
+  const w = wide;
+  switch (count) {
+    case 1:
+      return leaf();
+    case 2:
+      return w ? colN(2) : rowN(2);
+    case 3:
+      // 横窗：左整列 + 右上下；竖窗：上左右 + 下整行
+      return w ? col(leaf(), rowN(2)) : row(colN(2), leaf());
+    case 4:
+      return col(rowN(2), rowN(2)); // 2×2 两版同形
+    case 5:
+      // 横窗：上 2 下 3；竖窗：左 2 右 3
+      return w ? row(colN(2), colN(3)) : col(rowN(2), rowN(3));
+    case 6:
+      // 横窗：上 3 下 3；竖窗：左 2 右 2 右 2（三行两列）
+      return w ? row(colN(3), colN(3)) : col(rowN(2), rowN(2), rowN(2));
+    case 7:
+      // 横窗：上 1×3 + 下 2×2；竖窗：左 1×3 + 右 2×2
+      return w ? row(colN(3), col(rowN(2), rowN(2))) : col(rowN(3), row(colN(2), colN(2)));
+    case 8:
+      // 横窗：上 4 下 4（两行四列）；竖窗：左 4 右 4（四行两列）
+      return w ? row(colN(4), colN(4)) : col(rowN(4), rowN(4));
+    default:
+      return col(rowN(3), rowN(3), rowN(3)); // 3×3
+  }
+}
+
+/** 双击均分（纯函数）：splitId 的 sizes 复位为均分 */
+export function equalizeSplit(tree: LayoutNode, splitId: string): LayoutNode {
+  if (tree.type === "pane") return tree;
+  if (tree.id === splitId) {
+    const k = tree.children.length;
+    return { ...tree, sizes: Array.from({ length: k }, () => 100 / k) };
+  }
+  return { ...tree, children: tree.children.map((c) => equalizeSplit(c, splitId)) };
+}

@@ -1,41 +1,41 @@
-// 多窗格预览界面自持布局 store（2026-12-18 多窗格预览界面改造）：独立
-// WebView 运行时，不与主窗 useLayout 共享——useLayout 与 FileList/listRegistry/
-// panes 语义耦合，整体引入会把主窗依赖链拖进 preview 轻量 bundle。布局树
-// 操作全部复用 lib/layoutTree 纯函数（swapPanes/closePane/setSizes/applyPreset），
-// 窗格内容 = 单标签 tabs[0].path（空串 = 空格），循环队列序位按 path 记账。
+// 多窗格预览界面自持布局 store（2026-12-18 多窗格预览界面改造；2026-12-19
+// 智能布局重设计「不留空窗格」）：独立 WebView 运行时，不与主窗 useLayout
+// 共享——useLayout 与 FileList/listRegistry/panes 语义耦合，整体引入会把主
+// 窗依赖链拖进 preview 轻量 bundle。布局树操作全部复用 lib/layoutTree 纯函
+// 数（smartTree/swapPanes/closePane/applyEdgeDrag…），窗格内容 = 单标签
+// tabs[0].path，格数恒等于命中文件数（1-9），拖动/缩放比例随 pvWindowLayout
+// 持久化（仅格数一致时采用）。
 import { create } from "zustand";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type { FileEntry } from "../lib/ipc";
 import {
-  applyPreset,
   closePane as treeClose,
   dfsPanes,
   mkPane,
   mkTab,
-  setSizes as treeSetSizes,
+  smartTree,
   swapPanes as treeSwap,
   type LayoutNode,
-  type Preset,
 } from "../lib/layoutTree";
-import { planFill } from "../lib/previewLayout";
 
-/** 按预设从零建树并逐格填路径（DFS 序；空串 = 空格）。预览窗格不用
- *  applyPreset 的「复用既有窗格路径 + 此电脑兜底」口径——填充目标恒为命中
- *  文件集；树节点沿用 PaneNode（单标签）形状以复用 swapPanes/closePane 纯函数 */
-function buildTree(preset: Preset, paths: string[]): LayoutNode {
-  const base = applyPreset(mkPane(""), preset);
+/** 按智能排列从零建树并逐格填路径（DFS 序）。窗格不用 mkPane 的默认此电脑
+ *  兜底口径——填充目标恒为命中文件集；树节点沿用 PaneNode（单标签）形状以
+ *  复用 swapPanes/closePane 纯函数 */
+function buildSmart(n: number, wide: boolean, paths: string[]): LayoutNode {
+  const base = smartTree(n, wide, () => mkPane(""));
   let i = 0;
-  const walk = (n: LayoutNode): LayoutNode => {
-    if (n.type === "pane") {
+  const walk = (node: LayoutNode): LayoutNode => {
+    if (node.type === "pane") {
       const path = paths[i++] ?? "";
-      return { ...n, tabs: [{ ...mkTab(path) }], activeTab: 0 };
+      return { ...node, tabs: [{ ...mkTab(path) }], activeTab: 0 };
     }
-    return { ...n, children: n.children.map(walk) };
+    return { ...node, children: node.children.map(walk) };
   };
   return walk(base);
 }
 
-/** 布局形状不变，按 DFS 序改写各窗格路径（保留 id/sizes，React 面板不重挂） */
+/** 布局形状不变，按 DFS 序改写各窗格路径（保留 id/sizes，拖拽比例不跳） */
 function withPanePaths(tree: LayoutNode, paths: string[]): LayoutNode {
   let i = 0;
   const walk = (n: LayoutNode): LayoutNode => {
@@ -57,6 +57,11 @@ export function stripPaths(tree: LayoutNode): LayoutNode {
   return walk(tree);
 }
 
+/** 预览窗宽高比朝向（store 内部读当前窗口；独立 WebView 单例无多窗歧义） */
+function isWide(): boolean {
+  return window.innerWidth >= window.innerHeight;
+}
+
 interface PvGridState {
   tree: LayoutNode;
   activePaneId: string;
@@ -67,23 +72,27 @@ interface PvGridState {
   queueIndex: Record<string, number>;
   paneDragFrom: string | null;
   paneDragOver: string | null;
-  /** 填充：selected = 命中集（队列序）；baseTree = 持久化恢复的形状（可选，
-   *  仅首次 init 生效；填充计划在其上扩格/分配） */
+  /** 填充：selected = 命中集（队列序，上限 9 由调用方截断）。格数恒等于命
+   *  中数（1-9 任意组合，不留空窗格）；baseTree = 持久化形状，**仅当其格数
+   *  与命中数一致**才采用（保留用户拖拽比例），否则按命中数智能排列；再次
+   *  init（pv-fill）且命中数与当前格数一致时布局保持、只换路径 */
   init(queue: FileEntry[], selected: string[], baseTree?: LayoutNode | null): void;
-  applyPreset(p: Preset): void;
+  /** 智能重排：按当前窗格数重新 canonical 排列（保留内容与激活格） */
+  relayout(): void;
+  /** 拖拽写入（applyEdgeDrag/applyCornerDrag 的不可变结果整树替换） */
+  applyTree(tree: LayoutNode): void;
   swap(a: string, b: string): void;
+  /** 关闭窗格：树折叠邻居吞并空间；关到最后一格 = 关闭预览界面（不留空窗
+   *  格，窗口级退出由窗格级关闭自然收敛） */
   closePane(id: string): void;
-  setSizes(id: string, sizes: number[]): void;
   setActive(id: string): void;
   setPaneDrag(from: string | null, over?: string | null): void;
   /** 窗格内 上一/下一个：沿循环队列移动该窗格展示的文件 */
   cycle(paneId: string, dir: 1 | -1): void;
-  /** 清空窗格（文件被删除等场景） */
-  clearPane(id: string): void;
 }
 
 export const usePvGrid = create<PvGridState>()((set, get) => ({
-  tree: applyPreset(mkPane(""), "2x2"),
+  tree: mkPane(""),
   activePaneId: "",
   queue: [],
   queueIndex: {},
@@ -91,36 +100,40 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
   paneDragOver: null,
 
   init(queue, selected, baseTree) {
-    const tree = baseTree ?? get().tree;
-    const panePaths = dfsPanes(tree).map((p) => p.tabs[0].path);
-    const activeIdx = Math.max(
-      0,
-      dfsPanes(tree).findIndex((p) => p.id === get().activePaneId),
-    );
-    const plan = planFill(panePaths, selected, activeIdx);
-    const next = plan.preset ? buildTree(plan.preset, plan.assignments) : withPanePaths(tree, plan.assignments);
+    const hits = selected.filter(Boolean);
+    const n = Math.min(Math.max(hits.length, 1), 9);
+    const curCount = dfsPanes(get().tree).length;
+    // 布局选择：持久化形状格数一致 → 保留用户比例；fill 命中数与当前格数
+    // 一致 → 布局保持只换路径；否则按命中数智能排列
+    const reuse =
+      baseTree && dfsPanes(baseTree).length === n
+        ? baseTree
+        : n === curCount
+          ? get().tree
+          : null;
+    const paths = Array.from({ length: n }, (_, i) => hits[i] ?? "");
+    const next = reuse ? withPanePaths(reuse, paths) : buildSmart(n, isWide(), paths);
     const queueIndex: Record<string, number> = {};
     queue.forEach((f, i) => {
       if (!(f.path in queueIndex)) queueIndex[f.path] = i;
     });
     const nextPanes = dfsPanes(next);
-    const focusPane = plan.focusPath
-      ? nextPanes.find((p) => p.tabs[0].path === plan.focusPath)
-      : undefined;
     set({
       tree: next,
       queue,
       queueIndex,
-      activePaneId: focusPane?.id ?? nextPanes[0]?.id ?? "",
+      activePaneId: nextPanes[0]?.id ?? "",
     });
   },
 
-  applyPreset(p) {
+  relayout() {
     const paths = dfsPanes(get().tree).map((x) => x.tabs[0].path);
-    const count = dfsPanes(applyPreset(mkPane(""), p)).length;
-    const padded = Array.from({ length: count }, (_, i) => paths[i] ?? "");
-    const next = buildTree(p, padded);
+    const next = buildSmart(paths.length, isWide(), paths);
     set({ tree: next, activePaneId: dfsPanes(next)[0]?.id ?? "" });
+  },
+
+  applyTree(tree) {
+    set({ tree });
   },
 
   swap(a, b) {
@@ -133,16 +146,12 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
     const { tree } = get();
     const panes = dfsPanes(tree);
     if (panes.length <= 1) {
-      // 最后一格不删：清空内容（关闭语义由窗口 X/Esc 承担）
-      set({ tree: withPanePaths(tree, [""]), activePaneId: panes[0]?.id ?? "" });
+      // 最后一格关闭 = 关闭预览界面（不留空窗格；窗口级退出由格级关闭收敛）
+      void getCurrentWindow().close().catch(() => undefined);
       return;
     }
     const next = treeClose(tree, id);
     set({ tree: next, activePaneId: dfsPanes(next)[0]?.id ?? "" });
-  },
-
-  setSizes(id, sizes) {
-    set({ tree: treeSetSizes(get().tree, id, sizes) });
   },
 
   setActive(id) {
@@ -166,11 +175,6 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
       tree: withPanePaths(tree, dfsPanes(tree).map((p) => (p.id === paneId ? path : p.tabs[0].path))),
       queueIndex: { ...queueIndex, [path]: nextIdx },
     });
-  },
-
-  clearPane(id) {
-    const { tree } = get();
-    set({ tree: withPanePaths(tree, dfsPanes(tree).map((p) => (p.id === id ? "" : p.tabs[0].path))) });
   },
 }));
 
