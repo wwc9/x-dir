@@ -14,7 +14,7 @@ import {
   Copy,
   FolderOpen,
   ArrowLeftRight,
-  GripHorizontal,
+  Grip,
   PanelRight,
   SquareSplitHorizontal,
   RotateCw,
@@ -306,7 +306,7 @@ export function PvPane({ pane }: { pane: PaneNode }) {
         }}
       >
         <span className="np-pvpane-grip" data-tip={t("拖动交换位置")}>
-          <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />
+          <AppIcon icon={Grip} size={DENSITY.iconSm} />
         </span>
         {entry && spec ? (
           <>
@@ -512,7 +512,7 @@ export function PvPane({ pane }: { pane: PaneNode }) {
         />
       ) : (
         <div className="np-pvpane-empty">
-          <AppIcon icon={GripHorizontal} size={32} />
+          <AppIcon icon={Grip} size={DENSITY.iconLg} />
           <div>{t("空窗格")}</div>
           <div className="np-pvpane-empty-hint">{t("多选文件按空格即可填入")}</div>
         </div>

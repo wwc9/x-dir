@@ -42,7 +42,7 @@ import {
   Filter,
   Folder,
   FolderOpen,
-  GripHorizontal,
+  Grip,
   HardDrive,
   Trash2,
   LayoutGrid,
@@ -1317,7 +1317,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
       <div className="np-nav">
         {/* 窗格拖拽把手（2026-12-19 用户需求「固定到文件窗格顶栏的左上角，像
             预览窗格的拖动把手一样」）：恒驻顶栏左端首位（顶栏不横向滚动，天
-            然固定），GripHorizontal 常显 grab 光标——拖到目标窗格边带松手即
+            然固定），Grip（9 点九宫格，与品牌 logo 同构；2026-12-19 用户选型）常显 grab 光标——拖到目标窗格边带松手即
             移动/交换位置，内心松手交换；双击 = 临时放大/还原（同标签条空白
             处双击口径；标签条空白处拖拽入口保留） */}
         <span
@@ -1333,7 +1333,7 @@ export function Pane({ pane }: { pane: PaneNode }) {
             useUi.getState().toggleZoomPane(pane.id);
           }}
         >
-          <AppIcon icon={GripHorizontal} size={DENSITY.iconSm} />
+          <AppIcon icon={Grip} size={DENSITY.iconSm} />
         </span>
         {toolDefs.map(renderTool)}
         {/* 递归搜索浮层：挂导航栏层级（与补全下拉同款定位，不被下邻行遮挡），
