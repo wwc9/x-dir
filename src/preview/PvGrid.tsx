@@ -96,6 +96,7 @@ export function PvGrid({ node }: { node: LayoutNode }) {
   const segs = useMemo(() => (w > 0 && h > 0 ? mergedSegments(node, w, h, gutter) : []), [node, w, h, gutter]);
   const corners = useMemo(() => (w > 0 && h > 0 ? mergedCorners(node, w, h) : []), [node, w, h, gutter]);
   const swapFx = usePvGrid((s) => s.swapFx);
+  const appendFx = usePvGrid((s) => s.appendFx);
   // 临时放大态（2026-12-19）：放大格覆盖式铺满、其余格隐藏（React 保活），
   // 分割线/交点热区一并隐藏；渲染守卫兜陈旧 id（store 已在布局改写时清位）
   const zoomedId = usePvGrid((s) => s.zoomedPaneId);
@@ -311,10 +312,19 @@ export function PvGrid({ node }: { node: LayoutNode }) {
         paneIds.map((id, idx) => {
           const r = rects.get(id);
           if (!r) return null;
-          const swap = swapFx !== null && (swapFx.ids[0] === id || swapFx.ids[1] === id);
-          const fx = swap
-            ? `np-pvgrid-swapfx${swapFx.ids[1] === id ? " np-pvgrid-swapfx-target" : ""}`
-            : undefined;
+          // 动效类组合：交换（淡入+落点环）与追加新格（淡入+环）可叠加
+          const parts: string[] = [];
+          if (swapFx !== null && (swapFx.ids[0] === id || swapFx.ids[1] === id)) {
+            parts.push(
+              swapFx.ids[1] === id
+                ? "np-pvgrid-swapfx np-pvgrid-swapfx-target"
+                : "np-pvgrid-swapfx",
+            );
+          }
+          if (appendFx !== null && appendFx.ids.includes(id)) {
+            parts.push("np-pvgrid-appendfx");
+          }
+          const fx = parts.length ? parts.join(" ") : undefined;
           const style: CSSProperties = zoomActive
             ? id === zoomedId
               ? { left: 0, top: 0, width: w, height: h, zIndex: 60 }

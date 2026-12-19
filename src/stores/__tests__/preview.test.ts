@@ -121,7 +121,7 @@ describe("openRouted 路由（2026-12-18 多窗格预览界面：window 默认 /
     pvOpen.mockClear();
     emitPvFill.mockClear();
     (pvOpen as unknown as { mockResolvedValue: (v: string) => void }).mockResolvedValue("open");
-    usePreview.setState({ queue: [], index: 0, windowCount: 0 });
+    usePreview.setState({ queue: [], index: 0, windowCount: 0, lastFillQueue: null });
     useSettings.setState({ pvMode: "window", pvWindowGeom: null });
   });
 
@@ -148,6 +148,23 @@ describe("openRouted 路由（2026-12-18 多窗格预览界面：window 默认 /
     await new Promise((r) => setTimeout(r, 0));
     expect(emitPvFill).toHaveBeenCalledTimes(1);
     expect(emitPvFill.mock.calls[0][1]).toEqual([FILES[1].path]);
+  });
+
+  it("连续空格免重传（2026-12-19 方案 5）：同快照引用 fill 走 sameQueue 只传命中集，换列表回退全量", async () => {
+    (pvOpen as unknown as { mockResolvedValue: (v: string) => void }).mockResolvedValue("focused");
+    // 首次：lastFillQueue 空 → 全量
+    usePreview.getState().openRouted(FILES, 1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(emitPvFill.mock.calls[0][2]).toBe(false);
+    // 同一快照数组再按空格：引用相等 → sameQueue = true（免传全量队列）
+    usePreview.getState().openRouted(FILES, 2);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(emitPvFill.mock.calls[1][2]).toBe(true);
+    // 换列表（新数组引用）：回退全量
+    const OTHER = [fe("x.txt")];
+    usePreview.getState().openRouted(OTHER, 0);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(emitPvFill.mock.calls[2][2]).toBe(false);
   });
 
   it("setWindowCount 去重落库（同值不触发 set）", () => {

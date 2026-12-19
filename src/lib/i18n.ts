@@ -1176,6 +1176,8 @@ export const EN: Record<string, string> = {
     "Follow main-window selection: on (click to turn off; the single-pane preview switches content as the selection changes)",
   "跟随主窗选中：关（点击开启；单窗格时主窗选中变化自动换内容）":
     "Follow main-window selection: off (click to turn on; the single-pane preview switches content as the selection changes)",
+  "预览格已满 {max} 个，{n} 个文件未上屏（↑↓ 在窗格内可循环查看）":
+    "Preview is full at {max} panes; {n} file(s) not shown (cycle with ↑↓ inside a pane)",
   "移动选择（配合 Shift 为范围选）": "Move selection (hold Shift for range select)",
   "翻页移动选择（配合 Shift 为范围选）": "Move selection by page (hold Shift for range select)",
   "跳到首项 / 末项（配合 Shift 为范围选）": "Jump to first / last item (hold Shift for range select)",

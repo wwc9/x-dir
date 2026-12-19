@@ -26,6 +26,10 @@ interface PreviewStore {
   /** 存活独立预览窗数（"pv-changed" 事件维护，Rust 注册表口径）：主窗 Esc
    *  分支同步判定用——>0 时 Esc 逐关最新窗，=0 时 Esc 落回原阶梯 */
   windowCount: number;
+  /** 连续空格免重传（2026-12-19 方案 5）：上次 fill 的队列数组引用——列表
+   *  快照 entries 是闭包内稳定引用，同引用 = 预览窗队列已是同内容，fill 免
+   *  传全量只传命中集；列表刷新（引用变）自动回退全量 */
+  lastFillQueue: FileEntry[] | null;
   /** 预览是否打开（queue 非空即视为打开） */
   openPreview(queue: FileEntry[], index: number): void;
   /** 唤起统一路由（Space 与功能区「预览」共用，三档 settings.pvMode）：
@@ -73,6 +77,7 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
   index: 0,
   searchOpen: false,
   windowCount: 0,
+  lastFillQueue: null,
 
   openPreview(queue, index) {
     if (!queue.length) return;
@@ -130,6 +135,11 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
         .getState()
         .toast(t("已选中 {n} 个，最多同时预览 {max} 个", { n: selectedPaths.filter((p) => selSet.has(p)).length, max: PV_MAX_PANES }));
     }
+    // 连续空格免重传（2026-12-19 方案 5）：快照 entries 引用与上次一致 =
+    // 预览窗队列已是同内容，fill 免传全量只传命中集；列表刷新（引用变）自
+    // 动回退全量。建窗路径不受影响（载荷走 pv_take_init 传全量）
+    const sameQueue = get().lastFillQueue === queue;
+    set({ lastFillQueue: queue });
     void (async () => {
       const status = await api
         .pvOpen({ queue, selected: hits })
@@ -137,7 +147,7 @@ export const usePreview = create<PreviewStore>()((set, get) => ({
           useUi.getState().toast(String(err), "error");
           return null;
         });
-      if (status === "focused") await emitPvFill(queue, hits);
+      if (status === "focused") await emitPvFill(queue, hits, sameQueue);
     })();
   },
 

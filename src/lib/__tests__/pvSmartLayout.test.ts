@@ -12,8 +12,10 @@ import {
   dfsPanes,
   dividerSegments,
   equalizeMerged,
+  inheritPaneIds,
   mergedSegRange,
   mkPane,
+  mkSplit,
   mergedCorners,
   mergedSegments,
   nodeRects,
@@ -267,5 +269,41 @@ describe("squeezeVictims / mergedSegRange（拖到极限挤压消失，2026-12-1
     expect(dfsPanes(next).length).toBe(6);
     const rects = [...paneRects(next, 1200, 900).values()];
     expect(Math.round(rects.reduce((a, r) => a + r.w * r.h, 0))).toBe(1200 * 900);
+  });
+});
+
+describe("inheritPaneIds（追加填充 id 继承，2026-12-19 连续空格方案 2）", () => {
+  it("按路径继承旧格 id：React key 不变 → 已显示格不重挂；新格保留新 id", () => {
+    // 旧 [a.txt | b.txt] → 新三格（+c.txt）：a/b 路径继承旧 id，新路径用新 id
+    const old = mkSplit("horizontal", [mkPane("C:\\a.txt"), mkPane("C:\\b.txt")]);
+    const [oldA, oldB] = dfsPanes(old).map((p) => p.id);
+    const oldIdsByPath = new Map(dfsPanes(old).map((p) => [p.tabs[0].path, p.id]));
+    const next = inheritPaneIds(
+      mkSplit("horizontal", [mkPane("C:\\a.txt"), mkPane("C:\\b.txt"), mkPane("C:\\c.txt")]),
+      oldIdsByPath,
+    );
+    const panes = dfsPanes(next);
+    expect(panes.map((p) => p.id)).toContain(oldA);
+    expect(panes.map((p) => p.id)).toContain(oldB);
+    const newOnes = panes.filter((p) => p.id !== oldA && p.id !== oldB);
+    expect(newOnes.length).toBe(1);
+    // id 全局唯一
+    expect(new Set(panes.map((p) => p.id)).size).toBe(3);
+  });
+
+  it("旧树同路径多格退化场景：继承 id 只落第一处，后者保留新 id（不撞车）", () => {
+    // 旧树两个格同路径（cycle 可构造的退化态）
+    const samePath = "C:\same.txt";
+    const old = mkSplit("horizontal", [
+      { ...mkPane(samePath) },
+      { ...mkPane(samePath) },
+    ]);
+    const ids = dfsPanes(old).map((p) => p.id);
+    const idsByPath = new Map([[samePath, ids[0]]]);
+    const next = inheritPaneIds(mkSplit("horizontal", [{ ...mkPane(samePath) }, { ...mkPane(samePath) }]), idsByPath);
+    const nextIds = dfsPanes(next).map((p) => p.id);
+    expect(nextIds[0]).toBe(ids[0]);
+    expect(nextIds[1]).not.toBe(ids[0]);
+    expect(new Set(nextIds).size).toBe(2);
   });
 });

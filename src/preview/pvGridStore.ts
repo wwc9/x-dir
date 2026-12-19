@@ -12,12 +12,15 @@ import type { FileEntry } from "../lib/ipc";
 import {
   closePane as treeClose,
   dfsPanes,
+  inheritPaneIds,
   mkPane,
   mkTab,
   smartTree,
   swapPanes as treeSwap,
   type LayoutNode,
 } from "../lib/layoutTree";
+import { t } from "../lib/i18n";
+import { emitPvAction } from "../lib/pvBus";
 
 /** 按智能排列从零建树并逐格填路径（DFS 序）。窗格不用 mkPane 的默认此电脑
  *  兜底口径——填充目标恒为命中文件集；树节点沿用 PaneNode（单标签）形状以
@@ -125,6 +128,10 @@ interface PvGridState {
   /** 交换动效（2026-12-19 用户需求「拖拽换位置统一动效」）：刚完成交换的
    *  两格 id + 截止时刻，PvGrid 据此给单元格挂 np-pvgrid-swapfx 弹入动画 */
   swapFx: { ids: [string, string]; until: number } | null;
+  /** 追加新格入场动效（2026-12-19 连续空格工作流方案 4）：本次 append 新增
+   *  格 id + 截止时刻，挂 np-pvgrid-appendfx 淡入 + accent 描边脉冲，800ms
+   *  自清——连续空格时一眼看到刚加的是哪格 */
+  appendFx: { ids: string[]; until: number } | null;
   /** 填充：selected = 命中集（队列序，上限 9 由调用方截断）。格数恒等于命
    *  中数（1-9 任意组合，不留空窗格）；baseTree = 持久化形状，**仅当其格数
    *  与命中数一致**才采用（保留用户拖拽比例），否则按命中数智能排列；再次
@@ -132,7 +139,14 @@ interface PvGridState {
   init(queue: FileEntry[], selected: string[], baseTree?: LayoutNode | null): void;
   /** 智能重排：按当前窗格数重新 canonical 排列（保留内容与激活格） */
   relayout(): void;
-  /** 追加填充（置顶时按空格继续增加窗格，2026-12-19） */
+  /** 追加填充（置顶时按空格继续增加窗格，2026-12-19；同日三增强）：
+   *  ①「空格开 ↔ 再按关」（方案 3）：命中文件**全部已在预览中** = 关闭这些
+   *  格（树折叠邻居吞并、全关 = 关闭预览界面，Quick Look toggle 闭环）；
+   *  ②id 继承（方案 2）：格数不变 = 形状原样只换路径，格数增加 = smartTree
+   *  重排后按路径继承旧格 id（inheritPaneIds）——已显示格 React key 不变不
+   *  重挂，图片/PDF 不重解码；③新格入场动效（方案 4）+ 格满提示（方案 6b：
+   *  超额文件入候补队列 toast 告知，↑↓ 可循环到）。队列 = 新快照 + 旧窗格
+   *  仍在显示但不在新快照中的条目（跨目录追加的循环语义保持） */
   append(queue: FileEntry[], selected: string[]): void;
   /** 拖拽写入（applyEdgeDrag/applyCornerDrag 的不可变结果整树替换） */
   applyTree(tree: LayoutNode): void;
@@ -170,6 +184,7 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
   paneDragFrom: null,
   paneDragOver: null,
   swapFx: null,
+  appendFx: null,
 
   init(queue, selected, baseTree) {
     const hits = selected.filter(Boolean);
@@ -283,14 +298,34 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
    *  列 = 新快照 + 旧窗格仍在显示但不在新快照中的条目（跨目录追加的循环语
    *  义保持） */
   append(queue, selected) {
-    const { tree } = get();
+    const { tree, zoomedPaneId } = get();
     const shown = dfsPanes(tree).map((p) => p.tabs[0].path).filter(Boolean);
     const hits = selected.filter(Boolean).slice(0, 9);
     const fresh = hits.filter((p) => !shown.includes(p));
+
+    // 「空格开 ↔ 再按关」（方案 3）：置顶追加路径下命中文件全部已在预览中
+    // = 关闭这些格（退场折叠、邻居吞并；全关 = 关闭预览界面，Quick Look
+    // toggle 闭环）
+    if (!fresh.length && shown.length) {
+      const ids = dfsPanes(tree)
+        .filter((p) => hits.includes(p.tabs[0].path))
+        .map((p) => p.id);
+      if (ids.length) closePaneWithExitFx(ids);
+      return;
+    }
+
     const slots = Math.max(0, 9 - shown.length);
     const toAdd = fresh.slice(0, slots);
     const paths = [...shown, ...toAdd];
-    const next = buildSmart(paths.length, isWide(), paths);
+    // id 继承（方案 2）：格数不变 = 形状原样只换路径；格数增加 = smartTree
+    // 重排后按路径继承旧格 id——已显示格 React key 不变不重挂（图片/PDF 不
+    // 重解码、滚动位不丢）
+    const idsByPath = new Map(dfsPanes(tree).map((p) => [p.tabs[0].path, p.id]));
+    const next =
+      paths.length === shown.length
+        ? withPanePaths(tree, paths)
+        : inheritPaneIds(buildSmart(paths.length, isWide(), paths), idsByPath);
+
     const merged: FileEntry[] = [...queue];
     const seen = new Set(merged.map((f) => f.path));
     for (const p of shown) {
@@ -303,13 +338,47 @@ export const usePvGrid = create<PvGridState>()((set, get) => ({
     merged.forEach((f, i) => {
       if (!(f.path in queueIndex)) queueIndex[f.path] = i;
     });
+
+    // 新格入场动效（方案 4）：不在继承集里的格 = 本次真正新增的
+    const oldIds = new Set(idsByPath.values());
+    const freshIds = dfsPanes(next)
+      .map((p) => p.id)
+      .filter((id) => !oldIds.has(id));
+
+    // 格满提示（方案 6b）：超额文件入候补队列（窗格内 ↑↓ 可循环到），经
+    // pvBus 借主窗灵动岛播报
+    const dropped = fresh.length - toAdd.length;
+    if (dropped > 0) {
+      emitPvAction({
+        type: "notify",
+        text: t("预览格已满 {max} 个，{n} 个文件未上屏（↑↓ 在窗格内可循环查看）", {
+          max: 9,
+          n: dropped,
+        }),
+      });
+    }
+
+    const prevActive = get().activePaneId;
+    const nextPanes = dfsPanes(next);
     set({
       tree: next,
       queue: merged,
       queueIndex,
-      activePaneId: dfsPanes(next)[0]?.id ?? "",
-      zoomedPaneId: null,
+      // 激活格跨追加保持（连续空格时选中焦点不跳回第一格）
+      activePaneId: nextPanes.some((p) => p.id === prevActive)
+        ? prevActive
+        : nextPanes[0]?.id ?? "",
+      zoomedPaneId: zoomedPaneId !== null && nextPanes.some((p) => p.id === zoomedPaneId) ? zoomedPaneId : null,
+      ...(freshIds.length
+        ? { appendFx: { ids: freshIds, until: Date.now() + 800 } }
+        : {}),
     });
+    if (freshIds.length) {
+      window.setTimeout(() => {
+        const fx = get().appendFx;
+        if (fx && fx.until <= Date.now()) set({ appendFx: null });
+      }, 840);
+    }
   },
 
   setPaneDrag(from, over = null) {

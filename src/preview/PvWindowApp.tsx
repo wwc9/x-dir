@@ -104,11 +104,17 @@ export function PvWindowApp() {
       void raf1;
     })();
     // 已开窗补填：置顶 = 追加窗格（2026-12-19 用户需求「置顶时选择其他文件
-    // 按空格继续增加预览窗格」）；未置顶 = 替换当前内容（Quick Look 原语义）
-    const unFill = listen<{ queue: FileEntry[]; selected: string[] }>("pv-fill", ({ payload }) => {
-      if (aotRef.current) usePvGrid.getState().append(payload.queue, payload.selected);
-      else usePvGrid.getState().init(payload.queue, payload.selected, null);
-    });
+    // 按空格继续增加预览窗格」）；未置顶 = 替换当前内容（Quick Look 原语义）。
+    // sameQueue = 主窗列表快照未变（方案 5 免重传）：队列沿用已有，只换命中
+    // 集——队列字段缺省（[]）不可直接用
+    const unFill = listen<{ queue?: FileEntry[]; selected: string[]; sameQueue?: boolean }>(
+      "pv-fill",
+      ({ payload }) => {
+        const q = payload.sameQueue ? usePvGrid.getState().queue : payload.queue ?? [];
+        if (aotRef.current) usePvGrid.getState().append(q, payload.selected);
+        else usePvGrid.getState().init(q, payload.selected, null);
+      },
+    );
     // 主窗胶囊菜单「智能排列」（"pv-relayout" 定点事件）
     const unRelayout = listen("pv-relayout", () => {
       usePvGrid.getState().relayout();

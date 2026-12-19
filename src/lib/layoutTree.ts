@@ -237,6 +237,32 @@ export function closePane(tree: LayoutNode, paneId: string): LayoutNode {
   return { ...tree, children };
 }
 
+/// 追加填充的格 id 继承（纯函数，配 vitest，2026-12-19 连续空格工作流方案
+/// 2）：按首标签路径把旧树格 id 继承给新树同路径格——React key 不变，已显
+/// 示格不重挂（图片/PDF 不重解码、滚动位不丢）；新路径格保留新 id，继承 id
+/// 已被占用（旧树同路径出现在多格等退化场景）时保留新 id，唯一性由两侧各
+/// 自唯一 + 占用集回退共同保证
+export function inheritPaneIds(
+  tree: LayoutNode,
+  idsByPath: ReadonlyMap<string, string>,
+): LayoutNode {
+  const used = new Set<string>();
+  const walk = (n: LayoutNode): LayoutNode => {
+    if (n.type === "pane") {
+      const path = n.tabs[0]?.path;
+      const inherited = path ? idsByPath.get(path) : undefined;
+      if (inherited && !used.has(inherited)) {
+        used.add(inherited);
+        return { ...n, id: inherited };
+      }
+      used.add(n.id);
+      return n;
+    }
+    return { ...n, children: n.children.map(walk) };
+  };
+  return walk(tree);
+}
+
 /// 跨窗格移动标签（V2 标签拖动）：源窗格剩唯一标签时不移动（等价于关窗格，
 /// 应走 closePane）；移动后目标窗格激活该标签，源窗格激活索引钳制。
 export function moveTab(

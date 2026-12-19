@@ -6849,6 +6849,14 @@ body.np-pvw-body {
     np-swap-content 0.32s ease,
     np-swap-ring 0.6s ease;
 }
+/* 追加新格入场（2026-12-19 连续空格工作流方案 4）：淡入浮现 + accent 描边
+   脉冲一圈，键帧与统一动效语言同源（np-pane-enter/np-swap-ring）；800ms 后
+   store.appendFx 自清复位类名，下次追加重放 */
+.np-pvgrid-appendfx .np-pvpane {
+  animation:
+    np-pane-enter 0.26s ease,
+    np-swap-ring 0.6s ease;
+}
 /* 拖到极限挤压消失（2026-12-19 用户需求「挤压消失的逻辑也要和文件窗格一致
    」）：臂展态 = 分割线/交点 accent 常亮（hover 淡染之上的强一档）+ 被挤压
    格淡化预告退场（.np-victim-arm 主窗通用类直接复用）；提交移除 = np-pane-
@@ -6865,12 +6873,14 @@ body.np-pvw-body {
 }
 html.nofx-anim .np-pvgrid-swapfx .np-pvpane,
 html.nofx-anim .np-pvgrid-swapfx-target .np-pvpane,
+html.nofx-anim .np-pvgrid-appendfx .np-pvpane,
 html.nofx-anim .np-pvpane.np-pane-exit {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .np-pvgrid-swapfx .np-pvpane,
   .np-pvgrid-swapfx-target .np-pvpane,
+  .np-pvgrid-appendfx .np-pvpane,
   .np-pvpane.np-pane-exit {
     animation: none;
   }

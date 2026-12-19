@@ -211,8 +211,10 @@ fn open_gate() -> &'static Mutex<()> {
 /// 建窗返回 "open"（载荷经 pv_take_init 投递，无需补发）
 fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     let _gate = open_gate().lock().map_err(|e| e.to_string())?;
-    if let Some(w) = app.get_webview_window(PV_LABEL) {
-        let _ = w.set_focus();
+    if app.get_webview_window(PV_LABEL).is_some() {
+        // 不抢焦点（2026-12-19 连续空格工作流优化，用户选定方案 1）：预览窗
+        // 置顶可见但键盘留在主窗——↑↓ 继续逛列表、Space 连续追加不断线；预
+        // 览窗内键盘（查找/重命名/队列循环）由用户点击预览窗自然获得
         return Ok("focused".into());
     }
 
@@ -316,7 +318,9 @@ pub fn pv_take_init(window: tauri::WebviewWindow) -> Option<PvInitPayload> {
         })
 }
 
-/// 前端首帧就绪回执：按建窗时预置的落位（物理坐标）原子移上屏 + 焦点
+/// 前端首帧就绪回执：按建窗时预置的落位（物理坐标）原子移上屏。不抢焦点
+/// （2026-12-19 连续空格工作流方案 1）：建窗上屏后键盘留在主窗，置顶窗可见
+/// 即可；预览窗内键盘由用户点击自然获得
 #[tauri::command]
 pub fn pv_ready(window: tauri::WebviewWindow) {
     let place = registry()
@@ -326,7 +330,6 @@ pub fn pv_ready(window: tauri::WebviewWindow) {
     if let Some((x, y)) = place {
         let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
     }
-    let _ = window.set_focus();
 }
 
 /// 主窗 Esc 一铳关全（2026-12-18 用户定案）：关预览界面整窗（窗格与文件

@@ -16,6 +16,7 @@ import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 import { anyPvDockOpen, usePreview } from "../stores/preview";
 import { useSettings } from "../stores/settings";
+import { useUi } from "../stores/ui";
 
 export type PvAction =
   /** 打开所在文件夹：主窗置前 + 活动窗格导航定位 */
@@ -30,16 +31,29 @@ export type PvAction =
   /** 选中同步（打开/↑↓ 导航时跟随，与浮层同语义） */
   | { type: "select"; paths: string[]; anchor: string | null }
   /** 固定到窗格右侧：主窗活动窗格开停靠栏并置选（预览窗随后自行关闭） */
-  | { type: "pinPane"; entry: FileEntry };
+  | { type: "pinPane"; entry: FileEntry }
+  /** 主窗播报（2026-12-19 预览窗格满提示等）：预览窗无灵动岛，借主窗 toast
+   *  通道——文本由预览窗侧 t() 生成 */
+  | { type: "notify"; text: string };
 
 export function emitPvAction(action: PvAction): void {
   void emit("pv-action", action).catch(() => undefined);
 }
 
 /** 主窗 → 预览界面窗补填（已开窗场景；首开载荷走 pv_take_init 不经此）。
- *  emitTo 定点 pv-main（barTip.ts 跨窗定点先例） */
-export async function emitPvFill(queue: FileEntry[], selected: string[]): Promise<void> {
-  await emitTo("pv-main", "pv-fill", { queue, selected }).catch(() => undefined);
+ *  sameQueue = 主窗列表快照引用未变（2026-12-19 方案 5 连续空格免重传）：
+ *  队列免传（预览窗沿用已有），只传命中集。emitTo 定点 pv-main（barTip.ts
+ *  跨窗定点先例） */
+export async function emitPvFill(
+  queue: FileEntry[],
+  selected: string[],
+  sameQueue = false,
+): Promise<void> {
+  await emitTo("pv-main", "pv-fill", {
+    queue: sameQueue ? [] : queue,
+    selected,
+    sameQueue,
+  }).catch(() => undefined);
 }
 
 /** 主窗 → 预览界面窗跟随选中（2026-12-19 跟随模式）：预览窗侧仅单窗格生效 */
@@ -100,6 +114,9 @@ export async function installPvActionHandler(): Promise<() => void> {
         break;
       case "cutFile":
         useClipboard.getState().set("cut", payload.paths);
+        break;
+      case "notify":
+        useUi.getState().toast(payload.text);
         break;
       case "select": {
         const pane = useLayout.getState().activePane();
