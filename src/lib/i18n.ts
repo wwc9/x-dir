@@ -863,6 +863,7 @@ export const EN: Record<string, string> = {
   "打开开关建立索引：毫秒级出结果并实时同步文件变更（开启时弹一次 UAC 授权）。": "Turn on to build the index: results in milliseconds with live updates (one UAC prompt on enable).",
   "打开所在位置": "Show in folder",
   "打开所在文件夹": "Open containing folder",
+  "定位到文件所在文件夹": "Reveal in containing folder",
   "打开所在文件夹并定位": "Open containing folder and reveal",
   "打开文件夹": "Open folder",
   "拖入左侧菜单即可添加分割线": "Drop onto the left menu to add a separator",

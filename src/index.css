@@ -6946,8 +6946,9 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 }
 
 /* ── 预览窗格（PvPane）：容器查询锚点——窗格可随布局分格缩到很窄，顶栏
-   按钮分档收纳（≤519px 收次级钮，≤339px 再收上一/下一；恒留关闭窗格 +
-   置顶/关闭在界面顶栏兜底），文件名保底 64px 不再整段消失 ── */
+   按钮分档收纳（≤519px 收次级钮，≤339px 再收上一/下一；恒留定位 + 关闭两
+   钮〔2026-12-19 用户定案「每个窗格顶栏至少两个按钮：定位 + 关闭」——定位
+   钮已移出收纳档〕），文件名保底 64px 不再整段消失 ── */
 .np-pvpane {
   container-type: inline-size;
   position: relative;
@@ -7014,7 +7015,8 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   color: var(--np-accent);
 }
 /* 窗格收纳分档（容器查询，锚点 .np-pvpane）：≤519px 收次级钮（旋转/换行/
-   查找条/复制路径/复制文件/删除/打开/定位/固定到窗格，标 np-pvw-sec），
+   查找条/复制路径/复制文件/删除/打开/固定到窗格，标 np-pvw-sec——定位钮
+   2026-12-19 用户定案「顶栏至少两钮：定位 + 关闭」移出收纳档恒显），
    ≤339px 再收 上一/下一（np-pvw-prev/next） */
 @container (max-width: 519px) {
   .np-pvpane-head .np-pvw-sec {

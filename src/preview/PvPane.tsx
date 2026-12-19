@@ -440,9 +440,8 @@ export function PvPane({ pane }: { pane: PaneNode }) {
             <Button
               minimal
               size="small"
-              className="np-pvw-sec"
               icon={ic(FolderOpen)}
-              data-tip={t("打开所在文件夹")}
+              data-tip={t("定位到文件所在文件夹")}
               onClick={() => emitPvAction({ type: "reveal", entry })}
             />
             <Button
