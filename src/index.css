@@ -698,71 +698,70 @@ html.glasswin[data-glassbg="custom"].bp6-dark > body {
     rgba(36 41 55 / calc(var(--np-glass-pop-alpha, 0.5) * 0.92))
   );
 }
-/* ═══ 暮霞 afterglow（2026-12-19 用户需求「再绘制一套类似极光的这种主题」）：
-   Big Sur 同语言暖调晚霞渐变，与极光冷暖互补——radial 层位/尺寸/alpha 与
-   极光逐层对位镜像，仅换色相家族（浅：杏金光带/晚橙/玫瑰/暮紫 + 暖米→
-   暖粉→雾藤底；深：琥珀晕/深可可/赭红余烬/暮紫 + 深可可→酒红→暗紫底）。
-   随案配置（features.md §12.9 条款）：深色卡片同 hue 霜面（暖可可）、深色
-   文字提亮两档（暖调白，同极光/custom 先例）、弹窗染色浅（暖白→暖杏→暮粉）
-   / 深（深可可→酒红→暗紫）双套。绘制稿 design/glassbg-proposal-afterglow.html。
-   双锚点陷阱同前（浅/深块均含 > body 直声明）；变量声明式不直铺 background，
-   盖板消费 var(--np-bg) 自动跟随（winedgePair 成对口径不变）；
-   每主题推荐参数档见 lib/glassTune.ts（切图案自动应用，12/45/22/55） ═══ */
-html.glasswin[data-glassbg="afterglow"],
-html.glasswin[data-glassbg="afterglow"] > body {
-  /* 画布（暮霞浅色：杏金光带 / 晚橙 / 玫瑰 / 暮紫） */
+/* ═══ 鼠尾草 sage（2026-12-19 用户需求「再绘制一套类似极光的这种主题」：
+   暮霞 afterglow 同日实测「和极光太接近」否决，比选 v5 静奢系改回灌鼠尾草
+   ——muji 系静奢：鼠尾草绿·暖沙·骨白，低饱和水彩晕染与极光的鲜艳多彩
+   多径向构图彻底异质（绿色系与极光蓝紫粉带色相差最大）。取 v5 #p3 原值
+   （design/glassbg-proposals-v5.html），弹窗染色按 pop-alpha calc 同系数
+   结构（1.05/0.9/0.8）转换。随案配置（features.md §12.9 条款）：深色卡片
+   同 hue 鼠尾草灰绿霜面、深色文字提亮两档（暖绿调白）、弹窗染色浅（白→
+   骨绿→暖米）/ 深（深绿灰→灰绿→橄榄暗底）双套。每主题推荐参数档见
+   lib/glassTune.ts（切图案自动应用，12/45/20/50）。
+   双锚点陷阱同前（浅/深块均含 > body 直声明）；变量声明式不直铺
+   background，盖板消费 var(--np-bg) 自动跟随（winedgePair 成对口径不变） ═══ */
+html.glasswin[data-glassbg="sage"],
+html.glasswin[data-glassbg="sage"] > body {
+  /* 画布（鼠尾草浅色：暖沙光斑 / 鼠尾草绿 / 骨绿沉底） */
   --np-bg: radial-gradient(
-      75% 50% at 60% 16%,
-      rgba(255, 214, 165, 0.9),
+      60% 50% at 78% 16%,
+      rgba(220, 205, 175, 0.5),
       transparent 58%
     ),
-    radial-gradient(110% 80% at 88% 2%, rgba(255, 138, 101, 0.45), transparent 62%),
-    radial-gradient(100% 80% at 52% 42%, rgba(255, 176, 167, 0.42), transparent 60%),
-    radial-gradient(130% 100% at 8% 96%, rgba(167, 118, 214, 0.4), transparent 64%),
-    linear-gradient(160deg, #faf3ed, #f7ebe9 50%, #efe9f4);
-  /* 霜面暖白（同极光 alpha 参数化：--np-glass-alpha 可调，默认 0.4） */
-  --np-surface: rgba(255, 253, 250, var(--np-glass-alpha, 0.4));
+    radial-gradient(62% 50% at 12% 32%, rgba(150, 170, 140, 0.45), transparent 58%),
+    radial-gradient(88% 55% at 48% 106%, rgba(180, 190, 165, 0.35), transparent 60%),
+    linear-gradient(155deg, #f0f2ec, #eef0e9 45%, #f1f1ec);
+  /* 霜面暖骨白（同极光 alpha 参数化：--np-glass-alpha 可调，默认 0.4） */
+  --np-surface: rgba(252, 253, 250, var(--np-glass-alpha, 0.4));
   /* 玻璃子面（同极光口径：半透白，子面无文字穿透风险） */
   --np-surface-2: rgba(255, 255, 255, 0.45);
   /* 强霜面（alpha 随弹层浓度参数，默认 0.5 同极光） */
-  --np-surface-glass-strong: rgba(255, 253, 250, var(--np-glass-pop-alpha, 0.5));
-  /* 弹窗染色暮霞玻璃：暖白顶 / 暖杏中 / 暮粉底，各档 alpha 按
-     弹层浓度参数比例缩放（系数结构同极光 1.03/0.87/0.8） */
-  --np-dialog-glass: linear-gradient(
-    165deg,
-    rgba(255 253 250 / calc(var(--np-glass-pop-alpha, 0.5) * 1.03)),
-    rgba(255 240 232 / calc(var(--np-glass-pop-alpha, 0.5) * 0.87)) 45%,
-    rgba(255 231 240 / calc(var(--np-glass-pop-alpha, 0.5) * 0.8))
-  );
-}
-html.glasswin[data-glassbg="afterglow"].bp6-dark,
-html.glasswin[data-glassbg="afterglow"].bp6-dark > body {
-  /* 画布（暮霞深色：琥珀晕 / 深可可 / 赭红余烬 / 暮紫） */
-  --np-bg: radial-gradient(
-      90% 70% at 78% 30%,
-      rgba(255, 158, 100, 0.4),
-      transparent 62%
-    ),
-    radial-gradient(100% 80% at 90% 8%, rgba(64, 34, 30, 0.9), transparent 65%),
-    radial-gradient(110% 85% at 62% 55%, rgba(178, 84, 74, 0.42), transparent 62%),
-    radial-gradient(130% 100% at 6% 92%, rgba(122, 68, 180, 0.42), transparent 64%),
-    linear-gradient(160deg, #2e2028, #33202a 45%, #2a1834);
-  /* 深色卡片霜面随图案染色（同 hue 条款）：暮霞画布琥珀/暮紫 → 卡片暖
-     可可，与弹窗染色同语言（对照极光冷紫灰 40,38,66）；alpha 可调同浅色 */
-  --np-surface: rgba(58, 40, 46, var(--np-glass-alpha, 0.4));
-  --np-surface-2: rgba(255, 255, 255, 0.07);
-  --np-surface-glass-strong: rgba(44, 30, 36, var(--np-glass-pop-alpha, 0.5));
-  /* 文字提亮（同极光/custom 深色块先例，暖调白随画布色温）：
-     双锚点陷阱同前，本块含 > body 直声明 */
-  --np-fg: #f7f2f4;
-  --np-muted: #c8bcc2;
-  /* 弹窗染色暮霞玻璃深色映射：深可可顶 / 酒红中 / 暗紫底，各档 alpha 按
+  --np-surface-glass-strong: rgba(252, 253, 250, var(--np-glass-pop-alpha, 0.5));
+  /* 弹窗染色鼠尾草玻璃：白顶 / 骨绿中 / 暖米底，各档 alpha 按
      弹层浓度参数比例缩放（系数结构同极光 1.05/0.9/0.8） */
   --np-dialog-glass: linear-gradient(
     165deg,
-    rgba(46 30 36 / calc(var(--np-glass-pop-alpha, 0.5) * 1.05)),
-    rgba(64 32 44 / calc(var(--np-glass-pop-alpha, 0.5) * 0.9)) 45%,
-    rgba(50 28 60 / calc(var(--np-glass-pop-alpha, 0.5) * 0.8))
+    rgba(255 255 255 / calc(var(--np-glass-pop-alpha, 0.5) * 1.05)),
+    rgba(242 244 236 / calc(var(--np-glass-pop-alpha, 0.5) * 0.9)) 45%,
+    rgba(246 242 232 / calc(var(--np-glass-pop-alpha, 0.5) * 0.8))
+  );
+}
+html.glasswin[data-glassbg="sage"].bp6-dark,
+html.glasswin[data-glassbg="sage"].bp6-dark > body {
+  /* 画布（鼠尾草深色：暖沙余晕 / 鼠尾草深绿 / 灰绿沉底） */
+  --np-bg: radial-gradient(
+      55% 45% at 80% 14%,
+      rgba(190, 175, 140, 0.22),
+      transparent 58%
+    ),
+    radial-gradient(60% 48% at 12% 34%, rgba(120, 145, 115, 0.35), transparent 58%),
+    radial-gradient(80% 50% at 50% 106%, rgba(140, 155, 125, 0.25), transparent 60%),
+    linear-gradient(160deg, #232823, #252a24 45%, #222420);
+  /* 深色卡片霜面随图案染色（同 hue 条款）：鼠尾草画布灰绿 → 卡片灰绿，
+     与弹窗染色同语言（对照极光冷紫灰 40,38,66）；alpha 可调同浅色 */
+  --np-surface: rgba(42, 50, 42, var(--np-glass-alpha, 0.4));
+  --np-surface-2: rgba(255, 255, 255, 0.07);
+  --np-surface-glass-strong: rgba(36, 42, 36, var(--np-glass-pop-alpha, 0.5));
+  /* 文字提亮（同极光/custom 深色块先例，暖绿调白随画布色温）：
+     双锚点陷阱同前，本块含 > body 直声明 */
+  --np-fg: #f2f5ef;
+  --np-muted: #bcc4b8;
+  /* 弹窗染色鼠尾草玻璃深色映射：深绿灰顶 / 灰绿中 / 橄榄暗底，各档
+     alpha 按弹层浓度参数比例缩放（系数结构同极光 1.05/0.9/0.8） */
+  --np-dialog-glass: linear-gradient(
+    165deg,
+    rgba(36 42 36 / calc(var(--np-glass-pop-alpha, 0.5) * 1.05)),
+    rgba(42 50 42 / calc(var(--np-glass-pop-alpha, 0.5) * 0.9)) 45%,
+    rgba(40 40 34 / calc(var(--np-glass-pop-alpha, 0.5) * 0.8))
   );
 }
 

@@ -7,11 +7,11 @@ import { DEFAULT_SETTINGS } from "../ipc";
 import { GLASS_TUNE_PRESETS, GLASS_TUNE_RANGE, resolveTune } from "../glassTune";
 
 describe("glassTune 每主题玻璃参数", () => {
-  it("推荐档名单覆盖全部 GlassBg（极光/暮霞/自定义图片）", () => {
+  it("推荐档名单覆盖全部 GlassBg（极光/鼠尾草/自定义图片）", () => {
     expect(Object.keys(GLASS_TUNE_PRESETS).sort()).toEqual([
-      "afterglow",
       "aurora",
       "custom",
+      "sage",
     ]);
   });
 
@@ -24,6 +24,13 @@ describe("glassTune 每主题玻璃参数", () => {
     });
     // custom 沿全局历史默认（= aurora 档，壁纸噪点由用户自调模糊强度）
     expect(GLASS_TUNE_PRESETS.custom).toEqual(GLASS_TUNE_PRESETS.aurora);
+    // sage 鼠尾草低饱和柔对比：模糊/霜面各实半档（2026-12-19 定案）
+    expect(GLASS_TUNE_PRESETS.sage).toEqual({
+      blur: 12,
+      frost: 45,
+      popBlur: 20,
+      popFrost: 50,
+    });
   });
 
   it("全部推荐档落在合法域内（滑杆 min/max 同域）", () => {

@@ -513,10 +513,12 @@ export interface RenameScheme {
 }
 
 /** 玻璃背景图案 = 玻璃主题名单（2026-11-18 收敛为极光基座+自定义图片；
- *  2026-12-19 用户需求「再绘制一套类似极光的这种主题」回灌暖调暮霞
- *  afterglow——浅/深双套画布+弹窗染色见 index.css glassbg 段与
- *  design/glassbg-proposal-afterglow.html；旧档值经 GLASS_BG_KEYS 守卫回落极光） */
-export type GlassBg = "aurora" | "afterglow" | "custom";
+ *  2026-12-19 用户需求「再绘制一套类似极光的这种主题」先回灌暖调暮霞
+ *  afterglow，同日用户实测「和极光太接近」否决，改回灌 v5 静奢系
+ *  「鼠尾草 sage」（绿色系水彩晕染，与极光蓝紫粉色相差最大，预览
+ *  design/glassbg-proposals-v5.html #p3）；旧档值（含已删 afterglow）
+ *  经 GLASS_BG_KEYS 守卫回落极光 */
+export type GlassBg = "aurora" | "sage" | "custom";
 
 /** 快速预览唤起模式三档（2026-12-18 用户定案「改造为独立窗口，删全局共享
  *  档」）：决定 Space 与功能区「预览」的路由口径（单源在 stores/preview.
@@ -611,7 +613,7 @@ export interface Settings {
    *  消费点只读镜像，无感本机制）；切换 glassBg 时由 update 回填目标图案
    *  的参数组到镜像字段，滑杆调参写穿回 glassTune[当前图案]。旧档缺键由
    *  load 迁移：aurora/custom 用旧顶层四字段 seed（用户已调值原样保留），
-   *  afterglow 用内置推荐档 */
+   *  sage 用内置推荐档（旧档 afterglow 键随本机制退役被自然丢弃） */
   glassTune: Record<GlassBg, GlassTune>;
   restoreLastSession: boolean;
   /** 开机自启（2026-11-15）：单一事实源在 settings.json，注册表 Run 键为派生态

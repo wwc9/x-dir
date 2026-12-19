@@ -28,13 +28,14 @@ export const GLASS_TUNE_RANGE = {
 
 /** 内置推荐档（冻结防误改）：切到从未调过的图案时的初始生效值。
  *  aurora = DEFAULT_SETTINGS 顶层四默认值（10/40/20/50 = 2026-11-19 用户
- *  实机定档，与 index.css 极光块 var() 回落值四处同步）；afterglow 暖调
- *  渐变饱和度高半档，霜面/弹层各实半档保可读（12/45/22/55，绘制稿
- *  design/glassbg-proposal-afterglow.html 同步核档）；custom 沿全局历史
- *  默认（= aurora 档，壁纸噪点由用户自调模糊强度，features.md §12.9） */
+ *  实机定档，与 index.css 极光块 var() 回落值四处同步）；sage 鼠尾草低饱和
+ *  水彩晕染对比柔和，模糊/霜面各实半档保卡片文字对比（12/45/20/50，
+ *  2026-12-19 用户比选 v5 静奢系定案，绘制基准 design/glassbg-proposals-v5.html
+ *  #p3）；custom 沿全局历史默认（= aurora 档，壁纸噪点由用户自调模糊强度，
+ *  features.md §12.9） */
 export const GLASS_TUNE_PRESETS: Record<GlassBg, GlassTune> = Object.freeze({
   aurora: Object.freeze({ blur: 10, frost: 40, popBlur: 20, popFrost: 50 }),
-  afterglow: Object.freeze({ blur: 12, frost: 45, popBlur: 22, popFrost: 55 }),
+  sage: Object.freeze({ blur: 12, frost: 45, popBlur: 20, popFrost: 50 }),
   custom: Object.freeze({ blur: 10, frost: 40, popBlur: 20, popFrost: 50 }),
 });
 

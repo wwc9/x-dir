@@ -1655,7 +1655,7 @@ export const EN: Record<string, string> = {
   "背景图案": "Background pattern",
   "毛玻璃画布的背景图案，任意图案下弹窗与霜面均可读": "Glass canvas background pattern; dialogs and frost surfaces stay readable on every pattern",
   "极光（默认）": "Aurora (default)",
-  "暮霞": "Afterglow",
+  "鼠尾草": "Sage",
   "自定义图片": "Custom image",
   "选择本机图片作为毛玻璃画布；路径持久化，移动原文件后需重新选择": "Pick a local image as the glass canvas; the path is persisted — reselect after moving the file",
   "选择背景图片": "Choose background image",

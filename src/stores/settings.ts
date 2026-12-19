@@ -8,12 +8,13 @@ import { api, DEFAULT_SETTINGS, THIS_PC, type GlassBg, type MenuEntry, type Sett
 
 /** 任务分类可用色（2026-11-18 自 SettingsPanel 提升单源：设置规则调色板与日历页分类管理共用） */
 /** 玻璃背景图案选项（2026-11-18 收敛为极光基座+自定义图片，设置 → 外观 → 毛玻璃；
- *  2026-12-19 用户需求「再绘制一套类似极光的这种主题」回灌暖调暮霞 afterglow
- *  （浅深双套画布/弹窗染色，design/glassbg-proposal-afterglow.html）；
- *  旧档值经 GLASS_BG_KEYS 守卫回落极光 */
+ *  2026-12-19 用户需求「再绘制一套类似极光的这种主题」：暮霞 afterglow 因
+ *  「和极光太接近」当日否决，比选 v5 静奢系改回灌鼠尾草 sage（绿色系
+ *  水彩晕染，色相差最大）；旧档值（含已删 afterglow）经 GLASS_BG_KEYS
+ *  守卫回落极光 */
 export const GLASS_BGS: { key: GlassBg; label: string }[] = [
   { key: "aurora", label: "极光（默认）" },
-  { key: "afterglow", label: "暮霞" },
+  { key: "sage", label: "鼠尾草" },
   { key: "custom", label: "自定义图片" },
 ];
 const GLASS_BG_KEYS = GLASS_BGS.map((x) => x.key);
@@ -643,7 +644,8 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     merged.glassPopFrost = clampMetric(merged.glassPopFrost, 40, 95, DEFAULT_SETTINGS.glassPopFrost);
     // 每图案玻璃参数迁移（2026-12-19 每主题参数自动适应）：旧档缺键时
     // aurora/custom 用旧顶层四字段 seed（用户已调值原样保留 = 现状不变），
-    // afterglow 用内置推荐档；已有记忆档逐项清洗钳制（seed 兜同域回落）
+    // sage 用内置推荐档（旧档 afterglow 键被自然丢弃）；已有记忆档逐项
+    // 清洗钳制（seed 兜同域回落）
     const legacyTune = {
       blur: merged.glassBlur,
       frost: merged.glassFrost,
@@ -653,7 +655,7 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     const savedTune = saved?.glassTune;
     merged.glassTune = {
       aurora: resolveTune(savedTune?.aurora, legacyTune),
-      afterglow: resolveTune(savedTune?.afterglow, GLASS_TUNE_PRESETS.afterglow),
+      sage: resolveTune(savedTune?.sage, GLASS_TUNE_PRESETS.sage),
       custom: resolveTune(savedTune?.custom, legacyTune),
     };
     // 图标视图已删除（2026-10-13）：旧档存过 icons 时回落详细信息
