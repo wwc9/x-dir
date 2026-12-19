@@ -156,9 +156,10 @@ export function PvWindowApp() {
     };
   }, []);
 
-  // ── 几何记忆不在前端（2026-12-19）：Rust 侧窗口 Moved/Resized 事件钩子防
-  //    抖 600ms 直写 settings.pvWindowGeom（物理 px）——JS onMoved 在 pv 窗
-  //    实测不送达（tauri://move 不达页），拖动记忆全失效，整链收归 Rust ──
+  // ── 窗几何无记忆（2026-12-19 同心圆环模型）：尺寸恒按主窗外框比例面积
+  //    守恒展开、外框中心对齐主窗中心，全在 Rust 建窗路径；几何记忆 retired
+  //    （旧记忆覆盖曾把手拖形状带回破坏同心比例），Moved/Resized 落盘钩子
+  //    已拆 ──
 
   // ── 布局形状持久化：树变化（引用比较，拖拽高亮等噪声不触发）防抖 600ms
   //    → pv_save_layout（stripPaths 剥离文件路径，磁盘只存形状/sizes）──

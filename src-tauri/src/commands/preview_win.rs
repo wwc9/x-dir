@@ -10,10 +10,10 @@
 // 口径）：pv_open 存载荷并隐藏建窗 → 窗口 boot 经 pv_take_init 取走载荷
 // → 双 rAF 后 pv_ready 按预置落位原子上屏。
 //
-// 默认位置 = 主窗客户区中心（用户定案「默认出现在主界面的中间」，按实测
-// 外框尺寸对位 ±0px 并钳进所在显示器屏内）；记忆档 pvWindowGeom 优先（Rust
-// 独有读写权、物理 px，恢复屏内钳制，基本出屏回落居中）。pv-changed 事件广
-// 播 0/1 存活（主窗 Esc 一铳关全判定）。
+// 默认位置 = 主窗外框中心（2026-12-19 用户需求「同心圆环：中心一致，长宽
+// 比例一致」——尺寸按主窗比例面积守恒展开并等比缩进主窗外框内，几何记忆
+// retired：旧记忆档曾把手拖形状带回来破坏同心比例；pv-changed 事件广播 0/1
+// 存活〔主窗 Esc 一铳关全判定〕）。
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -27,13 +27,14 @@ use crate::fs::entry::FileEntry;
 /// 预览界面单例窗 label（save_settings 广播 settings-changed 也定点此 label）
 pub(crate) const PV_LABEL: &str = "pv-main";
 
-/// 无几何记忆时的默认窗尺寸（2026-12-19 用户需求「预览界面的尺寸大小根据
-/// 预览窗格的数量来智能确定」+ 同日「激活默认尺寸跟主窗口的长宽比例保持一
-/// 致」）：格数档先定**面积量级**（少格小窗不空旷、多格大窗不挤，与原固定
-/// 档同值），再按主窗外框长宽比**面积守恒**展开（w=√(area·r)、h=√(area/r)
-/// ——比例恒随主窗，量级随格数）；主窗外框不可得/比例非法时回落原固定档。
-/// 有记忆档时记忆优先（用户手动调过的尺寸不被覆盖），本函数只服务默认路径
-fn pv_window_size_for(panes: usize, main_ratio: Option<f64>) -> (f64, f64) {
+/// 默认窗尺寸（2026-12-19 用户需求「预览界面的尺寸大小根据预览窗格的数量
+/// 来智能确定」+ 同日两度追加「激活默认尺寸跟主窗口的长宽比例保持一致」
+/// 「类似一个同心圆环的效果，中心一致，长宽比例一致」——几何记忆覆盖 retired，
+/// **每次建窗恒走本函数**）：格数档先定**面积量级**（少格小窗不空旷、多格大
+/// 窗不挤，与原固定档同值），再按主窗外框长宽比**面积守恒**展开（w=
+/// √(area·r)、h=√(area/r)——比例恒随主窗），最后**等比缩进主窗外框内**（同
+/// 心内环不越出外环，等比缩比例不变）；主窗外框不可得时回落原固定档
+fn pv_window_size_for(panes: usize, main_outer: Option<(f64, f64)>) -> (f64, f64) {
     let (w0, h0) = match panes.clamp(1, 9) {
         1 => (760.0, 540.0),
         2 => (980.0, 600.0),
@@ -42,30 +43,27 @@ fn pv_window_size_for(panes: usize, main_ratio: Option<f64>) -> (f64, f64) {
         5..=6 => (1320.0, 780.0),
         _ => (1440.0, 840.0),
     };
-    let r = match main_ratio {
-        Some(r) if r.is_finite() && r > 0.0 => r,
-        _ => return (w0, h0),
+    let Some((mw, mh)) =
+        main_outer.filter(|(mw, mh)| *mw > 0.0 && *mh > 0.0 && mw.is_finite() && mh.is_finite())
+    else {
+        return (w0, h0);
     };
+    let r = mw / mh;
     let area = w0 * h0;
-    ((area * r).sqrt().round(), (area / r).sqrt().round())
-}
-
-/// 持久化几何档（settings.pvWindowGeom，预览窗经 pv_save_geometry 直写，
-/// Rust 独有读写权）：**物理 px**，x/y = 窗口外框左上角，w/h = 客户区尺寸。
-/// 历史 v1 档（前端 toLogical 混合口径）容忍读取：w/h 偏小一次由钳制兜住、
-/// 首次保存即自愈为物理口径
-#[derive(Serialize, Deserialize, Clone, Copy)]
-#[serde(rename_all = "camelCase")]
-pub struct PvGeom {
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
+    let mut w = (area * r).sqrt();
+    let mut h = (area / r).sqrt();
+    // 同心内环：越出主窗外框时整体等比缩（先缩后取整，比例不受取整侵蚀）
+    let scale = (mw / w).min(mh / h).min(1.0);
+    if scale < 1.0 {
+        w *= scale;
+        h *= scale;
+    }
+    (w.round(), h.round())
 }
 
 /// pv_open 入参：循环队列快照 + 选中命中集（窗格填充由前端 previewLayout
-/// 纯函数分配）。几何记忆由 Rust 直读 settings.pvWindowGeom，不经前端透传
-///（防 store 陈旧副本经 save_settings 竞态顶掉磁盘新值）
+/// 纯函数分配）。窗尺寸/落位恒为同心圆环默认（尺寸比例随主窗 + 主窗中心对
+/// 中），无几何记忆档
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PvOpenSpec {
@@ -102,29 +100,9 @@ fn emit_pv_changed(app: &AppHandle) {
     let _ = app.emit_to("main", "pv-changed", alive);
 }
 
-/// 记忆档恢复的最低可见度（物理 px）：恢复位与所在显示器交叠任一轴低于此值
-/// 即视为「基本在屏外」，回落默认居中
+/// 记忆档恢复的最低可见度（物理 px）：居中位与所在显示器交叠任一轴低于此值
+/// （主窗被拖到屏幕边缘外等）视为「基本在屏外」，落位钳制兜底
 const PV_MIN_VISIBLE: f64 = 160.0;
-
-/// 几何档解析（纯函数，配 cargo test）：四字段齐且全有限才成立，尺寸钳进
-/// 合法域（历史 v1 档 w/h 口径偏小由钳制兜住、首次保存自愈）
-fn pv_geom_from_value(v: &Value) -> Option<PvGeom> {
-    let g = v.as_object()?;
-    let n = |k: &str| g.get(k)?.as_f64().filter(|f| f.is_finite());
-    Some(PvGeom {
-        x: n("x")?,
-        y: n("y")?,
-        w: n("w")?.clamp(420.0, 8000.0),
-        h: n("h")?.clamp(320.0, 6000.0),
-    })
-}
-
-/// 读几何记忆档（settings.pvWindowGeom 顶层键）：脏档 None（回落默认居中）。
-/// Rust 独有读权，不经前端透传
-fn load_pv_geom() -> Option<PvGeom> {
-    let doc = crate::config::load_settings_doc()?;
-    pv_geom_from_value(doc.get("pvWindowGeom")?)
-}
 
 /// 矩形钳进显示器可见域（纯函数，配 cargo test）：rect/mon 均 (x,y,w,h)
 /// 物理 px。任一轴可见宽低于 PV_MIN_VISIBLE（含完全出屏）返回 None（调用方
@@ -208,24 +186,6 @@ fn centered_position(
     Some((rx.round() as i32, ry.round() as i32))
 }
 
-/// 建窗定型后的最终落位（物理 px 外框左上角）：记忆档 x/y 优先（按所在显示
-/// 器钳进屏内，基本出屏回落居中）；无记忆 = 主窗客户区中心（用户定案「默认
-/// 出现在主界面的中间」）
-fn final_position(
-    app: &AppHandle,
-    remembered: Option<(f64, f64)>,
-    outer: (f64, f64),
-) -> Option<(i32, i32)> {
-    let monitors = monitors_phys(app);
-    if let Some((x, y)) = remembered
-        && let Some(mon) = monitors.get(monitor_index_for(&monitors, x, y, outer.0, outer.1))
-        && let Some((rx, ry, _, _)) = clamp_geom_visible((x, y, outer.0, outer.1), *mon)
-    {
-        return Some((rx.round() as i32, ry.round() as i32));
-    }
-    centered_position(app, outer, &monitors)
-}
-
 #[tauri::command]
 pub async fn pv_open(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     // ⚠ 必须 async + spawn_blocking（2141fe3 铁律：同步命令在事件循环线程上
@@ -256,32 +216,25 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         return Ok("focused".into());
     }
 
-    // 几何记忆：Rust 直读档（物理 px），不经前端透传；无记忆时窗尺寸按命
-    // 中窗格数智能确定（2026-12-19）+ 长宽比跟随主窗外框（同日用户需求），
-    // 有记忆沿用用户上次的物理尺寸
-    let remembered = load_pv_geom();
+    // 同心圆环默认尺寸（2026-12-19 用户需求「中心一致，长宽比例一致」）：格
+    // 数档定面积量级 → 按主窗外框长宽比面积守恒展开 → 等比缩进主窗外框内；
+    // 几何记忆覆盖 retired（旧记忆档曾把手动拖过的形状带回来破坏同心比例，
+    // 实拍实锤）——每次建窗恒走默认模型。主窗逻辑尺寸 = 物理 / scale factor
     let pane_count = spec.selected.len();
-    let main_ratio = app.get_webview_window("main").and_then(|m| {
+    let main_logical = app.get_webview_window("main").and_then(|m| {
         let s = m.outer_size().ok()?;
+        let sf = m.scale_factor().ok().unwrap_or(1.0);
         if s.width == 0 || s.height == 0 {
             return None;
         }
-        Some(s.width as f64 / s.height as f64)
+        Some((s.width as f64 / sf, s.height as f64 / sf))
     });
     {
         let mut reg = registry().lock().map_err(|e| e.to_string())?;
         reg.init.insert(PV_LABEL.to_string(), spec);
     }
 
-    // 记忆档尺寸是物理 px，builder.inner_size 收逻辑 px——用主窗 scale factor 换算
-    let sf_approx = app
-        .get_webview_window("main")
-        .and_then(|m| m.scale_factor().ok())
-        .unwrap_or(1.0);
-    let (w, h) = match &remembered {
-        Some(g) => (g.w / sf_approx, g.h / sf_approx),
-        None => pv_window_size_for(pane_count, main_ratio),
-    };
+    let (w, h) = pv_window_size_for(pane_count, main_logical);
     let builder = WebviewWindowBuilder::new(&app, PV_LABEL, WebviewUrl::App("preview.html".into()))
         .additional_browser_args(crate::commands::shot::WEBVIEW_BROWSER_ARGS)
         .title("预览")
@@ -298,19 +251,14 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         .build()
         .map_err(|e| format!("创建预览界面失败：{e}"))?;
 
-    // ── 精定位（物理 px，DPI 无关）：隐藏建窗后先定型（记忆尺寸否则默认），
-    //    再按实测外框尺寸对主窗客户区中心 / 记忆位钳进所在显示器——builder
-    //    的 position()/center() 收逻辑坐标，混用物理坐标会在 DPI≠100% 的屏
-    //    上整倍漂移，故一律走 set_position(PhysicalPosition) ──
-    if let Some(g) = &remembered {
-        let _ = win.set_size(tauri::PhysicalSize::new(
-            g.w.round().clamp(420.0, 8000.0) as u32,
-            g.h.round().clamp(320.0, 6000.0) as u32,
-        ));
-    }
+    // ── 精定位（物理 px，DPI 无关）：外框中心对齐主窗外框中心（同心圆环的
+    //    「中心一致」），并按所在显示器钳进屏内——builder 的 position()/
+    //    center() 收逻辑坐标，混用物理坐标会在 DPI≠100% 的屏上整倍漂移，故
+    //    一律走 set_position(PhysicalPosition)；主窗不可得时 builder.center()
+    //    工作区居中兜底 ──
     let ow = win.outer_size().map(|s| s.width as f64).unwrap_or(w);
     let oh = win.outer_size().map(|s| s.height as f64).unwrap_or(h);
-    if let Some((x, y)) = final_position(&app, remembered.map(|g| (g.x, g.y)), (ow, oh)) {
+    if let Some((x, y)) = centered_position(&app, (ow, oh), &monitors_phys(&app)) {
         let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
     }
 
@@ -337,62 +285,17 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
     let _ = win.show();
     emit_pv_changed(&app);
 
-    // 销毁即摘注册表条目 + 主窗计数广播；移动/缩放（含 pv_ready 上屏、用户
-    // 拖拽、八向缩放热区）防抖落盘几何（2026-12-19 Rust 事件钩子直写——JS
-    // 侧 onMoved 在 pv 窗实测不送达〔tauri://move 不达页〕，前端防抖保存只
-    // 剩 resize 路径、拖动记忆全失效，故整链收归 Rust）
-    {
-        let win2 = win.clone();
-        let ver = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-        win.on_window_event(move |e| {
-            match e {
-                tauri::WindowEvent::Destroyed => {
-                    if let Ok(mut reg) = registry().lock() {
-                        reg.init.remove(PV_LABEL);
-                        reg.place.remove(PV_LABEL);
-                    }
-                    emit_pv_changed(&app);
-                }
-                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
-                    // 版本号防抖：600ms 内的连发只让最后一次落盘
-                    let v = ver.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-                    let win3 = win2.clone();
-                    let ver2 = ver.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_millis(600));
-                        if ver2.load(std::sync::atomic::Ordering::SeqCst) != v {
-                            return;
-                        }
-                        let (Ok(p), Ok(s)) = (win3.outer_position(), win3.inner_size()) else {
-                            return;
-                        };
-                        // 最大化态尺寸不落盘（2026-12-19 双击顶栏最大化）：记忆
-                        // 档存用户常规尺寸，整屏尺寸落盘会让下次开窗直接全屏
-                        if win3.is_maximized().unwrap_or(false) {
-                            return;
-                        }
-                        // 建窗期 -32700 屏外停靠位不落盘
-                        if p.x < -30000 || p.y < -30000 {
-                            return;
-                        }
-                        // 尺寸健在性守卫：0×0 外框等畸形态下客户区宽高为负数，
-                        // u32 回绕成天文数字（2026-12-19 实测 16px 客户区读出
-                        // 4.29e9），域外一律不落盘
-                        if !(200..=10000).contains(&s.width) || !(150..=8000).contains(&s.height) {
-                            return;
-                        }
-                        let _ = persist_pv_geometry(PvGeom {
-                            x: p.x as f64,
-                            y: p.y as f64,
-                            w: s.width as f64,
-                            h: s.height as f64,
-                        });
-                    });
-                }
-                _ => {}
+    // 销毁即摘注册表条目 + 主窗计数广播（几何记忆已退役——同心圆环模型下
+    // 移动/缩放不再落盘，Moved/Resized 持久化钩子随之拆除）
+    win.on_window_event(move |e| {
+        if matches!(e, tauri::WindowEvent::Destroyed) {
+            if let Ok(mut reg) = registry().lock() {
+                reg.init.remove(PV_LABEL);
+                reg.place.remove(PV_LABEL);
             }
-        });
-    }
+            emit_pv_changed(&app);
+        }
+    });
 
     Ok("open".into())
 }
@@ -439,31 +342,10 @@ pub fn pv_close(app: AppHandle) -> bool {
     }
 }
 
-/// 预览窗几何落盘（settings.pvWindowGeom 顶层键单键 RMW，与 save_settings/
-/// pv_save_layout 互斥防并发丢写）：**物理 px**（外框 x/y + 客户区 w/h），
-/// 由建窗时的窗口事件钩子防抖调用（所有权归 Rust：无对应前端命令，该键不
-/// 在任何 settings payload 里，store 陈旧副本无法顶掉磁盘新值）
-fn persist_pv_geometry(geom: PvGeom) -> Result<(), String> {
-    let _g = crate::config::settings_rmw_lock()
-        .lock()
-        .map_err(|e| e.to_string())?;
-    let mut v = crate::config::load_settings_doc().unwrap_or_else(|| serde_json::json!({}));
-    let obj = v.as_object_mut().ok_or("settings.json 结构异常")?;
-    obj.insert(
-        "pvWindowGeom".into(),
-        serde_json::json!({
-            "x": geom.x.round(),
-            "y": geom.y.round(),
-            "w": geom.w.round().clamp(420.0, 8000.0),
-            "h": geom.h.round().clamp(320.0, 6000.0),
-        }),
-    );
-    crate::config::write_settings_doc(&v)
-}
-
-/// 预览界面布局形状落盘（settings.pvWindowLayout 顶层键单键 RMW，与几何档
-/// 同一把 RMW 锁防并发丢写）：布局树序列化（前端已剥离文件路径，只存形状/
-/// sizes）；重启后预览界面按此形状复原（窗格空态，文件为浏览现场不持久化）
+/// 预览界面布局形状落盘（settings.pvWindowLayout 顶层键单键 RMW，与
+/// save_settings 互斥防并发丢写）：布局树序列化（前端已剥离文件路径，只存
+/// 形状/sizes）；重启后预览界面按此形状复原（窗格空态，文件为浏览现场不持
+/// 久化）
 #[tauri::command]
 pub fn pv_save_layout(tree: Value) -> Result<(), String> {
     let _g = crate::config::settings_rmw_lock()
@@ -501,23 +383,32 @@ mod tests {
 
     #[test]
     fn pv_window_size_matches_main_ratio() {
-        // 主窗 16:9：格数档面积守恒展开到同比例（含浮点取整余差）
-        let (w, h) = pv_window_size_for(1, Some(16.0 / 9.0));
+        // 主窗 16:9（1920×1080）：格数档面积守恒展开到同比例（含取整余差），
+        // 同心内环不越出主窗外框
+        let (w, h) = pv_window_size_for(1, Some((1920.0, 1080.0)));
         assert!(((w / h) - 16.0 / 9.0).abs() < 0.03);
-        let (w9, h9) = pv_window_size_for(9, Some(16.0 / 9.0));
+        assert!(w <= 1920.0 && h <= 1080.0);
+        let (w9, h9) = pv_window_size_for(9, Some((1920.0, 1080.0)));
         assert!(((w9 / h9) - 16.0 / 9.0).abs() < 0.03);
         // 量级随格数不减（面积守恒下等价于两维均不减）
         assert!(w < w9 && h < h9);
-        // 竖屏主窗（1:2）同样成立
-        let (wv, hv) = pv_window_size_for(4, Some(0.5));
+        // 竖屏主窗（1:2）：展开越出外框 → 等比缩进（比例不变）
+        let (wv, hv) = pv_window_size_for(4, Some((500.0, 1000.0)));
+        assert!(wv <= 500.0 && hv <= 1000.0);
         assert!(((wv / hv) - 0.5).abs() < 0.03);
+        // 同心内环钳制：小主窗（800×500）下 9 格档整体等比缩进、比例不变
+        let (wc, hc) = pv_window_size_for(9, Some((800.0, 500.0)));
+        assert!(wc <= 800.0 && hc <= 500.0);
+        assert!(((wc / hc) - 800.0 / 500.0).abs() < 0.05);
         // 主窗外框不可得（None）：回落原固定档
         assert_eq!(pv_window_size_for(1, None), (760.0, 540.0));
         assert_eq!(pv_window_size_for(9, None), (1440.0, 840.0));
-        // 非法比例（0/负/NaN）同回落
-        assert_eq!(pv_window_size_for(1, Some(0.0)), (760.0, 540.0));
-        assert_eq!(pv_window_size_for(1, Some(-2.0)), (760.0, 540.0));
-        assert_eq!(pv_window_size_for(1, Some(f64::NAN)), (760.0, 540.0));
+        // 非法外框（0 维/非有限）同回落
+        assert_eq!(pv_window_size_for(1, Some((0.0, 1080.0))), (760.0, 540.0));
+        assert_eq!(
+            pv_window_size_for(1, Some((1920.0, f64::NAN))),
+            (760.0, 540.0)
+        );
     }
 
     #[test]
@@ -584,30 +475,5 @@ mod tests {
             monitor_index_for(&monitors, -9000.0, -9000.0, 100.0, 100.0),
             0
         );
-    }
-
-    #[test]
-    fn pv_geom_parse_guards_dirty_values() {
-        use serde_json::json;
-        // 脏档守卫：缺字段/非对象/非有限数一律 None（回落默认居中）
-        for bad in [
-            json!(null),
-            json!({}),
-            json!({"x": 1.0, "y": 2.0}),
-            json!({"x": 1.0, "y": 2.0, "w": 900.0}),
-            json!({"x": "a", "y": 2.0, "w": 900.0, "h": 600.0}),
-            json!({"x": 1.0, "y": 2.0, "w": 900.0, "h": f64::NAN}),
-        ] {
-            assert!(
-                pv_geom_from_value(&bad).is_none(),
-                "case {bad} should reject"
-            );
-        }
-        // 合法档照读 + 尺寸域外钳制
-        let g =
-            pv_geom_from_value(&json!({"x": -3070.0, "y": 20.0, "w": 944.0, "h": 608.0})).unwrap();
-        assert_eq!((g.x, g.y, g.w, g.h), (-3070.0, 20.0, 944.0, 608.0));
-        let g = pv_geom_from_value(&json!({"x": 0.0, "y": 0.0, "w": 1.0, "h": 99999.0})).unwrap();
-        assert_eq!((g.w, g.h), (420.0, 6000.0));
     }
 }

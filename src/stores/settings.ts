@@ -678,8 +678,8 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       merged.pvMode = "window";
       merged.pvModeWindowMigrated = true;
     }
-    // 预览独立窗几何（pv_save_geometry 直写顶层键，主窗只读）：脏档回落
-    // 「未记录」（Rust 建窗 880×560 居中兜底）
+    // 预览独立窗几何（已退役 2026-12-19 同心圆环模型：Rust 不再读写，键可
+    // 能残留旧档）：脏档归一为 null（字段仅存量兼容）
     if (
       !merged.pvWindowGeom ||
       typeof merged.pvWindowGeom !== "object" ||

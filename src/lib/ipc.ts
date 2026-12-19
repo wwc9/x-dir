@@ -528,9 +528,9 @@ export type PreviewLaunchMode = "window" | "pane" | "auto";
 export const PV_MAX_PANES = 9;
 
 /** pv_open 入参：循环队列快照 + 选中命中集（窗格数 = 命中数，布局由
- *  lib/layoutTree smartTree 智能排列；几何记忆全链归 Rust——pv_open 直读
- *  档、窗口 Moved/Resized 事件防抖直写 settings.pvWindowGeom〔物理 px〕，
- *  不经任何前端 API） */
+ *  lib/layoutTree smartTree 智能排列）。窗尺寸/落位 = 同心圆环默认模型
+ *  （2026-12-19：尺寸按主窗外框长宽比面积守恒展开并等比缩进主窗外框内、
+ *  外框中心对齐主窗中心；几何记忆 retired），全在 Rust 侧，不经前端 */
 export interface PvOpenSpec {
   queue: FileEntry[];
   selected: string[];
@@ -737,8 +737,9 @@ export interface Settings {
   /** 预览界面默认置顶（2026-12-19 用户需求默认置顶；同日改定案置顶态跨会
    *  话记忆——Rust 建窗读此键定初始置顶，预览窗钉钮切换写回） */
   pvAlwaysOnTop: boolean;
-  /** 预览独立窗几何记忆（Rust 窗口事件钩子直写顶层键物理 px，前端只读；
-   *  null = 从未记录，Rust 建窗默认 1180×760 居中兜底） */
+  /** 预览独立窗几何记忆（**已退役 2026-12-19 同心圆环模型**：尺寸恒随主窗
+   *  比例 + 中心对齐，记忆覆盖曾把手拖形状带回破坏同心比例；键可能残留在
+   *  旧 settings.json，Rust 不再读写，字段仅存量兼容） */
   pvWindowGeom: { x: number; y: number; w: number; h: number } | null;
   /** 预览界面布局形状（pv_save_layout 直写，文件路径已剥离；null = 从未
    *  记录。脏档守卫见 settings.ts） */
