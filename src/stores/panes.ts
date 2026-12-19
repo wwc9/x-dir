@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { THIS_PC, type FileEntry, type Sort, type ViewMode } from "../lib/ipc";
 import { dfsPanes } from "../lib/layoutTree";
-import { normKey, parentPath } from "../lib/path";
+import { normKey, parentPath, toBackSlash } from "../lib/path";
 import { useHistory } from "./history";
 import { useDrives } from "./drives";
 import { useLayout } from "./layout";
@@ -218,6 +218,10 @@ export const usePanes = create<PanesStore>()((set, get) => ({
   navigate(tabId, path) {
     const ui = get().tabs[tabId];
     if (!ui) return;
+    // 正斜杠归一为反斜杠（导航唯一收口：地址栏/导航树/面包屑/工作区恢复
+    // 全部汇入）——正斜杠路径进栈会让列目录条目 path 逐字继承，真实图标
+    // 提取对文件类路径必失败（见 lib/path.ts toBackSlash 注释，2026-12-19）
+    path = toBackSlash(path);
     if (ui.history[ui.historyIndex] === path) {
       // 同路径重复导航：常态 no-op（防双触发）；错误态 = 该目录曾被报不存在
       // （外部后来创建 / 网络盘恢复），用户再敲一次同路径 = 明确的重试请求——

@@ -291,6 +291,10 @@ pub fn file_icon_png(path: &str, is_dir: bool) -> Option<String> {
     if path == RECYCLE_BIN_PSEUDO {
         return recycle_bin_png();
     }
+    // 正斜杠路径 SHGetFileInfoW 对文件类路径（真实提取）必失败、目录类
+    // （SHGFI_USEFILEATTRIBUTES 属性回退）不受影响——提取层不信任上游口径，
+    // 一律归一为反斜杠（2026-12-19 v0.9.5 文件图标空白实报的根因）
+    let path: &str = &path.replace('/', "\\");
     // 云同步根走客户端真身图标（2026-12-10 用户需求「onedrive 和坚果云的
     // 图标要用真实的」）：同步根目录的 shell 提取只会拿到通用黄色文件夹
     // （SHGFI_USEFILEATTRIBUTES 标准图标/SHGetFileInfo 不读云根的定制呈现），
@@ -438,6 +442,9 @@ pub fn thumbnail_png(path: &str) -> Option<String> {
         IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK,
     };
     use windows::core::PCWSTR;
+    // 正斜杠路径 SHCreateItemFromParsingName 同样解析失败（同 file_icon_png，
+    // 2026-12-19）——提取层统一归一
+    let path: &str = &path.replace('/', "\\");
     unsafe {
         let w = wide(path);
         let factory: IShellItemImageFactory =
@@ -458,6 +465,50 @@ pub fn thumbnail_png(_path: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn file_icon_png_probe_real_machine() {
+        // 真机探针（2026-12-19 用户报 0.9.5 文件列表文件图标空白、目录正常）：
+        // 隔离提取层——同批路径 文件/目录 × 正/反斜杠全组合。修复前正斜杠文件
+        // 路径提取恒 None（SHGetFileInfoW 不认），修复后提取层内部归一必须一致
+        let samples = [
+            "E:\\xdir-priv8\\sub-a",
+            "E:/xdir-priv8/sub-a",
+            "E:\\xdir-priv8\\data.csv",
+            "E:/xdir-priv8/data.csv",
+            "E:\\xdir-priv8\\notes-r8.txt",
+            "E:/xdir-priv8/notes-r8.txt",
+            "E:\\xdir-priv8\\img-1.png",
+            "E:/xdir-priv8/img-1.png",
+            "C:\\Windows\\notepad.exe",
+        ];
+        if !std::path::Path::new("E:\\xdir-priv8").exists() {
+            eprintln!("真机探针目录不存在，跳过");
+            return;
+        }
+        for p in samples {
+            let is_dir = std::fs::metadata(p).map(|m| m.is_dir()).unwrap_or(false);
+            let r = file_icon_png(p, is_dir);
+            println!(
+                "{:<40} is_dir={is_dir:5} → {}",
+                p,
+                r.as_ref()
+                    .map(|s| format!("OK {}B", s.len()))
+                    .unwrap_or_else(|| "None".into())
+            );
+            assert!(r.is_some(), "提取失败：{p}");
+        }
+        // 成对断言：同一路径两种斜杠形态产出一致（文件 + 目录各一对）
+        let pairs = [
+            ("E:\\xdir-priv8\\data.csv", "E:/xdir-priv8/data.csv", false),
+            ("E:\\xdir-priv8\\sub-a", "E:/xdir-priv8/sub-a", true),
+        ];
+        for (bs, fs_, is_dir) in pairs {
+            let a = file_icon_png(bs, is_dir).expect("反斜杠路径提取失败");
+            let b = file_icon_png(fs_, is_dir).expect("正斜杠路径提取失败（修复失效）");
+            assert_eq!(a, b, "两种斜杠形态图标不一致：{bs}");
+        }
+    }
+
     use super::*;
 
     #[test]

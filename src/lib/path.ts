@@ -81,6 +81,16 @@ export function toForwardSlash(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
+/** 正斜杠 → 反斜杠（导航入口统一收口，2026-12-19 v0.9.5 用户实报「文件列表
+ *  文件图标全部空白、目录正常」的根因修复）——地址栏手输/工作区恢复的正斜杠
+ *  路径若原样进栈，Rust 端列目录的条目 path 会逐字继承正斜杠形态，
+ *  SHGetFileInfoW 真身提取对文件类路径必失败（目录走 SHGFI_USEFILEATTRIBUTES
+ *  属性回退不受斜杠影响）→ 真实图标整列空占位。UNC（//srv/share）归一为
+ *  \\srv\share；shell 命名空间哨兵（::{…}）无斜杠原样通过 */
+export function toBackSlash(path: string): string {
+  return path.replace(/\//g, "\\");
+}
+
 /** 双引号包裹（粘进 cmd/PowerShell/文档时空格安全） */
 export function toQuoted(path: string): string {
   return `"${path}"`;

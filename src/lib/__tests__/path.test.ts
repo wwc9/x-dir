@@ -13,6 +13,7 @@ import {
   smartArchiveStem,
   stemOf,
   toExtendedLength,
+  toBackSlash,
   toForwardSlash,
   toQuoted,
 } from "../path";
@@ -167,6 +168,20 @@ describe("toForwardSlash / toQuoted", () => {
   });
   it("双引号包裹", () => {
     expect(toQuoted("E:\\a b\\c.txt")).toBe('"E:\\a b\\c.txt"');
+  });
+});
+
+describe("toBackSlash（导航入口归一，2026-12-19 文件图标空白根因修复）", () => {
+  it("正斜杠全量转反斜杠", () => {
+    expect(toBackSlash("E:/a/b/c.txt")).toBe("E:\\a\\b\\c.txt");
+    expect(toBackSlash("E:/")).toBe("E:\\");
+  });
+  it("UNC 双斜杠开头归一为 \\\\ 开头", () => {
+    expect(toBackSlash("//srv/share/a.txt")).toBe("\\\\srv\\share\\a.txt");
+  });
+  it("已是反斜杠与 shell 命名空间哨兵原样通过", () => {
+    expect(toBackSlash("E:\\a\\b")).toBe("E:\\a\\b");
+    expect(toBackSlash("::{RecycleBin}")).toBe("::{RecycleBin}");
   });
 });
 
