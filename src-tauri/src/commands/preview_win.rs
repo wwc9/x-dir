@@ -247,6 +247,11 @@ fn open_pv_window(app: AppHandle, spec: PvOpenSpec) -> Result<String, String> {
         .resizable(true)
         .min_inner_size(420.0, 320.0)
         .minimizable(false)
+        // 无激活显示（2026-12-19 连续空格工作流方案 1 的根因补）：tao 仅在
+        // focused(false) 标记下以 SW_SHOWNOACTIVATE 显示——否则 show() 本身
+        // 会激活新窗抢走主窗前台（实测前台变预览界面）。预览窗内键盘由点击
+        // 自然获得
+        .focused(false)
         .shadow(true)
         .visible(false)
         .center();
@@ -320,8 +325,11 @@ pub fn pv_take_init(window: tauri::WebviewWindow) -> Option<PvInitPayload> {
 }
 
 /// 前端首帧就绪回执：按建窗时预置的落位（物理坐标）原子移上屏。不抢焦点
-/// （2026-12-19 连续空格工作流方案 1）：建窗上屏后键盘留在主窗，置顶窗可见
-/// 即可；预览窗内键盘由用户点击自然获得
+/// （2026-12-19 连续空格工作流方案 1）：tao 对「隐藏建窗 → 后续 show」的窗
+/// 建窗后即清 MARKER_DONT_FOCUS（tao window.rs !focused 分支），show() 走
+/// SW_SHOW 激活把前台让给预览窗（builder.focused(false) 只管初始显示，实测
+/// 救不了该时序）——上屏后把焦点还给主窗，键盘留在主窗；预览窗内键盘由用
+/// 户点击自然获得
 #[tauri::command]
 pub fn pv_ready(window: tauri::WebviewWindow) {
     let place = registry()
@@ -330,6 +338,9 @@ pub fn pv_ready(window: tauri::WebviewWindow) {
         .and_then(|mut reg| reg.place.remove(PV_LABEL));
     if let Some((x, y)) = place {
         let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+    if let Some(m) = window.app_handle().get_webview_window("main") {
+        let _ = m.set_focus();
     }
 }
 
