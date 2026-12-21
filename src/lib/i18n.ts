@@ -1621,25 +1621,28 @@ export const EN: Record<string, string> = {
   "开": "On",
   "窗口毛玻璃": "Window frosted glass",
   // ── 设置页二级分类分组标题（2026-12-21 用户需求「每个设置 tab 内梳理二级
-  //    分类，分组展示」）：SetGroup 分组卡标题，与行标题同走 t()。复用既有
-  //    词条：字体/预览/文件列表/其他/窗口毛玻璃/性能模式/通用·本地·云端备份设置 ──
+  //    分类，分组展示」+ 同日二次梳理「分类标题与内容是否匹配、换更易理解的
+  //    名称」）：SetGroup 分组卡标题，与行标题同走 t()。复用既有词条：字体/
+  //    预览/文件列表/其他/窗口毛玻璃/性能模式/通用·本地·云端备份设置/工作日历
+  //    （一级分类 tab 名「日历」→「工作日历」同批）──
   "主题与语言": "Theme & language",
   "字体与缩放": "Font & zoom",
-  "文件图标": "File icons",
-  "面板外观": "Panels",
+  "文件图标与角标": "File icons & badges",
+  "圆角与间隔": "Corner radius & spacing",
   "标签与会话": "Tabs & session",
-  "外部程序": "External programs",
+  "终端": "Terminal",
   "确认提示": "Confirmations",
   "复制与移动": "Copy & move",
-  "呼出": "Invocation",
+  "热键": "Hotkey",
   "结果展示": "Results",
   "启用与热键": "Enable & hotkey",
   "框选": "Selection overlay",
-  "记录": "Capture",
+  "记录与粘贴": "Capture & paste",
   "容量与清理": "Capacity & cleanup",
   "备份": "Backup",
   "显示": "Display",
-  "通用": "General",
+  "程序启动": "Startup",
+  "配置文件": "Config files",
   "画布铺柔和渐变，窗格与浮层实时模糊透出底色；低性能档默认关，可手动开启": "A soft gradient fills the canvas; panes and overlays frost-blur it in real time. Off by default on the Low tier — enable manually if you like",
   "开（背景图案可在设置 → 外观更换）": "On (change the background pattern in Settings → Appearance)",
   "关（省一层模糊合成）": "Off (saves one blur-compositing layer)",

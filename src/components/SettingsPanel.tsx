@@ -119,7 +119,7 @@ const TABS = [
   { id: "search", label: "全盘搜索", icon: Search },
   { id: "shot", label: "截图", icon: Camera },
   { id: "clip", label: "剪贴板", icon: ClipboardList },
-  { id: "calendar", label: "日历", icon: CalendarDays },
+  { id: "calendar", label: "工作日历", icon: CalendarDays },
   { id: "rules", label: "着色规则", icon: Tag },
   { id: "keys", label: "快捷键", icon: Keyboard },
   { id: "config", label: "配置与备份", icon: Download },
@@ -604,7 +604,7 @@ export function SettingsPanel() {
               <FontPicker value={s.fontFace} onChange={(v) => s.update({ fontFace: v })} />
             </SetRow>
             </SetGroup>
-            <SetGroup title={t("文件图标")}>
+            <SetGroup title={t("文件图标与角标")}>
             <SetRow label={t("真实文件图标")} desc={t("提取文件关联的系统图标，替代内置线性图标")}>
               <Switch
                 checked={s.realIcons}
@@ -623,7 +623,7 @@ export function SettingsPanel() {
               />
             </SetRow>
             </SetGroup>
-            <SetGroup title={t("面板外观")}>
+            <SetGroup title={t("圆角与间隔")}>
             <SetRow
               label={t("面板圆角")}
               desc={t("窗格、侧栏卡片、导航树、对话框等所有面板的统一圆角半径")}
@@ -940,7 +940,7 @@ export function SettingsPanel() {
               />
             </SetRow>
             </SetGroup>
-            <SetGroup title={t("外部程序")}>
+            <SetGroup title={t("终端")}>
             <SetRow label={t('“在终端打开”使用')} desc={t("右键菜单终端项调用的 Shell")}>
               <NpSelect
                 value={s.terminal}
@@ -1002,7 +1002,7 @@ export function SettingsPanel() {
         {tab === "search" && (
           <>
             {/* ── 二级分类分组（2026-12-21）：呼出 / 结果展示 ── */}
-            <SetGroup title={t("呼出")}>
+            <SetGroup title={t("热键")}>
             <SetRow
               label={t("呼出热键（自定义）")}
               desc={t("系统级全局热键，任意界面可按：聚焦主窗并打开全盘搜索，光标直达搜索框；点击后直接按下组合键录制，更改即时生效")}
@@ -1104,7 +1104,7 @@ export function SettingsPanel() {
               />
             </SetRow>
             </SetGroup>
-            <SetGroup title={t("记录")}>
+            <SetGroup title={t("记录与粘贴")}>
             <SetRow
               label={t("选中后直接粘贴")}
               desc={t("回写剪贴板后自动切回原窗口并模拟 Ctrl+V；对管理员权限窗口等场景失败时降级为仅复制")}
@@ -1385,7 +1385,7 @@ export function SettingsPanel() {
           <>
             {/* ── 二级分类分组（2026-12-21）：通用 / 通用备份设置 / 本地备份设置 /
                 云端备份设置 / 其他 ── */}
-            <SetGroup title={t("通用")}>
+            <SetGroup title={t("程序启动")}>
             <SetRow label={t("开机自启")} desc={t("登录 Windows 后自动启动 X-Dir（写入当前程序路径，移动程序后需重新开启一次）")}>
               <Switch
                 checked={s.autostart}
@@ -1404,6 +1404,8 @@ export function SettingsPanel() {
                 }}
               />
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("配置文件")}>
             <SetRow
               label={t("打开配置保存位置")}
               desc={t("settings.json、布局方案与工作日志所在的集中配置文件夹（在资源管理器中定位）")}
