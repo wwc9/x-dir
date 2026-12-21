@@ -20,8 +20,22 @@ export interface UpdateHistoryEntry {
 /** 全部已发布版本，新版本在前 */
 export const UPDATE_HISTORY: UpdateHistoryEntry[] = [
   {
+    version: "v0.9.6",
+    date: "2026-12-21",
+    summary: { zh: "本版全面改版设置页——每个标签按二级分类分组卡片呈现、行说明迁入问号悬浮提示、行高统一基线、分类名称全面校对；同时根治预览窗「一点就收回」「置顶失效」与深色模式输入框等一批交互病灶。", en: "This release overhauls the settings page — group cards per sub-category, row explanations moved to tooltips, uniform row heights, re-checked category names — and fixes a batch of interaction issues: the preview window tucking away on a stray click, a broken always-on-top pin, and dark-mode input fields." },
+    notes: [
+      { zh: "⚡ 改进 设置页分组改版 Settings Group Cards —— 设置页每个标签内按二级分类分组卡片展示，行说明迁入标题旁问号悬浮提示（命令参数与快捷键页同口径），分类名称全面与内容对齐（「日历」更名「工作日历」等 7 处）", en: "⚡ Improved Settings Group Cards — Each settings tab is now organized into group cards by sub-category; row explanations moved to hover tooltips (same for the shortcut and CLI pages), and category names were re-checked against their content (e.g. \"Calendar\" → \"Work Calendar\")" },
+      { zh: "⚡ 改进 设置行统一高度 Unified Row Height —— 全部设置行统一 40px 基线，行高不再随控件类型在 32–47px 间漂移；快捷键条目说明迁提示后回归单行", en: "⚡ Improved Unified Row Height — Every settings row now sits on a uniform 40px baseline instead of drifting 32–47px by control type; shortcut entries return to single lines with explanations in tooltips" },
+      { zh: "⚡ 改进 毛玻璃设置动线 Glass Settings Flow —— 开启「窗口毛玻璃」后自动平滑滚到页底亮出全部 7 行玻璃参数；「自定义图片」「蒙版浓度」上移至「背景图案」紧邻位置", en: "⚡ Improved Glass Settings Flow — Turning on window glass now smooth-scrolls to reveal all seven glass parameters; custom image and mask opacity moved right beneath the background pattern" },
+      { zh: "🐛 修复 预览窗一点就收回 Preview Click-Recede —— 点预览窗顶栏或右上角落偏一格即被收回的问题根治；置顶的预览窗失焦不再被拽回主窗背后；预览窗与剪贴板浮窗的图钉激活态不再带底色板", en: "🐛 Fixed Preview Click-Recede — Clicking the preview window's title bar or top-right corner no longer tucks it behind the main window; a pinned preview stays put on focus loss, and the pin's active state drops its colored plate" },
+      { zh: "🐛 修复 预览顶栏列不对齐 Toolbar Column Alignment —— 预览界面顶栏按钮组与下方窗格工具栏右起逐列对齐，此前逐列最多漂移 9px", en: "🐛 Fixed Toolbar Column Alignment — The preview window's title-bar buttons now align column-for-column with the pane toolbar below, fixing drift of up to 9px" },
+      { zh: "🐛 修复 深色模式输入框黑洞 Dark Input Fields —— 深色模式下设置页等输入框呈「黑框深洞」的样式对抗根治，输入框回归项目填充语言、聚焦亮出主题色描边", en: "🐛 Fixed Dark Input Fields — Dark-mode inputs no longer render as black pits — they return to the project's filled style with an accent focus ring" },
+      { zh: "🐛 修复 设置滑块错位 Slider Misalignment —— 设置滑块轨道悬在行中心上方 12px、行高虚胖的问题根治，滑块行与控件行同高同轴", en: "🐛 Fixed Slider Misalignment — Settings sliders no longer hover 12px above the row center with bloated rows; slider rows now match control-row height with everything on-axis" },
+    ],
+  },
+  {
     version: "v0.9.5",
-    date: "2026-12-19",
+    date: "2026-12-21",
     summary: { zh: "本版把空格预览重造为独立的多窗格预览界面——智能布局、拖拽交换与移动插入、连续空格追加；玻璃主题新增「鼠尾草」，玻璃参数按主题记忆自动适应。", en: "This release rebuilds Space preview into a standalone multi-pane window — smart layout, drag to swap or move, streaming Space — and adds the Sage glass theme with per-theme glass parameters." },
     notes: [
       { zh: "✨ 新增 多窗格预览界面 Multi-Pane Preview（感谢@雪之下 路漫漫） —— 空格预览重构为独立「预览界面」：主界面同款多窗格布局，窗格可拖动交换、各带操作顶栏，还可开启「跟随选中」自动预览当前文件；整窗默认按主窗比例居中悬停、可拖出主窗，进任务栏随时找回，Esc/Ctrl+W 一键全关", en: "✨ Added Multi-Pane Preview (Thanks @雪之下 路漫漫) — Space now opens a standalone preview window with the same multi-pane layout as the main window — panes swap by drag, each with its own toolbar, plus an optional follow-selection mode; the window floats over the main one by default, can be dragged anywhere, lives in the taskbar, and Esc closes it all at once" },
