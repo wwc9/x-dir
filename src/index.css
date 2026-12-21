@@ -1615,6 +1615,19 @@ input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
   background: var(--np-surface);
   box-shadow: var(--np-ring);
 }
+/* Blueprint 深色自带输入脸对抗（2026-12-21 深色输入体检，§4.1 浮层脸同陷阱）：
+   .bp6-dark .bp6-input (0,2,0) 压过上方 0-1-0 基线覆写——深色输入呈 Blueprint
+   自带 30% 黑底 + 内描边脸（设置分组卡上即「黑框深洞」；浅色因同特异性后加载
+   胜出不受影响）。同特异性覆写回项目填充语言：surface-2 填充、无描边，聚焦
+   surface + accent ring（选择器升特异性写法同浮层脸深色覆写口径） */
+.bp6-dark .bp6-input {
+  background: var(--np-surface-2);
+  box-shadow: none;
+}
+.bp6-dark .bp6-input.bp6-input:focus {
+  background: var(--np-surface);
+  box-shadow: var(--np-ring);
+}
 /* 填充式输入：导航栏内的输入框常态无边框，聚焦才亮描边 */
 .np-nav .bp6-input-group .bp6-input {
   background: var(--np-surface-2);
@@ -6595,6 +6608,22 @@ html.nofx-anim .np-row {
 /* 设置页分组卡组内行（2026-12-21 分组改版）：末行去分隔线（卡缘收口） */
 .np-set-area .np-set-row:last-child {
   border-bottom: 0;
+}
+/* 分组卡内输入框（2026-12-21 深色输入体检）：卡底与输入同为 surface-2 时
+   填充与卡融底（浅深主题皆然，只剩描边可辨）——向 border 档走半步拉开一档：
+   浅色 = 比卡更深的井（凹陷语言）、深色 = 比卡提亮（填充输入深色语言）。
+   np-set-quickadd-input 自带底色为 (0,1,0) 同特异性源序问题，显式双选择器
+   升 (0,2,0) 免依赖书写顺序；聚焦仍由全局基线接管（surface + accent ring，
+   :focus 特异性更高自然压过，此处显式同构仅作自证） */
+.np-set-area .bp6-input,
+.np-set-area .np-set-quickadd-input,
+.np-set-rules .bp6-input {
+  background: color-mix(in srgb, var(--np-surface-2) 45%, var(--np-border));
+}
+.np-set-area .bp6-input.bp6-input:focus,
+.np-set-area .np-set-quickadd-input:focus,
+.np-set-rules .bp6-input.bp6-input:focus {
+  background: var(--np-surface);
 }
 /* 命令参数页（2026-12-07 CLI v1.5）：顶部「当前路径 + 打开终端」一行；参数行
    内简写示例命令（mono，点击全选）。mono 栈沿用 np-tip kbd 先例，取值全 token */
