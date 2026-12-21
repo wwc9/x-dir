@@ -4246,6 +4246,11 @@ html.nofx-anim .np-welcome-card.is-action,
 .np-set-slider .bp6-slider {
   flex: 1 1 auto;
   min-width: 0;
+  /* 盒高 = Blueprint 无标签档 16px：labelValues={[]} 渲染零标签但不会自动加
+     bp6-slider-unlabeled 类，盒仍按带标签默认 40px 渲染——皮肤轨道 top 6px
+     是按 16px 盒设计的，40px 盒里轨道/拇指中心浮在行中心上方 12px（2026-12-21
+     用户实报「滑块高度异常」）。收到 16px 后拇指（16px）满盒、轨道与行同轴居中 */
+  height: 16px;
 }
 .np-set-slider .bp6-slider-track {
   top: 6px;
