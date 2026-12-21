@@ -1656,9 +1656,7 @@ input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
 }
 /* 辅助说明小字：小字 + muted（加重/间距在各成员自带） */
 .np-cell-muted,
-.np-set-desc,
 .np-set-hint,
-.np-set-group-title,
 .np-gsearch-hist-label,
 .np-gsearch-status,
 .np-kbd-plus,
@@ -4193,6 +4191,24 @@ html.nofx-anim .np-welcome-card.is-action,
   gap: 1px;
   min-width: 0;
 }
+/* 行标题行内段（2026-12-21 说明迁 tooltips）：标题 + 问号提示图标同行 */
+.np-set-labelrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+/* 说明问号图标（2026-12-21 用户需求「说明文字用 tooltips 展示」）：完整说明
+   经 data-tip 全局悬浮提示承载；图标 muted、悬停提亮示意可悬 */
+.np-set-help {
+  display: inline-flex;
+  flex: none;
+  color: var(--np-muted);
+  cursor: help;
+}
+.np-set-help:hover {
+  color: var(--np-fg);
+}
 .np-set-label {
   font-size: var(--np-font-ui);
   color: var(--np-fg);
@@ -6576,10 +6592,9 @@ html.nofx-anim .np-row {
   padding-top: 6px;
 }
 
-/* 快捷键清单页：分组标题 + 键位 pill（kbd = surface-2 填充式，§4.7） */
-.np-set-group-title {
-  font-weight: 600;
-  padding: 10px 0 2px;
+/* 设置页分组卡组内行（2026-12-21 分组改版）：末行去分隔线（卡缘收口） */
+.np-set-area .np-set-row:last-child {
+  border-bottom: 0;
 }
 /* 命令参数页（2026-12-07 CLI v1.5）：顶部「当前路径 + 打开终端」一行；参数行
    内简写示例命令（mono，点击全选）。mono 栈沿用 np-tip kbd 先例，取值全 token */
@@ -6817,11 +6832,12 @@ html.nofx-anim .np-row {
   padding-bottom: 10px;
 }
 
-/* 设置页独立区域（2026-12-12 配置与备份「本地备份设置/云端备份设置」
-   拆两个视觉区域，用户复述「本地备份和云端备份区分两个区域」）：每区 =
-   surface-2 凹陷容器（与 np-cfgbak 凹陷清单同族）+ 区域标题（正文 13px
-   加重）+ 说明行（辅助 11px muted）；.np-set-row.is-off = 行关联禁用降灰
-   （ui-standards §4.9 is-off 口径） */
+/* 设置页分组卡（2026-12-12 配置与备份「本地备份设置/云端备份设置」拆两个
+   视觉区域首建；2026-12-21 用户需求「每个设置 tab 内梳理二级分类，分组展示」
+   全设置页推广 = SetGroup 组件单源容器）：每区 = surface-2 凹陷容器（与
+   np-cfgbak 凹陷清单同族）+ 区域标题（正文 13px 加重）+ 可选说明行（辅助
+   11px muted）；组内 .np-set-row 末行去分隔线（上方专用规则）；
+   .np-set-row.is-off = 行关联禁用降灰（ui-standards §4.9 is-off 口径） */
 .np-set-area {
   background: var(--np-surface-2);
   border-radius: var(--np-radius-lg);

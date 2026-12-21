@@ -2,6 +2,10 @@
 // 右侧内容页（自滚动）。分类：外观 / 浏览 / 文件操作 / 全盘搜索 / 着色规则 / 快捷键 /
 // 配置；取值统一走 settings.update()（settings.json 集中化）；控件与行布局按 §4.7。
 // 右键菜单已独立为整页（MenuEditorPage），不再归属设置分类。
+// 2026-12-21 用户需求「设置项越来越多，每个 tab 内梳理二级分类分组展示 + 说明
+// 文字迁 tooltips」：各 tab 内容按 SetGroup 分组卡重排（surface-2 凹陷卡，配置页
+// np-set-area 同款单源样式）；行说明不再平铺，由 SetRow 行标题旁问号图标的
+// data-tip 悬浮提示承载。
 import { useEffect, useState, Fragment, type CSSProperties, type ReactNode } from "react";
 import { t, useT } from "../lib/i18n";
 import {
@@ -15,6 +19,7 @@ import {
 import {
   CalendarDays,
   Camera,
+  CircleHelp,
   ClipboardList,
   Copy,
   Download,
@@ -196,16 +201,38 @@ function PerfDeviceRow() {
   );
 }
 
-/** 统一行：左侧 标题+说明、右侧控件（分隔线由 .np-set-row 相邻规则绘制） */
+/** 统一行：左侧 标题（+问号提示承载完整说明）、右侧控件（分隔线由 .np-set-row
+ *  相邻规则绘制）。2026-12-21 用户需求「说明文字用 tooltips 展示」：desc 不再
+ *  平铺为行内小字，迁移到行标题旁问号图标的 data-tip（全局 np-tip 单例）。 */
 function SetRow({ label, desc, children, className }: { label: string; desc?: string; children: ReactNode; className?: string }) {
   return (
     <div className={className ? `np-set-row ${className}` : "np-set-row"}>
       <div className="np-set-info">
-        <span className="np-set-label">{label}</span>
-        {desc && <span className="np-set-desc">{desc}</span>}
+        <span className="np-set-labelrow">
+          <span className="np-set-label">{label}</span>
+          {desc && (
+            <span className="np-set-help" data-tip={desc}>
+              <AppIcon icon={CircleHelp} size={DENSITY.iconXs} />
+            </span>
+          )}
+        </span>
       </div>
       {children}
     </div>
+  );
+}
+
+/** 二级分类分组卡（2026-12-21 用户需求「每个设置 tab 里面梳理二级分类，分组
+ *  展示」）：每组 = surface-2 凹陷卡（复用配置页 np-set-area 单源样式）+
+ *  组标题（正文 13px 加重）+ 可选说明行；组内设置行沿用 np-set-row，末行分隔线
+ *  由 .np-set-area 作用域规则去除（卡缘收口） */
+function SetGroup({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="np-set-area">
+      <div className="np-set-area-title">{title}</div>
+      {note && <div className="np-set-area-note">{note}</div>}
+      {children}
+    </section>
   );
 }
 
@@ -471,6 +498,9 @@ export function SettingsPanel() {
       <div className="np-settings-page" key={tab}>
         {tab === "appearance" && (
           <>
+            {/* ── 二级分类分组（2026-12-21）：主题与语言 / 字体与缩放 / 文件图标 /
+                面板外观 / 窗口毛玻璃 ── */}
+            <SetGroup title={t("主题与语言")}>
             <SetRow label={t("主题")} desc={t("跟随 Windows 深浅色自动切换，或固定浅色 / 深色")}>
               {/* 共享 Seg（滑块层供 accent 胶囊）；揭示特效取选中按钮圆心 */}
               <Seg
@@ -500,6 +530,31 @@ export function SettingsPanel() {
                 onChange={(l) => useSettings.getState().update({ lang: l })}
               />
             </SetRow>
+            {/* 强调色（2026-11-25 用户需求）：预设色板一键换 --np-accent 全链，
+                default = 回到出厂蓝；圆点取值随浅/深主题切预设对应档 */}
+            <SetRow label={t("强调色")} desc={t("选中态、按钮与高亮的主题色，浅深主题各自适配")}>
+              <div className="np-accent-swatches" role="group" aria-label={t("强调色")}>
+                {ACCENT_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    className={`np-accent-swatch ${s.accent === p.id ? "is-on" : ""}`}
+                    data-tip={t(p.label)}
+                    aria-label={t(p.label)}
+                    aria-pressed={s.accent === p.id}
+                    onClick={() => s.update({ accent: p.id })}
+                  >
+                    <span
+                      className="np-accent-dot"
+                      style={
+                        { "--sw": p.light, "--sw-d": p.dark } as CSSProperties
+                      }
+                    />
+                  </button>
+                ))}
+              </div>
+            </SetRow>
+            </SetGroup>
+            <SetGroup title={t("字体与缩放")}>
             <SetRow label={t("界面缩放")} desc={t("Ctrl +/−/0 或 Ctrl+滚轮，作用于全部界面")}>
               <NpSelect
                 value={s.uiZoom}
@@ -548,6 +603,8 @@ export function SettingsPanel() {
             <SetRow label={t("字体族")} desc={t("界面字体（系统已装、支持中文的字体，可搜索预览）；切换即时生效")}>
               <FontPicker value={s.fontFace} onChange={(v) => s.update({ fontFace: v })} />
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("文件图标")}>
             <SetRow label={t("真实文件图标")} desc={t("提取文件关联的系统图标，替代内置线性图标")}>
               <Switch
                 checked={s.realIcons}
@@ -565,6 +622,8 @@ export function SettingsPanel() {
                 onChange={(e) => s.update({ overlayBadges: e.currentTarget.checked })}
               />
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("面板外观")}>
             <SetRow
               label={t("面板圆角")}
               desc={t("窗格、侧栏卡片、导航树、对话框等所有面板的统一圆角半径")}
@@ -597,29 +656,8 @@ export function SettingsPanel() {
                 <span className="np-set-slider-val">{s.uiGap} px</span>
               </div>
             </SetRow>
-            {/* 强调色（2026-11-25 用户需求）：预设色板一键换 --np-accent 全链，
-                default = 回到出厂蓝；圆点取值随浅/深主题切预设对应档 */}
-            <SetRow label={t("强调色")} desc={t("选中态、按钮与高亮的主题色，浅深主题各自适配")}>
-              <div className="np-accent-swatches" role="group" aria-label={t("强调色")}>
-                {ACCENT_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    className={`np-accent-swatch ${s.accent === p.id ? "is-on" : ""}`}
-                    data-tip={t(p.label)}
-                    aria-label={t(p.label)}
-                    aria-pressed={s.accent === p.id}
-                    onClick={() => s.update({ accent: p.id })}
-                  >
-                    <span
-                      className="np-accent-dot"
-                      style={
-                        { "--sw": p.light, "--sw-d": p.dark } as CSSProperties
-                      }
-                    />
-                  </button>
-                ))}
-              </div>
-            </SetRow>
+            </SetGroup>
+            <SetGroup title={t("窗口毛玻璃")}>
             <SetRow
               label={t("窗口毛玻璃")}
               desc={t("画布铺柔和渐变，窗格与浮层实时模糊透出底色；低性能档默认关，可手动开启")}
@@ -765,10 +803,12 @@ export function SettingsPanel() {
                 </SetRow>
               </>
             )}
+            </SetGroup>
           </>
         )}
         {tab === "perf" && (
           <>
+            <SetGroup title={t("性能模式")}>
             <SetRow
               className="np-set-wrap"
               label={t("性能模式")}
@@ -805,10 +845,13 @@ export function SettingsPanel() {
             <div className="np-dialog-muted" style={{ marginTop: 10 }}>
               {t("切换模式会立即应用上表全部差异；自动档只按设备决定默认，之后各项仍可在对应设置页手动调整。")}
             </div>
+            </SetGroup>
           </>
         )}
         {tab === "browse" && (
           <>
+            {/* ── 二级分类分组（2026-12-21）：标签与会话 / 文件列表 / 预览 / 外部程序 ── */}
+            <SetGroup title={t("标签与会话")}>
             <SetRow label={t("新标签默认视图")} desc={t("新开标签页进入的显示模式")}>
               <NpSelect
                 value={s.defaultView}
@@ -839,16 +882,14 @@ export function SettingsPanel() {
                 />
               </span>
             </SetRow>
-            <SetRow label={t('“在终端打开”使用')} desc={t("右键菜单终端项调用的 Shell")}>
-              <NpSelect
-                value={s.terminal}
-                options={[
-                  { value: "powershell", label: "PowerShell" },
-                  { value: "cmd", label: t("CMD（命令提示符）") },
-                ]}
-                onChange={(t) => s.update({ terminal: t })}
+            <SetRow label={t("启动时恢复上次会话")} desc={t("重启后还原窗格、标签与路径")}>
+              <Switch
+                checked={s.restoreLastSession}
+                onChange={(e) => s.update({ restoreLastSession: e.currentTarget.checked })}
               />
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("文件列表")}>
             <SetRow label={t("显示隐藏文件")} desc={t("列出带隐藏属性与点开头的文件")}>
               <Switch
                 checked={s.showHidden}
@@ -882,12 +923,8 @@ export function SettingsPanel() {
                 onChange={(e) => s.update({ rememberSelection: e.currentTarget.checked })}
               />
             </SetRow>
-            <SetRow label={t("启动时恢复上次会话")} desc={t("重启后还原窗格、标签与路径")}>
-              <Switch
-                checked={s.restoreLastSession}
-                onChange={(e) => s.update({ restoreLastSession: e.currentTarget.checked })}
-              />
-            </SetRow>
+            </SetGroup>
+            <SetGroup title={t("预览")}>
             <SetRow
               label={t("预览模式")}
               desc={t("空格与「预览」的唤起口径：独立窗口 = 每次预览开一个可拖动/缩放/置顶的独立窗口，可多开并存，Esc 逐个关闭（同一文件自动聚焦已开窗口）；窗格独立 = 恒开活动窗格右侧预览栏（每窗格独立）；自动 = 有窗格预览栏在场时预览开在窗格右侧，否则开独立窗口")}
@@ -902,10 +939,25 @@ export function SettingsPanel() {
                 ]}
               />
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("外部程序")}>
+            <SetRow label={t('“在终端打开”使用')} desc={t("右键菜单终端项调用的 Shell")}>
+              <NpSelect
+                value={s.terminal}
+                options={[
+                  { value: "powershell", label: "PowerShell" },
+                  { value: "cmd", label: t("CMD（命令提示符）") },
+                ]}
+                onChange={(t) => s.update({ terminal: t })}
+              />
+            </SetRow>
+            </SetGroup>
           </>
         )}
         {tab === "ops" && (
           <>
+            {/* ── 二级分类分组（2026-12-21）：确认提示 / 复制与移动 ── */}
+            <SetGroup title={t("确认提示")}>
             <SetRow
               label={t("删除前确认")}
               desc={t("删除到回收站前弹出确认框（默认直删；弹窗内勾选「以后不再确认」即关闭本开关）")}
@@ -924,6 +976,8 @@ export function SettingsPanel() {
                 onChange={(e) => s.update({ confirmClosePane: e.currentTarget.checked })}
               />
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("复制与移动")}>
             <SetRow
               label={t("系统进度与冲突框")}
               desc={t("复制 / 移动走 Windows 原生 IFileOperation（进度/冲突由系统承担，快操作系统不弹进度窗；关闭 = 灵动岛字节级进度 + 应用内冲突框）")}
@@ -942,10 +996,13 @@ export function SettingsPanel() {
                 onChange={(e) => s.update({ overwriteToRecycleBin: e.currentTarget.checked })}
               />
             </SetRow>
+            </SetGroup>
           </>
         )}
         {tab === "search" && (
           <>
+            {/* ── 二级分类分组（2026-12-21）：呼出 / 结果展示 ── */}
+            <SetGroup title={t("呼出")}>
             <SetRow
               label={t("呼出热键（自定义）")}
               desc={t("系统级全局热键，任意界面可按：聚焦主窗并打开全盘搜索，光标直达搜索框；点击后直接按下组合键录制，更改即时生效")}
@@ -956,12 +1013,15 @@ export function SettingsPanel() {
                 notify={(msg) => useUi.getState().toast(msg, "error")}
               />
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("结果展示")}>
             <SetRow label={t("预览面板")} desc={t("结果右侧内嵌文件预览，分隔条可拖宽")}>
               <Switch
                 checked={s.gsearchPreview}
                 onChange={(e) => s.update({ gsearchPreview: e.currentTarget.checked })}
               />
             </SetRow>
+            </SetGroup>
             <div className="np-set-hint">
               {t("索引模式（NTFS 秒搜）开关已移至「全盘搜索」面板底部状态条，点击指示签即可管理。")}
             </div>
@@ -969,6 +1029,8 @@ export function SettingsPanel() {
         )}
         {tab === "shot" && (
           <>
+            {/* ── 二级分类分组（2026-12-21）：启用与热键 / 框选 ── */}
+            <SetGroup title={t("启用与热键")}>
             <SetRow label={t("启用截图")} desc={t("关闭后停用截图功能：全局热键失效，顶栏入口隐藏")}>
               <Switch
                 checked={s.shotEnabled}
@@ -996,6 +1058,8 @@ export function SettingsPanel() {
                 {t("截图…")}
               </Button>
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("框选")}>
             <SetRow
               label={t("十字辅助线")}
               desc={t(
@@ -1007,6 +1071,7 @@ export function SettingsPanel() {
                 onChange={(e) => s.update({ shotCrosshair: e.currentTarget.checked })}
               />
             </SetRow>
+            </SetGroup>
             <div className="np-set-hint">
               {t(
                 "截图支持框选 / 窗口识别 / 矩形·椭圆·箭头·画笔·马克笔·文字标注 / 马赛克与模糊 / 序号标记 / 滚动长截图 / 贴图（钉在屏幕上）/ 复制与保存；关闭 X-Dir 后热键失效。",
@@ -1016,6 +1081,8 @@ export function SettingsPanel() {
         )}
         {tab === "clip" && (
           <>
+            {/* ── 二级分类分组（2026-12-21）：启用与热键 / 记录 / 容量与清理 / 备份 ── */}
+            <SetGroup title={t("启用与热键")}>
             <SetRow
               label={t("启用剪贴板历史")}
               desc={t("后台记录复制/剪切的文本·图片·文件，存本地 clipboard.db（不上传；关闭 X-Dir 后监听停止，历史保留）")}
@@ -1036,6 +1103,8 @@ export function SettingsPanel() {
                 notify={(msg) => useUi.getState().toast(msg, "error")}
               />
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("记录")}>
             <SetRow
               label={t("选中后直接粘贴")}
               desc={t("回写剪贴板后自动切回原窗口并模拟 Ctrl+V；对管理员权限窗口等场景失败时降级为仅复制")}
@@ -1045,6 +1114,33 @@ export function SettingsPanel() {
                 onChange={(e) => s.update({ cliphistDirectPaste: e.currentTarget.checked })}
               />
             </SetRow>
+            <SetRow
+              label={t("富文本保真")}
+              desc={t("记录文本条目的 HTML 格式，粘贴回 Word/浏览器/邮件保留加粗与颜色（纯文本粘贴不受影响）")}
+            >
+              <Switch
+                checked={s.cliphistRichText}
+                onChange={(e) =>
+                  applyClipLimits(s.cliphistCapacity, s.cliphistKeepDays, undefined, e.currentTarget.checked)
+                }
+              />
+            </SetRow>
+            <SetRow
+              label={t("排除应用")}
+              desc={t("这些程序复制的内容不入库（进程名，逗号分隔，写 excel 或 excel.exe 均可）")}
+            >
+              <input
+                className="np-set-quickadd-input"
+                style={{ width: "240px" }}
+                value={s.cliphistExcludeApps}
+                spellCheck={false}
+                onChange={(e) =>
+                  applyClipLimits(s.cliphistCapacity, s.cliphistKeepDays, e.target.value)
+                }
+              />
+            </SetRow>
+            </SetGroup>
+            <SetGroup title={t("容量与清理")}>
             <SetRow label={t("历史容量")} desc={t("超过上限自动删除最旧的未置顶条目")}>
               <NpSelect
                 value={s.cliphistCapacity}
@@ -1053,6 +1149,18 @@ export function SettingsPanel() {
                   label: t("{n} 条", { n: v }),
                 }))}
                 onChange={(v) => applyClipLimits(v, s.cliphistKeepDays)}
+              />
+            </SetRow>
+            <SetRow label={t("保留天数")} desc={t("到期自动清理（置顶条目豁免）")}>
+              <NpSelect
+                value={s.cliphistKeepDays}
+                options={[
+                  { value: 7, label: t("7 天") },
+                  { value: 30, label: t("30 天") },
+                  { value: 90, label: t("90 天") },
+                  { value: 0, label: t("永不清") },
+                ]}
+                onChange={(v) => applyClipLimits(s.cliphistCapacity, v)}
               />
             </SetRow>
             <SetRow
@@ -1085,43 +1193,8 @@ export function SettingsPanel() {
                 {t("清空")}
               </Button>
             </SetRow>
-            <SetRow
-              label={t("排除应用")}
-              desc={t("这些程序复制的内容不入库（进程名，逗号分隔，写 excel 或 excel.exe 均可）")}
-            >
-              <input
-                className="np-set-quickadd-input"
-                style={{ width: "240px" }}
-                value={s.cliphistExcludeApps}
-                spellCheck={false}
-                onChange={(e) =>
-                  applyClipLimits(s.cliphistCapacity, s.cliphistKeepDays, e.target.value)
-                }
-              />
-            </SetRow>
-            <SetRow
-              label={t("富文本保真")}
-              desc={t("记录文本条目的 HTML 格式，粘贴回 Word/浏览器/邮件保留加粗与颜色（纯文本粘贴不受影响）")}
-            >
-              <Switch
-                checked={s.cliphistRichText}
-                onChange={(e) =>
-                  applyClipLimits(s.cliphistCapacity, s.cliphistKeepDays, undefined, e.currentTarget.checked)
-                }
-              />
-            </SetRow>
-            <SetRow label={t("保留天数")} desc={t("到期自动清理（置顶条目豁免）")}>
-              <NpSelect
-                value={s.cliphistKeepDays}
-                options={[
-                  { value: 7, label: t("7 天") },
-                  { value: 30, label: t("30 天") },
-                  { value: 90, label: t("90 天") },
-                  { value: 0, label: t("永不清") },
-                ]}
-                onChange={(v) => applyClipLimits(s.cliphistCapacity, v)}
-              />
-            </SetRow>
+            </SetGroup>
+            <SetGroup title={t("备份")}>
             <SetRow label={t("备份导出")} desc={t("全部历史条目导出为 JSON（含图片/收藏/富文本）")}>
               <Button minimal size="small" onClick={() => void onCliphistExport()}>
                 {t("导出…")}
@@ -1132,6 +1205,7 @@ export function SettingsPanel() {
                 {t("导入…")}
               </Button>
             </SetRow>
+            </SetGroup>
             <div className="np-set-hint">
               {t(
                 "浮窗内 ↑↓ 选择、Enter 直接粘贴、Ctrl+Enter 仅复制、Ctrl+P 置顶、Del 删除、Space 勾选多条合并粘贴、1-9 取条；≥3 字全文搜索、拼音首字母可查中文。",
@@ -1141,6 +1215,8 @@ export function SettingsPanel() {
         )}
                 {tab === "calendar" && (
           <>
+            {/* ── 二级分类分组（2026-12-21）：启用与热键 / 显示 ── */}
+            <SetGroup title={t("启用与热键")}>
             <SetRow
               label={t("启用工作日历")}
               desc={t("月视图记录每天的工作条目（待办/已完成），可按月度/年度/自定义范围导出 Markdown；数据存本地 worklog.json")}
@@ -1161,6 +1237,8 @@ export function SettingsPanel() {
                 notify={(msg) => useUi.getState().toast(msg, "error")}
               />
             </SetRow>
+            </SetGroup>
+            <SetGroup title={t("显示")}>
             <SetRow
               label={t("显示农历与节气")}
               desc={t("格子里日期旁以小字显示农历；传统节日与节气以彩色文字替代农历显示（法定节假日的班/休角标不受影响）")}
@@ -1183,6 +1261,7 @@ export function SettingsPanel() {
                 onChange={(v) => s.update({ calendarColorBy: v })}
               />
             </SetRow>
+            </SetGroup>
             <div className="np-set-hint">
               {t(
                 "工作记录按日保存在程序目录 config/worklog.json（不上传，自动保留最近 3 份 .bak 备份），随「配置 → 导出/导入配置」打包迁移；关闭 X-Dir 后热键失效。",
@@ -1270,8 +1349,7 @@ export function SettingsPanel() {
         )}
         {tab === "keys" &&
           SHORTCUT_GROUPS.map((g) => (
-            <section key={g.title}>
-              <div className="np-set-group-title">{t(g.title)}</div>
+            <SetGroup key={g.title} title={t(g.title)}>
               {g.items.map((it) => {
                 // 可自定义的系统级热键（截图/剪贴板/全盘搜索/日历）：清单里的键位
                 // 是默认值，实际以设置当前值为准（有 Enabled 门控的关闭时显示未
@@ -1301,10 +1379,13 @@ export function SettingsPanel() {
                   </SetRow>
                 );
               })}
-            </section>
+            </SetGroup>
           ))}
         {tab === "config" && (
           <>
+            {/* ── 二级分类分组（2026-12-21）：通用 / 通用备份设置 / 本地备份设置 /
+                云端备份设置 / 其他 ── */}
+            <SetGroup title={t("通用")}>
             <SetRow label={t("开机自启")} desc={t("登录 Windows 后自动启动 X-Dir（写入当前程序路径，移动程序后需重新开启一次）")}>
               <Switch
                 checked={s.autostart}
@@ -1341,14 +1422,15 @@ export function SettingsPanel() {
                 {t("导入…")}
               </Button>
             </SetRow>
+            </SetGroup>
             {/* ── 备份三区（2026-12-12 用户需求「本地备份和云端备份共性的配置
                 可以放在通用的位置」）：通用（内容说明 + 共用保留上限）/
-                本地（配置备份 + 自动备份）/ 云端（WebDAV 表单 + 管理）── */}
-            <div className="np-set-area">
-            <div className="np-set-area-title">{t("通用备份设置")}</div>
-            <div className="np-set-area-note">
-              {t("备份内容：settings.json（全部设置项、右键菜单/工具栏定制、日历分类与定期任务模板等设置、统计、收藏夹）· workspaces 布局方案 · 工作日志 worklog.json（工作日历全部条目，含轮换备份）；不含剪贴板历史库、全盘索引、日志与云端备份凭据")}
-            </div>
+                本地（配置备份 + 自动备份）/ 云端（WebDAV 表单 + 管理）；
+                2026-12-21 分组改版：三区改用 SetGroup 分组卡（同类同源样式）── */}
+            <SetGroup
+              title={t("通用备份设置")}
+              note={t("备份内容：settings.json（全部设置项、右键菜单/工具栏定制、日历分类与定期任务模板等设置、统计、收藏夹）· workspaces 布局方案 · 工作日志 worklog.json（工作日历全部条目，含轮换备份）；不含剪贴板历史库、全盘索引、日志与云端备份凭据")}
+            >
             {/* 保留上限 = 本地/云端共性配置（2026-12-09 用户需求「默认 20 份，
                 可以在设置中修改」；2026-12-12 移入通用区）：存 settings.json
                 backupMaxKeep，Rust 端备份发生时读档同口径钳制 */}
@@ -1383,10 +1465,9 @@ export function SettingsPanel() {
                 <span className="np-fontsz-unit">{t("份")}</span>
               </div>
             </SetRow>
-            </div>
+            </SetGroup>
             {/* ── 本地备份设置区域 ── */}
-            <div className="np-set-area">
-            <div className="np-set-area-title">{t("本地备份设置")}</div>
+            <SetGroup title={t("本地备份设置")}>
             <SetRow label={t("配置备份")} desc={t("升级版本时自动备份；也可手动创建、备份管理中恢复/删除")}>
               <div className="np-btnrow">
                 <Button minimal size="small" onClick={() => void backupCreateNow()}>
@@ -1440,16 +1521,15 @@ export function SettingsPanel() {
                 <span className="np-fontsz-unit">{t("分钟")}</span>
               </div>
             </SetRow>
-            </div>
+            </SetGroup>
             {/* ── 云端备份设置区域（2026-12-12 用户需求「参考 Cherry Studio 做
                 一个通用的 WebDAV 云端备份的功能」）：任意 WebDAV 网盘（坚果云
                 预填端点 = 最常见目标）；密码独立存 config/cloud-dav.secret，
                 不进 settings.json（其本身会被打进备份 zip）── */}
-            <div className="np-set-area">
-            <div className="np-set-area-title">{t("云端备份设置")}</div>
-            <div className="np-set-area-note">
-              {t("开启后手动与定时备份上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复与删除，云端不限数量、完整保留历史；可与本地备份同时启用，互不影响。")}
-            </div>
+            <SetGroup
+              title={t("云端备份设置")}
+              note={t("开启后手动与定时备份上传到任意 WebDAV 网盘（坚果云 / 群晖 / InfiniCloud 等），云端副本在「云端备份管理」中恢复与删除，云端不限数量、完整保留历史；可与本地备份同时启用，互不影响。")}
+            >
             <SetRow
               label={t("云端备份")}
               desc={t("手动与本地定时备份产出时顺路上传云端（升级/恢复前快照仅本地；开启下方「云端自动备份」后定时上传由其接管）；默认关闭")}
@@ -1591,7 +1671,8 @@ export function SettingsPanel() {
                 {t("云端备份管理…")}
               </Button>
             </SetRow>
-            </div>
+            </SetGroup>
+            <SetGroup title={t("其他")}>
             <SetRow
               label={t("欢迎引导")}
               desc={t("重新查看首次启动的功能亮点介绍（多窗格 / 快速预览 / 全盘搜索 / 菜单定制）")}
@@ -1611,6 +1692,7 @@ export function SettingsPanel() {
                 }}
               />
             </SetRow>
+            </SetGroup>
           </>
         )}
         {tab === "uhist" && (
@@ -1732,8 +1814,7 @@ export function SettingsPanel() {
         )}
         {tab === "cli" &&
           CLI_ARG_GROUPS.map((g) => (
-            <section key={g.title}>
-              <div className="np-set-group-title">{t(g.title)}</div>
+            <SetGroup key={g.title} title={t(g.title)}>
               {g.items.map((it) => {
                 // {dir} = 程序目录：示例路径按当前 exe 位置替换为真实路径
                 const exeDir = cliExe?.replace(/[\\/]+[^\\/]+$/, "");
@@ -1745,8 +1826,13 @@ export function SettingsPanel() {
                 return (
                   <div className="np-set-row" key={it.id}>
                     <div className="np-set-info">
-                      <span className="np-set-label">{t(it.name)}</span>
-                      <span className="np-set-desc">{t(it.desc)}</span>
+                      <span className="np-set-labelrow">
+                        <span className="np-set-label">{t(it.name)}</span>
+                        {/* 说明迁悬浮提示（2026-12-21 用户需求，同 SetRow 口径） */}
+                        <span className="np-set-help" data-tip={t(it.desc)}>
+                          <AppIcon icon={CircleHelp} size={DENSITY.iconXs} />
+                        </span>
+                      </span>
                       {shown && <span className="np-cli-cmd">{shown}</span>}
                     </div>
                     {resolved && (
@@ -1767,7 +1853,7 @@ export function SettingsPanel() {
                   </div>
                 );
               })}
-            </section>
+            </SetGroup>
           ))}
         {tab === "cli" && (
           <div className="np-set-hint">
