@@ -6,7 +6,7 @@
 // 文字迁 tooltips」：各 tab 内容按 SetGroup 分组卡重排（surface-2 凹陷卡，配置页
 // np-set-area 同款单源样式）；行说明不再平铺，由 SetRow 行标题旁问号图标的
 // data-tip 悬浮提示承载。
-import { useEffect, useState, Fragment, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, Fragment, useRef, type CSSProperties, type ReactNode } from "react";
 import { t, useT } from "../lib/i18n";
 import {
   Button,
@@ -82,7 +82,7 @@ import { CLI_ARG_GROUPS, cliExampleArgs } from "../lib/cliArgs";
 import { UPDATE_HISTORY, splitNoteCredit, splitNoteHeadDesc } from "../lib/updateHistory";
 import { REPO_URLS } from "../lib/update";
 import { hotkeySpecs } from "../lib/hotkey";
-import { setThemeWithFx, settlePendingSave, useSettings } from "../stores/settings";
+import { setThemeWithFx, settlePendingSave, useSettings, fxMotionOk } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
 import { AppIcon, GiteeIcon, GithubIcon, ic } from "./AppIcon";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
@@ -276,6 +276,8 @@ export function SettingsPanel() {
   /** 浮窗开合与直达分类状态在 useUi；打开时同步当前 tab（顶栏/其余入口只 set 状态） */
   const settingsTab = useUi((st) => st.settingsTab);
   const [tab, setTab] = useState<TabId>(settingsTab ?? "appearance");
+  /** 内容页滚动容器（窗口毛玻璃开启后自动滚到页底亮出参数行，见开关 onChange） */
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const [quickRule, setQuickRule] = useState("");
   /** 字体大小输入缓冲（外观页，2026-12-08）：聚焦回显当前值，失焦/回车提交钳制 */
   const [fontText, setFontText] = useState("");
@@ -511,7 +513,7 @@ export function SettingsPanel() {
       {/* key = tab（2026-12-10 动效整体优化 P2）：切分类整页重挂即播 np-page-in
           进场（页内状态都在本组件层级，重挂无状态丢失；页内容本就随 tab 条件
           渲染全量换血，重挂只是给了进场动画一个触发点） */}
-      <div className="np-settings-page" key={tab}>
+      <div className="np-settings-page" key={tab} ref={pageRef}>
         {tab === "appearance" && (
           <>
             {/* ── 二级分类分组（2026-12-21）：主题与语言 / 字体与缩放 / 文件图标 /
@@ -689,6 +691,18 @@ export function SettingsPanel() {
                   useUi
                     .getState()
                     .toast(`${t("窗口毛玻璃")}：${m === "off" ? t("关") : t("开")}`);
+                  if (m === "on") {
+                    // 开启瞬间本组下方即刻展开 7 行玻璃参数（背景图案/自定义图片/
+                    // 蒙版/四参数），而开关常停在视口底部——新行全部在折叠线下
+                    // 看不到存在（2026-12-21 用户实报）：滚到页底亮出全部参数。
+                    // 双 rAF 等条件行挂载完成再滚；动效走 fxMotionOk 统一闸
+                    requestAnimationFrame(() =>
+                      requestAnimationFrame(() => {
+                        const page = pageRef.current;
+                        if (page) page.scrollTo({ top: page.scrollHeight, behavior: fxMotionOk() ? "smooth" : "auto" });
+                      }),
+                    );
+                  }
                 }}
               />
             </SetRow>
