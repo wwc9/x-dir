@@ -94,7 +94,7 @@
 
 ### 4.4 密度规范（文件管理器紧凑标准）
 
-- 列表行高 `--np-row-h: 28px`、表头 `--np-head-h: 26px`、导航 `--np-nav-h: 34px`、标签条 `--np-tab-h: 24px`、状态条 `--np-status-h: 24px`（2026-10-13 与 index.css 现值对齐）
+- 列表行高 `--np-row-h: 28px`、表头 `--np-head-h: 26px`、导航 `--np-nav-h: 34px`、标签条 `--np-tab-h: 24px`、状态条 `--np-status-h: 24px`（2026-10-13 与 index.css 现值对齐）、**设置行 `--np-set-row-h: 40px`（2026-12-21 用户需求「设置项都统一高度」）**：`.np-set-row` min-height 基线 + 行内自带 border-box（项目无全局 box-sizing 重置），各控件行恒等高、多行内容（路径换行/CLI 命令行）自然生长；行内 `.np-filext` 须退 width:100% 档并经 `.np-btnrow` 打包多控件（否则参数包吃满剩余空间挤标题折行）
 - 控件高 `--np-ctl-h: 24px`（HTMLSelect 等无 size prop 的控件紧凑化基准，与 Blueprint small 档同值）
 - 字号仅两档：正文 `--np-font-ui: 13px`、辅助 `--np-font-sm: 11px`
   （2026-12-08「只放大字体」起两档 token = `calc(<档>px * var(--np-font-scale, 1))`

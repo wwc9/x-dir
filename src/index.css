@@ -126,6 +126,9 @@
   --np-nav-h: 34px;
   --np-tab-h: 24px;
   --np-status-h: 24px;
+  /* 设置行统一高度基线（2026-12-21 用户需求「设置项都统一高度」）：min-height
+     档，多行内容（路径换行 / CLI 命令行等）自然生长不封顶 */
+  --np-set-row-h: 40px;
   --np-cell-w-list: 190px;
   /* 图标四档（AGENTS §4.5，与 lib/tokens.ts DENSITY.icon* 同名同值） */
   --np-icon-xs: 12px;
@@ -3960,8 +3963,13 @@ html.nofx-anim .np-welcome-card.is-action,
   padding: 2px 12px 2px 14px;
 }
 
-/* 设置行：左侧 标题+说明、右侧控件；相邻行以 hairline 分隔 */
+/* 设置行：左侧 标题+说明、右侧控件；相邻行以 hairline 分隔。
+   统一高度（2026-12-21 用户需求）：min-height 40px 档 + border-box（无全局
+   box-sizing 重置，行内自带）——各控件行（开关/滑块/下拉/输入/按钮）恒等高，
+   多行内容自然生长 */
 .np-set-row {
+  box-sizing: border-box;
+  min-height: var(--np-set-row-h);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3979,6 +3987,13 @@ html.nofx-anim .np-welcome-card.is-action,
   justify-content: flex-end;
   gap: 8px;
   min-width: 0;
+}
+/* 设置行内参数包（清理历史条目 天数输入等，2026-12-21 统一行高体检补）：
+   退 .np-filext 的 width:100% 档（其为 §4.9 参数对话框网格单元设计）——
+   作为行内 flex 项会吃掉全部剩余空间（实测 320px）把标题挤成两行；
+   行内由外层 np-btnrow 打包控件并右对齐 */
+.np-set-row .np-filext {
+  width: auto;
 }
 .np-set-path {
   flex: 1;
@@ -6898,6 +6913,9 @@ html.nofx-anim .np-row {
 .np-set-input {
   width: 260px;
   max-width: 42%;
+  /* Blueprint v6 输入自带 30px 高（非 small 档）——对齐控件高基线，
+     行回到 --np-set-row-h 40px（2026-12-21 统一设置行高度体检） */
+  height: var(--np-ctl-h);
 }
 .np-cloud-test {
   font-size: var(--np-font-sm);

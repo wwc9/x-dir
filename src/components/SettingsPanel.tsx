@@ -236,6 +236,22 @@ function SetGroup({ title, note, children }: { title: string; note?: string; chi
   );
 }
 
+/** 快捷键行标题拆解（2026-12-21 统一设置行高度）：SHORTCUT_GROUPS 清单标题
+ *  尾部的括号说明 = 用途描述（55/100 条），迁移到 SetRow 问号提示（与全应用
+ *  「说明迁 tooltips」同口径），行回到单行 40px 基线——zh 全角（/en 半角 (
+ *  都拆（split 作用在 t() 译文之上，词条不动）；无括号整条作标题 */
+function splitShortcutLabel(text: string): { label: string; desc?: string } {
+  const i = text.search(/（| \(/);
+  if (i < 0) return { label: text };
+  const desc =
+    text
+      .slice(i)
+      .replace(/^[（(]/, "")
+      .replace(/[)）]\s*$/, "")
+      .trim() || undefined;
+  return { label: text.slice(0, i).trimEnd(), desc };
+}
+
 export function SettingsPanel() {
   const t = useT();
   const s = useSettings();
@@ -1167,31 +1183,36 @@ export function SettingsPanel() {
               label={t("清理历史条目")}
               desc={t("删除最近 N 天的非置顶、非收藏条目（不可恢复）；填 0 = 清空全部")}
             >
-              <span className="np-filext">
-                <input
-                  className="np-set-quickadd-input"
-                  style={{ width: "64px" }}
-                  value={clipClearDays}
-                  inputMode="numeric"
-                  onChange={(e) => {
-                    const n = Number(e.target.value.replace(/\D/g, ""));
-                    setClipClearDays(Number.isFinite(n) ? n : 0);
-                  }}
-                />
-                <span style={{ fontSize: "var(--np-font-sm)", color: "var(--np-muted)" }}>
-                  {t("天")}
+              {/* 控件打包 np-btnrow（2026-12-21 统一行高体检）：避免三 flex 兄弟
+                  布局把 space-between 中间档让给 .np-filext（width:100% 吃满
+                  剩余空间）挤标题折行——打包后行回到 [标题][控件组] 两段 */}
+              <span className="np-btnrow">
+                <span className="np-filext">
+                  <input
+                    className="np-set-quickadd-input"
+                    style={{ width: "64px" }}
+                    value={clipClearDays}
+                    inputMode="numeric"
+                    onChange={(e) => {
+                      const n = Number(e.target.value.replace(/\D/g, ""));
+                      setClipClearDays(Number.isFinite(n) ? n : 0);
+                    }}
+                  />
+                  <span style={{ fontSize: "var(--np-font-sm)", color: "var(--np-muted)" }}>
+                    {t("天")}
+                  </span>
                 </span>
+                {/* 危险操作 = danger 实心白字（§4.7 定案）——不配 minimal：
+                    Blueprint minimal intent 规则 (0,3,0) 会把它翻成红字幽灵钮 */}
+                <Button
+                  size="small"
+                  intent="danger"
+                  disabled={!s.cliphistEnabled}
+                  onClick={() => void clearRecentClips()}
+                >
+                  {t("清空")}
+                </Button>
               </span>
-              {/* 危险操作 = danger 实心白字（§4.7 定案）——不配 minimal：
-                  Blueprint minimal intent 规则 (0,3,0) 会把它翻成红字幽灵钮 */}
-              <Button
-                size="small"
-                intent="danger"
-                disabled={!s.cliphistEnabled}
-                onClick={() => void clearRecentClips()}
-              >
-                {t("清空")}
-              </Button>
             </SetRow>
             </SetGroup>
             <SetGroup title={t("备份")}>
@@ -1362,8 +1383,9 @@ export function SettingsPanel() {
                   "calendar-open": () => [s.calendarHotkey],
                 };
                 const keys = dynamicKeys[it.id]?.() ?? it.keys;
+                const { label: itemLabel, desc: itemDesc } = splitShortcutLabel(t(it.label));
                 return (
-                  <SetRow key={it.id} label={t(it.label)}>
+                  <SetRow key={it.id} label={itemLabel} desc={itemDesc}>
                     <span className="np-kbds">
                       {keys.map((combo) => (
                         <span key={combo} className="np-kbd-combo">
