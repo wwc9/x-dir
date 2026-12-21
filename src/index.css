@@ -6899,12 +6899,16 @@ body.np-pvw-body {
   flex-direction: column;
   background: var(--np-surface);
 }
-/* 界面顶栏 = 系统拖动区（data-tauri-drag-region），禁选中文本 */
+/* 界面顶栏 = 系统拖动区（data-tauri-drag-region），禁选中文本。
+   gap/右内距与窗格工具栏 .np-pvpane-head 同口径（gap 6 + 右 8；2026-12-21
+   用户需求「右上角按钮要和下面预览窗格的按钮对齐」）——窗格右缘贴窗缘，
+   两行同间距同内距即右起 1:1 列对齐（排列/跟随/置顶/最大化/关闭 ↔ 删除/
+   打开/文件夹/分栏/关闭），旧 gap 8 + 右 10 逐列漂移最多 9px */
 .np-pvw-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 6px;
+  padding: 8px 8px 8px 10px;
   border-bottom: 1px solid var(--np-hairline);
   flex: none;
   user-select: none;
