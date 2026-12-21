@@ -6916,10 +6916,10 @@ body.np-pvw-body {
 .np-pvw-head-spacer {
   flex: 1;
 }
-/* 置顶钮：常态 muted 同邻钮；开启态强调色。开启态选择器带 (0,3,0) 双类——
-   Blueprint 资产 .bp6-button.bp6-minimal.bp6-active 的 fg 色 (0,3,0) 会压过
-   旧 (0,2,0) 单类写法（激活即翻 fg 灰、accent 永不生效），源序在 np 之后故
-   同特异性即可胜出（同 §np-seg chip 的双类提特异性先例） */
+/* 置顶钮：常态 muted 同邻钮；开启态强调色、无底色板（2026-12-21 用户需求
+   「激活以后不需要阴影效果」——Button 不加 active prop，bp6-active 的底色
+   板即「阴影」观感，激活指示 = 图标翻 accent 即可；开启态选择器带 (0,3,0)
+   双类压过 (0,2,0) 常态色与 Blueprint 资产 fg，同 §np-seg chip 先例） */
 .np-pvw-head .np-pvw-aot {
   color: var(--np-muted);
 }
@@ -11408,9 +11408,10 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 .np-cliptb .np-clip-search::placeholder {
   color: var(--np-muted);
 }
-.np-cliptb .np-winbtn.is-on,
-.np-cliptb .np-winbtn.is-on:hover {
-  background: var(--np-sel);
+/* 浮窗常驻（置顶）钮开启态：accent 图标、无底色板（2026-12-21 用户需求与
+   预览窗置顶钮同口径「不需要阴影效果」——is-on 只翻 fg，悬停底板交还基础
+   .np-winbtn:hover；(0,3,0) 压过 (0,2,0) 基础色与 hover fg 翻灰） */
+.np-cliptb .np-winbtn.is-on {
   color: var(--np-accent);
 }
 /* 右侧窗口五钮密排成组（2026-11-11 用户二次反馈「间隔再小一点」，前轮

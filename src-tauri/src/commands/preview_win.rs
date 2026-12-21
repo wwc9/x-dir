@@ -227,12 +227,17 @@ fn recede_below_main(window: &tauri::WebviewWindow, app: &AppHandle) {
     }
 }
 
-/// pv_recede：收回后台命令（主窗点击 / 预览窗失焦两路触发，幂等）。无预览
-/// 窗返回 false（调用方可忽略）
+/// pv_recede：收回后台命令（主窗点击 / 预览窗失焦两路触发，幂等）。置顶态
+/// 直接跳过（2026-12-21 用户实报「置顶按钮没有效果」：两路收回都会清
+/// topmost 并把窗插到主窗背后，钉住的窗一点就被拽走 = 置顶形同虚设；置顶
+/// 语义 = 恒浮最上，失焦不收回）。无预览窗返回 false（调用方可忽略）
 #[tauri::command]
 pub fn pv_recede(app: AppHandle) -> bool {
     match app.get_webview_window(PV_LABEL) {
         Some(w) => {
+            if w.is_always_on_top().unwrap_or(false) {
+                return true;
+            }
             #[cfg(windows)]
             recede_below_main(&w, &app);
             true

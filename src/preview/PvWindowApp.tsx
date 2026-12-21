@@ -54,10 +54,11 @@ export function PvWindowApp() {
   // 八向缩放热区让位（handler 读 maximizedRef）
   const [maximized, setMaximized] = useState(false);
   const maximizedRef = useRef(false);
-  // 缩放手势热窗（2026-12-19 边缘缩放三修）：八向热区按下即盖时间戳，失焦
-  // 收回守卫读它——原生缩放/移动循环期间 Windows 可能送失焦（实测链路，
-  // 循环内窗被误收回 = 缩放立即中断），手势后 4s 内的失焦不收回
-  const resizeHotAtRef = useRef(0);
+  // 原生手势热窗（2026-12-19 边缘缩放三修；2026-12-21 扩至顶栏拖动区）：
+  // 八向热区与顶栏拖动区按下即盖时间戳，失焦收回守卫读它——原生缩放/移动
+  // 循环期间 Windows 可能送失焦（实测链路，循环内窗被误收回 = 缩放立即中
+  // 断、顶栏/角落一点就收回后台），手势后 4s 内的失焦不收回
+  const nativeGestureAtRef = useRef(0);
 
   const closeWin = () => void getCurrentWindow().close();
   const toggleMax = () =>
@@ -171,7 +172,7 @@ export function PvWindowApp() {
     const un = win.onFocusChanged(({ payload }) => {
       // 缩放手势守卫：八向热区按下后的失焦 = 原生缩放循环的伴生事件，不是
       // 「用户点击窗外」——照常收回会把正在调整的窗拽到主窗背后（2026-12-19）
-      if (!payload && Date.now() - resizeHotAtRef.current > 4000)
+      if (!payload && Date.now() - nativeGestureAtRef.current > 4000)
         void api.pvRecede().catch(() => undefined);
     });
     return () => {
@@ -336,6 +337,12 @@ export function PvWindowApp() {
       <header
         className="np-pvw-head"
         data-tauri-drag-region
+        onPointerDown={() => {
+          // 顶栏拖动区按下盖手势时间戳（2026-12-21 用户实报「点顶栏/右上角
+          // 一点就自动收回后台」）：startDragging 原生移动循环的伴生失焦与
+          // 缩放循环同病；点击顶栏 ≠ 点击窗外，永不收回
+          nativeGestureAtRef.current = Date.now();
+        }}
         onDoubleClick={(e) => {
           // 双击拖动区最大化/还原（2026-12-19；按钮上双击不劫持）
           if ((e.target as HTMLElement).closest("button")) return;
@@ -374,7 +381,6 @@ export function PvWindowApp() {
           size="small"
           className={`np-pvw-aot${aot ? " np-pvw-aot-on" : ""}`}
           icon={ic(Pin)}
-          active={aot}
           data-tip={aot ? t("取消置顶") : t("窗口置顶")}
           aria-pressed={aot}
           onClick={toggleAot}
@@ -399,10 +405,11 @@ export function PvWindowApp() {
         <PvGrid node={tree} />
       </div>
       {/* 八向边缘缩放热区（decorations(false) 无系统缩放框，startResizeDragging
-          接管；z 轴高于内容低于弹窗）。最大化态拖边缘 = 先还原再继续调尺寸
-          （Windows 惯例，2026-12-19 前是静默 return——用户观感「不支持拖拽
-          调整大小」）；按下先 setFocus（非激活窗首按即调整，激活与调整同手势
-          一步完成）并盖缩放手势时间戳（失焦收回守卫读它） */}
+          接管；z 轴高于内容低于弹窗，顶栏上方四角/上缘也归热区——右上角等
+          落偏到拖动区 = 拖动不收回 2026-12-21）。最大化态拖边缘 = 先还原再
+          继续调尺寸（Windows 惯例，2026-12-19 前是静默 return——用户观感
+          「不支持拖拽调整大小」）；按下先 setFocus（非激活窗首按即调整，激活
+          与调整同手势一步完成）并盖原生手势时间戳（失焦收回守卫读它） */}
       {RESIZE_DIRS.map((d) => (
         <div
           key={d}
@@ -411,7 +418,7 @@ export function PvWindowApp() {
             if (e.button !== 0) return;
             e.preventDefault();
             e.stopPropagation();
-            resizeHotAtRef.current = Date.now();
+            nativeGestureAtRef.current = Date.now();
             const win = getCurrentWindow();
             if (maximizedRef.current) {
               maximizedRef.current = false;
