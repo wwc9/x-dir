@@ -654,6 +654,33 @@ export function SettingsPanel() {
                     }}
                   />
                 </SetRow>
+                {/* 自定义图片紧跟背景图案（2026-12-21 用户需求「自定义图片的
+                    设置放到背景图案下面一项」）：选「自定义图片」下一项即选图 */}
+                {s.glassBg === "custom" && (
+                  <SetRow
+                    label={t("自定义图片")}
+                    desc={t("选择本机图片作为毛玻璃画布；路径持久化，移动原文件后需重新选择")}
+                  >
+                    <div className="np-set-pathline">
+                      <span className="np-set-path">
+                        {/* 反斜杠后插零宽空格：换行优先发生在路径分隔处，
+                           扩展名不被截断（jpg 不再切成 j/pg） */}
+                        {s.glassBgCustom
+                          ? s.glassBgCustom.split("\\").join("\\\u200b")
+                          : t("未选择图片")}
+                      </span>
+                      <Button
+                        minimal
+                        size="small"
+                        icon={ic(ImagePlus)}
+                        data-tip={t("选择背景图片")}
+                        onClick={() => void pickBgImage()}
+                      >
+                        {t("选择图片")}
+                      </Button>
+                    </div>
+                  </SetRow>
+                )}
                 <SetRow
                   label={t("模糊强度")}
                   desc={t("玻璃卡片与浮层的实时模糊半径；0 = 不模糊，弹窗恒 40 保可读性")}
@@ -719,47 +746,22 @@ export function SettingsPanel() {
                   </div>
                 </SetRow>
                 {s.glassBg === "custom" && (
-                  <>
-                    <SetRow
-                      label={t("自定义图片")}
-                      desc={t("选择本机图片作为毛玻璃画布；路径持久化，移动原文件后需重新选择")}
-                    >
-                      <div className="np-set-pathline">
-                        <span className="np-set-path">
-                          {/* 反斜杠后插零宽空格：换行优先发生在路径分隔处，
-                             扩展名不被截断（jpg 不再切成 j/pg） */}
-                          {s.glassBgCustom
-                            ? s.glassBgCustom.split("\\").join("\\\u200b")
-                            : t("未选择图片")}
-                        </span>
-                        <Button
-                          minimal
-                          size="small"
-                          icon={ic(ImagePlus)}
-                          data-tip={t("选择背景图片")}
-                          onClick={() => void pickBgImage()}
-                        >
-                          {t("选择图片")}
-                        </Button>
-                      </div>
-                    </SetRow>
-                    <SetRow
-                      label={t("蒙版浓度")}
-                      desc={t("叠加在自定义图片上的可读性蒙版（浅色蒙白雾、深色蒙夜幕）")}
-                    >
-                      <div className="np-set-slider">
-                        <Slider
-                          min={0}
-                          max={60}
-                          stepSize={1}
-                          labelValues={[]}
-                          value={s.glassBgVeil}
-                          onChange={(v) => s.update({ glassBgVeil: Array.isArray(v) ? v[0] : v })}
-                        />
-                        <span className="np-set-slider-val">{s.glassBgVeil} %</span>
-                      </div>
-                    </SetRow>
-                  </>
+                  <SetRow
+                    label={t("蒙版浓度")}
+                    desc={t("叠加在自定义图片上的可读性蒙版（浅色蒙白雾、深色蒙夜幕）")}
+                  >
+                    <div className="np-set-slider">
+                      <Slider
+                        min={0}
+                        max={60}
+                        stepSize={1}
+                        labelValues={[]}
+                        value={s.glassBgVeil}
+                        onChange={(v) => s.update({ glassBgVeil: Array.isArray(v) ? v[0] : v })}
+                      />
+                      <span className="np-set-slider-val">{s.glassBgVeil} %</span>
+                    </div>
+                  </SetRow>
                 )}
               </>
             )}

@@ -23,11 +23,11 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "appearance", title: "组件间隔" },
   { tab: "appearance", title: "窗口毛玻璃" },
   { tab: "appearance", title: "背景图案" },
+  { tab: "appearance", title: "自定义图片" },
   { tab: "appearance", title: "模糊强度" },
   { tab: "appearance", title: "霜面浓度" },
   { tab: "appearance", title: "弹层模糊" },
   { tab: "appearance", title: "弹层浓度" },
-  { tab: "appearance", title: "自定义图片" },
   { tab: "appearance", title: "蒙版浓度" },
   // ── 性能 ──
   { tab: "perf", title: "性能模式" },
