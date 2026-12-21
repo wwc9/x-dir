@@ -7245,24 +7245,26 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 /* 拖拽交换高亮（类名复用主窗 .np-pane-dragging/.np-pane-drag-over/
    .np-drop-badge 既有样式——index.css 预览窗整份加载） */
 
-/* 八向边缘缩放热区（decorations(false) 无系统缩放框）：中缘 6px / 角 14px
-   双向抓取，z 浮于内容之上；光标随方向 */
+/* 八向边缘缩放热区（decorations(false) 无系统缩放框）：中缘 10px / 角 22px
+   双向抓取，z 浮于内容之上；光标随方向。（2026-12-19 由 6/14 加宽——用户
+   实报「不支持拖拽四周四角调整大小」：窄热区易脱靶，脱靶点击落主窗即触发
+   预览收回，观感 = 一点就退出） */
 .np-pvw-rz {
   position: fixed;
   z-index: 90;
 }
 .np-pvw-rz-north,
 .np-pvw-rz-south {
-  left: 14px;
-  right: 14px;
-  height: 6px;
+  left: 22px;
+  right: 22px;
+  height: 10px;
   cursor: ns-resize;
 }
 .np-pvw-rz-west,
 .np-pvw-rz-east {
-  top: 14px;
-  bottom: 14px;
-  width: 6px;
+  top: 22px;
+  bottom: 22px;
+  width: 10px;
   cursor: ew-resize;
 }
 .np-pvw-rz-north {
@@ -7279,14 +7281,14 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 }
 .np-pvw-rz-northeast,
 .np-pvw-rz-southwest {
-  width: 14px;
-  height: 14px;
+  width: 22px;
+  height: 22px;
   cursor: nesw-resize;
 }
 .np-pvw-rz-northwest,
 .np-pvw-rz-southeast {
-  width: 14px;
-  height: 14px;
+  width: 22px;
+  height: 22px;
   cursor: nwse-resize;
 }
 .np-pvw-rz-northeast {

@@ -54,6 +54,10 @@ export function PvWindowApp() {
   // 八向缩放热区让位（handler 读 maximizedRef）
   const [maximized, setMaximized] = useState(false);
   const maximizedRef = useRef(false);
+  // 缩放手势热窗（2026-12-19 边缘缩放三修）：八向热区按下即盖时间戳，失焦
+  // 收回守卫读它——原生缩放/移动循环期间 Windows 可能送失焦（实测链路，
+  // 循环内窗被误收回 = 缩放立即中断），手势后 4s 内的失焦不收回
+  const resizeHotAtRef = useRef(0);
 
   const closeWin = () => void getCurrentWindow().close();
   const toggleMax = () =>
@@ -165,7 +169,10 @@ export function PvWindowApp() {
   useEffect(() => {
     const win = getCurrentWindow();
     const un = win.onFocusChanged(({ payload }) => {
-      if (!payload) void api.pvRecede().catch(() => undefined);
+      // 缩放手势守卫：八向热区按下后的失焦 = 原生缩放循环的伴生事件，不是
+      // 「用户点击窗外」——照常收回会把正在调整的窗拽到主窗背后（2026-12-19）
+      if (!payload && Date.now() - resizeHotAtRef.current > 4000)
+        void api.pvRecede().catch(() => undefined);
     });
     return () => {
       void un.then((f) => f()).catch(() => undefined);
@@ -392,17 +399,27 @@ export function PvWindowApp() {
         <PvGrid node={tree} />
       </div>
       {/* 八向边缘缩放热区（decorations(false) 无系统缩放框，startResizeDragging
-          接管；z 轴高于内容低于弹窗） */}
+          接管；z 轴高于内容低于弹窗）。最大化态拖边缘 = 先还原再继续调尺寸
+          （Windows 惯例，2026-12-19 前是静默 return——用户观感「不支持拖拽
+          调整大小」）；按下先 setFocus（非激活窗首按即调整，激活与调整同手势
+          一步完成）并盖缩放手势时间戳（失焦收回守卫读它） */}
       {RESIZE_DIRS.map((d) => (
         <div
           key={d}
           className={`np-pvw-rz np-pvw-rz-${d.toLowerCase()}`}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
-            if (maximizedRef.current) return; // 放大态禁八向缩放（先还原再调）
             e.preventDefault();
             e.stopPropagation();
-            void getCurrentWindow().startResizeDragging(d);
+            resizeHotAtRef.current = Date.now();
+            const win = getCurrentWindow();
+            if (maximizedRef.current) {
+              maximizedRef.current = false;
+              setMaximized(false);
+              void win.unmaximize().catch(() => undefined);
+            }
+            void win.setFocus().catch(() => undefined);
+            void win.startResizeDragging(d);
           }}
         />
       ))}
