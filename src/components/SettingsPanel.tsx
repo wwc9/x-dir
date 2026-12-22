@@ -1864,13 +1864,21 @@ export function SettingsPanel() {
                 return (
                   <div className="np-set-row" key={it.id}>
                     <div className="np-set-info">
-                      <span className="np-set-labelrow">
-                        <span className="np-set-label">{t(it.name)}</span>
-                        {/* 说明迁悬浮提示（2026-12-21 用户需求，同 SetRow 口径） */}
-                        <span className="np-set-help" data-tip={t(it.desc)}>
-                          <AppIcon icon={CircleHelp} size={DENSITY.iconXs} />
+                      {it.showDesc ? (
+                        <>
+                          <span className="np-set-label">{t(it.name)}</span>
+                          {/* 协议操作行：说明直接可见（2026-12-22 用户需求），不设问号 */}
+                          <div className="np-cli-desc">{t(it.desc)}</div>
+                        </>
+                      ) : (
+                        <span className="np-set-labelrow">
+                          <span className="np-set-label">{t(it.name)}</span>
+                          {/* 说明迁悬浮提示（2026-12-21 用户需求，同 SetRow 口径） */}
+                          <span className="np-set-help" data-tip={t(it.desc)}>
+                            <AppIcon icon={CircleHelp} size={DENSITY.iconXs} />
+                          </span>
                         </span>
-                      </span>
+                      )}
                       {shown && <span className="np-cli-cmd">{shown}</span>}
                     </div>
                     {resolved && (

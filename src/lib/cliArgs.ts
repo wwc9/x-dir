@@ -12,6 +12,8 @@ export interface CliArgItem {
   name: string;
   desc: string;
   example?: string;
+  /** true = 说明文字直接显示在行内（不藏问号悬停）；协议操作行用 */
+  showDesc?: boolean;
 }
 export interface CliArgGroup {
   title: string;
@@ -43,21 +45,25 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
         id: "op-open-folder",
         name: "openFolder",
         desc: "打开文件夹：进入指定目录（绝对路径，根目录允许）。对应直调：位置路径 <路径>",
+        showDesc: true,
       },
       {
         id: "op-reveal",
         name: "reveal",
         desc: "打开所在目录并选中：新开标签定位（仅收单个路径，根目录不可定位）。对应直调：--select",
+        showDesc: true,
       },
       {
         id: "op-context",
         name: "context",
         desc: "读取窗口状态：按 fields 返回焦点窗格活动标签的当前目录与选中项（target 传主窗句柄时定向）。对应直调：--get-selection / --get-cwd",
+        showDesc: true,
       },
       {
         id: "op-views",
         name: "views",
         desc: "枚举全部窗口×窗格：一次返回各窗格的窗格/标签标识、当前目录与焦点标记。对应直调：--get-open-dirs（views 为超集）",
+        showDesc: true,
       },
     ],
   },

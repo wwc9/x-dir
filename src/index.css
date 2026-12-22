@@ -6663,6 +6663,14 @@ html.nofx-anim .np-row {
   user-select: all;
   text-align: left;
 }
+/* 协议操作行内说明（2026-12-22 用户需求：openFolder 等协议 op 的说明直接可见，
+   不藏在问号悬停里；prose 用默认无衬线栈，与命令示例 mono 区分） */
+.np-cli-desc {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  line-height: 1.5;
+  text-align: left;
+}
 .np-kbds {
   display: flex;
   align-items: center;
