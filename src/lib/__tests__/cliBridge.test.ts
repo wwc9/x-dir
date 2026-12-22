@@ -317,6 +317,36 @@ describe("cli-query 应答（§3.4 查询面）", () => {
     un();
   });
 
+  it("quicker-views：每窗格一项（活动标签 id/位置 + focusedPane 标记，协议 §5）", async () => {
+    initLayout(["D:\A", THIS_PC]);
+    const panes = dfsPanes(useLayout.getState().tree!);
+    usePanes.getState().setSelected(panes[0].tabs[0].id, ["D:\\A\\1.txt"], "D:\\A\\1.txt");
+    const un = await initCliBridge();
+    handlers.get("cli-query")!({
+      payload: qreq({ kind: "quicker-views" }),
+    } as never);
+    await vi.waitFor(() => expect(apiFns.cliQueryReply).toHaveBeenCalledTimes(1));
+    const data = apiFns.cliQueryReply.mock.calls[0][1] as CliQueryReplyData;
+    expect(data.items?.length).toBe(2);
+    // 焦点窗格（DFS 首位）= fileSystem 位置 + 选中集在 context 侧；views 项带标签 id
+    expect(data.items?.[0]).toEqual({
+      paneId: panes[0].id,
+      tabId: panes[0].tabs[0].id,
+      location: { kind: "fileSystem", path: "D:\A" },
+      activeTab: true,
+      focusedPane: true,
+    });
+    // 第二窗格在「此电脑」页 = virtual 标签；非焦点窗格 focusedPane=false
+    expect(data.items?.[1]).toEqual({
+      paneId: panes[1].id,
+      tabId: panes[1].tabs[0].id,
+      location: { kind: "virtual", label: "此电脑" },
+      activeTab: true,
+      focusedPane: false,
+    });
+    un();
+  });
+
   it("quicker-context：虚拟位置（此电脑）回 virtual 标签；空选区回空数组；只回请求字段", async () => {
     initLayout([THIS_PC]);
     const un = await initCliBridge();

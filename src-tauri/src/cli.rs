@@ -652,7 +652,7 @@ X-Dir 命令行接口（权威定义：docs/cli-interface.md）
 
 Quicker 接入（quicker.fileManager 协议 v1）:
   --quicker-fm describe                  输出能力声明 JSON（协议握手，不启动界面）
-  --quicker-fm call --request-file <文件>  执行协议请求（openFolder/reveal/context）
+  --quicker-fm call --request-file <文件>  执行协议请求（openFolder/reveal/context/views）
 
 规则: --x / /x / -x 前缀等价、大小写不敏感；--x=v 与 --x v 等价
       位置路径为文件时自动按 --select 处理（新标签页定位）

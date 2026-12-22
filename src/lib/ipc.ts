@@ -1304,8 +1304,9 @@ export interface CliQueryRequest {
   recentFolders: number | null;
   openDirs: boolean;
   json: boolean;
-  /** "quicker-context" = Quicker 接入协议 context（缺省 = 常规查询面） */
-  kind?: "quicker-context";
+  /** "quicker-context" = Quicker 接入协议 context；"quicker-views" = views 枚举
+   *  （缺省 = 常规查询面） */
+  kind?: "quicker-context" | "quicker-views";
   /** context 请求字段（location / selection 的非空子集） */
   fields?: string[];
 }
@@ -1336,13 +1337,28 @@ export type CliQuickLocation =
   | { kind: "fileSystem"; path: string }
   | { kind: "virtual"; label: string };
 
+/** Quicker 协议 views 的窗格项（协议 §5，每窗格一项）。hwnd/pid 由实例侧统一
+ *  回填，前端只出窗格级数据 */
+export interface CliQuickViewItem {
+  paneId: string;
+  /** 该窗格活动标签的 id */
+  tabId: string;
+  location: CliQuickLocation;
+  /** 本项即该窗格的活动标签（每窗格一项口径下恒 true，协议字段保留） */
+  activeTab: boolean;
+  /** 是否本会话的焦点窗格 */
+  focusedPane: boolean;
+}
+
 /** 查询应答载荷：按请求面填装（--json → snapshot 信封；否则 selection/cwd；
  *  quicker-context → location + selection 平铺） */
 export interface CliQueryReplyData {
   selection?: string[];
   cwd?: string;
-  /** Quicker context：焦点窗格活动标签位置（legacy 查询面不填装） */
+  /** Quicker context 应答：焦点窗格活动标签位置（legacy 查询面不填装） */
   location?: CliQuickLocation;
+  /** Quicker views 应答：全部窗口×窗格清单（协议键名 items，每窗格一项；hwnd/pid 实例侧回填） */
+  items?: CliQuickViewItem[];
   /** 最近打开的文件路径（--get-recent-files [N]） */
   recentFiles?: string[];
   /** 最近访问的文件夹路径（--get-recent-folders [N]） */

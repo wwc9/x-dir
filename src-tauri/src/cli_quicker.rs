@@ -40,7 +40,7 @@ pub fn describe_json() -> Value {
         "id": APP_ID,
         "name": "X-Dir",
         "windowExecutables": [exe],
-        "v1": { "operations": ["openFolder", "reveal", "context"] },
+        "v1": { "operations": ["openFolder", "reveal", "context", "views"] },
     })
 }
 
@@ -87,6 +87,10 @@ pub(crate) enum CallAction {
         fields: Vec<String>,
         raw_hwnd: String,
         raw_pid: u64,
+    },
+    /// target 缺省 = 枚举全部窗口；给定 = 限定窗口（归属校验在实例侧）
+    Views {
+        target: Option<(String, u64)>,
     },
 }
 
@@ -153,6 +157,7 @@ pub(crate) fn parse_request(text: &str) -> Parsed {
         "openFolder" => parse_open_folder(&id, args, target),
         "reveal" => parse_reveal(&id, args, target),
         "context" => parse_context(&id, args, target),
+        "views" => parse_views(&id, args, target),
         _ => Parsed::Reply(err_response(
             &id,
             "unsupported",
@@ -351,6 +356,56 @@ fn parse_context(
     })
 }
 
+fn parse_views(
+    id: &str,
+    args: Option<&Map<String, Value>>,
+    target: Option<&Map<String, Value>>,
+) -> Parsed {
+    // 协议 §5「args: {}」：views 不带任何参数键
+    let Some(args) = args else {
+        return Parsed::Reply(err_response(id, "invalidArgument", "args 缺失或不是对象。"));
+    };
+    if let Some(m) = check_keys(args, &[]) {
+        return Parsed::Reply(err_response(id, "invalidArgument", &m));
+    }
+    // target 缺省 = 枚举全部窗口；给定则限定窗口（形态校验同 context，归属校验
+    // 在实例侧——非本实例主窗回 targetGone）
+    let target = match target {
+        None => None,
+        Some(t) => {
+            if let Some(m) = check_keys(t, &["hwnd", "pid"]) {
+                return Parsed::Reply(err_response(id, "invalidArgument", &m));
+            }
+            let hwnd = t.get("hwnd").and_then(Value::as_str).unwrap_or("");
+            if hwnd.is_empty() || !hwnd.chars().all(|c| c.is_ascii_digit()) {
+                return Parsed::Reply(err_response(
+                    id,
+                    "invalidArgument",
+                    "target.hwnd 须为无符号十进制数字符串。",
+                ));
+            }
+            match t
+                .get("pid")
+                .and_then(Value::as_u64)
+                .filter(|p| *p > 0 && *p <= u32::MAX as u64)
+            {
+                Some(pid) => Some((hwnd.to_string(), pid)),
+                None => {
+                    return Parsed::Reply(err_response(
+                        id,
+                        "invalidArgument",
+                        "target.pid 缺失或不是正整数。",
+                    ));
+                }
+            }
+        }
+    };
+    Parsed::Ready(CallReq {
+        request_id: id.to_string(),
+        action: CallAction::Views { target },
+    })
+}
+
 // ── 路径门禁（§2 路径约定）──
 
 pub(crate) enum PathErr {
@@ -475,6 +530,35 @@ fn execute(req: CallReq, config_dir: Option<&Path>) -> Value {
             raw_hwnd,
             raw_pid,
         } => run_context(&req.request_id, &hwnd, pid, &fields, &raw_hwnd, raw_pid),
+        CallAction::Views { target } => run_views(&req.request_id, target),
+    }
+}
+
+/// views 执行（协议 §5 扩展）：实例侧枚举全部窗口×窗格并回填 hwnd/pid，
+/// result.items 原样透传；target 不符 = targetGone，实例不在 = notRunning
+fn run_views(id: &str, target: Option<(String, u64)>) -> Value {
+    let t = target.as_ref().map(|(h, p)| (h.as_str(), *p));
+    match cli_instance::quicker_views(t) {
+        Err(cli_instance::QuickerErr::NotRunning) => {
+            err_response(id, "notRunning", "X-Dir 未在运行。")
+        }
+        Err(cli_instance::QuickerErr::TargetGone) => err_response(
+            id,
+            "targetGone",
+            "目标窗口不存在或不属于 X-Dir 的文件窗口。",
+        ),
+        Err(cli_instance::QuickerErr::Internal(e)) => {
+            err_response(id, "internalError", &format!("枚举窗口失败：{e}"))
+        }
+        Ok(data) => {
+            // data = 实例侧 {"items":[...]}；前端失联等异常形态按「无窗口」回空数组
+            let items = if data.is_null() {
+                json!({ "items": [] })
+            } else {
+                data
+            };
+            ok_response(id, items)
+        }
     }
 }
 
@@ -661,6 +745,12 @@ mod tests {
             d["v1"]["operations"]
                 .as_array()
                 .is_some_and(|a| a.iter().any(|x| x == "context"))
+        );
+        // §5 views 扩展已声明
+        assert!(
+            d["v1"]["operations"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|x| x == "views"))
         );
     }
 
@@ -883,6 +973,61 @@ mod tests {
             "invalidArgument"
         );
         assert!(ok(r#"{"version":1,"requestId":"a","op":"context","target":{"hwnd":"12","pid":1},"args":{"fields":["selection"]}}"#).is_some());
+    }
+
+    #[test]
+    fn views_validation() {
+        let ok = |raw: &str| match parse(raw) {
+            Parsed::Ready(r) => match r.action {
+                CallAction::Views { target } => Some(target),
+                _ => None,
+            },
+            _ => None,
+        };
+        // args = {} + 无 target = 枚举全部窗口
+        assert_eq!(
+            ok(r#"{"version":1,"requestId":"v1","op":"views","args":{}}"#),
+            Some(None)
+        );
+        // args 缺失 = invalidArgument（协议 §2 请求必填 args）
+        assert_eq!(
+            err_code(&reply_of(parse(
+                r#"{"version":1,"requestId":"v2","op":"views"}"#
+            ))),
+            "invalidArgument"
+        );
+        // 未知参数键 = invalidArgument
+        assert_eq!(
+            err_code(&reply_of(parse(
+                r#"{"version":1,"requestId":"v3","op":"views","args":{"limit":5}}"#
+            ))),
+            "invalidArgument"
+        );
+        // target 合法形态 → 透传给实例侧归属校验
+        let t = ok(
+            r#"{"version":1,"requestId":"v4","op":"views","target":{"hwnd":"123","pid":42},"args":{}}"#,
+        )
+        .unwrap();
+        assert_eq!(t, Some(("123".into(), 42)));
+        // target hwnd 非数字 / pid 非正整数 / 未知键 = invalidArgument
+        assert_eq!(
+            err_code(&reply_of(parse(
+                r#"{"version":1,"requestId":"v5","op":"views","target":{"hwnd":"abc","pid":1},"args":{}}"#
+            ))),
+            "invalidArgument"
+        );
+        assert_eq!(
+            err_code(&reply_of(parse(
+                r#"{"version":1,"requestId":"v6","op":"views","target":{"hwnd":"1","pid":0},"args":{}}"#
+            ))),
+            "invalidArgument"
+        );
+        assert_eq!(
+            err_code(&reply_of(parse(
+                r#"{"version":1,"requestId":"v7","op":"views","target":{"hwnd":"1","pid":1,"x":2},"args":{}}"#
+            ))),
+            "invalidArgument"
+        );
     }
 
     #[test]

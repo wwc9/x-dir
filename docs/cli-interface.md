@@ -1,6 +1,6 @@
 # CLI 接口规范 · X-Dir 命令行参数
 
-> 状态：**v1.11 已实现（2026-12-22，Quicker 接入协议 + 设置页 Quicker 命令集中分区）**——解析层 `src-tauri/src/cli.rs`（纯函数 + cargo 单测）、单实例转发与查询监听 `cli_instance.rs`（自实现命名互斥量 + 命名管道，管道/互斥量名按配置根 FNV 哈希隔离；**管道 DACL 限定当前用户 + 拒绝远程客户端；DACL 构建失败时查询类一律拒绝**）、`--check-updates` `cli_check.rs`（复用 update.rs 的 PowerShell 直取通道）、Quicker 协议层 `cli_quicker.rs`（quicker.fileManager v1：`--quicker-fm describe` / `call --request-file`，§3.6）、设置「命令参数」页（`lib/cliArgs.ts` 清单 + 示例按当前 exe 生成，支持复制 / cmd 窗口试运行）；内部保留参数（`--bench` 系 / `--self-update-test`）走 `LAUNCH_ARGS` 原样透传，**解析输入按保留名单剥离（`cli::strip_internal_args`）**
+> 状态：**v1.12 已实现（2026-12-22，Quicker 接入协议 + views 扩展 + 设置页 Quicker 命令集中分区）**——解析层 `src-tauri/src/cli.rs`（纯函数 + cargo 单测）、单实例转发与查询监听 `cli_instance.rs`（自实现命名互斥量 + 命名管道，管道/互斥量名按配置根 FNV 哈希隔离；**管道 DACL 限定当前用户 + 拒绝远程客户端；DACL 构建失败时查询类一律拒绝**）、`--check-updates` `cli_check.rs`（复用 update.rs 的 PowerShell 直取通道）、Quicker 协议层 `cli_quicker.rs`（quicker.fileManager v1：`--quicker-fm describe` / `call --request-file`，§3.6）、设置「命令参数」页（`lib/cliArgs.ts` 清单 + 示例按当前 exe 生成，支持复制 / cmd 窗口试运行）；内部保留参数（`--bench` 系 / `--self-update-test`）走 `LAUNCH_ARGS` 原样透传，**解析输入按保留名单剥离（`cli::strip_internal_args`）**
 > 目标读者：第三方集成器（Listary / Everything / uTools 等启动器与自动化工具）、脚本作者、本仓库实现者
 > 权威性：本文档是对外 CLI 的唯一权威定义；新增/改动参数必须在同一提交内同步本文档、`src-tauri` 解析实现与 §6 对照表
 > 决策源：对外集成通道定案为「命令行参数 + 查询模式」（2026-12-07）：打开类能力走启动参数，读取运行中实例状态走查询模式（CLI 进程兼任查询客户端），工具类（更新检查/启动形态/配置隔离）补齐脚本化场景；事件订阅 / COM 自动化对象列为未来预留（§7）
@@ -45,7 +45,7 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 ── Quicker 接入（quicker.fileManager 协议 v1，§3.6）──
 X-Dir.exe --quicker-fm describe        输出能力声明 JSON（协议握手，不启动界面）
 X-Dir.exe --quicker-fm call --request-file "C:\Temp\req.json"
-                                       执行协议请求（openFolder / reveal / context）
+                                       执行协议请求（openFolder / reveal / context / views）
 ```
 
 示例中 `X-Dir.exe` 为主程序可执行名（安装目录由用户安装时选择，集成模板中让用户浏览选择即可）。
@@ -151,12 +151,12 @@ X-Dir.exe --quicker-fm call --request-file "C:\Temp\req.json"
 
 ### 3.6 Quicker 接入协议细则（`--quicker-fm`，2026-12-22）
 
-对接 Quicker「第三方文件管理器接入协议 v1」（quicker.fileManager，公开评审稿）。协议原文为准，本节记录 X-Dir 侧实现口径与回执形态；等级声明 = **L1（openFolder / reveal）+ L2（context）**，L3（navigate / setSelection，依赖视图版本号管道）与扩展（views / recent / multiReveal / modes / paging）未声明，待 Quicker 端通用接入正式落地后再评估。
+对接 Quicker「第三方文件管理器接入协议 v1」（quicker.fileManager，公开评审稿）。协议原文为准，本节记录 X-Dir 侧实现口径与回执形态；等级声明 = **L1（openFolder / reveal）+ L2（context）+ §5 扩展 views（2026-12-22 用户需求补上：Quicker 一次调用即得全部窗口×窗格清单，免去逐窗试探）**；L3（navigate / setSelection，依赖视图版本号管道）与扩展（recent / multiReveal / modes / paging）未声明，待 Quicker 端通用接入正式落地后再评估。
 
 - **`describe`**：`X-Dir.exe --quicker-fm describe` → stdout 单行 JSON 能力声明，退出码 0；不启动界面、不依赖实例运行（轻量控制台客户端 = 主程序 CLI 面，协议允许）。声明形态：
 
   ```json
-  {"protocol":"quicker.fileManager","versions":[1],"id":"com.xdir.app","name":"X-Dir","windowExecutables":["<当前 exe 绝对路径>"],"v1":{"operations":["openFolder","reveal","context"]}}
+  {"protocol":"quicker.fileManager","versions":[1],"id":"com.xdir.app","name":"X-Dir","windowExecutables":["<当前 exe 绝对路径>"],"v1":{"operations":["openFolder","reveal","context","views"]}}
   ```
 
   `unc` / `longPaths` 缺省（= 未声明支持）：UNC（`\\server\share`）与设备路径（`\\?\`、`\\.\`）一律回 `unsupported`。
@@ -165,6 +165,7 @@ X-Dir.exe --quicker-fm call --request-file "C:\Temp\req.json"
 - **openFolder**：`args.path` 绝对路径，根目录允许，剥尾随反斜杠（根保留）、正斜杠归一反斜杠，中英/空格/`%`/`&` 字面值处理。目标不存在回 `pathNotFound`（发送方探测，实例不再触碰调用方 cwd）；存在但非文件夹回 `invalidArgument`。转发已运行实例（焦点窗格新标签）等前端应用确认后回 `"effect":"opened"`；未确认/派发未证实回 `"requested"`；无可达实例时**分离派生冷启动**（NUL stdio + `CREATE_BREAKAWAY_FROM_JOB` 尽力逃逸作业对象，GUI 存活独立于客户端进程树）后回 `"requested"`。
 - **reveal**：`args.paths` 须为**仅含一个路径**的数组（批量定位属 multiReveal 扩展，未声明）；定位根目录回 `invalidArgument`。语义 = 新标签打开所在目录并选中（文件夹目标 = 父目录标签选中该文件夹），前端确认后回 `"effect":"selected"`，未确认回 `"requested"`；冷启动同 openFolder。
 - **context**：请求带 `target`（`hwnd` 无符号十进制字符串 + `pid` 正整数）。实例侧校验归属——`hwnd` 必须等于本进程主窗 HWND、`pid` 必须等于本进程 pid，不符即 `targetGone`（禁止改查其他窗口）；实例不在回 `notRunning`；读取超时/失败回 `internalError`。回执回显原 `hwnd`/`pid` + 请求字段（`fields` = `location` / `selection` 非空子集）：`location` = 焦点窗格活动标签（文件系统 → `{"kind":"fileSystem","path":…}`，此电脑 → `{"kind":"virtual","label":"此电脑"}`），`selection` = 完整绝对路径数组（空选区 `[]`，不静默截断；组装超 256 KiB 回 `tooLarge`）。
+- **views**（§5 扩展）：`args` 须为空对象（未知键 `invalidArgument`），`target` 缺省 = 枚举全部窗口，给定 `{hwnd, pid}` 则先做归属校验（不符 `targetGone`）。回执 `result.items` **每窗格一项**：`hwnd` / `pid`（实例侧统一回填主窗值）、`tabId`（该窗格活动标签 id）、`paneId`、`location`（同 context 口径，虚拟位置回 virtual 标签）、`activeTab`（每窗格一项口径下恒 true，协议字段保留）、`focusedPane`（是否本会话焦点窗格）；前端未就绪/无窗格回空数组（协议「无窗口返回空数组」）。
 - **错误码面**：`invalidArgument`（未知 op 参数/target 误用/相对路径/定位根目录/fields 非法等）、`unsupported`（未知操作 / UNC 设备路径）、`unsupportedVersion`（版本协商失败，回显原 ID）、`pathNotFound`、`tooLarge`、`notRunning`、`targetGone`、`internalError`。`message` 面向展示，中文。
 
 ## 4. 解析与书写规则
@@ -246,7 +247,7 @@ X-Dir.exe --quicker-fm call --request-file "C:\Temp\req.json"
 - **窗口形态**：`--minimized` 在 `winstate::restore` show 后立即最小化（不抢焦点）；转发场景被忽略。
 - **stdout**：控制台句柄走 `WriteConsoleW`（宽字符渲染，GBK 控制台下中文提示/中文路径不乱码，不改父控制台代码页）；先试继承句柄（Git Bash 等管道场景直接写 UTF-8 字节），无效再 `AttachConsole(ATTACH_PARENT_PROCESS)`；完全脱离控制台的启动写入静默失败，语义由退出码承载（§8.3 备选的独立 console 辅助 exe 暂不需要）。
 - **设置页**：「命令参数」tab（`lib/cliArgs.ts` 清单 → SettingsPanel 渲染，settingsSearch 可搜索，EN 词条入 i18nCoverage ③ 审计）。
-- **Quicker 接入协议**（v1.10，2026-12-22）：`src-tauri/src/cli_quicker.rs`（信封解析/路径门禁/回执组装纯函数 8 项单测）+ `cli_instance.rs` 三条管道通路——`openWait`（打开指令等前端 cli_open_ack 放行，2s 超时兜底回 acked:false）、`quickerContext`（主窗 HWND/pid 归属校验后经 cli-query 事件取焦点窗格活动标签位置/选中项，前端 `answerQuery` 按 `kind:"quicker-context"` 分支组装，虚拟位置回 virtual 标签）；`start_server` 启动时缓存主窗 HWND 十进制串（主窗销毁 = 进程退出，无重建漂移）。冷启动分离派生 `spawn_detached`：NUL stdio（不继承客户端标准句柄，调用方立读两路 EOF）+ `CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP`（作业禁止逃逸降级重试）。设置页「命令参数」顶部「Quicker 接入」区集中摆放全部 Quicker 相关命令（2026-12-22 用户需求）：协议分组（describe / call 两行）+「自定义动作直调」分组（§9 Quicker 对接表全量 8 条映射：get-selection / set-selection / get-cwd / get-open-dirs / get-recent-folders / goto / select / locate，行文案以 Quicker 需求语序开头），行内复制完整命令可用；通用分组只保留其余命令。
+- **Quicker 接入协议**（v1.10，2026-12-22）：`src-tauri/src/cli_quicker.rs`（信封解析/路径门禁/回执组装纯函数 8 项单测）+ `cli_instance.rs` 三条管道通路——`openWait`（打开指令等前端 cli_open_ack 放行，2s 超时兜底回 acked:false）、`quickerContext`（主窗 HWND/pid 归属校验后经 cli-query 事件取焦点窗格活动标签位置/选中项，前端 `answerQuery` 按 `kind:"quicker-context"` 分支组装，虚拟位置回 virtual 标签）；`start_server` 启动时缓存主窗 HWND 十进制串（主窗销毁 = 进程退出，无重建漂移）。冷启动分离派生 `spawn_detached`：NUL stdio（不继承客户端标准句柄，调用方立读两路 EOF）+ `CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP`（作业禁止逃逸降级重试）。views 扩展通路（同日补上）：管道 op `quickerViews`（target 缺省不限窗口、给定则同 context 归属校验）→ cli-query 事件 `kind:\"quicker-views\"` → 前端按布局树 DFS 出每窗格一项（paneId/tabId/location/activeTab/focusedPane）→ 实例侧给每项回填主窗 hwnd/pid；describe `v1.operations` 增列 `views`。设置页「命令参数」顶部「Quicker 接入」区集中摆放全部 Quicker 相关命令（2026-12-22 用户需求）：协议分组（describe / call 两行）+「自定义动作直调」分组（§9 Quicker 对接表全量 8 条映射：get-selection / set-selection / get-cwd / get-open-dirs / get-recent-folders / goto / select / locate，行文案以 Quicker 需求语序开头），行内复制完整命令可用；通用分组只保留其余命令。
 
 ## 9. 集成示例
 
@@ -319,6 +320,7 @@ cd "$(X-Dir.exe --get-cwd)"
 
 ## 10. 变更记录
 
+- v1.12（2026-12-22）：**新增 views 扩展**（§5；用户需求「补上 views」）。describe `v1.operations` = ["openFolder","reveal","context","views"]；`--quicker-fm call` 新操作 `views`：`args` 须为空对象、`target` 可缺省（给定则同 context 归属校验，不符 targetGone），回执 `result.items` 每窗格一项（hwnd/pid/tabId/paneId/location/activeTab/focusedPane；hwnd/pid 实例侧统一回填主窗值，activeTab 在「每窗格一项=活动标签」口径下恒 true）。实现：cli_instance 抽取共用查询通路 `quicker_query` + 前端等待 `wait_frontend`（query/quickerContext/quickerViews 三臂去重）+ 管道 op `quickerViews`；cli_quicker `parse_views`（args 未知键/target 形态 invalidArgument）；前端 cliBridge `kind:"quicker-views"` 分支按布局树 DFS 出窗格清单。cargo +1 单测（views 解析校验）、vitest +1（双窗格清单与 focusedPane）。设置页 describe/call 行文案与页尾提示同步提及 views。
 - v1.11（2026-12-22）：**设置「命令参数」页 Quicker 命令集中分区**（用户需求「接入协议相关的命令都集中在一起」）。页面顶部「Quicker 接入」（协议 describe / call）+ 新增「Quicker 接入（自定义动作直调）」分组，把 §9 Quicker 对接表全量 8 条映射（--get-selection / --set-selection / --get-cwd / --get-open-dirs / --get-recent-folders / --goto / --select / --locate）从「打开类 / 查询类」移入集中摆放，行文案改为 Quicker 需求语序开头（获取选中的文件列表 / 当前窗口跳转目标目录 / …）；「打开类」保留位置路径与 --new / --minimized / --config，「查询类（只读）」保留 --get-recent-files 与 --json，工具类不动。CLI 本体零改动（纯设置页清单重组 + i18n 词条换前缀 + settingsSearch 索引）。
 - v1.10（2026-12-22）：**新增 Quicker 接入协议**（quicker.fileManager v1，§3.6；Quicker 公开评审稿驱动）。新参数 `--quicker-fm describe`（能力声明：`protocol`/`versions`/`id`=com.xdir.app/`windowExecutables`=主程序路径/`v1.operations`=["openFolder","reveal","context"]，等级 L1+L2；unc/longPaths 缺省未声明，UNC 与设备路径回 `unsupported`）与 `--quicker-fm call --request-file <文件>`（请求文件 UTF-8 无 BOM 单 JSON ≤256 KiB，回执 stdout 单行 JSON；describe 成功与合法协议回执退出码 0，握手失败非零；仅可与 `--config` 组合）。op 面：`openFolder`（探测非文件夹回 `invalidArgument`、missing 回 `pathNotFound`，effect opened/requested）、`reveal`（单路径、定位根目录 `invalidArgument`，effect selected/requested）、`context`（hwnd/pid 归属校验不符即 `targetGone`，location 虚拟位置回 `{"kind":"virtual","label":"此电脑"}`，selection 全量不截断、超 256 KiB 回 `tooLarge`）；L3（navigate/setSelection）与扩展（views/recent/multiReveal/modes/paging）未声明。实现：协议纯函数层 `cli_quicker.rs` + 管道 `openWait`（前端应用确认）/`quickerContext`（主窗 HWND 缓存校验）两通路 + 冷启动分离派生（NUL stdio 不继承客户端标准句柄、BREAKAWAY 尽力逃逸作业对象）；设置「命令参数」页新增置顶独立「Quicker 接入」分组。cargo +15 单测（解析 2 + 协议 8 + 实例 5 中新增计入口径见 §8a）、vitest cliBridge quicker-context 用例。
 - v1.9（2026-12-09）：**`--get-recent-folders` 剔除虚拟位置**（用户实机反馈「`::{ThisPC}` 不算是文件夹」驱动）。导航到此电脑会被浏览记录收口记入 `settings.recentFolders`（顶栏弹层刻意保留：映射「此电脑」可点入口，存储层不过滤），但 CLI 行输出口径下虚拟位置非文件系统目录，启动器拿去 cd/打开无意义且徒增分支。修复：`cliBridge.answerQuery` 装填 `recentFolders` 时先剔除 `THIS_PC` 哨兵再按 N 截断（配额不被哨兵挤占），与 `--get-cwd` / `--get-open-dirs` 的虚拟位置空行口径同源递进；`--json` 快照与存储层不受影响。cliBridge.test 补「哨兵占头部 + 截断后配额全满」用例。

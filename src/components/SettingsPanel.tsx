@@ -1900,7 +1900,7 @@ export function SettingsPanel() {
         )}
         {tab === "cli" && (
           <div className="np-set-hint">
-            {t("Quicker 对接：--quicker-fm describe 输出协议能力声明；--quicker-fm call --request-file <请求文件> 执行单次协议调用（openFolder / reveal / context），X-Dir 未运行时自动冷启动。协议细则见 Quicker 第三方文件管理器接入规范")}
+            {t("Quicker 对接：--quicker-fm describe 输出协议能力声明；--quicker-fm call --request-file <请求文件> 执行单次协议调用（openFolder / reveal / context / views），X-Dir 未运行时自动冷启动。协议细则见 Quicker 第三方文件管理器接入规范")}
           </div>
         )}
         </div>

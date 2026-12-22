@@ -252,6 +252,26 @@ async function answerQuery(req: CliQueryRequest): Promise<void> {
           : { kind: "virtual", label: t("此电脑") };
     }
     if (fields.includes("selection")) data.selection = sel;
+  } else if (req.kind === "quicker-views") {
+    // Quicker 接入协议 views（§5 扩展）：全部窗格各一项（活动标签的 id/位置）；
+    // hwnd/pid 由实例侧统一回填，前端只出窗格级数据。无窗格（前端未就绪）回空数组
+    const { tree, activePaneId } = useLayout.getState();
+    data.items = tree
+      ? dfsPanes(tree).map((pn) => {
+          const tab = pn.tabs[pn.activeTab];
+          const path = tab?.path ?? THIS_PC;
+          return {
+            paneId: pn.id,
+            tabId: tab?.id ?? "",
+            location:
+              path && path !== THIS_PC
+                ? { kind: "fileSystem", path }
+                : { kind: "virtual", label: t("此电脑") },
+            activeTab: true,
+            focusedPane: pn.id === activePaneId,
+          };
+        })
+      : [];
   } else if (req.json) {
     const { activePaneId } = useLayout.getState();
     data.snapshot = {

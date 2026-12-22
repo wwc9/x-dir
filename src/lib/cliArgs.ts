@@ -24,13 +24,13 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
       {
         id: "quicker-describe",
         name: "--quicker-fm describe",
-        desc: "Quicker 接入协议（quicker.fileManager v1）能力声明：输出软件标识与支持操作（openFolder / reveal / context，等级 L2），供 Quicker 自动识别接入；不启动界面、不依赖实例运行",
+        desc: "Quicker 接入协议（quicker.fileManager v1）能力声明：输出软件标识与支持操作（openFolder / reveal / context / views，等级 L2），供 Quicker 自动识别接入；不启动界面、不依赖实例运行",
         example: "X-Dir.exe --quicker-fm describe",
       },
       {
         id: "quicker-call",
         name: "--quicker-fm call --request-file <请求文件>",
-        desc: "Quicker 协议调用入口：请求 JSON 由 Quicker 写入临时文件传入，回执 JSON 输出到 stdout。openFolder 打开文件夹、reveal 打开所在目录并选中、context 读取窗口当前目录与选中项（传入窗口句柄时定向读取）",
+        desc: "Quicker 协议调用入口：请求 JSON 由 Quicker 写入临时文件传入，回执 JSON 输出到 stdout。openFolder 打开文件夹、reveal 打开所在目录并选中、context 读取窗口当前目录与选中项、views 列出全部窗口与窗格（传入窗口句柄时定向读取）",
         example: 'X-Dir.exe --quicker-fm call --request-file "C:\\Temp\\quicker-request.json"',
       },
     ],
