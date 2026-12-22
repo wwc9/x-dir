@@ -320,19 +320,37 @@ pub fn take_open_forward() -> Option<Value> {
 }
 
 /// 前端确认已应用 cli-open 事件载荷：按 fid 清除暂存，防就绪后的 cli_take_open
-/// 拉取把同一指令再应用一遍（两路以 fid 去重的清除端）
+/// 拉取把同一指令再应用一遍（两路以 fid 去重的清除端）；QUICKER_ACK_WAITERS 有
+/// 等待者（--quicker-fm call 的 openWait 通路）时同步放行，服务端据此回 opened/
+/// selected
 pub fn ack_open_forward(fid: u64) -> bool {
-    let Ok(mut m) = FORWARDED_OPEN.lock() else {
-        return false;
-    };
-    match m.as_ref() {
-        Some((stashed, _)) if *stashed == fid => {
-            *m = None;
-            true
+    let cleared = {
+        let Ok(mut m) = FORWARDED_OPEN.lock() else {
+            return false;
+        };
+        match m.as_ref() {
+            Some((stashed, _)) if *stashed == fid => {
+                *m = None;
+                true
+            }
+            _ => false,
         }
-        _ => false,
+    };
+    if let Ok(mut m) = QUICKER_ACK_WAITERS.lock()
+        && let Some(tx) = m.remove(&fid)
+    {
+        let _ = tx.send(());
     }
+    cleared
 }
+
+/// openWait 应答等待表：fid → 前端确认信号（ack_open_forward 投递）
+static QUICKER_ACK_WAITERS: LazyLock<Mutex<HashMap<u64, Sender<()>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// 主窗口 HWND 十进制串（start_server 时机缓存：主窗销毁 = 整进程退出，无重建
+/// 语义；--quicker-fm context 的目标归属校验用）
+static OWN_WINDOW_HWND: OnceLock<String> = OnceLock::new();
 
 // ── 管道 IO（阻塞句柄 + Peek 轮询超时；字节模式 + '\n' 分帧 JSON 行协议）──
 
@@ -622,6 +640,109 @@ pub fn run_query_client(q: &QueryRequest) -> i32 {
     }
 }
 
+// ── Quicker 接入协议通路（cli_quicker.rs 调用，协议 quicker.fileManager v1）──
+
+/// context 读取错误：NotRunning = 实例不在（端点缺失/pid 已死）；TargetGone =
+/// 目标窗口不属于本实例；Internal = 实例内读取失败/超时
+pub enum QuickerErr {
+    NotRunning,
+    TargetGone,
+    Internal(String),
+}
+
+/// 端点检查 + 档案（命名域校验 + pid 存活探测），不通过 = 实例不在
+fn read_live_endpoint() -> Option<Endpoint> {
+    let base = pipe_base_name();
+    let ep = read_endpoint()?;
+    (endpoint_matches_base(&ep, &base) && pid_alive(ep.pid)).then_some(ep)
+}
+
+/// --quicker-fm context：目标归属校验在服务端（窗口在那里），字段数据由前端
+/// 组装回传。总预算 2s（与常规查询同口径）
+pub fn quicker_context(hwnd: &str, pid: u64, fields: &[String]) -> Result<Value, QuickerErr> {
+    let ep = read_live_endpoint().ok_or(QuickerErr::NotRunning)?;
+    let req = json!({
+        "op": "quickerContext",
+        "hwnd": hwnd,
+        "pid": pid,
+        "fields": fields,
+    });
+    let budget = Instant::now() + Duration::from_secs(2);
+    #[derive(Debug)]
+    enum CtxFail {
+        /// 读侧超时：实例在但前端应答慢/假管道
+        Timeout,
+        /// 连接类失败：端点档案残留（pid 存活探测宽松放行）而管道已不存在等
+        Unreachable,
+    }
+    let reply: Result<Value, CtxFail> = loop {
+        match roundtrip_deadline(&ep.pipe, &req, budget) {
+            Ok(v) => break Ok(v),
+            Err(PipeErr::Timeout) => break Err(CtxFail::Timeout),
+            Err(_) if Instant::now() + Duration::from_millis(400) >= budget => {
+                break Err(CtxFail::Unreachable);
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(400)),
+        }
+    };
+    match reply {
+        Ok(v) if v.get("ok").and_then(Value::as_bool) == Some(true) => {
+            Ok(v.get("data").cloned().unwrap_or(Value::Null))
+        }
+        Ok(v) if v.get("code").and_then(Value::as_str) == Some("targetGone") => {
+            Err(QuickerErr::TargetGone)
+        }
+        Ok(v) => Err(QuickerErr::Internal(
+            v.get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("实例应答失败")
+                .to_string(),
+        )),
+        Err(CtxFail::Timeout) => Err(QuickerErr::Internal("实例内查询超时".into())),
+        // 管道不可达 = 调用方视角实例不在（协议 §3 notRunning），不回 internalError
+        Err(CtxFail::Unreachable) => Err(QuickerErr::NotRunning),
+    }
+}
+
+/// --quicker-fm openFolder/reveal 转发（openWait：服务端等前端应用确认后应答）。
+/// 返回值：Some(true) = 前端已应用（调用方回 opened/selected）；Some(false) =
+/// 已送达但未确认（回 requested）；None = 实例不可达（未送达，调用方冷启动）。
+/// 单次尝试不重发——重发有重复导航风险，回执丢失按 requested/未确认处理
+pub fn quicker_open(inst: &OpenInstruction) -> Option<bool> {
+    let ep = read_live_endpoint()?;
+    let req = json!({
+        "op": "openWait",
+        "goto": inst.goto,
+        "locate": inst.locate,
+        "select": inst.select,
+        "setSelection": inst.set_selection,
+        "paths": inst.paths,
+    });
+    let h = open_pipe(&ep.pipe).ok()?;
+    let mut line = serde_json::to_string(&req).ok()?;
+    line.push('\n');
+    // 写失败 = 指令大概率未送达（字节管道部分写入极罕见，残行会被服务端解析
+    // 失败丢弃不动作），返回 None 走冷启动；写成功后的读失败 = 已送达未确认
+    if pipe_write(h, line.as_bytes()).is_err() {
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(h);
+        }
+        return None;
+    }
+    let read = pipe_read_line_deadline(h, Instant::now() + Duration::from_secs(3));
+    unsafe {
+        let _ = windows::Win32::Foundation::CloseHandle(h);
+    }
+    match read {
+        Ok(text) => serde_json::from_str::<Value>(text.trim())
+            .ok()
+            .filter(|v| v.get("ok").and_then(Value::as_bool) == Some(true))
+            .map(|v| v.get("acked").and_then(Value::as_bool) == Some(true))
+            .or(Some(false)),
+        Err(_) => Some(false),
+    }
+}
+
 // ── 服务端角色：常驻管道监听（setup 内启动，独立线程阻塞 accept）──
 
 /// 查询应答登记：管道线程挂 mpsc 等前端回传，命令 cli_query_reply 投递
@@ -695,40 +816,38 @@ fn handle_client(pipe: PipeHandle, app: tauri::AppHandle, weak_acl: bool) {
             // 先暂存后下发——前端监听未就绪时事件丢失，由 cli_take_open 拉取兜底，
             // 两路以 fid 去重（事件路径应用后 cli_open_ack 清除暂存）
             Some("open") => {
-                if open_should_activate(&v) {
-                    activate_main_window(&app);
-                }
-                let fid = FORWARD_SEQ.fetch_add(1, Ordering::Relaxed);
-                let payload = json!({
-                    "fid": fid,
-                    "goto": v.get("goto"),
-                    "locate": v.get("locate"),
-                    "select": v.get("select"),
-                    "setSelection": v.get("setSelection"),
-                    "paths": v.get("paths"),
-                });
-                if let Ok(mut m) = FORWARDED_OPEN.lock() {
-                    *m = Some((fid, payload.clone()));
-                }
-                let _ = app.emit_to("main", "cli-open", payload);
+                stash_and_emit_open(&app, &v);
                 json!({"ok": true, "pid": std::process::id()})
+            }
+            // Quicker openWait（--quicker-fm call 的 openFolder/reveal）：同一打开
+            // 通路，额外等前端应用确认（cli_open_ack 放行，2s 超时兜底）——确认 =
+            // acked:true（回执 opened/selected），超时/未确认 = acked:false（requested）
+            Some("openWait") => {
+                let fid = stash_and_emit_open(&app, &v);
+                let (tx, rx): (Sender<()>, Receiver<()>) = std::sync::mpsc::channel();
+                if let Ok(mut m) = QUICKER_ACK_WAITERS.lock() {
+                    m.insert(fid, tx);
+                }
+                let acked = match rx.recv_timeout(Duration::from_secs(2)) {
+                    Ok(()) => true,
+                    Err(_) => {
+                        // 超时清账：前端失联时残留的等待者不随调用次数累积
+                        if let Ok(mut m) = QUICKER_ACK_WAITERS.lock() {
+                            m.remove(&fid);
+                        }
+                        false
+                    }
+                };
+                json!({"ok": true, "acked": acked, "pid": std::process::id()})
             }
             // 查询类：登记 mpsc → 事件下发前端 → 前端 cli_query_reply 回传 → 2s 超时兜底。
             // DACL 构建失败（weak_acl）= 默认 SD 向 Everyone/Anonymous 开放读，
             // 查询结果（选中项/目录/最近记录）不跨用户暴露——一律拒绝，打开类不受影响
-            Some("query") if weak_acl => {
+            Some("query") | Some("quickerContext") if weak_acl => {
                 json!({"ok": false, "error": "实例管道安全属性构建失败，查询被拒绝"})
             }
             Some("query") => {
-                let id = format!(
-                    "q{}-{}-{}",
-                    SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .map(|d| d.as_millis())
-                        .unwrap_or(0),
-                    std::process::id(),
-                    QUERY_SEQ.fetch_add(1, Ordering::Relaxed),
-                );
+                let id = new_query_id();
                 let (tx, rx): (Sender<Value>, Receiver<Value>) = std::sync::mpsc::channel();
                 QUERY_WAITERS
                     .lock()
@@ -758,6 +877,44 @@ fn handle_client(pipe: PipeHandle, app: tauri::AppHandle, weak_acl: bool) {
                     }
                 }
             }
+            // Quicker context（--quicker-fm call）：目标归属校验在实例侧——hwnd
+            // 必须等于本进程主窗、pid 必须等于本进程（协议 §3；禁止改查其他窗口，
+            // 不符即 targetGone 不回退到别的窗口），通过后同查询通路取焦点窗格
+            // 活动标签的位置/选中项
+            Some("quickerContext") => {
+                let hwnd_in = v.get("hwnd").and_then(Value::as_str).unwrap_or("");
+                let pid_in = v.get("pid").and_then(Value::as_u64).unwrap_or(0);
+                let own = OWN_WINDOW_HWND.get().map(String::as_str).unwrap_or("");
+                let pid_ok = pid_in > 0 && pid_in == std::process::id() as u64;
+                if own.is_empty() || hwnd_in.is_empty() || hwnd_in != own || !pid_ok {
+                    json!({"ok": false, "code": "targetGone"})
+                } else {
+                    let id = new_query_id();
+                    let (tx, rx): (Sender<Value>, Receiver<Value>) = std::sync::mpsc::channel();
+                    QUERY_WAITERS
+                        .lock()
+                        .ok()
+                        .and_then(|mut m| m.insert(id.clone(), tx));
+                    let _ = app.emit_to(
+                        "main",
+                        "cli-query",
+                        json!({
+                            "id": id,
+                            "kind": "quicker-context",
+                            "fields": v.get("fields").cloned().unwrap_or_else(|| json!([])),
+                        }),
+                    );
+                    match rx.recv_timeout(Duration::from_secs(2)) {
+                        Ok(data) => json!({"ok": true, "data": data}),
+                        Err(_) => {
+                            if let Ok(mut m) = QUERY_WAITERS.lock() {
+                                m.remove(&id);
+                            }
+                            json!({"ok": false, "error": "实例内查询超时"})
+                        }
+                    }
+                }
+            }
             _ => json!({"ok": false, "error": "未知操作"}),
         },
         Err(e) => json!({"ok": false, "error": format!("请求解析失败（{e}）")}),
@@ -766,6 +923,41 @@ fn handle_client(pipe: PipeHandle, app: tauri::AppHandle, weak_acl: bool) {
     text.push('\n');
     let _ = pipe_write(pipe, text.as_bytes());
     finish_pipe(pipe);
+}
+
+/// 打开指令暂存 + cli-open 事件下发（open / openWait 共用）：返回自增 fid。
+/// open 原直通回执不带 fid（历史载荷形态不变），openWait 的应答靠等待表关联
+fn stash_and_emit_open(app: &tauri::AppHandle, v: &Value) -> u64 {
+    if open_should_activate(v) {
+        activate_main_window(app);
+    }
+    let fid = FORWARD_SEQ.fetch_add(1, Ordering::Relaxed);
+    let payload = json!({
+        "fid": fid,
+        "goto": v.get("goto"),
+        "locate": v.get("locate"),
+        "select": v.get("select"),
+        "setSelection": v.get("setSelection"),
+        "paths": v.get("paths"),
+    });
+    if let Ok(mut m) = FORWARDED_OPEN.lock() {
+        *m = Some((fid, payload.clone()));
+    }
+    let _ = app.emit_to("main", "cli-open", payload);
+    fid
+}
+
+/// 查询 id：毫秒 + pid + 进程内原子序号（并发查询防 HashMap 覆盖串户）
+fn new_query_id() -> String {
+    format!(
+        "q{}-{}-{}",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0),
+        std::process::id(),
+        QUERY_SEQ.fetch_add(1, Ordering::Relaxed),
+    )
 }
 
 fn finish_pipe(pipe: windows::Win32::Foundation::HANDLE) {
@@ -984,10 +1176,17 @@ fn pipe_server_loop(app: tauri::AppHandle) {
     }
 }
 
-/// setup 内启动（每进程一次）：实例常驻监听，承载转发与查询（§8.2）
+/// setup 内启动（每进程一次）：实例常驻监听，承载转发与查询（§8.2）。
+/// 顺手缓存主窗 HWND 十进制串（--quicker-fm context 目标归属校验用；winstate
+/// 先行 show，此刻窗口必已存在）
 pub fn start_server(app: tauri::AppHandle) {
     if SERVER_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
+    }
+    if let Some(w) = app.get_webview_window("main")
+        && let Ok(h) = w.hwnd()
+    {
+        let _ = OWN_WINDOW_HWND.set(format!("{}", h.0 as usize));
     }
     std::thread::spawn(move || pipe_server_loop(app));
 }

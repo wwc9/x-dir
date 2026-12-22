@@ -65,7 +65,15 @@ pub struct QueryRequest {
 pub enum CliCommand {
     Open(OpenInstruction),
     Query(QueryRequest),
-    CheckUpdates { json: bool },
+    CheckUpdates {
+        json: bool,
+    },
+    /// --quicker-fm describe：Quicker 接入协议（quicker.fileManager v1）能力声明
+    QuickerDescribe,
+    /// --quicker-fm call --request-file <文件>：执行协议请求（单次调用单请求）
+    QuickerCall {
+        request_file: PathBuf,
+    },
     Help,
     Version,
 }
@@ -155,6 +163,8 @@ const KNOWN_FLAGS: &[&str] = &[
     "get-open-dirs",
     "json",
     "check-updates",
+    "quicker-fm",
+    "request-file",
 ];
 
 /// 内部保留参数（§3.2）：不进 CLI 解析层——`--bench` 系 / `--self-update-test`
@@ -277,6 +287,10 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
     let mut json = false;
     let mut check_updates = false;
     let mut config_dir: Option<PathBuf> = None;
+    // Quicker 接入协议模式（--quicker-fm describe / call）：自包含指令面，
+    // 除 --config 外与其余参数互斥（§3.6）
+    let mut quicker_mode: Option<String> = None;
+    let mut request_file: Option<PathBuf> = None;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -420,6 +434,52 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
                 }
                 config_dir = Some(resolve_target(cwd, &v).path.into());
             }
+            "quicker-fm" => {
+                let v = match val {
+                    Some(v) => {
+                        if flag_named_token(&v) {
+                            return Err(CliError::MissingValue("--quicker-fm"));
+                        }
+                        v
+                    }
+                    None => match args.get(i) {
+                        Some(next) if !flag_named_token(next) => {
+                            i += 1;
+                            next.clone()
+                        }
+                        _ => return Err(CliError::MissingValue("--quicker-fm")),
+                    },
+                };
+                if v.is_empty() {
+                    return Err(CliError::MissingValue("--quicker-fm"));
+                }
+                let m = v.to_ascii_lowercase();
+                if m != "describe" && m != "call" {
+                    return Err(CliError::BadValue(format!("--quicker-fm {v}")));
+                }
+                quicker_mode = Some(m);
+            }
+            "request-file" => {
+                let v = match val {
+                    Some(v) => {
+                        if flag_named_token(&v) {
+                            return Err(CliError::MissingValue("--request-file"));
+                        }
+                        v
+                    }
+                    None => match args.get(i) {
+                        Some(next) if !flag_named_token(next) => {
+                            i += 1;
+                            next.clone()
+                        }
+                        _ => return Err(CliError::MissingValue("--request-file")),
+                    },
+                };
+                if v.is_empty() {
+                    return Err(CliError::MissingValue("--request-file"));
+                }
+                request_file = Some(resolve_target(cwd, &v).path.into());
+            }
             _ => unreachable!("split_flag 已过滤未知标志"),
         }
     }
@@ -446,6 +506,38 @@ pub fn parse(args: &[String], cwd: &Path) -> Result<CliPlan, CliError> {
         || goto_mode
         || new_instance
         || minimized;
+    // Quicker 协议模式自包含（§3.6）：除 --config（作用域内定位实例的配置域）
+    // 外与其余参数互斥；describe 不带请求文件，call 必带
+    if let Some(mode) = quicker_mode.clone() {
+        if has_query || has_open || check_updates || json {
+            return Err(CliError::Conflict(
+                "--quicker-fm 与其余 CLI 参数互斥（仅可组合 --config）".into(),
+            ));
+        }
+        if mode == "describe" {
+            if request_file.is_some() {
+                return Err(CliError::Conflict(
+                    "--quicker-fm describe 不接受 --request-file".into(),
+                ));
+            }
+            return Ok(CliPlan {
+                command: CliCommand::QuickerDescribe,
+                config_dir,
+            });
+        }
+        return match request_file {
+            Some(f) => Ok(CliPlan {
+                command: CliCommand::QuickerCall { request_file: f },
+                config_dir,
+            }),
+            None => Err(CliError::MissingValue("--request-file")),
+        };
+    }
+    if request_file.is_some() {
+        return Err(CliError::Conflict(
+            "--request-file 仅可与 --quicker-fm call 组合".into(),
+        ));
+    }
     // 三种定位/选中模式互斥（焦点标签定位 / 新标签定位 / 当前文件夹内选中）
     let locate_like = select_mode as u8 + locate_mode as u8 + set_sel_mode as u8;
     if locate_like > 1 {
@@ -557,6 +649,10 @@ X-Dir 命令行接口（权威定义：docs/cli-interface.md）
   --check-updates                        检查更新（只报告，不下载不安装）
   --help, -h                             显示本说明
   --version                              显示版本号
+
+Quicker 接入（quicker.fileManager 协议 v1）:
+  --quicker-fm describe                  输出能力声明 JSON（协议握手，不启动界面）
+  --quicker-fm call --request-file <文件>  执行协议请求（openFolder/reveal/context）
 
 规则: --x / /x / -x 前缀等价、大小写不敏感；--x=v 与 --x v 等价
       位置路径为文件时自动按 --select 处理（新标签页定位）
@@ -984,6 +1080,109 @@ mod tests {
         assert!(matches!(
             parse(&s(&["--config=--json"]), &cwd()),
             Err(CliError::MissingValue("--config"))
+        ));
+    }
+
+    #[test]
+    fn quicker_describe_and_call_forms() {
+        // describe：大小写/前缀/内联等价
+        for argv in [
+            vec!["--quicker-fm", "describe"],
+            vec!["/quicker-fm=describe"],
+            vec!["--QUICKER-FM", "DESCRIBE"],
+        ] {
+            let p = parse(&s(&argv), &cwd()).unwrap();
+            assert_eq!(p.command, CliCommand::QuickerDescribe, "argv={argv:?}");
+        }
+        // call + --request-file（空格取值与内联取值两态），相对路径按 cwd 绝对化
+        let p = parse(
+            &s(&["--quicker-fm", "call", "--request-file", "req.json"]),
+            &cwd(),
+        )
+        .unwrap();
+        assert_eq!(
+            p.command,
+            CliCommand::QuickerCall {
+                request_file: cwd().join("req.json")
+            }
+        );
+        let p = parse(
+            &s(&["--quicker-fm=call", "--request-file=D:\\r.json"]),
+            &cwd(),
+        )
+        .unwrap();
+        assert_eq!(
+            p.command,
+            CliCommand::QuickerCall {
+                request_file: PathBuf::from("D:\\r.json")
+            }
+        );
+        // call 缺 --request-file = 缺值；describe 带 --request-file = 冲突
+        assert!(matches!(
+            parse(&s(&["--quicker-fm", "call"]), &cwd()),
+            Err(CliError::MissingValue("--request-file"))
+        ));
+        assert!(matches!(
+            parse(
+                &s(&["--quicker-fm", "describe", "--request-file", "r.json"]),
+                &cwd()
+            ),
+            Err(CliError::Conflict(_))
+        ));
+    }
+
+    #[test]
+    fn quicker_mode_conflicts_with_other_args() {
+        // 与打开类/查询类/工具类/--json 互斥（仅 --config 可组合，见下）
+        for extra in [
+            vec!["C:\\a"],
+            vec!["--select", "C:\\a"],
+            vec!["--get-selection"],
+            vec!["--check-updates"],
+            vec!["--json"],
+            vec!["--new"],
+        ] {
+            let mut argv = vec!["--quicker-fm", "describe"];
+            argv.extend_from_slice(&extra);
+            assert!(
+                matches!(parse(&s(&argv), &cwd()), Err(CliError::Conflict(_))),
+                "应冲突：{argv:?}"
+            );
+        }
+        // --config 可组合（协议调用按覆盖后配置根定位实例域）
+        let p = parse(
+            &s(&[
+                "--quicker-fm",
+                "call",
+                "--request-file",
+                "r.json",
+                "--config",
+                "cfg",
+            ]),
+            &cwd(),
+        )
+        .unwrap();
+        assert!(matches!(p.command, CliCommand::QuickerCall { .. }));
+        assert_eq!(p.config_dir, Some(cwd().join("cfg")));
+        // --request-file 落单 = 冲突；取值命中 flag 形 token = 缺值；未知模式 = BadValue
+        assert!(matches!(
+            parse(&s(&["--request-file", "r.json"]), &cwd()),
+            Err(CliError::Conflict(_))
+        ));
+        assert!(matches!(
+            parse(
+                &s(&["--quicker-fm", "call", "--request-file", "--json"]),
+                &cwd()
+            ),
+            Err(CliError::MissingValue("--request-file"))
+        ));
+        assert!(matches!(
+            parse(&s(&["--quicker-fm", "bogus"]), &cwd()),
+            Err(CliError::BadValue(_))
+        ));
+        assert!(matches!(
+            parse(&s(&["--quicker-fm"]), &cwd()),
+            Err(CliError::MissingValue("--quicker-fm"))
         ));
     }
 }

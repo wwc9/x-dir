@@ -1,6 +1,7 @@
 mod cli;
 mod cli_check;
 mod cli_instance;
+mod cli_quicker;
 mod clip;
 mod cliphist;
 mod cloud_backup;
@@ -115,6 +116,24 @@ pub fn run() {
                 if !cli_instance::become_instance(inst) {
                     std::process::exit(0);
                 }
+            }
+            // Quicker 接入协议（quicker.fileManager v1，§3.6）：describe 静态
+            // 声明、call 按需转发/冷启动；--config 同样先注入（协议调用按覆盖
+            // 后配置根定位实例域，与查询类同口径）
+            cli::CliCommand::QuickerDescribe => {
+                if let Some(dir) = plan.config_dir {
+                    config::set_config_override(dir);
+                }
+                std::process::exit(cli_quicker::run_describe());
+            }
+            cli::CliCommand::QuickerCall { request_file } => {
+                if let Some(dir) = plan.config_dir.clone() {
+                    config::set_config_override(dir);
+                }
+                std::process::exit(cli_quicker::run_call(
+                    &request_file,
+                    plan.config_dir.as_deref(),
+                ));
             }
         },
     }

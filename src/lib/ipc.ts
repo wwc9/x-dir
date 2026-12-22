@@ -1293,7 +1293,9 @@ export interface CliOpenPayload {
 }
 
 /** 查询请求面（cli-query 事件）：selection/cwd 至少一者 true；json = 快照口径。
- *  recentFiles/recentFolders = 数量上限（null = 未请求）；openDirs = 全窗格目录 */
+ *  recentFiles/recentFolders = 数量上限（null = 未请求）；openDirs = 全窗格目录。
+ *  kind = "quicker-context" 时为 Quicker 接入协议的 context 请求面（fields =
+ *  请求字段，常规查询字段不携带） */
 export interface CliQueryRequest {
   id: string;
   selection: boolean;
@@ -1302,6 +1304,10 @@ export interface CliQueryRequest {
   recentFolders: number | null;
   openDirs: boolean;
   json: boolean;
+  /** "quicker-context" = Quicker 接入协议 context（缺省 = 常规查询面） */
+  kind?: "quicker-context";
+  /** context 请求字段（location / selection 的非空子集） */
+  fields?: string[];
 }
 
 /** 快照（schema xdir.query/1）：全部窗格（DFS 序）× 各标签路径/标题/选中项 */
@@ -1324,10 +1330,19 @@ export interface CliQuerySnapshot {
   panes: CliPaneSnapshot[];
 }
 
-/** 查询应答载荷：按请求面填装（--json → snapshot 信封；否则 selection/cwd） */
+/** Quicker 协议 context 的位置值：文件系统绝对路径或虚拟位置标签（协议 §3）。
+ *  Rust 侧按 data.location / data.selection 平铺读取（与 legacy selection 同键） */
+export type CliQuickLocation =
+  | { kind: "fileSystem"; path: string }
+  | { kind: "virtual"; label: string };
+
+/** 查询应答载荷：按请求面填装（--json → snapshot 信封；否则 selection/cwd；
+ *  quicker-context → location + selection 平铺） */
 export interface CliQueryReplyData {
   selection?: string[];
   cwd?: string;
+  /** Quicker context：焦点窗格活动标签位置（legacy 查询面不填装） */
+  location?: CliQuickLocation;
   /** 最近打开的文件路径（--get-recent-files [N]） */
   recentFiles?: string[];
   /** 最近访问的文件夹路径（--get-recent-folders [N]） */

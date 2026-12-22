@@ -301,6 +301,43 @@ describe("cli-query 应答（§3.4 查询面）", () => {
     expect(data.recentFolders).toEqual(["E:\\Job\\省投材料", "E:\\Job", "E:\\xdir-demo"]);
     un();
   });
+
+  it("quicker-context：按请求字段回焦点窗格活动标签的位置/选中项（Quicker 协议 §3，平铺契约）", async () => {
+    initLayout(["D:\\项目"]);
+    const tabId = useLayout.getState().activeTabId()!;
+    usePanes.getState().setSelected(tabId, ["D:\\项目\\设计.md"], "D:\\项目\\设计.md");
+    const un = await initCliBridge();
+    handlers.get("cli-query")!({
+      payload: qreq({ kind: "quicker-context", fields: ["location", "selection"] }),
+    } as never);
+    await vi.waitFor(() => expect(apiFns.cliQueryReply).toHaveBeenCalledTimes(1));
+    const data = apiFns.cliQueryReply.mock.calls[0][1] as CliQueryReplyData;
+    expect(data.location).toEqual({ kind: "fileSystem", path: "D:\\项目" });
+    expect(data.selection).toEqual(["D:\\项目\\设计.md"]);
+    un();
+  });
+
+  it("quicker-context：虚拟位置（此电脑）回 virtual 标签；空选区回空数组；只回请求字段", async () => {
+    initLayout([THIS_PC]);
+    const un = await initCliBridge();
+    handlers.get("cli-query")!({
+      payload: qreq({ kind: "quicker-context", fields: ["location", "selection"] }),
+    } as never);
+    await vi.waitFor(() => expect(apiFns.cliQueryReply).toHaveBeenCalledTimes(1));
+    const data = apiFns.cliQueryReply.mock.calls[0][1] as CliQueryReplyData;
+    expect(data.location).toEqual({ kind: "virtual", label: "此电脑" });
+    expect(data.selection).toEqual([]);
+    // 仅请求 location：不携带 selection 键
+    apiFns.cliQueryReply.mockClear();
+    handlers.get("cli-query")!({
+      payload: qreq({ kind: "quicker-context", fields: ["location"] }),
+    } as never);
+    await vi.waitFor(() => expect(apiFns.cliQueryReply).toHaveBeenCalledTimes(1));
+    const only = apiFns.cliQueryReply.mock.calls[0][1] as CliQueryReplyData;
+    expect(only.location).toEqual({ kind: "virtual", label: "此电脑" });
+    expect(only.selection).toBeUndefined();
+    un();
+  });
 });
 
 describe("openRouted 停靠路由（预览模式三档）", () => {

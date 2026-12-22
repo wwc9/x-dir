@@ -1898,6 +1898,11 @@ export function SettingsPanel() {
             {t("定位/选中速记：--locate = 当前标签+选中；--select = 新标签+选中；--set-selection = 仅选中不导航；--goto = 仅跳转不选中。前缀 --x / /x / -x 等价；未知参数报错（退出码 1）；查询类需 X-Dir 正在运行（否则退出码 2）。详见 docs/cli-interface.md")}
           </div>
         )}
+        {tab === "cli" && (
+          <div className="np-set-hint">
+            {t("Quicker 对接：--quicker-fm describe 输出协议能力声明；--quicker-fm call --request-file <请求文件> 执行单次协议调用（openFolder / reveal / context），X-Dir 未运行时自动冷启动。协议细则见 Quicker 第三方文件管理器接入规范")}
+          </div>
+        )}
         </div>
       </div>
       </DialogBody>

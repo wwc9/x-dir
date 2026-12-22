@@ -237,7 +237,22 @@ function cliLinePath(path: string | undefined): string {
 /** cli-query 应答：按请求面组装数据，经 cli_query_reply 投回管道线程 */
 async function answerQuery(req: CliQueryRequest): Promise<void> {
   const data: CliQueryReplyData = {};
-  if (req.json) {
+  if (req.kind === "quicker-context") {
+    // Quicker 接入协议 context（§3）：焦点窗格活动标签的位置与选中项；虚拟
+    // 位置（此电脑）回 virtual 标签，文件系统回绝对路径。location/selection
+    // 平铺（Rust run_context 按 data.location / data.selection 读取）
+    const fields = req.fields ?? [];
+    const path = useLayout.getState().activePath();
+    const tabId = useLayout.getState().activeTabId();
+    const sel = tabId ? (usePanes.getState().tabs[tabId]?.selected ?? []) : [];
+    if (fields.includes("location")) {
+      data.location =
+        path && path !== THIS_PC
+          ? { kind: "fileSystem", path }
+          : { kind: "virtual", label: t("此电脑") };
+    }
+    if (fields.includes("selection")) data.selection = sel;
+  } else if (req.json) {
     const { activePaneId } = useLayout.getState();
     data.snapshot = {
       schema: "xdir.query/1",

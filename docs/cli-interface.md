@@ -1,6 +1,6 @@
 # CLI 接口规范 · X-Dir 命令行参数
 
-> 状态：**v1.7 已实现（2026-12-07，发布前审查加固）**——解析层 `src-tauri/src/cli.rs`（纯函数 + cargo 单测）、单实例转发与查询监听 `cli_instance.rs`（自实现命名互斥量 + 命名管道，管道/互斥量名按配置根 FNV 哈希隔离；**管道 DACL 限定当前用户 + 拒绝远程客户端；DACL 构建失败时查询类一律拒绝**）、`--check-updates` `cli_check.rs`（复用 update.rs 的 PowerShell 直取通道）、设置「命令参数」页（`lib/cliArgs.ts` 清单 + 示例按当前 exe 生成，支持复制 / cmd 窗口试运行）；内部保留参数（`--bench` 系 / `--self-update-test`）走 `LAUNCH_ARGS` 原样透传，**解析输入按保留名单剥离（`cli::strip_internal_args`）**
+> 状态：**v1.10 已实现（2026-12-22，Quicker 接入协议）**——解析层 `src-tauri/src/cli.rs`（纯函数 + cargo 单测）、单实例转发与查询监听 `cli_instance.rs`（自实现命名互斥量 + 命名管道，管道/互斥量名按配置根 FNV 哈希隔离；**管道 DACL 限定当前用户 + 拒绝远程客户端；DACL 构建失败时查询类一律拒绝**）、`--check-updates` `cli_check.rs`（复用 update.rs 的 PowerShell 直取通道）、Quicker 协议层 `cli_quicker.rs`（quicker.fileManager v1：`--quicker-fm describe` / `call --request-file`，§3.6）、设置「命令参数」页（`lib/cliArgs.ts` 清单 + 示例按当前 exe 生成，支持复制 / cmd 窗口试运行）；内部保留参数（`--bench` 系 / `--self-update-test`）走 `LAUNCH_ARGS` 原样透传，**解析输入按保留名单剥离（`cli::strip_internal_args`）**
 > 目标读者：第三方集成器（Listary / Everything / uTools 等启动器与自动化工具）、脚本作者、本仓库实现者
 > 权威性：本文档是对外 CLI 的唯一权威定义；新增/改动参数必须在同一提交内同步本文档、`src-tauri` 解析实现与 §6 对照表
 > 决策源：对外集成通道定案为「命令行参数 + 查询模式」（2026-12-07）：打开类能力走启动参数，读取运行中实例状态走查询模式（CLI 进程兼任查询客户端），工具类（更新检查/启动形态/配置隔离）补齐脚本化场景；事件订阅 / COM 自动化对象列为未来预留（§7）
@@ -41,6 +41,11 @@ X-Dir.exe --version                    输出版本号
 X-Dir.exe --check-updates              检查更新（只报告，不下载不安装；无实例也可用）
 X-Dir.exe --minimized                  最小化启动（配开机自启，不抢焦点）
 X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配置/测试隔离）
+
+── Quicker 接入（quicker.fileManager 协议 v1，§3.6）──
+X-Dir.exe --quicker-fm describe        输出能力声明 JSON（协议握手，不启动界面）
+X-Dir.exe --quicker-fm call --request-file "C:\Temp\req.json"
+                                       执行协议请求（openFolder / reveal / context）
 ```
 
 示例中 `X-Dir.exe` 为主程序可执行名（安装目录由用户安装时选择，集成模板中让用户浏览选择即可）。
@@ -68,6 +73,7 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 | `--get-open-dirs` | 无值 | **查询模式**：输出全部窗格当前打开的目录（每窗格一行，DFS 序 = 视觉左→右）。细则见 §3.4 |
 | `--json` | 无值 | 与查询参数或 `--check-updates` 组合使用：改以 JSON 输出（schema 见 §3.4 / §3.5）；单独使用视为参数错误 |
 | `--check-updates` | 无值 | **工具类**：检查更新并输出结果（当前版本 / 最新版本 / 是否可更新 / 下载地址）；**独立执行，不需要运行实例**；不下载不安装。细则见 §3.5 |
+| `--quicker-fm describe` / `--quicker-fm call` | describe 无值；call 必配 `--request-file <文件>` | **Quicker 接入协议**（quicker.fileManager v1）：`describe` 输出能力声明 JSON；`call` 读取请求文件执行单次协议调用并回执。仅可与 `--config` 组合。细则见 §3.6 |
 | `--help`、`-h` | 无值 | 输出用法说明后退出（控制台注意事项见 §8.3）；与其它参数组合时优先执行并忽略其余 |
 | `--version` | 无值 | 输出版本号后退出（构建期嵌入版本号，`tauri.conf.json` / `Cargo.toml` 五处同 bump 同值，§8.8） |
 
@@ -143,6 +149,24 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
   - 仅对**本次启动的进程**生效；转发给已运行实例时忽略该开关（实例的配置根在其启动时已定）；与查询类组合时按覆盖后的配置根定位实例——管道/互斥量名按配置根哈希隔离，每份配置互为独立单实例域，`--new` 只绕行本配置域的互斥量。
   - 范围口径（已定案）：v1.2 仅覆盖主程序；`x-dir-daemon`（全文索引守护进程）不跟随——守护进程由计划任务/UAC 拉起、无命令行上下文，索引数据仍按默认配置根。
 
+### 3.6 Quicker 接入协议细则（`--quicker-fm`，2026-12-22）
+
+对接 Quicker「第三方文件管理器接入协议 v1」（quicker.fileManager，公开评审稿）。协议原文为准，本节记录 X-Dir 侧实现口径与回执形态；等级声明 = **L1（openFolder / reveal）+ L2（context）**，L3（navigate / setSelection，依赖视图版本号管道）与扩展（views / recent / multiReveal / modes / paging）未声明，待 Quicker 端通用接入正式落地后再评估。
+
+- **`describe`**：`X-Dir.exe --quicker-fm describe` → stdout 单行 JSON 能力声明，退出码 0；不启动界面、不依赖实例运行（轻量控制台客户端 = 主程序 CLI 面，协议允许）。声明形态：
+
+  ```json
+  {"protocol":"quicker.fileManager","versions":[1],"id":"com.xdir.app","name":"X-Dir","windowExecutables":["<当前 exe 绝对路径>"],"v1":{"operations":["openFolder","reveal","context"]}}
+  ```
+
+  `unc` / `longPaths` 缺省（= 未声明支持）：UNC（`\\server\share`）与设备路径（`\\?\`、`\\.\`）一律回 `unsupported`。
+- **`call`**：`X-Dir.exe --quicker-fm call --request-file <请求文件>`。请求文件 = 调用方在当前用户私有临时目录创建的 UTF-8 无 BOM JSON 单对象，单条上限 **256 KiB**（超限：能安全提取 `requestId` 才回 `tooLarge`，否则按通信失败非零退出；只为提取 ID 的兜底解析上限 4 MiB）；回执 = stdout 单行 JSON + 换行，同上限（组装结果超限降级 `tooLarge` 回执）。诊断只写 stderr。
+- **退出码**：`describe` 成功、`call` 产出合法协议回执（含业务错误 `status:"error"`、`unsupportedVersion`）= 0；请求文件不可读 / 非法 JSON / `requestId` 缺失不可回显 = 非零（1）。`--quicker-fm` 与其余参数互斥，仅 `--config` 可组合（协议调用按覆盖后配置根定位实例域）。
+- **openFolder**：`args.path` 绝对路径，根目录允许，剥尾随反斜杠（根保留）、正斜杠归一反斜杠，中英/空格/`%`/`&` 字面值处理。目标不存在回 `pathNotFound`（发送方探测，实例不再触碰调用方 cwd）；存在但非文件夹回 `invalidArgument`。转发已运行实例（焦点窗格新标签）等前端应用确认后回 `"effect":"opened"`；未确认/派发未证实回 `"requested"`；无可达实例时**分离派生冷启动**（NUL stdio + `CREATE_BREAKAWAY_FROM_JOB` 尽力逃逸作业对象，GUI 存活独立于客户端进程树）后回 `"requested"`。
+- **reveal**：`args.paths` 须为**仅含一个路径**的数组（批量定位属 multiReveal 扩展，未声明）；定位根目录回 `invalidArgument`。语义 = 新标签打开所在目录并选中（文件夹目标 = 父目录标签选中该文件夹），前端确认后回 `"effect":"selected"`，未确认回 `"requested"`；冷启动同 openFolder。
+- **context**：请求带 `target`（`hwnd` 无符号十进制字符串 + `pid` 正整数）。实例侧校验归属——`hwnd` 必须等于本进程主窗 HWND、`pid` 必须等于本进程 pid，不符即 `targetGone`（禁止改查其他窗口）；实例不在回 `notRunning`；读取超时/失败回 `internalError`。回执回显原 `hwnd`/`pid` + 请求字段（`fields` = `location` / `selection` 非空子集）：`location` = 焦点窗格活动标签（文件系统 → `{"kind":"fileSystem","path":…}`，此电脑 → `{"kind":"virtual","label":"此电脑"}`），`selection` = 完整绝对路径数组（空选区 `[]`，不静默截断；组装超 256 KiB 回 `tooLarge`）。
+- **错误码面**：`invalidArgument`（未知 op 参数/target 误用/相对路径/定位根目录/fields 非法等）、`unsupported`（未知操作 / UNC 设备路径）、`unsupportedVersion`（版本协商失败，回显原 ID）、`pathNotFound`、`tooLarge`、`notRunning`、`targetGone`、`internalError`。`message` 面向展示，中文。
+
 ## 4. 解析与书写规则
 
 1. **前缀等价**：`--x` ≡ `/x` ≡ `-x`；大小写不敏感（`--SELECT` ≡ `--select`）。
@@ -150,7 +174,7 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 3. **含空格路径必须加引号**；尾反斜杠陷阱：`"C:\dir\"` 中的 `\"` 会被 C 运行时 argv 解析吞掉闭引号——集成器生成参数时应去掉尾反斜杠或双写（`"C:\dir\\"`）。
 4. **相对路径**按调用方工作目录解析；转发给已运行实例前由新进程转换为绝对路径（§8.2）。
 5. **未知参数不静默忽略**：以 1 号退出码失败（§8.4），避免集成器拼写错误无感知；路径是否存在不属解析错误，由目标实例按 §3.3 呈现。
-6. **互斥与优先级**：打开类（位置路径 / `--goto` / `--locate` / `--select` / `--set-selection` / `--new`）与查询类（`--get-selection` / `--get-cwd` / `--get-recent-files` / `--get-recent-folders` / `--get-open-dirs`）、`--check-updates` 互斥（§3.4 / §3.5）；`--locate` / `--select` / `--set-selection` 三种定位或选中模式两两互斥，`--goto` 与位置路径及三者互斥；`--json` 仅可与查询类或 `--check-updates` 组合；`--help` / `--version` 优先级最高，出现即执行并退出。
+6. **互斥与优先级**：打开类（位置路径 / `--goto` / `--locate` / `--select` / `--set-selection` / `--new`）与查询类（`--get-selection` / `--get-cwd` / `--get-recent-files` / `--get-recent-folders` / `--get-open-dirs`）、`--check-updates` 互斥（§3.4 / §3.5）；`--quicker-fm` 与除 `--config` 外的全部参数互斥（§3.6）；`--locate` / `--select` / `--set-selection` 三种定位或选中模式两两互斥，`--goto` 与位置路径及三者互斥；`--json` 仅可与查询类或 `--check-updates` 组合；`--help` / `--version` 优先级最高，出现即执行并退出。
 7. **不支持 `--` 终结符**：`X-Dir.exe -- C:\a` 中裸 `--` 报未知参数退出 1——解析器无「其后全是位置参数」模式，集成器勿用。
 8. **定位模式与前置位置路径混用**：模式 flag 之前的位置 token 归 `paths`（按 §3.1 左右窗格打开），之后的归该模式目标——`X-Dir.exe C:\a --select C:\b` = 左窗格开 `C:\a` 新标签 + 新标签定位 `C:\b`。两种指令面都生效，非互斥；集成器建议分开调用以免歧义。
 
@@ -166,7 +190,10 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 | 查询类参数 | 无 | 报错退出（退出码 2），不拉起实例 |
 | 查询类参数 | 有 | 连接实例查询 → 打印 stdout → 退出（0），全程不激活窗口 |
 | `--check-updates` | 任意 | 独立执行，不经实例、不激活窗口 |
-| `--config` | 任意 | 仅影响本次新启动的进程；转发时忽略 |
+| `--quicker-fm describe` | 任意 | 静态声明输出后退出，不经实例、不启动界面 |
+| `--quicker-fm call` | 无实例 | openFolder/reveal 分离派生冷启动 GUI 后回 `requested`；context 回 `notRunning` |
+| `--quicker-fm call` | 有实例 | 管道转发/读取：openFolder/reveal 等前端确认回 `opened`/`selected`（未确认 `requested`）；context 校验 hwnd/pid 归属后回窗口状态 |
+| `--config` | 任意 | 仅影响本次新启动的进程；转发时忽略（`--quicker-fm` 例外：按覆盖后配置根定位实例域） |
 
 > 实现约束：`--new` 要求单实例锁支持绕行——需自实现「命名互斥量 + 参数转发」，不能用强制型 single-instance 插件一刀切（§8.2）。
 
@@ -219,6 +246,7 @@ X-Dir.exe --config "D:\xdir-cfg2"      指定配置根目录启动（多份配�
 - **窗口形态**：`--minimized` 在 `winstate::restore` show 后立即最小化（不抢焦点）；转发场景被忽略。
 - **stdout**：控制台句柄走 `WriteConsoleW`（宽字符渲染，GBK 控制台下中文提示/中文路径不乱码，不改父控制台代码页）；先试继承句柄（Git Bash 等管道场景直接写 UTF-8 字节），无效再 `AttachConsole(ATTACH_PARENT_PROCESS)`；完全脱离控制台的启动写入静默失败，语义由退出码承载（§8.3 备选的独立 console 辅助 exe 暂不需要）。
 - **设置页**：「命令参数」tab（`lib/cliArgs.ts` 清单 → SettingsPanel 渲染，settingsSearch 可搜索，EN 词条入 i18nCoverage ③ 审计）。
+- **Quicker 接入协议**（v1.10，2026-12-22）：`src-tauri/src/cli_quicker.rs`（信封解析/路径门禁/回执组装纯函数 8 项单测）+ `cli_instance.rs` 三条管道通路——`openWait`（打开指令等前端 cli_open_ack 放行，2s 超时兜底回 acked:false）、`quickerContext`（主窗 HWND/pid 归属校验后经 cli-query 事件取焦点窗格活动标签位置/选中项，前端 `answerQuery` 按 `kind:"quicker-context"` 分支组装，虚拟位置回 virtual 标签）；`start_server` 启动时缓存主窗 HWND 十进制串（主窗销毁 = 进程退出，无重建漂移）。冷启动分离派生 `spawn_detached`：NUL stdio（不继承客户端标准句柄，调用方立读两路 EOF）+ `CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP`（作业禁止逃逸降级重试）。设置页「命令参数」顶部独立「Quicker 接入」分组（describe / call 两行，复制完整命令可用）。
 
 ## 9. 集成示例
 
@@ -253,6 +281,10 @@ X-Dir.exe --check-updates
 X-Dir.exe --check-updates --json
 X-Dir.exe --minimized              （开机自启项用此参数拉起）
 X-Dir.exe --config "D:\xdir-cfg2" "D:\Photos"
+
+# Quicker 接入协议（quicker.fileManager v1，§3.6）
+X-Dir.exe --quicker-fm describe
+X-Dir.exe --quicker-fm call --request-file "C:\Temp\req.json"
 ```
 
 ```bash
@@ -266,6 +298,8 @@ cd "$(X-Dir.exe --get-cwd)"
 ```
 
 ### Quicker 对接（2026-12-07 需求映射，自定义动作调用，内置「获取资源管理器选中文件」动作对 X-Dir 无效）
+
+> 2026-12-22 起新增 quicker.fileManager 协议入口 `--quicker-fm`（§3.6，等级 L1+L2）：Quicker 通用接入落地后优先走协议（能力声明 + 请求文件调用）；下表为自定义动作直接调参的映射，继续有效且粒度更细（`--goto` / `--locate` / `--set-selection` 等）。
 
 | Quicker 需求 | 命令 | 输出/行为 |
 |---|---|---|
@@ -285,6 +319,7 @@ cd "$(X-Dir.exe --get-cwd)"
 
 ## 10. 变更记录
 
+- v1.10（2026-12-22）：**新增 Quicker 接入协议**（quicker.fileManager v1，§3.6；Quicker 公开评审稿驱动）。新参数 `--quicker-fm describe`（能力声明：`protocol`/`versions`/`id`=com.xdir.app/`windowExecutables`=主程序路径/`v1.operations`=["openFolder","reveal","context"]，等级 L1+L2；unc/longPaths 缺省未声明，UNC 与设备路径回 `unsupported`）与 `--quicker-fm call --request-file <文件>`（请求文件 UTF-8 无 BOM 单 JSON ≤256 KiB，回执 stdout 单行 JSON；describe 成功与合法协议回执退出码 0，握手失败非零；仅可与 `--config` 组合）。op 面：`openFolder`（探测非文件夹回 `invalidArgument`、missing 回 `pathNotFound`，effect opened/requested）、`reveal`（单路径、定位根目录 `invalidArgument`，effect selected/requested）、`context`（hwnd/pid 归属校验不符即 `targetGone`，location 虚拟位置回 `{"kind":"virtual","label":"此电脑"}`，selection 全量不截断、超 256 KiB 回 `tooLarge`）；L3（navigate/setSelection）与扩展（views/recent/multiReveal/modes/paging）未声明。实现：协议纯函数层 `cli_quicker.rs` + 管道 `openWait`（前端应用确认）/`quickerContext`（主窗 HWND 缓存校验）两通路 + 冷启动分离派生（NUL stdio 不继承客户端标准句柄、BREAKAWAY 尽力逃逸作业对象）；设置「命令参数」页新增置顶独立「Quicker 接入」分组。cargo +15 单测（解析 2 + 协议 8 + 实例 5 中新增计入口径见 §8a）、vitest cliBridge quicker-context 用例。
 - v1.9（2026-12-09）：**`--get-recent-folders` 剔除虚拟位置**（用户实机反馈「`::{ThisPC}` 不算是文件夹」驱动）。导航到此电脑会被浏览记录收口记入 `settings.recentFolders`（顶栏弹层刻意保留：映射「此电脑」可点入口，存储层不过滤），但 CLI 行输出口径下虚拟位置非文件系统目录，启动器拿去 cd/打开无意义且徒增分支。修复：`cliBridge.answerQuery` 装填 `recentFolders` 时先剔除 `THIS_PC` 哨兵再按 N 截断（配额不被哨兵挤占），与 `--get-cwd` / `--get-open-dirs` 的虚拟位置空行口径同源递进；`--json` 快照与存储层不受影响。cliBridge.test 补「哨兵占头部 + 截断后配额全满」用例。
 - v1.8（2026-12-09）：**兼容性修复：`PIPE_REJECT_REMOTE_CLIENTS` 被拦截机器的管道降级**（用户实机报告 v0.6.0「实例在运行、查询恒报未在运行」驱动）。实机排查：管道命名空间零 x-dir 管道、配置根无端点档案、独立进程树 P/Invoke 复现——凡带此标志的 `CreateNamedPipeW`（openMode 0xB）恒报 `ERROR_INVALID_PARAMETER`，去掉即成功（0x3 正常；过滤驱动对建管参数校验过严，机器相关、非代码缺陷）→ 服务端建管永不成功 → 端点永不落盘 → 查询类全线「未在运行」、打开类退化多开窗口。修复：`pipe_server_loop` 首次因本标志失败（err 87）即一次性去标志重建（`log::warn` 落日志，不计入建名失败路径）；远程拒绝由用户 DACL 兜底（远程会话拿不到本用户 SID），安全语义大体保留。其余建名降级链（base 重试 → pid 后缀唯一名）不变。
 - v1.7（2026-12-07）：**发布前审查加固**（二审驱动）。契约回归修复：裸启动转发恢复「仅激活主窗口」（v1.6 激活判定误伤空指令面，§5 矩阵第 1 行）；`--config` + 查询类恢复按覆盖后配置根定位实例（Query 分支此前漏注入 `set_config_override`，多配置域查询串域），`--check-updates` 同口径。安全纵深：DACL 构建失败转弱 ACL 态拒绝查询类（防默认 SD 跨用户读）；端点档案落盘推迟到监听就绪 + base 建管连续失败改 pid 唯一名（防同会话抢注者截收转发）；端点 `pipe` 字段命名规则校验 + temp+rename 原子写；cmd/powershell 改 System32 绝对路径（防 PATH 劫持）；semver 段 u64 溢出按 MAX 归等（防误报有更新）。行为修正：正斜杠路径发送方归一反斜杠（防文件被当目录开标签）；missing 目标合并提示并跳过打开；热转发先暂存后下发 + `fid` 两路去重 + `cli_take_open` 消费语义（启动窗口期指令不再丢失）；转发/查询预算 attempts+deadline 双封顶；查询超时清账等待表。§4 补「不支持 `--` 终结符」与模式混用语义；`--json` 实际输出对齐 §3.4 schema 信封（`schema`/`activePane`/`panes`）。
