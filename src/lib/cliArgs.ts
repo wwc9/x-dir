@@ -2,6 +2,9 @@
 // 改参数须同一提交同步文档 + src-tauri/src/cli.rs + 本清单）。
 // 说明文案保持简洁通俗，实现细节（记录点/钳制/互斥细则）以文档为准。
 // 中文串直接作数据值、渲染端 t() 间接键——i18nCoverage.test ③ 收录审计。
+// Quicker 接入相关命令集中摆放在页面顶部两个分组（2026-12-22 用户需求）：协议入口
+// （quicker.fileManager v1）+ 自定义动作直调映射（docs/cli-interface.md §9 Quicker
+// 对接表全量 8 条）；通用分组只保留其余命令。
 export interface CliArgItem {
   id: string;
   /** 参数名/用法形（与 SetRow label 一致，settingsSearch 索引对齐） */
@@ -33,6 +36,59 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
     ],
   },
   {
+    title: "Quicker 接入（自定义动作直调）",
+    items: [
+      {
+        id: "get-selection",
+        name: "--get-selection",
+        desc: "获取选中的文件(夹)列表：输出焦点窗格当前选中的文件(夹)路径，每行一个",
+        example: "X-Dir.exe --get-selection",
+      },
+      {
+        id: "set-selection",
+        name: "--set-selection <名称|路径>…",
+        desc: "选中当前窗口中的文件：在焦点窗格当前标签已显示的文件夹内，把目标设为选中；不导航、不开新标签。输入 = 文件名（或当前文件夹内的路径）",
+        example: "X-Dir.exe --set-selection settings.json",
+      },
+      {
+        id: "get-cwd",
+        name: "--get-cwd",
+        desc: "获取当前焦点窗口路径：输出焦点窗格当前标签所在的目录",
+        example: "X-Dir.exe --get-cwd",
+      },
+      {
+        id: "get-open-dirs",
+        name: "--get-open-dirs",
+        desc: "获取所有窗口打开的路径列表：输出所有窗格当前所在的目录（每窗格一行）",
+        example: "X-Dir.exe --get-open-dirs",
+      },
+      {
+        id: "get-recent-folders",
+        name: "--get-recent-folders [N]",
+        desc: "获取最近打开的窗口路径：输出最近浏览过的文件夹路径（默认 10 个，上限 50）",
+        example: "X-Dir.exe --get-recent-folders 5",
+      },
+      {
+        id: "goto",
+        name: "--goto <目录>",
+        desc: "当前窗口跳转目标目录：焦点窗格当前标签原地切换到目标文件夹；不选中条目、不开新标签。输入 = 文件夹路径",
+        example: 'X-Dir.exe --goto "{dir}\\config"',
+      },
+      {
+        id: "select",
+        name: "--select <路径>…",
+        desc: "打开文件所在目录并选中：新开标签打开目标所在目录并选中；当前标签不动。输入 = 文件或文件夹的完整路径",
+        example: 'X-Dir.exe --select "{dir}\\config\\settings.json"',
+      },
+      {
+        id: "locate",
+        name: "--locate <路径>…",
+        desc: "定位到文件(夹)（补充）：焦点窗格当前标签导航到目标并选中；不开新标签。输入 = 文件或文件夹的完整路径",
+        example: 'X-Dir.exe --locate "{dir}\\config\\settings.json"',
+      },
+    ],
+  },
+  {
     title: "打开类",
     items: [
       {
@@ -41,30 +97,6 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
         desc: "打开目录：第 1 个路径在焦点窗格新开标签，第 2 个路径开到右窗格；输入文件则转为 --select 语义",
         // {dir} = 当前程序目录（渲染/复制时替换为真实路径）
         example: 'X-Dir.exe "{dir}" "{dir}\\config"',
-      },
-      {
-        id: "locate",
-        name: "--locate <路径>…",
-        desc: "定位到文件(夹)：焦点窗格当前标签导航到目标并选中；不开新标签。输入 = 文件或文件夹的完整路径",
-        example: 'X-Dir.exe --locate "{dir}\\config\\settings.json"',
-      },
-      {
-        id: "select",
-        name: "--select <路径>…",
-        desc: "定位到文件(夹)：新开标签打开目标所在目录并选中；当前标签不动。输入 = 文件或文件夹的完整路径",
-        example: 'X-Dir.exe --select "{dir}\\config\\settings.json"',
-      },
-      {
-        id: "set-selection",
-        name: "--set-selection <名称|路径>…",
-        desc: "仅选中：在焦点窗格当前标签已显示的文件夹内，把目标设为选中；不导航、不开新标签。输入 = 文件名（或当前文件夹内的路径）",
-        example: "X-Dir.exe --set-selection settings.json",
-      },
-      {
-        id: "goto",
-        name: "--goto <目录>",
-        desc: "跳转目录：焦点窗格当前标签原地切换到目标文件夹；不选中条目、不开新标签。输入 = 文件夹路径",
-        example: 'X-Dir.exe --goto "{dir}\\config"',
       },
       {
         id: "new",
@@ -89,34 +121,10 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
     title: "查询类（只读）",
     items: [
       {
-        id: "get-selection",
-        name: "--get-selection",
-        desc: "输出焦点窗格当前选中的文件(夹)路径，每行一个",
-        example: "X-Dir.exe --get-selection",
-      },
-      {
-        id: "get-cwd",
-        name: "--get-cwd",
-        desc: "输出焦点窗格当前标签所在的目录",
-        example: "X-Dir.exe --get-cwd",
-      },
-      {
         id: "get-recent-files",
         name: "--get-recent-files [N]",
         desc: "输出最近打开的文件路径（默认 10 个，上限 50）",
         example: "X-Dir.exe --get-recent-files",
-      },
-      {
-        id: "get-recent-folders",
-        name: "--get-recent-folders [N]",
-        desc: "输出最近浏览过的文件夹路径（默认 10 个，上限 50）",
-        example: "X-Dir.exe --get-recent-folders 5",
-      },
-      {
-        id: "get-open-dirs",
-        name: "--get-open-dirs",
-        desc: "输出所有窗格当前所在的目录（每窗格一行）",
-        example: "X-Dir.exe --get-open-dirs",
       },
       {
         id: "json",
