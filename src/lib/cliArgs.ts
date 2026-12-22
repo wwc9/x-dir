@@ -2,9 +2,10 @@
 // 改参数须同一提交同步文档 + src-tauri/src/cli.rs + 本清单）。
 // 说明文案保持简洁通俗，实现细节（记录点/钳制/互斥细则）以文档为准。
 // 中文串直接作数据值、渲染端 t() 间接键——i18nCoverage.test ③ 收录审计。
-// Quicker 接入相关命令集中摆放在页面顶部两个分组（2026-12-22 用户需求）：协议入口
-// （quicker.fileManager v1）+ 自定义动作直调映射（docs/cli-interface.md §9 Quicker
-// 对接表全量 8 条）；通用分组只保留其余命令。
+// Quicker 接入相关命令集中摆放在页面顶部三个分组（2026-12-22 用户需求）：协议入口
+// （quicker.fileManager v1 describe/call）+ 协议操作（openFolder/reveal/context/views，
+// 与直调一一对应）+ 自定义动作直调映射（docs/cli-interface.md §9 Quicker 对接表
+// 全量 8 条）；通用分组只保留其余命令。
 export interface CliArgItem {
   id: string;
   /** 参数名/用法形（与 SetRow label 一致，settingsSearch 索引对齐） */
@@ -32,6 +33,31 @@ export const CLI_ARG_GROUPS: CliArgGroup[] = [
         name: "--quicker-fm call --request-file <请求文件>",
         desc: "Quicker 协议调用入口：请求 JSON 由 Quicker 写入临时文件传入，回执 JSON 输出到 stdout。openFolder 打开文件夹、reveal 打开所在目录并选中、context 读取窗口当前目录与选中项、views 列出全部窗口与窗格（传入窗口句柄时定向读取）",
         example: 'X-Dir.exe --quicker-fm call --request-file "C:\\Temp\\quicker-request.json"',
+      },
+    ],
+  },
+  {
+    title: "Quicker 接入（协议操作）",
+    items: [
+      {
+        id: "op-open-folder",
+        name: "openFolder",
+        desc: "打开文件夹：进入指定目录（绝对路径，根目录允许）。对应直调：位置路径 <路径>",
+      },
+      {
+        id: "op-reveal",
+        name: "reveal",
+        desc: "打开所在目录并选中：新开标签定位（仅收单个路径，根目录不可定位）。对应直调：--select",
+      },
+      {
+        id: "op-context",
+        name: "context",
+        desc: "读取窗口状态：按 fields 返回焦点窗格活动标签的当前目录与选中项（target 传主窗句柄时定向）。对应直调：--get-selection / --get-cwd",
+      },
+      {
+        id: "op-views",
+        name: "views",
+        desc: "枚举全部窗口×窗格：一次返回各窗格的窗格/标签标识、当前目录与焦点标记。对应直调：--get-open-dirs（views 为超集）",
       },
     ],
   },

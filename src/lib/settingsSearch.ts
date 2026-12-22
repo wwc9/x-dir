@@ -96,6 +96,11 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   // ── 命令参数（2026-12-07 CLI v1.2，标题 = 参数名形，与 cliArgs.ts 逐字对齐）──
   // ── Quicker 接入（2026-12-22 quicker.fileManager 协议 v1，独立分组置顶；同日
   //    用户需求：协议入口 + 直调映射 8 条集中摆放在页面顶部 Quicker 区域）──
+  { tab: "cli", title: "Quicker 接入（协议操作）" },
+  { tab: "cli", title: "openFolder" },
+  { tab: "cli", title: "reveal" },
+  { tab: "cli", title: "context" },
+  { tab: "cli", title: "views" },
   { tab: "cli", title: "Quicker 接入（自定义动作直调）" },
   { tab: "cli", title: "--quicker-fm describe" },
   { tab: "cli", title: "--quicker-fm call --request-file <请求文件>" },
