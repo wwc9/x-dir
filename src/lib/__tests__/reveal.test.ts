@@ -3,14 +3,23 @@
 // → 选中先行（不依赖分页加载）→ 条目随分页到达后补滚动；③ 3s 未到放弃，保留选中。
 // 真实 zustand store（layout/panes/history）+ 注册表替身列表 + fake timers。
 // pickRevealTabIds = 压缩/解压任务收尾窗格定位（revealJobOutputs）的落点选取纯函数。
+// upRevealInTab / ascendToInTab / upRevealTarget = 上行锚定（2026-12-22 用户需求
+// 「回到上一级时上一级文件夹要在视图中展示出来」）：导航后出发文件夹置选滚动。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mkPane } from "../layoutTree";
 import { registerList, type ListHandlers } from "../listRegistry";
-import { pickRevealTabIds, revealInActivePane } from "../reveal";
+import {
+  ascendToInTab,
+  pickRevealTabIds,
+  revealInActivePane,
+  upRevealInTab,
+  upRevealTarget,
+} from "../reveal";
 import type { FileEntry } from "../ipc";
 import { useLayout } from "../../stores/layout";
 import { usePanes } from "../../stores/panes";
+import { useSettings } from "../../stores/settings";
 
 // lib 计时器走浏览器惯例 window.*（@types/node 下裸计时器返回值不符）：
 // node 测试环境把 window 指回 globalThis（keyboard.test.ts 同款口径）
@@ -136,5 +145,111 @@ describe("pickRevealTabIds（压缩/解压收尾窗格定位落点选取）", ()
 
   it("空目标目录不定位", () => {
     expect(pickRevealTabIds(tabs, "", "t3")).toEqual([]);
+  });
+});
+
+describe("upRevealTarget（面包屑/地址栏上行锚点选取纯函数）", () => {
+  it("直接父级 → 锚定出发路径本身", () => {
+    expect(upRevealTarget("D:\\a\\b", "D:\\a")).toBe("D:\\a\\b");
+  });
+
+  it("隔级祖先 → 目标的直接子文件夹（原路径那一段）", () => {
+    expect(upRevealTarget("D:\\a\\b\\c", "D:\\a")).toBe("D:\\a\\b");
+    expect(upRevealTarget("D:\\a\\b\\c", "D:\\")).toBe("D:\\a");
+  });
+
+  it("大小写 / 尾反斜杠两态归一命中", () => {
+    expect(upRevealTarget("D:\\A\\B", "d:\\a")).toBe("D:\\A\\B");
+    expect(upRevealTarget("D:\\a\\b", "D:\\A\\")).toBe("D:\\a\\b");
+  });
+
+  it("非祖先（无关目录 / 更深层级 / 原地 / 换盘 / 根）→ null 不锚定", () => {
+    expect(upRevealTarget("D:\\a\\b", "D:\\other")).toBeNull();
+    expect(upRevealTarget("D:\\a", "D:\\a\\b\\c")).toBeNull();
+    expect(upRevealTarget("D:\\a", "D:\\a")).toBeNull();
+    expect(upRevealTarget("E:\\a", "D:\\")).toBeNull();
+    expect(upRevealTarget("E:\\", "D:\\")).toBeNull();
+  });
+});
+
+describe("upRevealInTab（返回上一级锚定出发文件夹，2026-12-22 用户需求）", () => {
+  it("上行成功：置选出发文件夹，条目随分页到达补滚动定位", () => {
+    const tabId = seedTab("C:\\work");
+    const entries: FileEntry[] = [];
+    const { h, revealed } = fakeList(tabId, entries);
+    dispose = registerList(tabId, h);
+
+    upRevealInTab(tabId);
+
+    // navigate 把 "C:" 归一为盘符根 "C:\"
+    expect(usePanes.getState().currentPathOf(tabId)).toBe("C:\\");
+    // 选中先行：视图锚点 = 刚离开的文件夹，不依赖分页加载
+    expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\work"]);
+    expect(revealed).toEqual([]);
+    entries.push(ent("C:\\work"));
+    vi.advanceTimersByTime(80);
+    expect(revealed).toEqual(["C:\\work"]);
+  });
+
+  it("上行覆盖父目录的记忆选中恢复：锚点恒 = 出发文件夹", () => {
+    useSettings.setState({ rememberSelection: true });
+    const tabId = seedTab("C:\\work");
+    // 从 C:\work 带选中离开（写入选择记忆）后再深入子目录
+    usePanes.getState().setSelected(tabId, ["C:\\work\\a.txt"], "C:\\work\\a.txt");
+    usePanes.getState().navigate(tabId, "C:\\work\\sub");
+    const { h, revealed } = fakeList(tabId, [ent("C:\\work"), ent("C:\\work\\sub")]);
+    dispose = registerList(tabId, h);
+
+    upRevealInTab(tabId);
+
+    // navigate 先恢复记忆选中，随即被出发文件夹覆盖（Explorer 同款）
+    expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\work\\sub"]);
+    vi.advanceTimersByTime(80);
+    expect(revealed).toEqual(["C:\\work\\sub"]);
+  });
+
+  it("盘符根无上级：上行未发生，导航与选中均不动", () => {
+    const tabId = seedTab("E:\\");
+    const { h, revealed } = fakeList(tabId, [ent("E:\\x.txt")]);
+    dispose = registerList(tabId, h);
+    usePanes.getState().setSelected(tabId, ["E:\\x.txt"], "E:\\x.txt");
+
+    upRevealInTab(tabId);
+
+    expect(usePanes.getState().currentPathOf(tabId)).toBe("E:\\");
+    expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["E:\\x.txt"]);
+    vi.advanceTimersByTime(3200);
+    expect(revealed).toEqual([]);
+  });
+});
+
+describe("ascendToInTab（面包屑/地址栏上行导航收口）", () => {
+  it("上行到祖先：navigate + 锚定原路径上目标的直接子文件夹", () => {
+    const tabId = seedTab("C:\\work\\deep");
+    const entries: FileEntry[] = [];
+    const { h, revealed } = fakeList(tabId, entries);
+    dispose = registerList(tabId, h);
+
+    // 面包屑盘符段 target 形态 = "C:\"（crumbSegs 带尾反斜杠）
+    ascendToInTab(tabId, "C:\\work\\deep", "C:\\");
+
+    expect(usePanes.getState().currentPathOf(tabId)).toBe("C:\\");
+    expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\work"]);
+    entries.push(ent("C:\\work"));
+    vi.advanceTimersByTime(80);
+    expect(revealed).toEqual(["C:\\work"]);
+  });
+
+  it("下行/无关导航：纯导航不锚定", () => {
+    const tabId = seedTab("C:\\work");
+    const { h, revealed } = fakeList(tabId, []);
+    dispose = registerList(tabId, h);
+
+    ascendToInTab(tabId, "C:\\work", "D:\\别处");
+
+    expect(usePanes.getState().currentPathOf(tabId)).toBe("D:\\别处");
+    expect(usePanes.getState().tabs[tabId]?.selected).toEqual([]);
+    vi.advanceTimersByTime(3200);
+    expect(revealed).toEqual([]);
   });
 });

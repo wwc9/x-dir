@@ -23,6 +23,7 @@ import { clampPvDockW } from "../lib/columns";
 import { builtinByKey, entryVisible, type BuiltinFn } from "../lib/menuCommands";
 import { getList } from "../lib/listRegistry";
 import { fileNameOf, joinPath } from "../lib/path";
+import { ascendToInTab, upRevealInTab } from "../lib/reveal";
 import { createFolderInline } from "../lib/operations";
 import { dfsPanes, type PaneNode, type PaneSide } from "../lib/layoutTree";
 import { useLayout } from "../stores/layout";
@@ -415,7 +416,10 @@ export function Pane({ pane }: { pane: PaneNode }) {
     const byPath = new Map(snap.entries.map((e) => [e.path, e]));
     return sel.map((p) => byPath.get(p)).filter((e): e is FileEntry => !!e);
   };
-  const go = (p: string) => usePanes.getState().navigate(tabId, p);
+  // 面包屑/地址栏导航收口：上行（点祖先段、地址栏输入祖先路径）锚定原路径上
+  // 目标的直接子文件夹（Explorer 同款，2026-12-22 用户需求「回到上一级时上一级
+  // 文件夹要在视图中展示出来」）；下行/跨盘纯导航不锚定
+  const go = (p: string) => ascendToInTab(tabId, path, p);
   const openInTerminal = () => {
     // shell 选择存设置（powershell/cmd），Rust 端按档启动（wt 命令行/经典控制台）
     api
@@ -496,7 +500,9 @@ export function Pane({ pane }: { pane: PaneNode }) {
         if (e) openPaletteAt(e);
         break;
       case "up":
-        usePanes.getState().up(tabId);
+        // 上行锚定出发文件夹（2026-12-22 用户需求「回到上一级时上一级文件夹要在
+        // 视图中展示出来」）：导航 + 置选滚动走 lib/reveal 统一口径
+        upRevealInTab(tabId);
         break;
       case "navBack":
         // 后退/前进（2026-12-14 入库窗格工具）：与 Alt+←/→ 同源同语义

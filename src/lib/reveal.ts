@@ -25,6 +25,51 @@ export function pollRevealEntry(tabId: string, path: string): void {
   }, 80);
 }
 
+/** 置选 + 随分页到达补滚动（「选中先行」口径单点收敛）：revealInActivePane 跨
+ *  目录分支与上行锚定（upRevealInTab / ascendToInTab）共用，防两份拷贝漂移 */
+export function selectRevealInTab(tabId: string, path: string): void {
+  usePanes.getState().setSelected(tabId, [path], path);
+  pollRevealEntry(tabId, path);
+}
+
+/** 上行锚点选取（纯函数，配 vitest）：to 为 from 的祖先时返回 to 的直接子
+ *  文件夹（原路径上从 to 通往 from 的那一段，如 D:\a\b\c 点面包屑 D:\ → 锚定
+ *  D:\a）；非祖先（无关路径 / 目标更深层级 / 原地）返回 null 不锚定。逐级
+ *  parentPath 上溯 + normKey 归一比对（大小写/尾反斜杠两态） */
+export function upRevealTarget(from: string, to: string): string | null {
+  let cur = from;
+  for (;;) {
+    const parent = parentPath(cur);
+    if (!parent) return null;
+    if (normKey(parent) === normKey(to)) return cur;
+    cur = parent;
+  }
+}
+
+/** 「返回上一级」上行 + 锚定出发文件夹（2026-12-22 用户需求「回到上一级时上一
+ *  级文件夹要在视图中展示出来」，Explorer 同款）：上行未发生（盘符根/此电脑
+ *  等伪路径）不动选中；上行后导航的选中处理（记忆恢复/清空）被出发文件夹
+ *  覆盖——视图锚点 = 刚离开的文件夹。工具栏上行钮 / Backspace / Alt+↑ /
+ *  空白双击上行统一走此收口 */
+export function upRevealInTab(tabId: string): void {
+  const panes = usePanes.getState();
+  const from = panes.currentPathOf(tabId);
+  if (!from) return;
+  panes.up(tabId);
+  const to = panes.currentPathOf(tabId);
+  if (!to || normKey(to) === normKey(from)) return;
+  selectRevealInTab(tabId, from);
+}
+
+/** 上行导航统一收口（面包屑点祖先段 / 地址栏输入祖先路径 / 错误态「返回上一
+ *  级」逃生口）：navigate 到目标 + 原路径上目标的直接子文件夹置选滚动（无
+ *  祖先关系 = 纯导航不锚定，下行/换盘不受扰） */
+export function ascendToInTab(tabId: string, from: string, to: string): void {
+  usePanes.getState().navigate(tabId, to);
+  const anchor = upRevealTarget(from, to);
+  if (anchor) selectRevealInTab(tabId, anchor);
+}
+
 /** 在活动窗格标签中定位条目：所在目录已打开 = 直接选中并滚动到可见；否则先
  *  导航再选中先行，条目随分页到达后补滚动定位 */
 export function revealInActivePane(entry: FileEntry): void {
@@ -40,8 +85,7 @@ export function revealInActivePane(entry: FileEntry): void {
     cur.revealEntry(entry.path);
     return;
   }
-  usePanes.getState().setSelected(tabId, [entry.path], entry.path);
-  pollRevealEntry(tabId, entry.path);
+  selectRevealInTab(tabId, entry.path);
 }
 
 /** 任务收尾定位的落点窗格选取（纯函数，配 vitest）：优先全部「正在浏览目标

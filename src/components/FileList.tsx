@@ -94,6 +94,7 @@ import { t } from "../lib/i18n";
 import { settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi, type MenuItem, type TypeAheadState } from "../stores/ui";
 import { matchRangeOf } from "../lib/typeAhead";
+import { ascendToInTab, upRevealInTab } from "../lib/reveal";
 import {
   COL_DEFAULTS,
   clampColWidth,
@@ -2875,7 +2876,7 @@ export function FileList({
           // 连开多窗的可达性等价——窗格内导航语义只有「一个当前目录」）
           for (const entry of selectedEntries()) openEntry(entry);
         },
-        onBackspace: () => usePanes.getState().up(tabId),
+        onBackspace: () => upRevealInTab(tabId),
         onDelete: (permanent) => {
           // 伪页哨兵行（盘符 / 回收站行）不是可删对象：此电脑页静默拦截 +
           // 回收站页给右键指引（永久删除只走右键，防一键误清）（2026-11-27
@@ -3143,7 +3144,7 @@ export function FileList({
           if ((e.target as HTMLElement).closest(".np-row")) return;
           if (isThisPc || isRecycleBin || searchActive || filterActive || error) return;
           if (pendingNew || editing) return;
-          usePanes.getState().up(tabId);
+          upRevealInTab(tabId);
         }}
         onContextMenu={(e) => {
           if ((e.target as HTMLElement).closest(".np-row")) return;
@@ -3212,7 +3213,8 @@ export function FileList({
                   data-tip={t("返回当前路径的父文件夹")}
                   onClick={() => {
                     const p = parentPath(path);
-                    if (p) usePanes.getState().navigate(tabId, p);
+                    // 上行逃生口同口径锚定出错路径（目录被外部恢复时可直见，2026-12-22）
+                    if (p) ascendToInTab(tabId, path, p);
                   }}
                 >
                   <AppIcon icon={CornerLeftUp} size={DENSITY.iconSm} />
