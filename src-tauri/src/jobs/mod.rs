@@ -1,5 +1,6 @@
 //! 长任务协议（§6.7）：全局串行队列 + 逐文件取消 + 100ms 进度节流 + 终态事件。
 
+mod copyfile2;
 pub mod pick;
 
 use serde::Serialize;
@@ -256,6 +257,12 @@ thread_local! {
     /// 借线程本地免掉把参数穿透 run_transfer → copy_or_move_path → copy_dir 三层）
     static JOB_PAUSED: std::cell::RefCell<Option<Arc<AtomicBool>>> =
         const { std::cell::RefCell::new(None) };
+}
+
+/// 取本任务线程的暂停旗标副本（CopyFile2 回调需要显式旗标；并行工作线程
+/// 改传自己的 Arc，线程本地在其上为空不影响）
+pub(crate) fn job_pause_flag() -> Option<Arc<AtomicBool>> {
+    JOB_PAUSED.with(|p| p.borrow().as_ref().map(Arc::clone))
 }
 
 /// 暂停则阻塞等待至恢复/取消；进暂停发一次 paused 进度，恢复切回 running
@@ -1788,10 +1795,49 @@ fn copy_or_move_path(
 /// 分块复制的尺寸阈值：低于此值 std::fs::copy 一步到位（调用次数更少）
 const CHUNK_COPY_MIN: u64 = 8 * 1024 * 1024;
 
-/// 大文件分块复制：1 MiB 块读写，done_bytes 逐块累计、≥100ms 限频上报；
-/// 块间响应取消（清理半成品并返回 Interrupted）与暂停。完成后对齐
-/// std::fs::copy 语义：保留权限与修改时间。
+/// 大文件复制入口（§2.21）：Windows 优先内核侧 CopyFile2（吞吐对齐
+/// CopyFileExW，ADS/加密属性/修改时间保留；CHUNK_FINISHED 块间回调报字节
+/// 进度、取消/暂停块间响应，取消清理半成品），异常失败回落下方 1 MiB
+/// 读写循环（进度计数回滚后重拷，收敛）。非 Windows 走循环主体。
 fn copy_file_chunked(
+    src: &str,
+    target: &str,
+    prog: &mut JobProgress,
+    em: &mut EmitterState,
+    cancel: &AtomicBool,
+) -> io::Result<()> {
+    let base = prog.done_bytes;
+    #[cfg(windows)]
+    {
+        let r = copyfile2::copy_file2(
+            &to_extended(src).to_string_lossy(),
+            &to_extended(target).to_string_lossy(),
+            cancel,
+            job_pause_flag().as_deref(),
+            &mut |total| {
+                prog.done_bytes = base + total;
+                em.progress(prog); // EmitterState 内部 100ms 节流
+            },
+        );
+        match r {
+            Ok(()) => {
+                // CopyFile2 内核复制保留属性/修改时间/ADS，无需事后恢复
+                em.progress(prog);
+                return Ok(());
+            }
+            // 取消：半成品已清理，按取消终态上抛（§6.7）
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => return Err(e),
+            // 其余失败回落循环（进度回滚防双计；CopyFile2 半成品会被重拷覆盖）
+            Err(_) => prog.done_bytes = base,
+        }
+    }
+    copy_file_chunked_loop(src, target, prog, em, cancel)
+}
+
+/// 1 MiB 块读写循环体：done_bytes 逐块累计、≥100ms 限频上报；块间响应取消
+/// （清理半成品并返回 Interrupted）与暂停。完成后对齐 std::fs::copy 语义：
+/// 保留权限与修改时间。
+fn copy_file_chunked_loop(
     src: &str,
     target: &str,
     prog: &mut JobProgress,

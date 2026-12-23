@@ -326,7 +326,7 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 
 ### 2.17 基础文件操作性能基准与删除提速（2026-12-17 用户反馈「删除文件速度很慢」；基准工具 `src-tauri/examples/fileops_bench.rs` 实测定案，复跑即复测）
 
-- **基准结论（NVMe 单盘，「资源管理器等价」= IFileOperation 批量即 Explorer 内部引擎）**：**删除多选项是唯一真瓶颈**——逐项 `trash::delete` 118.6 项/秒 vs 批量 425.1 项/秒（每项一次 COM 实例化 + PerformOperations + 回收站 $I 日志登记，Explorer 引擎同款开销整批只摊一次）；大文件回收（2×2GiB）51ms、整文件夹（千文件）回收 176ms 本就瞬时；永久删除 `remove_dir_all` 184ms 反而**快于** IFileOperation 永久批 320ms（故不改）；复制大文件 1MiB 分块 3.8GB/s（≥8MiB 走分块是为字节级进度，`fs::copy` 5.3GB/s 无进度，不值得换）、8MiB 组与万级小树比 Explorer 引擎快 2-3 倍；同卷移动 rename 0.3ms。复制/移动/永久删除经基准定案**维持现状**。
+- **基准结论（NVMe 单盘，「资源管理器等价」= IFileOperation 批量即 Explorer 内部引擎）**：**删除多选项是唯一真瓶颈**——逐项 `trash::delete` 118.6 项/秒 vs 批量 425.1 项/秒（每项一次 COM 实例化 + PerformOperations + 回收站 $I 日志登记，Explorer 引擎同款开销整批只摊一次）；大文件回收（2×2GiB）51ms、整文件夹（千文件）回收 176ms 本就瞬时；永久删除 `remove_dir_all` 184ms 反而**快于** IFileOperation 永久批 320ms（故不改）；复制大文件 1MiB 分块 3.8GB/s（≥8MiB 走分块是为字节级进度，`fs::copy` 5.3GB/s 无进度，不值得换）、8MiB 组与万级小树比 Explorer 引擎快 2-3 倍；同卷移动 rename 0.3ms。复制/移动/永久删除经基准定案**维持现状**。（2026-12-24 §2.21：该权衡已由 CopyFile2 化解——内核复制兼得进度与吞吐 + ADS 保真；回收站批量路径同期 §2.20 升级快速通道。）
 - **回收站删除改分片批量（`jobs::run_delete` + `native_ops::delete_batch`）**：全部源排进**单次** `IFileOperation::PerformOperations`（`FOF_NO_UI | FOF_ALLOWUNDO`，与 trash 旗标同源）；按 `RECYCLE_BATCH_CHUNK=64` 分片调批量——整批一次 Perform 虽最快，但万项删除全程 0% 且不可取消（正是任务卡「准备中…」僵住的体感根因），64 项/片 ≈150ms 一片，进度条与取消旗标保持实时响应。**FOF_NO_UI 下个别项失败 Perform 照样 S_OK：残留校验（逐项 `path_exists`）是批量内失败判定的唯一来源**；残留项与批量发起失败回退逐项 `trash::delete`——占用/权限/树内深探测的精确归因只在逐项路径有，失败转义不丢；已消失源预过滤直接计完成，不毒化整片。实测 118.6 → **365.8 项/秒（3.1 倍）**，距引擎上限 14% = 实时进度+可取消的代价，千项删除 8.4s → 2.7s。
 - **删除进度「准备中…」僵住修复**：批量片与永久删除路径均在开删**前**预发 `current_path` 进度——此前进度要等项完成才发，单个大文件夹删除的数秒内任务卡一直停在「准备中…」（用户截图复现的形态）。
 - **测试**：`native_ops::delete_batch_tests` 四用例（永久删文件+目录树 / 回收站源消失 / 空源 Done / 源不可解析 Err 回退）；全量 cargo 588 + vitest 947 全绿，无新 token/依赖、IPC 签名不变。
@@ -351,6 +351,12 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 - **实现细节**：卷信息（盘型/NTFS/卷 GUID/总容量）进程内缓存 + SID（OpenProcessToken → ConvertSidToStringSidW）OnceLock；`$I`/`$R` 同 8 位随机后缀（xorshift64 + 探重 8 次），文件带原扩展名、目录不带；`MoveFileExW` 0 旗标（目标已探空、同卷已核实，跨卷/覆盖一律失败）。windows crate 仅新增同版本 feature 旗标 `Win32_Security_Authorization`（ConvertSidToStringSidW），零新增依赖、THIRD-PARTY-NOTICES 不动。
 - **实测（release，C: NVMe，`cargo test --release fast_recycle -- --ignored --nocapture`）**：1000 散文件 × 64KiB = 726 ms = **1377 项/秒**——对照 §2.17 分片批量引擎 365.8 项/秒 **3.8 倍**、逐项 trash 118.6 项/秒 **11.6 倍**；外推 1 万散文件场景 36.1s → ~7s。整文件夹场景（Arke 口径 0.2s/2 万文件）走同一条 rename 路径。
 - **测试**：`fast_recycle` 新增 6 纯用例（`$I` v2 逐字节版式含 CJK/空大小、`$I`/`$R` 扩展名规则、随机后缀形态、卷根提取、不存在路径 Skip）+ 2 live 用例（`#[ignore]`：真机回收站 roundtrip——rename → shell 枚举可见 → trash 还原成功；千文件性能复测带 `$I` 前缀精确清理）。cargo 629 全绿；前端零改动。
+
+### 2.21 大文件复制换内核侧 CopyFile2（2026-12-24 用户需求「按照建议优化」Arke 对标项②；§2.17 的「进度 vs 吞吐」权衡就此化解）
+
+- **引擎切换（新模块 `src-tauri/src/jobs/copyfile2.rs`）**：≥8MiB（既有 `CHUNK_COPY_MIN` 阈值）文件复制由 1 MiB 读写循环改为 **CopyFile2** 内核侧拷贝——吞吐对齐 std::fs::copy/CopyFileExW（2026-12-17 基线 5.3GB/s vs 循环 3.8GB/s；live 实测 256MiB 两者同 52ms ≈ 5GB/s 打平——缓存热路径下两者本就同族内核快路径，换引擎的意义在保真与让位并行），保真补齐：**ADS 备用数据流（Zone.Identifier 等）与加密属性随内核复制保留**（旧循环丢 ADS——实测 16MiB + 26 字节 ADS 源复制后目标 ADS 原样），修改时间保留；创建时间不保留 = CopyFileExW 家族/资源管理器复制同口径（实测定案）。进度总字节 `uliTotalBytesTransferred` 为主流 + ADS 全流合计。
+- **进度/取消/暂停语义不变**：`COPYFILE2_PROGRESS_ROUTINE` 回调 `CHUNK_FINISHED`（约 1MiB/块）报累计字节 → `done_bytes` 逐块累计 + EmitterState 100ms 节流（§2.17 字节级进度连续性保住）；取消 = 回调内查旗标返回 `COPYFILE2_PROGRESS_CANCEL` → Interrupted + 半成品清理（与旧循环一致）；暂停 = 块间 120ms 粒度休眠轮询（新助手 `job_pause_flag` 从线程本地提旗，后续并行工作线程可显式传自己的旗标——为 §2.22 铺路）；CopyFile2 异常失败回落 1 MiB 循环（`done_bytes` 回滚防双计，收敛重试），非 Windows 保持循环主体。
+- **测试**：`copyfile2` 3 用例（保真 = 内容逐字节 + ADS 保留 + 修改时间；取消中途 = Interrupted + 半成品清理；暂停后恢复完成）+ live 吞吐对照（`#[ignore]`，256MiB×2 轮 fs::copy vs CopyFile2）。cargo 629 全绿（626 + 3）。零新增依赖（既有 windows feature 覆盖）、零 IPC 变更、零 token、前端零改动。
 
 ## 3. 右键菜单与定制
 
