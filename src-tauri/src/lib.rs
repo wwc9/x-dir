@@ -8,6 +8,7 @@ mod cloud_backup;
 mod commands;
 mod config;
 mod config_backup;
+mod fast_recycle;
 mod fs;
 mod icons;
 mod img;

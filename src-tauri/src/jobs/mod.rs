@@ -1452,10 +1452,13 @@ fn run_delete(
     // 总量就绪即上报：前端立刻切到按项数的实时百分比条
     em.progress(prog);
     if !permanent {
-        // 回收站路径（默认）：分片批量 IFileOperation（资源管理器同款引擎，
-        // 单次 Perform 摊薄逐项 COM/回收站日志开销）。残留项（占用/权限被
-        // 系统静默跳过、或批量发起失败）回退逐项 trash::delete——精确归因
-        // （占用/权限/树内深探测）只在逐项路径有
+        // 回收站路径（默认）：快速通道（§2.20，借鉴 Arke 思路自行实现）→
+        // 准入项直移 $Recycle.Bin\<SID>\ + 写同版式 $I 记录，绕开 shell 逐项
+        // COM/杀软逐文件扫描（万散文件 36s → 目标 5s 级，整文件夹一次 rename）。
+        // 未准入/失败项回落分片批量 IFileOperation（资源管理器同款引擎，单次
+        // Perform 摊薄逐项开销），残留项（占用/权限被系统静默跳过、或批量发起
+        // 失败）再回退逐项 trash::delete——精确归因（占用/权限/树内深探测）
+        // 只在逐项路径有。三层安全网语义均与 Explorer 一致
         let mut todo: Vec<String> = Vec::with_capacity(paths.len());
         for p in paths {
             if path_exists(p) {
@@ -1464,8 +1467,21 @@ fn run_delete(
                 prog.done_files += 1; // 已消失 = 视为完成，不 poisoning 批量
             }
         }
+        let mut batch_src: Vec<String> = Vec::new();
+        for p in &todo {
+            if is_cancelled(cancel) {
+                return;
+            }
+            prog.current_path = p.clone();
+            em.progress(prog);
+            match crate::fast_recycle::recycle_item(p) {
+                crate::fast_recycle::FastRecycle::Done => prog.done_files += 1,
+                crate::fast_recycle::FastRecycle::Skip => batch_src.push(p.clone()),
+            }
+            em.progress(prog);
+        }
         let mut retry: Vec<String> = Vec::new();
-        for chunk in todo.chunks(RECYCLE_BATCH_CHUNK) {
+        for chunk in batch_src.chunks(RECYCLE_BATCH_CHUNK) {
             if is_cancelled(cancel) {
                 return;
             }

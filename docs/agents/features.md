@@ -344,6 +344,14 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 - **此电脑页行序 = 回收站 → 快速访问 → 盘符 → 云同步**（Explorer「此电脑」文件夹组首位语义，桌面/下载等高频入口置顶）；行 = 真实目录 FileEntry（`data-path` 全路径），双击导航/新标签/收藏/复制路径全链路走通用目录行通道；删除/剪切/重命名/置顶等危险项由 `isThisPc` 行既有整条隐藏守卫天然覆盖；总大小/可用空间列显「—」（配额语义 ≠ 本地卷余量，同云同步根行口径）。并行拉取（失败空清单不拖 loaded 门闸）+ `prefetchIcons` 预提，排序点击不重排（此电脑页排序禁用既有口径）。
 - **顺手修复存量阻塞缺陷（442d647 引入）**：`fs/textops.rs::sync_progress` 钳制公式 `total_bytes − total/100 − 1` 在空包（`total_bytes == 0`，全空文件 zip）下 u64 下溢——debug panic（cargo test `zip_parallel_*` 4 用例全红）/release 回绕，扣减量改 `min(total)` 防护；cargo test 595 全绿。
 
+### 2.20 回收站删除快速通道（2026-12-23/24 用户需求「按照建议优化」Arke 对标项①；实测基准见 `_bench/BENCHMARK-REPORT.md` §12.3：1 万散文件回收站删除 36.1s = 全引擎最慢）
+
+- **机制（借鉴 Arke 的思路、代码自行实现，零第三方代码——Arke 为 AGPL-3.0 硬红线）**：同卷回收站删除的本质 = 项 rename 进 `X:\$Recycle.Bin\<SID>\` + 旁边写一条 Windows 同版式 `$I` v2 记录（版本/大小/FILETIME/路径单元数/UTF-16 NUL 路径，逐字节对齐 Win10+ 版式）；还原走 shell 枚举读 `$I`，与 trash crate 的 list/restore（撤销链路）天然双向兼容。外壳引擎逐项过 COM + 访问每个文件（杀软逐个扫描 + 为进度先枚举全树）；快速通道整文件夹一次 rename、散文件每项一次 rename + 一条记录，绕开全部逐文件开销。新模块 `src-tauri/src/fast_recycle.rs`，`run_delete` 回收站分支接入：预过滤后逐项尝试快速通道 → Skip 项原样进入既有 64 分片批量 → 残留项逐项 trash 回退，**三层安全网全保留，语义均与 Explorer 一致**。
+- **准入硬清单（任一不满足 = Skip 回落引擎，绝不静默改变语义）**：Windows 本地固定盘 + NTFS；当前用户 SID 回收站目录已存在且非 reparse（Windows 首次使用才创建、ACL 正确——不代建）；无 NukeOnDelete（每卷注册表）/ NoRecycleFiles（HKCU+HKLM 策略）；项大小 ≤ 该卷配额（注册表 MaxCapacity 优先，缺省按卷总容量 10%；**配额满「淘汰最旧」不做**：宁超配额也不静默永久删旧项，回落引擎路径处理）；项自身与目录树内无任何 reparse（联接环 + 云占位符改名出同步根会触发下载，均不进通道）；rename 失败 = 原子未动（占用/只读树/名称异常），回落。`$I` 写失败回滚 rename。
+- **实现细节**：卷信息（盘型/NTFS/卷 GUID/总容量）进程内缓存 + SID（OpenProcessToken → ConvertSidToStringSidW）OnceLock；`$I`/`$R` 同 8 位随机后缀（xorshift64 + 探重 8 次），文件带原扩展名、目录不带；`MoveFileExW` 0 旗标（目标已探空、同卷已核实，跨卷/覆盖一律失败）。windows crate 仅新增同版本 feature 旗标 `Win32_Security_Authorization`（ConvertSidToStringSidW），零新增依赖、THIRD-PARTY-NOTICES 不动。
+- **实测（release，C: NVMe，`cargo test --release fast_recycle -- --ignored --nocapture`）**：1000 散文件 × 64KiB = 726 ms = **1377 项/秒**——对照 §2.17 分片批量引擎 365.8 项/秒 **3.8 倍**、逐项 trash 118.6 项/秒 **11.6 倍**；外推 1 万散文件场景 36.1s → ~7s。整文件夹场景（Arke 口径 0.2s/2 万文件）走同一条 rename 路径。
+- **测试**：`fast_recycle` 新增 6 纯用例（`$I` v2 逐字节版式含 CJK/空大小、`$I`/`$R` 扩展名规则、随机后缀形态、卷根提取、不存在路径 Skip）+ 2 live 用例（`#[ignore]`：真机回收站 roundtrip——rename → shell 枚举可见 → trash 还原成功；千文件性能复测带 `$I` 前缀精确清理）。cargo 629 全绿；前端零改动。
+
 ## 3. 右键菜单与定制
 
 ### 3.1 右键菜单（数据驱动）

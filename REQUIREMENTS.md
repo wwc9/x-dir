@@ -478,7 +478,7 @@ type DriveInfo = { letter: string; label: string;
 | `suggest_paths` | `(input, limit?)` | **V2 已实现**：地址栏补全，父目录 + 末段前缀切分 |
 | `check_conflicts` | `(sources[], destDir)` | 返回 `[{sourceName, existingEntry}]`，大小写折叠判定（§6.11），驱动冲突对话框 |
 | `copy_items` / `move_items` | `(sources[], destDir, policy, native?)` | `policy: 'overwrite' \| 'skip' \| 'rename'`；`native=true` 走 IFileOperation（V2）；入队返回 `{jobId}` |
-| `delete_items` | `(paths[])` | 逐项进回收站（trash crate），入队返回 `{jobId}`，进度按文件数 |
+| `delete_items` | `(paths[])` | 回收站删除三层引擎：快速通道（直移 `$Recycle.Bin\<SID>` + 同版式 `$I` 记录，2026-12-24 §2.20）→ 64 项分片批量 `IFileOperation` → 残留逐项 `trash::delete` 精确归因回退；入队返回 `{jobId}`，进度按文件数 |
 | `cancel_job` | `(jobId)` | 置取消标志（§6.7） |
 | `rename_item` | `(path, newName)` | 非法名校验 + 大小写折叠冲突判定（§6.11），失败 `E_INVALID_NAME`/`E_EXISTS` |
 | `create_dir` / `create_file` | `(parentDir, name)` | create_file 固定新建空文本文件 |
@@ -515,7 +515,7 @@ type DriveInfo = { letter: string; label: string;
 
 - **任务队列**：全局串行（1 个执行 + N 排队），避免 HDD 争用；排队中即可取消；执行体跑在 `spawn_blocking`，不阻塞 async runtime
 - **取消**：`JobManager { map: HashMap<jobId, Arc<AtomicBool>> }`，逐文件粒度检查；已开始的单个文件不中断，取消最迟作用于下一文件；取消也是终态，发 `job-done { cancelled: true }`
-- **复制**：`std::fs::copy`（内部 CopyFileExW）；**移动**：同卷 `fs::rename` 瞬时完成（`totalBytes=0`，进度直接 100%），跨卷 = 逐文件复制 + 删除源，失败项进 `failed[]`，不回滚已成功项；**删除**：逐项 `trash::delete`，按文件数报进度
+- **复制**：`std::fs::copy`（内部 CopyFileExW）；**移动**：同卷 `fs::rename` 瞬时完成（`totalBytes=0`，进度直接 100%），跨卷 = 逐文件复制 + 删除源，失败项进 `failed[]`，不回滚已成功项；**删除**：回收站 = 快速通道（直移 `$Recycle.Bin\<SID>` + 同版式 `$I` 记录，未准入回落分片批量，§2.20）→ 残留逐项 `trash::delete`；永久删除 = 逐项 `remove_dir_all`/`remove_file`；按文件数报进度
 - 完成后前端刷新目标窗格（移动/删除还需刷新源窗格），并使相关路径的快照失效
 - **冲突流程**：粘贴/拖放 → `check_conflicts` → 有冲突弹对话框（列出冲突项；选项：覆盖 / 跳过 / 保留两者 `name (2).ext`，另有"应用到全部"）→ 带 policy 入队；V1 的 policy 作用于全部冲突项，逐项选择留 V2
 
