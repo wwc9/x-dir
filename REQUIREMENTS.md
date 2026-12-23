@@ -515,7 +515,7 @@ type DriveInfo = { letter: string; label: string;
 
 - **任务队列**：全局串行（1 个执行 + N 排队），避免 HDD 争用；排队中即可取消；执行体跑在 `spawn_blocking`，不阻塞 async runtime
 - **取消**：`JobManager { map: HashMap<jobId, Arc<AtomicBool>> }`，逐文件粒度检查；已开始的单个文件不中断，取消最迟作用于下一文件；取消也是终态，发 `job-done { cancelled: true }`
-- **复制**：<8MiB `std::fs::copy`（内部 CopyFileExW），≥8MiB `CopyFile2` 内核复制（块间回调字节进度，ADS/加密属性保留，失败回落 1MiB 分块循环，§2.21）；**移动**：同卷 `fs::rename` 瞬时完成（`totalBytes=0`，进度直接 100%），跨卷 = 逐文件复制 + 删除源，失败项进 `failed[]`，不回滚已成功项；**删除**：回收站 = 快速通道（直移 `$Recycle.Bin\<SID>` + 同版式 `$I` 记录，未准入回落分片批量，§2.20）→ 残留逐项 `trash::delete`；永久删除 = 逐项 `remove_dir_all`/`remove_file`；按文件数报进度
+- **复制**：<8MiB `std::fs::copy`（内部 CopyFileExW），≥8MiB `CopyFile2` 内核复制（块间回调字节进度，ADS/加密属性保留，失败回落 1MiB 分块循环，§2.21）；双侧 SSD 且计划文件 ≥2 时并行引擎（只读规划 + min(8, cores) 工作线程 + 心跳快照进度，§2.22），未准入回落串行逐源；**移动**：同卷 `fs::rename` 瞬时完成（`totalBytes=0`，进度直接 100%），跨卷 = 逐文件复制 + 删除源（并行引擎同口径，子树有失败整树保留），失败项进 `failed[]`，不回滚已成功项；**删除**：回收站 = 快速通道（直移 `$Recycle.Bin\<SID>` + 同版式 `$I` 记录，未准入回落分片批量，§2.20）→ 残留逐项 `trash::delete`；永久删除 = 逐项 `remove_dir_all`/`remove_file`；按文件数报进度
 - 完成后前端刷新目标窗格（移动/删除还需刷新源窗格），并使相关路径的快照失效
 - **冲突流程**：粘贴/拖放 → `check_conflicts` → 有冲突弹对话框（列出冲突项；选项：覆盖 / 跳过 / 保留两者 `name (2).ext`，另有"应用到全部"）→ 带 policy 入队；V1 的 policy 作用于全部冲突项，逐项选择留 V2
 

@@ -358,6 +358,13 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 - **进度/取消/暂停语义不变**：`COPYFILE2_PROGRESS_ROUTINE` 回调 `CHUNK_FINISHED`（约 1MiB/块）报累计字节 → `done_bytes` 逐块累计 + EmitterState 100ms 节流（§2.17 字节级进度连续性保住）；取消 = 回调内查旗标返回 `COPYFILE2_PROGRESS_CANCEL` → Interrupted + 半成品清理（与旧循环一致）；暂停 = 块间 120ms 粒度休眠轮询（新助手 `job_pause_flag` 从线程本地提旗，后续并行工作线程可显式传自己的旗标——为 §2.22 铺路）；CopyFile2 异常失败回落 1 MiB 循环（`done_bytes` 回滚防双计，收敛重试），非 Windows 保持循环主体。
 - **测试**：`copyfile2` 3 用例（保真 = 内容逐字节 + ADS 保留 + 修改时间；取消中途 = Interrupted + 半成品清理；暂停后恢复完成）+ live 吞吐对照（`#[ignore]`，256MiB×2 轮 fs::copy vs CopyFile2）。cargo 629 全绿（626 + 3）。零新增依赖（既有 windows feature 覆盖）、零 IPC 变更、零 token、前端零改动。
 
+### 2.22 并行复制引擎（2026-12-24 用户需求「按照建议优化」Arke 对标项③；`_bench/BENCHMARK-REPORT.md` §12.4 实测暴露头号瓶颈：单任务流 1030MB/s = 0.46× robocopy 基线）
+
+- **引擎（新模块 `src-tauri/src/jobs/parallel.rs`，任务内并行）**：`run_transfer` 在串行逐源循环前先试并行快速路径——**规划（只读）**：单次枚举每棵源树产出计划（文件清单按大小降序、目标目录骨架、同卷 rename、逐条冲突解析、reparse 子项跳过）；覆盖安全网回收以标记返回、延迟到执行（规划失败零副作用回落串行）。**执行**：`min(8, cores)` 工作线程「大文件优先 + 游标取件」并行拷贝（≥8MiB 走 CopyFile2 块间回调进度，<8MiB std::fs::copy 一步到位）；主线程 20ms 轮询活口 + 100ms 心跳快照上报（doneBytes/doneFiles 原子计数，EmitterState 100ms 节流口径不变）；取消/暂停旗标全程生效（暂停 = 文件间 120ms 粒度 + CopyFile2 块间）。**收尾**：move 删源（子树有失败整树保留 = 串行「未完整复制绝不删源」同口径）、items 按顶层成对（整树一对，要求子树全部条目完成——取消中途半树不入撤销，串行同口径）；骨架目录失败 = 整子树排除（每目录一条失败，与 copy_dir 口径一致）。
+- **准入 gate_ok**：计划文件 ≥2 且 每个含文件顶层源卷 + 目标卷均实测 SSD——`IOCTL_STORAGE_QUERY_PROPERTY` 直查寻道惩罚（IncursSeekPenalty = 0）。**实测坑两枚**：属性号两代 SDK 枚举不同（StorageAdapterSeekPenaltyProperty=7 先探、DeviceSeekPenalty=8 兜底）；`STORAGE_PROPERTY_QUERY` x64 对齐 sizeof = 12 字节（传 8 → ERROR_BAD_LENGTH 0x18 恒失败，C: NVMe 被误判 HDD）。查询失败/未知卷一律按 HDD 回落串行（机械盘并行写互相寻道反而更慢，Arke 同款保守策略）；全局串行槽不变（任务间仍逐个跑，§6.7 队列语义不动）。
+- **实测（release，C: NVMe，1000×1MiB，`cargo test --release parallel::tests -- --ignored --nocapture`）**：串行 537ms（1862MB/s）→ 并行 243ms（**4107MB/s）= 2.2×**；对照 §12.4 的 1030MB/s 单任务流 ≈ 4×（数据集热缓存差异），超 robocopy 单线程基线（2237MB/s）1.8×。同卷移动整树 rename 瞬时路径保留（rename 在计划层先行，不进并行池）。
+- **测试**：`parallel` 7 用例（树 + 散文件规划与降序排序、Skip/Rename/Overwrite+安全网冲突解析、同卷 move rename 判定、执行端到端计数与空目录保留、手工跨卷 move 计划的删源路径、取消态规划返回 None、gate 与 SSD 探测接线一致性）+ live 吞吐对照（`#[ignore]`）。cargo 633 全绿。零新增依赖、零 IPC 变更、零 token、前端零改动。
+
 ## 3. 右键菜单与定制
 
 ### 3.1 右键菜单（数据驱动）

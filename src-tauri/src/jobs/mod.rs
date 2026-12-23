@@ -1,6 +1,7 @@
 //! 长任务协议（§6.7）：全局串行队列 + 逐文件取消 + 100ms 进度节流 + 终态事件。
 
 mod copyfile2;
+mod parallel;
 pub mod pick;
 
 use serde::Serialize;
@@ -1576,6 +1577,25 @@ fn run_transfer(
     };
     // 总量就绪即上报：前端立刻从「…」不确定态切到实时百分比条，不等首项完成
     em.progress(prog);
+
+    // 并行快速路径（§2.22）：双侧 SSD 且计划文件 ≥2 时整体规划 + 多线程执行
+    //（规划只读不落盘：覆盖安全网回收与 rename 延迟至执行；未准入 → 原串行
+    // 逐源路径原样兜底，回归风险最低）
+    if parallel::try_run(
+        is_move,
+        sources,
+        dest,
+        policy,
+        overwrite_trash,
+        cancel,
+        job_pause_flag().as_deref(),
+        prog,
+        em,
+        failed,
+        items,
+    ) {
+        return;
+    }
 
     for src in sources {
         if is_cancelled(cancel) {
