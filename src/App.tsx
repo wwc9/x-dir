@@ -123,17 +123,24 @@ export default function App() {
     let unsubPvFollow: (() => void) | undefined;
     (async () => {
       try {
-        await useSettings.getState().load();
+        // 启动链并行化（2026-12-24 首屏优化第二批）：设置加载 / 硬件探针 /
+        // 启动参数三者互不依赖，并行发出——此前串行排队各付一个 IPC 往返
+        // （窗口已可见，首屏 rows 在此链 + 工作区恢复之后才渲染）。设置仍是
+        // 性能档解析的前置，探针/参数在 await 设置后取并行结果即可。
+        // boot:* 三枚 performance.mark = 引导链耗时诊断位（CDP 可读，零成本）
+        performance.mark("boot:chain-start");
+        const settingsP = useSettings.getState().load();
+        const infoP = api.systemInfo().catch(() => null);
+        const remoteP = api.isRemoteSession().catch(() => false);
+        const argsP = api.getLaunchArgs().catch<string[]>(() => []);
+        await settingsP;
         // 性能模式（2026-11-17 性能 tab 定案）：首启硬件判定（结果缓存
         // perfTier）→ 解析生效档 → 与 perfApplied 不同才应用预设（幂等）。
         // 必须先于 hotkeys/cliphistConfigure，保证按应用后的偏好配置服务
         let info: SystemInfo | null = null;
         let remote = false;
         try {
-          [info, remote] = await Promise.all([
-            api.systemInfo(),
-            api.isRemoteSession(),
-          ]);
+          [info, remote] = await Promise.all([infoP, remoteP]);
         } catch {
           // 检测失败保守按高性能档（默认值即高性能预设）
         }
@@ -176,7 +183,7 @@ export default function App() {
           )
           .catch(() => undefined);
 
-        const args = await api.getLaunchArgs().catch<string[]>(() => []);
+        const args = await argsP;
         const benchIdx = args.indexOf("--bench");
         let restored: LayoutNode | null = null;
         if (benchIdx >= 0 && args[benchIdx + 1]) {
@@ -196,36 +203,32 @@ export default function App() {
               mkSplit("vertical", cells.slice(5)),
             ]);
           }
-        } else if (st.restoreLastSession) {
-          try {
-            const ws = await api.loadWorkspace("上次会话");
-            restored = (ws.tree as LayoutNode) ?? null;
-          } catch {
-            // 无上次会话文件
-          }
-        }
-        // 选中布局方案回退（2026-11-17 用户反馈「重启回到默认方案」）：上次会话
-        // 不可用（关闭恢复开关/无会话档）时回到用户选中过的方案，而不是永远
-        // 默认方案；选中名持久化在 settings.activeScheme（Sidebar 读写同一事实源）
-        if (!restored && st.activeScheme && st.activeScheme !== "默认方案") {
-          try {
-            const ws = await api.loadWorkspace(st.activeScheme);
-            restored = (ws.tree as LayoutNode) ?? null;
-          } catch {
-            // 方案档已被删除/损坏
-          }
-        }
-        // 无会话可恢复时回落到"默认方案"：已保存过则用保存的布局，否则出厂 2×2
-        if (!restored) {
-          try {
-            const d = await api.loadWorkspace("默认方案");
-            restored = (d.tree as LayoutNode) ?? null;
-          } catch {
-            // 未保存过默认方案
-          }
+        } else {
+          // 工作区回退链并行化（2026-12-24 启动链并行化第二批）：上次会话/
+          // 选中方案/默认方案三档此前串行读（档缺失时最多三次串行 IPC，基准
+          // 隔离配置 = 每次冷启动都全走满），现在一次并发读、按优先级取用——
+          // 优先序不变：上次会话（开关开启时）→ 选中方案 → 默认方案 → 出厂 2×2
+          const lastP = st.restoreLastSession
+            ? api.loadWorkspace("上次会话").catch(() => null)
+            : Promise.resolve(null);
+          const schemeP =
+            st.activeScheme && st.activeScheme !== "默认方案"
+              ? api.loadWorkspace(st.activeScheme).catch(() => null)
+              : Promise.resolve(null);
+          const defP = api.loadWorkspace("默认方案").catch(() => null);
+          const [last, scheme, def] = await Promise.all([lastP, schemeP, defP]);
+          // tree 字段在 IPC 契约里是 unknown（前端按 LayoutNode 解释）：
+          // 先 ?? null 归一缺档，再断言；取用优先序 = 上次会话 → 选中方案 → 默认
+          const pickTree = (ws: { tree: unknown } | null): LayoutNode | null =>
+            (ws?.tree ?? null) as LayoutNode | null;
+          const lastTree = st.restoreLastSession ? pickTree(last) : null;
+          const schemeTree = pickTree(scheme);
+          restored = lastTree ?? schemeTree ?? pickTree(def);
         }
         if (disposed) return;
+        performance.mark("boot:workspaces");
         useLayout.getState().init(restored ?? applyPreset(mkPane(THIS_PC), "2x2"));
+        performance.mark("boot:layout-init");
         // 恢复回执：灵动岛轻播报（首启无会话不播报）
         if (restored && st.restoreLastSession) {
           useIsland
