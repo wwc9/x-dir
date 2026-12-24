@@ -8,9 +8,11 @@ use std::path::{Path, PathBuf};
 use super::table::{ENTRY_SIZE, EntryRec, FLAG_DIR};
 
 pub const MAGIC: [u8; 8] = *b"XDIRIDX\x01";
+/// v4：build_fresh 位点先于 MFT 枚举（2026-12-24 穿透搜索缺档修复）——旧版本
+/// 重建的索引可能含枚举窗口期永久缺档，升版判废触发一次性全量重建补齐。
 /// v3：EntryRec 增 py_mask（全拼通道预筛）+ init 首字母 arena 段（首字母查询免 DP）。
 /// 升版使旧 .idx 判废，守护进程 load_or_build 打开失败即全量重建（一次性）。
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 /// 文件头（repr(C) 定长；读侧校验 magic/version/总长后才按切片解读）
 #[repr(C)]

@@ -485,9 +485,26 @@ mod tests {
             eprintln!("真机探针目录不存在，跳过");
             return;
         }
+        // shell COM 提取在 cargo 并行测试线程上未显式 CoInitialize，与其余
+        // shell/COM 类测试并发竞争时会偶发提取失败（2026-12-24 全绿门禁被
+        // 该颤动打红两次定位；隔离运行恒绿、与应用内常驻 STA 通道无关）——
+        // 探针加短重试守卫：失败退避 50ms 重提，3 次全空才判负
+        let extract = |p: &str, is_dir: bool| -> Option<String> {
+            let mut r = None;
+            for attempt in 0..3 {
+                r = file_icon_png(p, is_dir);
+                if r.is_some() {
+                    break;
+                }
+                if attempt < 2 {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
+            r
+        };
         for p in samples {
             let is_dir = std::fs::metadata(p).map(|m| m.is_dir()).unwrap_or(false);
-            let r = file_icon_png(p, is_dir);
+            let r = extract(p, is_dir);
             println!(
                 "{:<40} is_dir={is_dir:5} → {}",
                 p,
@@ -503,8 +520,8 @@ mod tests {
             ("E:\\xdir-priv8\\sub-a", "E:/xdir-priv8/sub-a", true),
         ];
         for (bs, fs_, is_dir) in pairs {
-            let a = file_icon_png(bs, is_dir).expect("反斜杠路径提取失败");
-            let b = file_icon_png(fs_, is_dir).expect("正斜杠路径提取失败（修复失效）");
+            let a = extract(bs, is_dir).expect("反斜杠路径提取失败");
+            let b = extract(fs_, is_dir).expect("正斜杠路径提取失败（修复失效）");
             assert_eq!(a, b, "两种斜杠形态图标不一致：{bs}");
         }
     }
