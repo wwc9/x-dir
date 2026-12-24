@@ -176,13 +176,16 @@ export function IslandPill({ path }: { path: string }) {
   // 组件卸载：掐掉落位定时器
   useEffect(() => () => clearTimeout(settleRef.current), []);
 
-  // 展开大胶囊期间通道内新回执顶替（旧 id 失效）：卡快照跟随，全文同源
+  // 展开大胶囊期间通道内新回执顶替（旧 id 失效）：卡快照跟随，全文同源；
+  // pinned 翻转同步（2026-12-24 复测发现：卡内点固定后按钮文案滞留旧快照
+  // 不翻转——id 不变时 setCardData 不触发，补 pinned 比对）
   useLayoutEffect(() => {
     if (
       expandedCard &&
       view.kind === "receipt" &&
       cardData?.kind === "receipt" &&
-      cardData.receipt.id !== view.receipt.id
+      (cardData.receipt.id !== view.receipt.id ||
+        cardData.receipt.pinned !== view.receipt.pinned)
     ) {
       setCardData({ kind: "receipt", receipt: view.receipt });
     }
