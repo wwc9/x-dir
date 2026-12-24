@@ -1072,10 +1072,10 @@ export const DEFAULT_SETTINGS: Settings = {
   shotBorderW: 0,
   shotBorderColor: "#000000",
   cliphistEnabled: true,
-  // 默认键位不可与内置 global 快捷键冲突：Ctrl+Shift+V 是纵向窗格分裂
-  //（keyboard.ts，scope=global）——系统级 RegisterHotKey 会先吞掉该组合，
-  // 纵向分裂默认永远无法触发；错开为 Ctrl+Alt+A 同族（shot=Ctrl+Alt+A、
-  // calendar=Ctrl+Alt+D）。已显式存值的用户设置不受默认值影响
+  // 默认键位不可与其他系统级热键同族撞键（gsearch=Ctrl+Alt+F、shot=Ctrl+Alt+A、
+  // calendar=Ctrl+Alt+D）也不可撞内置 global 快捷键——纵向窗格分裂 2026-12-24
+  // 起为 Ctrl+Alt+B（keyboard.ts，scope=global），Ctrl+Alt+V 仍错开；系统级
+  // RegisterHotKey 会先吞掉撞键组合使内置键永远无法触发。已显式存值的用户设置不受默认值影响
   cliphistHotkey: "Ctrl+Alt+V",
   cliphistDirectPaste: true,
   cliphistCapacity: 500,

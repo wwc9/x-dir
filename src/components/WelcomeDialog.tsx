@@ -64,7 +64,7 @@ const HIGHLIGHTS = [
     icon: Columns2,
     title: t("多窗格自由分割"),
     desc: t("任意窗格横向 / 纵向分裂，布局方案一键切换"),
-    kbd: "Ctrl+Shift+H / V",
+    kbd: "Ctrl+Alt+H / B",
     run: demoSplitPane,
   },
   {

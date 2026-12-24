@@ -146,9 +146,11 @@ const TOOL_KBD: Record<string, string> = {
   search: "Ctrl+F",
   refresh: "F5",
   view: "Ctrl+Shift+1~3",
-  splitH: "Ctrl+Shift+H",
-  splitV: "Ctrl+Shift+V",
-  zoomPane: "Ctrl+M",
+  splitH: "Ctrl+Alt+H",
+  splitV: "Ctrl+Alt+B",
+  swap: "Ctrl+Alt+S",
+  zoomPane: "Ctrl+Alt+Z",
+  copyPath: "Ctrl+Shift+P",
   open: "Enter",
   cut: "Ctrl+X",
   copy: "Ctrl+C",
@@ -1511,8 +1513,8 @@ export function Pane({ pane }: { pane: PaneNode }) {
           data-tip={t("关闭窗格")} data-kbd="Ctrl+F4"
         />
         {/* 临时放大（2026-12-08）：放大态在窗格导航栏尾端补还原钮（鼠标路径，
-            键盘 Esc / Ctrl+M 同效）；icon=active 走 accent 激活语言提示当前
-            处于放大态 */}
+            键盘 Esc / Ctrl+Alt+Z 同效，2026-12-24 移自 Ctrl+M）；icon=active 走
+            accent 激活语言提示当前处于放大态 */}
         {zoomed && (
           <Button
             minimal

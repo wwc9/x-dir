@@ -43,6 +43,7 @@ vi.mock("../../stores/ui", async () => {
     openShortcuts(): void;
     closeShortcuts(): void;
     cancelSwap(): void;
+    beginSwap(paneId: string): void;
     closeZoomPane(): void;
     toggleZoomPane(paneId: string): void;
     firePaneFx(kind: string, ids: string[]): void;
@@ -71,6 +72,7 @@ vi.mock("../../stores/ui", async () => {
     openShortcuts: () => set({ shortcutsOpen: true }),
     closeShortcuts: () => set({ shortcutsOpen: false }),
     cancelSwap: () => set({ swapFrom: null }),
+    beginSwap: (paneId) => set({ swapFrom: paneId }),
     closeZoomPane: () => set({ zoomPaneId: null }),
     toggleZoomPane: (paneId) =>
       set((s) => ({ zoomPaneId: s.zoomPaneId === paneId ? null : paneId })),
@@ -117,6 +119,10 @@ vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
   cb(0);
   return 0;
 });
+// Ctrl+Shift+P 复制当前路径触及 navigator.clipboard（node 环境无剪贴板）
+vi.stubGlobal("navigator", {
+  clipboard: { writeText: vi.fn(() => Promise.resolve()) },
+});
 
 interface FireOpts {
   key: string;
@@ -162,6 +168,7 @@ const h = {
   onTransferToPane: vi.fn(),
   onRefresh: vi.fn(),
   onNewFolder: vi.fn(),
+  builtinMenuItem: vi.fn(),
   getSnapshot: vi.fn((): { entries: FileEntry[]; selected: string[] } => ({
     entries: [],
     selected: [],
@@ -380,12 +387,22 @@ describe("窗格与布局", () => {
     covered.add("nav-back-fwd");
   });
 
-  it("pane-split：Ctrl+Shift+H / V 横向与纵向分裂", () => {
-    fire({ key: "H", ctrl: true, shift: true });
+  it("pane-split：Ctrl+Alt+H / B 横向与纵向分裂（2026-12-24 移自 Ctrl+Shift+H/V）", () => {
+    fire({ key: "H", ctrl: true, alt: true });
     expect(dfsPanes(useLayout.getState().tree!).length).toBe(2);
-    fire({ key: "V", ctrl: true, shift: true });
+    fire({ key: "B", ctrl: true, alt: true });
     expect(dfsPanes(useLayout.getState().tree!).length).toBe(3);
     covered.add("pane-split");
+  });
+
+  it("pane-swap：Ctrl+Alt+S 进入交换选择模式，再按取消", () => {
+    const active = useLayout.getState().activePaneId!;
+    fire({ key: "s", ctrl: true, alt: true });
+    expect(useUi.getState().swapFrom).toBe(active);
+    // 再按同窗格 = 取消
+    fire({ key: "s", ctrl: true, alt: true });
+    expect(useUi.getState().swapFrom).toBeNull();
+    covered.add("pane-swap");
   });
 
   it("pane-close：Ctrl+F4 触发活动窗格关闭确认", () => {
@@ -411,13 +428,13 @@ describe("窗格与布局", () => {
     covered.add("pane-zoom-close");
   });
 
-  it("pane-zoom：Ctrl+M 临时放大/还原活动窗格（再按还原）", () => {
+  it("pane-zoom：Ctrl+Alt+Z 临时放大/还原活动窗格（再按还原；2026-12-24 移自 Ctrl+M）", () => {
     const active = useLayout.getState().activePaneId!;
     expect(useUi.getState().zoomPaneId).toBeNull();
-    fire({ key: "m", ctrl: true });
+    fire({ key: "z", ctrl: true, alt: true });
     expect(useUi.getState().zoomPaneId).toBe(active);
     // 再按同窗格 = 还原
-    fire({ key: "m", ctrl: true });
+    fire({ key: "z", ctrl: true, alt: true });
     expect(useUi.getState().zoomPaneId).toBeNull();
     covered.add("pane-zoom");
   });
@@ -517,10 +534,36 @@ describe("导航与视图", () => {
     covered.add("nav-up");
   });
 
-  it("refresh：F5 强制刷新活动窗格", () => {
+  it("refresh：F5 / Ctrl+Shift+R 强制刷新活动窗格", () => {
     expect(fire({ key: "F5" }).prevented).toBe(true);
     expect(h.onRefresh).toHaveBeenCalledWith(true);
+    // Ctrl+Shift+R 别名（2026-12-24 顶栏常用操作入 Ctrl+Shift 家族）
+    expect(fire({ key: "r", ctrl: true, shift: true }).prevented).toBe(true);
+    expect(h.onRefresh).toHaveBeenCalledTimes(2);
     covered.add("refresh");
+  });
+
+  it("copy-dir-path：Ctrl+Shift+P 复制活动窗格当前路径", async () => {
+    const path = usePanes.getState().currentPathOf(tabId);
+    expect(fire({ key: "p", ctrl: true, shift: true }).prevented).toBe(true);
+    await Promise.resolve();
+    const writeMock = navigator.clipboard.writeText as unknown as ReturnType<typeof vi.fn>;
+    expect(writeMock.mock.calls[writeMock.mock.calls.length - 1]).toEqual([path]);
+    covered.add("copy-dir-path");
+  });
+
+  it("toggle-hidden：Ctrl+Shift+H 经内置功能执行器切换显示隐藏文件", () => {
+    // 执行器单源：键盘分支只负责路由，语义本体由 FileList 执行器承载——
+    // 桩返回动作直接翻转 useSettings.showHidden 验证路由链路
+    const before = useSettings.getState().showHidden;
+    h.builtinMenuItem.mockReturnValueOnce({
+      action: () =>
+        useSettings.getState().update({ showHidden: !useSettings.getState().showHidden }),
+    });
+    expect(fire({ key: "h", ctrl: true, shift: true }).prevented).toBe(true);
+    expect(h.builtinMenuItem).toHaveBeenCalledWith("toggleHidden", []);
+    expect(useSettings.getState().showHidden).toBe(!before);
+    covered.add("toggle-hidden");
   });
 
   it("view-mode：Ctrl+Shift+1/2/3 直选 详细信息 / 列表 / 缩略图", () => {

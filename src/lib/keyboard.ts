@@ -2,6 +2,7 @@
 // 活动窗格的 ListHandlers（lib/listRegistry）。
 
 import { dfsPanes } from "./layoutTree";
+import { t } from "./i18n";
 import { usePanes } from "../stores/panes";
 import type { ViewMode, FileEntry } from "./ipc";
 import { THIS_PC } from "./ipc";
@@ -484,8 +485,11 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
-  if (ctrl && e.shiftKey && (lower === "h" || lower === "v")) {
-    // 分裂新窗格（统一动效语言）：新窗格入场动画
+  // Ctrl+Alt+H / Ctrl+Alt+B：横向 / 纵向分裂（2026-12-24 用户定案「分割窗格之类
+  // 的快捷键换成低频 Ctrl+Alt 组合」——布局类让出高频 Ctrl+Shift 修饰位；原
+  // Ctrl+Shift+H/V。V 位被剪贴板历史系统级热键 Ctrl+Alt+V 占用，纵向取 B =
+  // below（新窗格在下方叠放）。分裂新窗格（统一动效语言）：新窗格入场动画
+  if (e.ctrlKey && e.altKey && !e.shiftKey && (lower === "h" || lower === "b")) {
     const created = useLayout
       .getState()
       .split(lower === "h" ? "horizontal" : "vertical");
@@ -493,10 +497,47 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
+  // Ctrl+Alt+S：交换窗格（2026-12-24 新增键盘入口，与工具栏「交换窗格」钮同
+  // 语义——本窗格进入选择模式，点目标窗格完成换位；再按/Esc 取消）
+  if (e.ctrlKey && e.altKey && !e.shiftKey && lower === "s") {
+    const u = useUi.getState();
+    if (u.swapFrom === activePaneId) u.cancelSwap();
+    else u.beginSwap(activePaneId);
+    e.preventDefault();
+    return;
+  }
   // Ctrl+Shift+W 已归还（2026-12-07 移自 Ctrl+Shift+W → Ctrl+F4，资源管理器
   // 该键 = 关闭窗口口径；原残留分支已删——实现必须与 shortcuts.ts 清单一致）
   if (ctrl && e.shiftKey && lower === "n") {
     list?.onNewFolder();
+    e.preventDefault();
+    return;
+  }
+  // Ctrl+Shift+P：复制活动窗格当前路径（2026-12-24 顶栏常用操作入 Ctrl+Shift
+  // 家族；与工具栏「复制路径」钮同语义 = 当前目录路径，非选中项路径）
+  if (ctrl && e.shiftKey && !e.altKey && lower === "p" && tabId) {
+    const cur = usePanes.getState().currentPathOf(tabId);
+    if (cur) {
+      navigator.clipboard
+        .writeText(cur)
+        .then(() => useUi.getState().toast(t("路径已复制")))
+        .catch(() => useUi.getState().toast(t("复制失败"), "error"));
+      e.preventDefault();
+    }
+    return;
+  }
+  // Ctrl+Shift+H：切换显示隐藏文件（2026-12-24 新增；H = hidden 助记，接住
+  // pane-split 移往 Ctrl+Alt 后让出的槽位。走 FileList 内置功能执行器单源——
+  // 与右键菜单/功能库同一份 toggleHidden 语义）
+  if (ctrl && e.shiftKey && !e.altKey && lower === "h") {
+    const snap = list?.getSnapshot();
+    const selPaths = snap?.selected ?? [];
+    const byPath = new Map((snap?.entries ?? []).map((en) => [en.path, en]));
+    const sel = selPaths
+      .map((p) => byPath.get(p))
+      .filter((en): en is FileEntry => !!en);
+    const mi = list?.builtinMenuItem?.("toggleHidden", sel);
+    if (mi && !mi.disabled) mi.action?.();
     e.preventDefault();
     return;
   }
@@ -508,9 +549,10 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     return;
   }
-  // Ctrl+M：临时放大/还原活动窗格（2026-12-08 用户需求；M = Maximize 助记，
-  // 与系统级热键族 Ctrl+Alt+* 错开。再按还原；放大别的窗格时切换放大对象）
-  if (ctrl && !e.shiftKey && !e.altKey && lower === "m") {
+  // Ctrl+Alt+Z：临时放大/还原活动窗格（2026-12-08 用户需求；2026-12-24 移自
+  // Ctrl+M——布局类并入低频 Ctrl+Alt 家族，Z = zoom 助记。再按还原；放大别的
+  // 窗格时切换放大对象）
+  if (e.ctrlKey && e.altKey && !e.shiftKey && lower === "z") {
     useUi.getState().toggleZoomPane(activePaneId);
     e.preventDefault();
     return;
@@ -620,7 +662,9 @@ export function onGlobalKeyDown(e: KeyboardEvent): void {
   }
   // F3 已释放（2026-12-07）：资源管理器 F3 = 聚焦搜索框，视图改 Ctrl+Shift+1/2/3
   // 直选（分支见上），此处不再拦截——WebView2 兜底已对 Ctrl+F/系统键 preventDefault
-  if (k === "F5") {
+  // F5 主位（Windows 惯例）+ Ctrl+Shift+R 别名（2026-12-24 顶栏常用操作入
+  // Ctrl+Shift 家族；Ctrl+R/Ctrl+Shift+R 已在顶部 WebView 加速键兜底被拦）
+  if (k === "F5" || (e.ctrlKey && e.shiftKey && !e.altKey && lower === "r")) {
     list?.onRefresh(true);
     e.preventDefault();
     return;

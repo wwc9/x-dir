@@ -2495,8 +2495,14 @@ export const EN: Record<string, string> = {
   "还原窗格（铺满顶层的临时放大态）":
     "Restore pane (currently zoomed above everything)",
   "临时放大窗格": "Zoom pane temporarily",
-  "窗格浮到最顶层铺满窗口（Ctrl+M 再按或 Esc 还原）":
-    "Float the pane above everything filling the window (Ctrl+M again or Esc to restore)",
+  "窗格浮到最顶层铺满窗口（Ctrl+Alt+Z 再按或 Esc 还原）":
+    "Float the pane above everything filling the window (Ctrl+Alt+Z again or Esc to restore)",
+  "交换窗格：进入选择模式（点目标窗格完成，Esc 或再按取消）":
+    "Swap panes: enter pick mode (click the target pane to finish, Esc or press again to cancel)",
+  "复制活动窗格当前路径到剪贴板（与工具栏「复制路径」同效）":
+    "Copy the active pane's current path to clipboard (same as the toolbar \"Copy path\")",
+  "切换显示隐藏文件（视图过滤/搜索结果中同样生效）":
+    "Toggle hidden files (also applies within view filter / search results)",
   "还原临时放大的窗格（铺满顶层的窗格；双击标签条/抓手或工具钮可再次进入）":
     "Restore the zoomed pane (filling the window; double-click the tab strip/grip or use the toolbar button to zoom again)",
   "临时放大 / 还原活动窗格（铺满顶层；再按还原）":

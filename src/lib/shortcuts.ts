@@ -82,7 +82,23 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         label: "焦点移至该方向最近的窗格（Windows 默认导航键 Alt+← / → / ↑ 已归还后退 / 前进 / 上级目录，不被占用）",
         scope: "global",
       },
-      { id: "pane-split", keys: ["Ctrl+Shift+H", "Ctrl+Shift+V"], label: "活动窗格横向 / 纵向分裂", scope: "global" },
+      {
+        // 2026-12-24 用户定案「分割窗格之类的快捷键换成低频的 Ctrl+Alt 组合」：
+        // 低频布局操作整体让出高频修饰位 Ctrl+Shift 给顶栏常用操作。分裂对
+        // H（horizontal）/ B（below，纵向 = 新窗格在下方叠放）；V 被 剪贴板历史
+        // 系统级热键 Ctrl+Alt+V 占用（系统热键全局吞键，不可撞）
+        id: "pane-split",
+        keys: ["Ctrl+Alt+H", "Ctrl+Alt+B"],
+        label: "活动窗格横向 / 纵向分裂",
+        scope: "global",
+      },
+      {
+        // 2026-12-24 新增键盘入口（原仅工具栏/功能库可呼出）：S = swap
+        id: "pane-swap",
+        keys: ["Ctrl+Alt+S"],
+        label: "交换窗格：进入选择模式（点目标窗格完成，Esc 或再按取消）",
+        scope: "global",
+      },
       {
         id: "pane-close",
         // 2026-12-07 移自 Ctrl+Shift+W（资源管理器 = 关闭窗口，X-Dir 不绑窗口级）；
@@ -111,8 +127,10 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         scope: "global",
       },
       {
+        // 2026-12-24 移自 Ctrl+M（布局类并入低频 Ctrl+Alt 家族；Z = zoom 助记，
+        // 腾出的 Ctrl+M 归还无主）
         id: "pane-zoom",
-        keys: ["Ctrl+M"],
+        keys: ["Ctrl+Alt+Z"],
         label: "临时放大 / 还原活动窗格（铺满顶层；再按还原）",
         scope: "global",
       },
@@ -166,7 +184,22 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         label: "上级目录",
         scope: "global",
       },
-      { id: "refresh", keys: ["F5"], label: "刷新活动窗格", scope: "global" },
+      {
+        // 2026-12-24 增补 Ctrl+Shift+R 别名（顶栏常用操作入 Ctrl+Shift 家族；
+        // F5 = Windows 惯例保留主位）
+        id: "refresh",
+        keys: ["F5", "Ctrl+Shift+R"],
+        label: "刷新活动窗格",
+        scope: "global",
+      },
+      {
+        // 2026-12-24 新增（2026-12-07 移自 F3 的视图键不占此处）：H = hidden
+        // 助记，接住 pane-split 让出的 Ctrl+Shift 槽位
+        id: "toggle-hidden",
+        keys: ["Ctrl+Shift+H"],
+        label: "切换显示隐藏文件（视图过滤/搜索结果中同样生效）",
+        scope: "global",
+      },
       {
         id: "view-mode",
         // 2026-12-07 移自 F3（资源管理器 F3 = 聚焦搜索框）；采用 Windows 视图模式
@@ -243,6 +276,14 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { id: "delete", keys: ["Delete"], label: "删除到回收站（可设删除前确认）", scope: "global" },
       { id: "delete-permanent", keys: ["Shift+Delete"], label: "永久删除（强制确认，不可恢复）", scope: "global" },
       { id: "clipboard", keys: ["Ctrl+C / Ctrl+X / Ctrl+V"], label: "复制 / 剪切 / 粘贴（预览或对话框中有选中文本时 = 复制该文本；窗格搜索框/全盘搜索页持焦时 = 复制所选结果文件）", scope: "global" },
+      {
+        // 2026-12-24 新增（顶栏常用操作入 Ctrl+Shift 家族）：P = path，与工具栏
+        // 「复制路径」钮同语义（复制当前目录路径，非选中项）
+        id: "copy-dir-path",
+        keys: ["Ctrl+Shift+P"],
+        label: "复制活动窗格当前路径到剪贴板（与工具栏「复制路径」同效）",
+        scope: "global",
+      },
       { id: "new-folder", keys: ["Ctrl+Shift+N"], label: "新建文件夹", scope: "global" },
       { id: "undo", keys: ["Ctrl+Z"], label: "撤销：回收站删除还原 / 重命名改回 / 移动移回 / 复制删副本 / 新建移入回收站", scope: "global" },
       { id: "redo", keys: ["Ctrl+Y", "Ctrl+Shift+Z"], label: "重做：再执行一遍刚撤销的操作", scope: "global" },
@@ -362,8 +403,10 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     items: [
       {
         id: "cliphist-open",
-        // 默认键位错开内置 global 快捷键（Ctrl+Shift+V = 纵向窗格分裂，
-        // 系统级热键会吞掉该组合）；scope 与 ipc.ts DEFAULTS.cliphistHotkey 同源
+        // 默认键位错开系统级热键家族其他成员（截图 Ctrl+Alt+A / 全盘搜索
+        // Ctrl+Alt+F / 日历 Ctrl+Alt+D；窗格纵向分裂 2026-12-24 起为 Ctrl+Alt+B
+        // 同样错开——系统级热键会吞掉撞键的组合）；scope 与 ipc.ts
+        // DEFAULTS.cliphistHotkey 同源
         keys: ["Ctrl+Alt+V"],
         label: "呼出剪贴板历史浮窗（系统级热键，任意界面生效；键位可在设置 → 剪贴板自定义录制）",
         scope: "system",
