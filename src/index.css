@@ -1963,12 +1963,12 @@ body:has(
    新增 transform 动画，必须同步扩此作用域或回到显式居中 */
 /* 展开档位无标题行（2026-12-17 用户反馈「左上角不需要一个标题，只要
    下面的内容垂直居中」）：任务卡展开期头行整行退场，卡片唯一内容 = 任务
-   体（高度随内容收紧，上下内距对称 = 内容天然垂直居中）。作用域 is-live
-   = 任务通道专属（回执展开卡的头行承载摘要文本不是标题，保留）；flex gap
-   不计 display:none 项，头行退场不留幽灵缝。收起当帧 is-open 摘除头行
-   即回场（条 0→72、隙 0→6 反向动画回接），折叠宽测点在回场后读取不受
-   影响 */
-.np-island.is-open.is-live .np-island-pill {
+   体（高度随内容收紧，上下内距对称 = 内容天然垂直居中）。2026-12-24 扩到
+   回执展开卡（用户实测「灵动岛的展示内容也有问题」）：头行是同一文本的
+   截断省略版，正文（np-island-rec）已载全文，两版同屏 = 视觉重复；作用域
+   从 is-live 放宽到全部 is-open。收起当帧 is-open 摘除即回场（条 0→72、
+   隙 0→6 反向动画回接），折叠宽测点在回场后读取不受影响 */
+.np-island.is-open .np-island-pill {
   display: none;
 }
 /* 收起飞行中头行水平居中（2026-12-17 用户反馈「从展开收回时胶囊内容会偏
@@ -2243,7 +2243,14 @@ body:has(
    放大窗格压住不可见——同层 80 时 DOM 序顶栏在前仍输），低于命令面板 90 */
 .np-island-sheet {
   position: absolute;
-  top: calc(100% + 6px);
+  /* 锚定 = 岛胶囊下缘 + 6（2026-12-24 用户实测「报错提示与灵动岛重叠」修复）：
+     同肤方案①把岛本体改 absolute 后 wrap 变 static 零尺寸，旧 top:calc(100%+6px)
+     的含块悄悄落到 tb-mid 整条中轨——展笺贴到顶栏底缘而非岛下方，与 features.md
+     §1.4「锚定岛下方」定案背离。岛 top = calc(50% − ctl-h/2)、胶囊恒 ctl-h 高
+     （回执单行省略不换行），同一含块（tb-mid）下展笺顶 = 胶囊下缘 + 6，
+     与岛左右同轴（同为 50% + translateX(-50%)）。展开态/收起途中展笺不渲染
+     （见 IslandPill 渲染条件），故只需服务折叠态 */
+  top: calc(50% + var(--np-ctl-h) / 2 + 6px);
   left: 50%;
   transform: translateX(-50%);
   width: min(560px, 58vw);
@@ -8402,7 +8409,9 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 }
 /* ═══ 任务进度（灵动岛展开面板，2026-10-15 从旧左下角 JobCenter 并入）：
    面板 = 浮层规范（surface + shadow，§4.7）锚定岛下方，任务卡走 Blueprint 进度条 ═══ */
-/* 岛容器：面板定位锚（相对 span 包住 pill 与展开面板） */
+/* 岛容器：hover 事件冒泡壳（2026-12-24 展笺改锚 tb-mid 岛胶囊下缘后，
+   wrap 不再承担定位锚——岛本体与展笺含块同为 tb-mid，见 .np-island /
+   .np-island-sheet 注释），自身零尺寸 */
 .np-island-wrap {
   /* 岛本体恒绝对定位于 tb-mid（同肤方案①），wrap 仅承载展笺锚定与
      hover 事件冒泡（island 是其 DOM 子节点，事件照常冒泡），自身零尺寸 */

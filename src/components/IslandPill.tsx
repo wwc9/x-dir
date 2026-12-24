@@ -442,6 +442,24 @@ export function IslandPill({ path }: { path: string }) {
                       <AppIcon icon={Copy} size={DENSITY.iconXs} />
                       {t("复制详情")}
                     </button>
+                    {/* 固定/取消固定（2026-12-24 用户实测「灵动岛展示内容有
+                        问题」补齐）：此前只有悬停展笺有固定钮，展开卡缺失 =
+                        长报错想钉住必须先收起再悬停，口径与展笺对齐 */}
+                    <button
+                      className="np-island-sheet-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        useIsland
+                          .getState()
+                          .pinReceipt(cardData.receipt.id, !cardData.receipt.pinned);
+                      }}
+                    >
+                      <AppIcon
+                        icon={cardData.receipt.pinned ? PinOff : Pin}
+                        size={DENSITY.iconXs}
+                      />
+                      {cardData.receipt.pinned ? t("取消固定") : t("固定不自动消失")}
+                    </button>
                     <span style={{ flex: 1 }} />
                     <button
                       className="np-island-sheet-x"
@@ -462,8 +480,11 @@ export function IslandPill({ path }: { path: string }) {
         )}
       </div>
       {/* 展笺：锚定岛下方（与任务面板同锚点语义），全文 + 复制/固定/消去。
-          仅回执通道且长文本、悬停期间渲染；固定后展笺随时可再展开查看 */}
-      {isReceipt && longReceipt && hover && (
+          仅回执通道且长文本、悬停期间渲染；固定后展笺随时可再展开查看。
+          展开卡在场（含收起途中）不渲染（2026-12-24 用户实测「报错提示与
+          灵动岛重叠」）：展开卡已载全文+全按钮，展笺 z 85 > 岛 z 6 会整个
+          压在卡上成「双份报错」；收起途中同样回避，落位后才可悬停唤起 */}
+      {isReceipt && longReceipt && hover && !expandedCard && !holdBody && (
         <div
           className={`np-island-sheet is-${view.receipt.tone}${
             view.receipt.pinned ? " is-pinned" : ""
