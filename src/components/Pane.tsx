@@ -27,6 +27,7 @@ import { ascendToInTab, upRevealInTab } from "../lib/reveal";
 import { createFolderInline } from "../lib/operations";
 import { dfsPanes, type PaneNode, type PaneSide } from "../lib/layoutTree";
 import { useLayout } from "../stores/layout";
+import { useClipboard } from "../stores/clipboard";
 import { useDrives } from "../stores/drives";
 import { usePanes } from "../stores/panes";
 import { usePreview } from "../stores/preview";
@@ -1362,6 +1363,33 @@ export function Pane({ pane }: { pane: PaneNode }) {
                   if (e.key === "Escape") {
                     e.stopPropagation();
                     usePanes.getState().setSearch(tabId, null);
+                    return;
+                  }
+                  // Ctrl+C / Ctrl+X：复制 / 剪切列表选中文件（2026-12-24 用户
+                  // 需求「窗格内搜索结果 ctrl+c 没用」）。搜索浮层驻留期间输入框
+                  // 持有焦点（autoFocus），window 层全局键盘对 INPUT 目标早退，
+                  // Ctrl+C 到不了 list.onCopy——输入框无选中文本时在此就地路由
+                  // 文件复制（取注册列表快照 selected∩entries，与 FileList
+                  // selectedPaths 同口径）；有选中文本让路原生文本复制
+                  if (
+                    (e.ctrlKey || e.metaKey) &&
+                    !e.altKey &&
+                    !e.shiftKey &&
+                    (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x")
+                  ) {
+                    const el = e.currentTarget;
+                    if (el.selectionStart !== el.selectionEnd) return;
+                    const snap = getList(tabId)?.getSnapshot();
+                    const selSet = new Set(snap?.selected ?? []);
+                    const paths = (snap?.entries ?? [])
+                      .filter((x) => selSet.has(x.path))
+                      .map((x) => x.path);
+                    if (paths.length) {
+                      e.preventDefault();
+                      useClipboard
+                        .getState()
+                        .set(e.key.toLowerCase() === "x" ? "cut" : "copy", paths);
+                    }
                   }
                 }}
                 spellCheck={false}

@@ -54,6 +54,7 @@ import {
   type SortDir,
   type StreamState,
 } from "../lib/searchStream";
+import { useClipboard } from "../stores/clipboard";
 import { useLayout } from "../stores/layout";
 import { useIcons } from "../stores/icons";
 import { usePanes } from "../stores/panes";
@@ -452,6 +453,16 @@ export function GlobalSearchPage() {
           : t("复制完整路径（{n} 项）", { n: paths.length }),
         action: copyPaths,
       },
+      // 复制/剪切文件本体到剪贴板（2026-12-24 用户需求）：应用内窗格 Ctrl+V
+      // 或资源管理器粘贴均可（useClipboard.set 同步写系统剪贴板 CF_HDROP）
+      {
+        label: one ? t("复制") : t("复制（{n} 项）", { n: paths.length }),
+        action: () => useClipboard.getState().set("copy", paths),
+      },
+      {
+        label: one ? t("剪切") : t("剪切（{n} 项）", { n: paths.length }),
+        action: () => useClipboard.getState().set("cut", paths),
+      },
       { label: t("复制到窗格"), sub: paneMenuItems(paths, "copy") },
       { label: t("移动到窗格"), sub: paneMenuItems(paths, "move") },
       { sep: true },
@@ -499,6 +510,33 @@ export function GlobalSearchPage() {
     }
     // 二次过滤可能收窄结果集：越界选中按末项处理
     const focus = Math.min(sel, entries.length - 1);
+    // Ctrl+C / Ctrl+X：复制 / 剪切结果文件到剪贴板（2026-12-24 用户需求「全盘
+    // 搜索结果不能直接复制文件到剪贴板吗」）。本页模态守卫停用全局键盘路由
+    // （keyboard.ts ui.globalSearch 早退），文件复制必须在此就地处理；行 mousedown
+    // 阻止默认保焦点（不抢焦点设计），输入框恒持有焦点——输入框内有选中文本时
+    // 让路原生文本复制，否则 = 文件复制。取行：勾选集优先，空 = 焦点行（行点击
+    // 单选态只置焦点 sel，视觉选中 = 焦点行，Explorer 焦点行即复制对象同款）
+    if (
+      ev.ctrlKey &&
+      !ev.altKey &&
+      !ev.shiftKey &&
+      (ev.key.toLowerCase() === "c" || ev.key.toLowerCase() === "x")
+    ) {
+      const el = ev.currentTarget;
+      if (el.selectionStart !== el.selectionEnd) return; // 选中文本 = 原生复制
+      const paths = checked.size
+        ? entries.filter((x) => checked.has(x.path)).map((x) => x.path)
+        : entries[focus]
+          ? [entries[focus].path]
+          : [];
+      if (paths.length) {
+        ev.preventDefault();
+        useClipboard
+          .getState()
+          .set(ev.key.toLowerCase() === "x" ? "cut" : "copy", paths);
+      }
+      return;
+    }
     // Ctrl+A（输入框为空时）：全选结果
     if (ev.ctrlKey && ev.key.toLowerCase() === "a" && !query.trim()) {
       ev.preventDefault();

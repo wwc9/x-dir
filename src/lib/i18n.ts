@@ -145,8 +145,14 @@ export const EN: Record<string, string> = {
   "粘贴": "Paste",
   "已复制": "Copied",
   "复制信息": "Copy info",
-  "复制 / 剪切 / 粘贴（预览或对话框中有选中文本时 = 复制该文本）":
-    "Copy / cut / paste (with selected text in preview or a dialog, copies that text)",
+  "复制 / 剪切 / 粘贴（预览或对话框中有选中文本时 = 复制该文本；窗格搜索框/全盘搜索页持焦时 = 复制所选结果文件）":
+    "Copy / cut / paste (with selected text in preview or a dialog, copies that text; while the pane search box or Global Search page holds focus, copies the selected result files)",
+  "窗格内搜索框：复制 / 剪切列表选中文件（输入框无选中文本时）":
+    "Pane search box: copy / cut selected list files (when no text is selected in the box)",
+  "全盘搜索：复制 / 剪切选中结果文件到剪贴板（未勾选 = 焦点行；窗格内 Ctrl+V 粘贴）":
+    "Global Search: copy / cut selected result files to clipboard (no checkmarks = focused row; paste with Ctrl+V in a pane)",
+  "复制（{n} 项）": "Copy ({n} items)",
+  "剪切（{n} 项）": "Cut ({n} items)",
   "复制路径": "Copy path",
   "复制路径变体": "Copy path variants",
   "复制名称": "Copy name",
