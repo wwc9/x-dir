@@ -235,6 +235,43 @@ mod tests {
     use super::super::entry::FileAttrs;
     use super::*;
 
+    /// 真机首屏链路探针（10 万条小文件数据集）：scan_dir / build_view /
+    /// page_from_view 分阶段计时，定位首屏 780ms 的构成。
+    /// 需要数据集：`cargo test --release bench_first_page_100k -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn bench_first_page_100k() {
+        let dir = r"E:\_benchdata\small100k";
+        if !std::path::Path::new(dir).exists() {
+            panic!("无真实数据集（先跑 _bench/gen_datasets.py small）");
+        }
+        let t0 = std::time::Instant::now();
+        let entries = super::super::entry::scan_dir(dir).unwrap();
+        let t_scan = t0.elapsed();
+
+        let sort = SortSpec {
+            key: SortKey::Name,
+            dir: SortDir::Asc,
+        };
+        let t1 = std::time::Instant::now();
+        let view = build_view(&entries, &sort, &[], None, None, true);
+        let t_view = t1.elapsed();
+
+        let t2 = std::time::Instant::now();
+        let page = page_from_view(&entries, &view, 0, 200);
+        let t_page = t2.elapsed();
+
+        println!(
+            "scan_dir({} 条): {:?}\nbuild_view 排序: {:?}\npage_from_view: {:?}（{} 行）",
+            entries.len(),
+            t_scan,
+            t_view,
+            t_page,
+            page.entries.len()
+        );
+        assert!(!page.entries.is_empty());
+    }
+
     /// 一次性组合（记忆化路径 = build_view + page_from_view 经
     /// SnapshotCache::with_page 组装，见 fs/cache.rs）；测试沿用旧签名
     /// 覆盖过滤/置顶/排序/分页全语义

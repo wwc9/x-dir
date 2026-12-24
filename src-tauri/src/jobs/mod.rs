@@ -1564,23 +1564,10 @@ fn run_transfer(
     failed: &mut Vec<FailItem>,
     items: &mut Vec<TransferPair>,
 ) {
-    let mut total_files = 0u64;
-    let mut total_bytes = 0u64;
-    for s in sources {
-        walk_stats(s, &mut total_files, &mut total_bytes);
-    }
-    prog.total_files = total_files;
-    prog.total_bytes = if is_move && sources.iter().all(|s| dest_ok_same_volume(s, dest)) {
-        0 // 同卷移动瞬时完成，进度直接 100%（§6.7）
-    } else {
-        total_bytes
-    };
-    // 总量就绪即上报：前端立刻从「…」不确定态切到实时百分比条，不等首项完成
-    em.progress(prog);
-
     // 并行快速路径（§2.22）：双侧 SSD 且计划文件 ≥2 时整体规划 + 多线程执行
-    //（规划只读不落盘：覆盖安全网回收与 rename 延迟至执行；未准入 → 原串行
-    // 逐源路径原样兜底，回归风险最低）
+    //（规划只读不落盘：覆盖安全网回收与 rename 延迟至执行）。2026-12-24 起
+    // 进度总量直接取自规划走查（plan_transfer 顺带计数）——并行准入路径免去
+    // 下方 walk_stats 的第二次全树遍历（10 万文件树省百毫秒级）
     if parallel::try_run(
         is_move,
         sources,
@@ -1596,6 +1583,21 @@ fn run_transfer(
     ) {
         return;
     }
+
+    // 串行兜底路径：此时才 walk_stats 一次供总量（并行准入时此遍历不发生）
+    let mut total_files = 0u64;
+    let mut total_bytes = 0u64;
+    for s in sources {
+        walk_stats(s, &mut total_files, &mut total_bytes);
+    }
+    prog.total_files = total_files;
+    prog.total_bytes = if is_move && sources.iter().all(|s| dest_ok_same_volume(s, dest)) {
+        0 // 同卷移动瞬时完成，进度直接 100%（§6.7）
+    } else {
+        total_bytes
+    };
+    // 总量就绪即上报：前端立刻从「…」不确定态切到实时百分比条，不等首项完成
+    em.progress(prog);
 
     for src in sources {
         if is_cancelled(cancel) {

@@ -41,22 +41,38 @@ import { t } from "./lib/i18n";
 import { detectTier, resolvePerf } from "./lib/perf";
 import { AboutDialog } from "./components/AboutDialog";
 import { WelcomeDialog } from "./components/WelcomeDialog";
+import { lazy, Suspense } from "react";
 import { ContextMenu } from "./components/ContextMenu";
 import { CommandPalette } from "./components/CommandPalette";
 import { ShortcutSheet } from "./components/ShortcutSheet";
 import { DialogHost } from "./components/DialogHost";
-import { GlobalSearchPage } from "./components/GlobalSearch";
+// 次级整页/浮窗懒加载（2026-12-24 首屏优化）：设置面板/全盘搜索页/菜单编辑页/
+// 日历页/统计页五块重组件不再进主包——主包 2.6MB 的解析是窗口可见后列表首帧
+// 的主要滞后（_bench §13 首屏 ~780ms vs Arke ~160ms）。挂载点全在条件分支内，
+// Suspense fallback=null（整页/浮窗首次打开的 chunk 加载 ≤百毫秒级，后台完成）；
+// 启动空闲 3s 预热（下方 prewarm effect），日常打开无感
+const GlobalSearchPage = lazy(() =>
+  import("./components/GlobalSearch").then((m) => ({ default: m.GlobalSearchPage })),
+);
+const MenuEditorPage = lazy(() =>
+  import("./components/MenuEditorPage").then((m) => ({ default: m.MenuEditorPage })),
+);
+const CalendarPage = lazy(() =>
+  import("./components/CalendarPage").then((m) => ({ default: m.CalendarPage })),
+);
+const StatsPage = lazy(() =>
+  import("./components/StatsPage").then((m) => ({ default: m.StatsPage })),
+);
+const SettingsPanel = lazy(() =>
+  import("./components/SettingsPanel").then((m) => ({ default: m.SettingsPanel })),
+);
 import { LayoutView } from "./components/LayoutView";
 import { NavTree } from "./components/NavTree";
 import { QuickPreviewHost } from "./components/QuickPreview";
 import { PvBadge } from "./components/PvBadge";
-import { SettingsPanel } from "./components/SettingsPanel";
 import { Sidebar } from "./components/Sidebar";
 import { SchemeStrip } from "./components/SchemeStrip";
 import { TitleBar } from "./components/TitleBar";
-import { MenuEditorPage } from "./components/MenuEditorPage";
-import { CalendarPage } from "./components/CalendarPage";
-import { StatsPage } from "./components/StatsPage";
 import { initCliBridge } from "./lib/cliBridge";
 
 export default function App() {
@@ -70,6 +86,20 @@ export default function App() {
   const gsearchOpen = useUi((s) => s.globalSearch);
   const calendarOpen = useUi((s) => s.calendarOpen);
   const statsOpen = useUi((s) => s.statsOpen);
+
+  // 懒加载块预热（2026-12-24 首屏优化配套）：启动 3s 后台预取五个次级页面
+  // chunk——主包首帧不解析它们，用户日常打开设置/全盘搜索等无首次加载感。
+  // StrictMode 双挂载重复预热无害（同 chunk 幂等）
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void import("./components/SettingsPanel");
+      void import("./components/GlobalSearch");
+      void import("./components/MenuEditorPage");
+      void import("./components/CalendarPage");
+      void import("./components/StatsPage");
+    }, 3000);
+    return () => window.clearTimeout(t);
+  }, []);
 
   // 启动：加载设置 → 恢复上次会话（--bench 模式则开 2×5 压测布局）→ 初始化布局/事件/快捷键（§6.9）
   useEffect(() => {
@@ -476,13 +506,21 @@ export default function App() {
       {!menuPage && !gsearchOpen && !calendarOpen && !statsOpen && <SchemeStrip />}
       <div className="np-body">
         {menuPage ? (
-          <MenuEditorPage />
+          <Suspense fallback={null}>
+            <MenuEditorPage />
+          </Suspense>
         ) : gsearchOpen ? (
-          <GlobalSearchPage />
+          <Suspense fallback={null}>
+            <GlobalSearchPage />
+          </Suspense>
         ) : calendarOpen ? (
-          <CalendarPage />
+          <Suspense fallback={null}>
+            <CalendarPage />
+          </Suspense>
         ) : statsOpen ? (
-          <StatsPage />
+          <Suspense fallback={null}>
+            <StatsPage />
+          </Suspense>
         ) : (
           <>
             {(favVisible || shelfVisible) && <Sidebar />}
@@ -493,7 +531,9 @@ export default function App() {
       </div>
       <DialogHost />
       {/* 设置浮窗（Dialog）：常驻挂载，开合与直达分类由 useUi.settingsTab 驱动 */}
-      <SettingsPanel />
+      <Suspense fallback={null}>
+        <SettingsPanel />
+      </Suspense>
       {/* 关于浮窗（Dialog）：常驻挂载，开合由 useUi.aboutOpen 驱动（顶栏信息钮/启动新版提示） */}
       <AboutDialog />
       {/* 欢迎引导 + 使用统计合并弹窗（2026-12-08 两弹窗合一）：常驻挂载，

@@ -40,8 +40,10 @@ use std::collections::HashMap;
 #[cfg(windows)]
 use std::sync::OnceLock;
 
-/// 并行线程上限（Arke 同款 min(8, cores)；SSD 深队列足够吃满）
-const MAX_THREADS: usize = 8;
+/// 并行线程上限：SSD 双侧准入已排除机械盘，纯 IO 密集工作线程可超过物理核
+/// 数吃满 NVMe 深队列（2026-12-24 第二轮复测驱动上调：8 线程 1512 MB/s 未
+/// 饱和写混合带宽，16 线程实测见 _bench 报告 §14）
+const MAX_THREADS: usize = 16;
 /// 并行准入的最少计划文件数：单文件无并行收益，走串行原路径
 const MIN_FILES: usize = 2;
 
@@ -89,7 +91,11 @@ pub(crate) struct ParallelPlan {
     dirs: Vec<String>,
     /// reparse 子项跳过/走查失败（top 归属；与串行「记失败项」口径一致）
     skip_fails: Vec<(usize, FailItem)>,
-    #[allow(dead_code)] // 诊断与后续合并 walk_stats 用
+    /// 计划内待复制文件数（Rename 同卷整树移动不计——瞬时完成；Skip 冲突项
+    /// 不计——未产生新物）：run_transfer 并行准入后直接作进度总量，免掉
+    /// walk_stats 第二次全树遍历
+    total_files: u64,
+    /// 计划内待复制字节合计（同上，免二次遍历）
     total_bytes: u64,
 }
 
@@ -245,6 +251,7 @@ pub(crate) fn plan_transfer(
     files.sort_by_key(|f| std::cmp::Reverse(f.size));
     Some(ParallelPlan {
         tops,
+        total_files: files.len() as u64,
         files,
         dirs,
         skip_fails,
@@ -508,6 +515,12 @@ pub(crate) fn try_run(
     if !gate_ok(&plan, dest) {
         return false;
     }
+    // 总量取自计划（2026-12-24 优化）：plan_transfer 走查时已顺带计数，免去
+    // run_transfer 串行侧 walk_stats 的第二次全树遍历（10 万文件树省百毫秒级）。
+    // 语义微差：total 只含计划内实际复制的文件/字节（同卷整树 Rename 与 Skip
+    // 冲突项不计）——比串行 walk_stats 的「全部文件」更贴近真实工作量
+    prog.total_files = plan.total_files;
+    prog.total_bytes = plan.total_bytes;
     // 总量就绪即报：前端从「…」切到实时百分比（串行路径同款时点）
     sink.progress(prog);
     let threads = std::thread::available_parallelism()
@@ -1052,6 +1065,7 @@ mod tests {
             ],
             dirs: vec![d.clone()],
             skip_fails: vec![],
+            total_files: 2,
             total_bytes: 150,
         };
         let mut prog = JobProgress {
