@@ -4,6 +4,7 @@
 // 交换模式 → 取消；全盘搜索 → 唤起面板；回执 → 点击消去。
 // 剪贴板持有为纯指示（不响应点击，粘贴仍走 Ctrl+V / 右键菜单）。
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { t } from "../lib/i18n";
 import {
   ArrowLeftRight,
@@ -261,10 +262,14 @@ export function IslandPill({ path }: { path: string }) {
       : null;
   // 同肤方案①：is-open = 展开档位（宽度 + 网格行）；is-closing = 收起途中
   // 锚定（保持 540 宽作为收起起点，落位定时器后摘除）——皮肤两态恒同款
-  // （tone 红染/is-live 语义色不受影响）
+  // （tone 红染/is-live 语义色不受影响）；sheet-open = 悬停展笺在场（2026-12-24
+  // 展笺 portal 出顶栏后替代 :has(.np-island-sheet) 选择器：胶囊隐藏与顶栏
+  // 45 档均按此类联动，见 index.css 单信息面段）
+  const sheetMounted = isReceipt && longReceipt && hover && !expandedCard && !holdBody;
   const cls = [
     "np-island",
     interactive ? "is-clickable" : "is-static",
+    sheetMounted ? "sheet-open" : "",
     view.kind === "receipt" ? `is-${view.receipt.tone}` : "",
     view.kind === "job" || view.kind === "swap" || view.kind === "gsearch"
       ? "is-live"
@@ -282,6 +287,29 @@ export function IslandPill({ path }: { path: string }) {
   // 落位后 key 回归通道身份，空闲态通道切换照常重播进场
   const baseKey = view.kind === "receipt" ? `receipt:${view.receipt.id}` : view.kind;
   const channelKey = expandedCard || holdBody ? "episode" : baseKey;
+
+  // 展笺 portal 定位（2026-12-24 穿透病修复）：glasswin 下顶栏自身
+  // backdrop-filter = backdrop root，展笺留在其子树内则毛玻璃只能取到顶栏
+  // 画布——盖到内容区的部分只剩半透明底稀释 = 锐利穿透（违反强霜家族
+  // 「穿透病」审计意图）。portal 到 body 根层后 backdrop-filter 取真实全量
+  // 合成（与菜单/Blueprint 弹层同构）。坐标取定位上下文（tb-mid = 岛的
+  // offsetParent）中轨：岛恒 left:50% 居中于中轨且 offsetTop 不随胶囊显隐
+  // 变化（sheet-open 时胶囊隐藏、岛宽塌缩，但中心与槽位锚点恒定）——每次
+  // 展笺挂载测一次，悬停期内不重测（心跳重渲染不抖动）
+  const [sheetPos, setSheetPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (sheetMounted) {
+      const el = islandRef.current;
+      const parent = (el?.offsetParent ?? null) as HTMLElement | null;
+      if (el && parent) {
+        const pr = parent.getBoundingClientRect();
+        setSheetPos({
+          left: Math.round(pr.left + pr.width / 2),
+          top: Math.round(pr.top + el.offsetTop),
+        });
+      }
+    } else setSheetPos(null);
+  }, [sheetMounted]);
 
   const inner = (() => {
     switch (view.kind) {
@@ -482,16 +510,19 @@ export function IslandPill({ path }: { path: string }) {
           </span>
         )}
       </div>
-      {/* 展笺：锚定岛下方（与任务面板同锚点语义），全文 + 复制/固定/消去。
-          仅回执通道且长文本、悬停期间渲染；固定后展笺随时可再展开查看。
-          展开卡在场（含收起途中）不渲染（2026-12-24 用户实测「报错提示与
-          灵动岛重叠」）：展开卡已载全文+全按钮，展笺 z 85 > 岛 z 6 会整个
-          压在卡上成「双份报错」；收起途中同样回避，落位后才可悬停唤起 */}
-      {isReceipt && longReceipt && hover && !expandedCard && !holdBody && (
+      {/* 展笺：全文 + 复制/固定/消去。仅回执通道且长文本、悬停期间渲染；
+          固定后展笺随时可再展开查看。展开卡在场（含收起途中）不渲染（2026-12-24
+          用户实测「报错提示与灵动岛重叠」）：展开卡已载全文+全按钮，展笺 z 85 >
+          岛 z 6 会整个压在卡上成「双份报错」；收起途中同样回避，落位后才可悬停唤起。
+          2026-12-24 portal 出顶栏挂 body 根层（穿透病修复，见 sheetPos 注释）：
+          fixed 定位坐标由 sheetPos 提供，React 树上仍是 wrap 子节点——悬停
+          enter/leave 语义经 React 树照常工作，点击透传/按钮逻辑不变 */}
+      {sheetMounted && sheetPos && createPortal(
         <div
           className={`np-island-sheet is-${view.receipt.tone}${
             view.receipt.pinned ? " is-pinned" : ""
           }`}
+          style={{ left: sheetPos.left, top: sheetPos.top }}
           /* 单信息面后胶囊在悬停期隐藏，点击展笺 = 点击胶囊（复用同一
               onClick：长文本 = 展开大胶囊）；展笺内按钮各自 stopPropagation
               防冒泡误触展开（2026-12-24 用户单信息面定案配套） */
@@ -555,7 +586,8 @@ export function IslandPill({ path }: { path: string }) {
             </button>
           </div>
           <span className="np-island-sheet-line" aria-hidden />
-        </div>
+        </div>,
+        document.body,
       )}
     </span>
   );

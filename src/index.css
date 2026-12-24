@@ -2006,12 +2006,12 @@ body:has(
    更靠后的方案条带（z auto 流）会盖住卡的下缘（实机「只见一条窄带」）。
    顶栏 z 45 = 条带（auto 流）之上、对话框（100）之下；is-open 保持到收起
    落位（收起途中仍是大盒，见 IslandPill 落位定时器）。
-   2026-12-24 私测17 复测补：悬停展笺同族同修（.np-titlebar:has(.np-island-sheet)）
-   ——glasswin 下折叠态悬停展笺整个被内容区盖住（elementFromPoint 命中
-   .np-nav；此前仅岛展开态 45 档生效时展笺才偶然可见，与展开卡叠加成重叠
-   假象），同给顶栏 45 档让展笺随顶栏浮起 */
+   2026-12-24 私测17 复测补：悬停展笺同族同修——展笺本体已 portal 到 body
+   根层（穿透病修复，毛玻璃不再受顶栏 backdrop root 锁死），但顶栏仍需在
+   展笺在场时整体抬 45 档：否则收起中的岛本体（z 锁在顶栏内）会被内容区
+   盖住；sheet-open 类在岛上（:has 联动），展笺态与展开态同享 45 档 */
 .np-titlebar:has(.np-island.is-open),
-.np-titlebar:has(.np-island-sheet) {
+.np-titlebar:has(.np-island.sheet-open) {
   position: relative;
   z-index: 45;
 }
@@ -2274,16 +2274,14 @@ body:has(
    z 85 = 高于窗格临时放大 80（2026-12-13 修复：放大态内复制/移动等回执被
    放大窗格压住不可见——同层 80 时 DOM 序顶栏在前仍输），低于命令面板 90 */
 .np-island-sheet {
-  position: absolute;
-  /* 锚定 = 岛胶囊下缘 + 6（2026-12-24 用户实测「报错提示与灵动岛重叠」修复）：
-     同肤方案①把岛本体改 absolute 后 wrap 变 static 零尺寸，旧 top:calc(100%+6px)
-     的含块悄悄落到 tb-mid 整条中轨——展笺贴到顶栏底缘而非岛下方，与 features.md
-     §1.4「锚定岛下方」定案背离。岛 top = calc(50% − ctl-h/2)、胶囊恒 ctl-h 高
-     （回执单行省略不换行），同一含块（tb-mid）下展笺顶 = 胶囊下缘 + 6，
-     与岛左右同轴（同为 50% + translateX(-50%)）。展开态/收起途中展笺不渲染
-     （见 IslandPill 渲染条件），故只需服务折叠态 */
-  top: calc(50% + var(--np-ctl-h) / 2 + 6px);
-  left: 50%;
+  /* portal 到 body 根层（2026-12-24 穿透病修复）：glasswin 下留顶栏子树内
+     则顶栏 backdrop-filter（backdrop root）把展笺毛玻璃锁死在顶栏画布——
+     盖到内容区的部分只剩半透明底稀释 = 锐利穿透（「窗格组合后点…」与
+     地址栏文字锐利可读）。根层后 backdrop-filter 取真实全量合成（与菜单
+     同构），z 85 终于落在契约本义上（窗格放大 80 < 展笺 85 < 功能库 90）。
+     fixed 定位坐标由 IslandPill 按定位上下文（tb-mid）中轨内联下发
+     （left = 中轨中心，top = 岛槽位），translateX(-50%) 原地居中 */
+  position: fixed;
   transform: translateX(-50%);
   width: min(560px, 58vw);
   z-index: 85;
@@ -2376,12 +2374,10 @@ body:has(
 /* 单信息面（2026-12-24 用户需求「不需要这么多重复的提示信息，只要有一个
    地方提示就行」）：胶囊与展笺同文双显撤掉——展笺在场时胶囊行隐藏，展笺
    上移顶替胶囊位（同肤「原地生长」语义：岛原地长出全文面板），鼠标移开
-   展笺即回胶囊。与展开卡互斥口径并行（is-open 期间展笺本就不渲染） */
-.np-island-wrap:has(.np-island-sheet) .np-island-pill {
+   展笺即回胶囊。与展开卡互斥口径并行（is-open 期间展笺本就不渲染）。
+   展笺已 portal 到 body（穿透病修复），选择器按岛上的 sheet-open 类联动 */
+.np-island.sheet-open .np-island-pill {
   display: none;
-}
-.np-island-wrap:has(.np-island-sheet) .np-island-sheet {
-  top: calc(50% - var(--np-ctl-h) / 2);
 }
 .np-island-sheet.is-ok .np-island-sheet-line {
   background: var(--np-success);

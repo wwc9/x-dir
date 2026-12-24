@@ -38,6 +38,8 @@
 
 - **展笺 glasswin 层级修复（2026-12-24 私测17 复测发现）**：glasswin 下折叠态悬停展笺整个被内容区盖住——顶栏 backdrop-filter 成 stacking context 把展笺 z 85 锁进顶栏内部（elementFromPoint 命中 .np-nav），此前仅岛展开态 45 档生效时展笺才偶然可见（与展开卡叠加即用户首报的重叠截图）；同族同修给 `.np-titlebar:has(.np-island-sheet)` 同享 45 档，展笺随顶栏浮起于内容区之上、与展开卡互斥口径不变。
 
+- **展笺 portal 出顶栏（2026-12-24 穿透病根治，用户实测「透出底下文字；毛玻璃是否统一规范」）**：展笺本就是强霜家族成员（弹层模糊 0.55 档 + 8px 下限 + saturate 1.4 + surface-glass-strong 底，frostFamily.test 锁定），但 glasswin 下顶栏自身 backdrop-filter = **backdrop root**，展笺留其子树内则模糊只能取顶栏画布——盖到内容区（方案条带/地址栏）的部分只剩 50% 白底稀释 = 锐利穿透。portal 到 body 根层（createPortal，与菜单/Blueprint 弹层同构）后 backdrop-filter 取真实全量合成；fixed 定位坐标 = 定位上下文（tb-mid = 岛 offsetParent）中轨中心 + 岛 offsetTop（不随胶囊显隐漂移，展笺挂载时测一次）；单信息面/顶替胶囊位改岛上 `sheet-open` 类联动（:has 跨 portal 失效）；顶栏 45 档选择器同步 `.np-titlebar:has(.np-island.sheet-open)`（收起中的岛本体仍需顶栏抬层）。React 树上展笺仍是 wrap 子节点，悬停 enter/leave、点击透传、按钮逻辑全不变；z 85 从此落在契约本义（窗格放大 80 < 展笺 85 < 功能库 90）。
+
 - 任务迷你态在 pill（迷你进度条 + 标签/计数/百分比，不确定态降透明示意），点击展开任务面板：逐条进度条 + 暂停/继续（仅 copy/move）+ 取消；完成/失败经灵动岛回执（原左下角 JobCenter 已移除）。
 - **原生文件操作引擎 `nativeFileOps` 出厂默认 false**：原生 IFileOperation 的进度/冲突交系统 UI，与灵动岛实时进度相悖；改为可选开启（需系统冲突框场景），已存档 true 的用户在设置 → 文件操作手动切换。
 - **僵尸条目防护**：极快任务的 done 事件先于 register 到达时，register 落袋即除（任务已终态，补发成功回执），不再滞留列表。
