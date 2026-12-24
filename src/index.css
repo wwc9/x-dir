@@ -2311,6 +2311,11 @@ body:has(
 .np-island-sheet-body > span {
   flex: 1 1 0;
   min-width: 0;
+  /* 3 行上限（2026-12-24 用户需求「展开的灵动岛最大行高可以为 3 行」）：
+     超出内滚，展笺总高不随文本长度无界生长 */
+  max-height: calc(var(--np-font-ui) * 1.65 * 3);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .np-island-sheet.is-fail .np-island-sheet-body > svg {
   color: var(--np-danger);
@@ -2367,6 +2372,16 @@ body:has(
 }
 .np-island-sheet.is-fail .np-island-sheet-line {
   background: var(--np-danger);
+}
+/* 单信息面（2026-12-24 用户需求「不需要这么多重复的提示信息，只要有一个
+   地方提示就行」）：胶囊与展笺同文双显撤掉——展笺在场时胶囊行隐藏，展笺
+   上移顶替胶囊位（同肤「原地生长」语义：岛原地长出全文面板），鼠标移开
+   展笺即回胶囊。与展开卡互斥口径并行（is-open 期间展笺本就不渲染） */
+.np-island-wrap:has(.np-island-sheet) .np-island-pill {
+  display: none;
+}
+.np-island-wrap:has(.np-island-sheet) .np-island-sheet {
+  top: calc(50% - var(--np-ctl-h) / 2);
 }
 .np-island-sheet.is-ok .np-island-sheet-line {
   background: var(--np-success);
@@ -8509,7 +8524,8 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   background: var(--np-accent);
 }
 /* 长回执大胶囊排版（2026-12-16 用户需求「报错文本较长时点击展开」）：
-   完整文本可换行（最多 6 行防超长，超出内滚）+ 底部按钮行（确认/复制/收起）；
+   完整文本可换行（2026-12-24 用户需求「最大行高可以为 3 行」——6 行收到
+   3 行，超出内滚）+ 底部按钮行（确认/复制/收起）；
    文本行 = 图标（tone 色）+ 全文，行高 1.5 正文字号 */
 .np-island .np-island-rec {
   display: flex;
@@ -8526,7 +8542,7 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   font-size: var(--np-font-ui);
   color: var(--np-fg);
   line-height: 1.5;
-  max-height: calc(var(--np-font-ui) * 1.5 * 6);
+  max-height: calc(var(--np-font-ui) * 1.5 * 3);
   overflow: auto;
   scrollbar-gutter: stable;
 }

@@ -492,6 +492,10 @@ export function IslandPill({ path }: { path: string }) {
           className={`np-island-sheet is-${view.receipt.tone}${
             view.receipt.pinned ? " is-pinned" : ""
           }`}
+          /* 单信息面后胶囊在悬停期隐藏，点击展笺 = 点击胶囊（复用同一
+              onClick：长文本 = 展开大胶囊）；展笺内按钮各自 stopPropagation
+              防冒泡误触展开（2026-12-24 用户单信息面定案配套） */
+          onClick={onClick}
         >
           <div className="np-island-sheet-body">
             <AppIcon
@@ -505,7 +509,8 @@ export function IslandPill({ path }: { path: string }) {
             {view.receipt.action && (
               <button
                 className="np-island-act"
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   view.receipt.action?.run();
                   useIsland.getState().dismissReceipt(view.receipt.id);
                 }}
@@ -515,7 +520,8 @@ export function IslandPill({ path }: { path: string }) {
             )}
             <button
               className="np-island-sheet-btn"
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 navigator.clipboard
                   .writeText(view.receipt.text)
                   .then(() => useUi.getState().toast(t("已复制详情")))
@@ -527,9 +533,10 @@ export function IslandPill({ path }: { path: string }) {
             </button>
             <button
               className="np-island-sheet-btn"
-              onClick={() =>
-                useIsland.getState().pinReceipt(view.receipt.id, !view.receipt.pinned)
-              }
+              onClick={(e) => {
+                e.stopPropagation();
+                useIsland.getState().pinReceipt(view.receipt.id, !view.receipt.pinned);
+              }}
             >
               <AppIcon icon={view.receipt.pinned ? PinOff : Pin} size={DENSITY.iconXs} />
               {view.receipt.pinned ? t("取消固定") : t("固定不自动消失")}
@@ -539,7 +546,10 @@ export function IslandPill({ path }: { path: string }) {
               className="np-island-sheet-x"
               data-tip={t("收起")}
               aria-label={t("收起")}
-              onClick={() => useIsland.getState().dismissReceipt(view.receipt.id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                useIsland.getState().dismissReceipt(view.receipt.id);
+              }}
             >
               <AppIcon icon={X} size={DENSITY.iconXs} />
             </button>
