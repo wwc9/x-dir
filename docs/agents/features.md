@@ -620,12 +620,13 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
 **组件与模块**：Rust `commands/shot.rs`（常驻覆盖窗：启动 2.5s 后预热建 `shot` 窗隐藏 idle，会话经 `shot-session` 事件下发、`shot_ready` 回执 show，收场=hide 不销毁，热键重按=就地重拍）+ `shot_dxgi.rs`（DXGI Desktop Duplication 捕获 ~110-160ms 失败回落 xcap/GDI）+ EnumWindows 窗口枚举 + clipboard-manager 写位图 + global-shortcut 热键；前端轻量入口 `shot.html`+`shot/boot.tsx`（截图族四窗共用，不加载主界面 bundle，按 `window.__BOOT__` 分流）+ `shot/ShotOverlay.tsx` + `shot/PinWindow.tsx` + `shot/annot.ts`（选区/箭头/命中纯函数配 vitest）。
 
 - 选型定案见 REQUIREMENTS §3.6（GPL 系截图应用全被红线打回，截屏引擎 xcap + 交互自研）。
-- **会话数据**走 `%TEMP%/xdir_shot/` 唯一名 `session_{seq}.bmp`（BMP 编码 memcpy 级 + 唯一名防 WebView2 资源缓存）+ asset protocol 加载，不经 IPC 传大图，收场即清；全链路物理像素（×`__BOOT__.scale` 换算）。
+- **会话数据**留内存直传（2026-10-27 二期退役 BMP 落盘 + asset protocol 三跳）：`SESSION_FRAME`（Arc 包裹，shot_frame clone Arc 出锁再拷 IPC）二进制直传前端 putImageData 直绘，滚动截图从内存裁首帧，收场释放；全链路物理像素（×`__BOOT__.scale` 换算）。
 - **贴图建窗必须放专用线程**：`WebviewWindowBuilder::build()` 在主循环自身执行路径上（同步命令内联 / run_on_main_thread 投递均实证）与 WebView2 建窗握手互等永挂——曾致贴图静默无效果 + WebView2 线程拥塞 + 覆盖窗看门狗连挂全挂；修复 = `std::thread` + 60ms 让 end_session 停靠先落地，build 内部派发落到空闲主循环完成。
 - **贴图时序「蒙层在场盖住建窗期」**：spawn_pin_window 不先 end_session，贴图窗 show 后发 pin-shown 事件，前端先挂监听再触发建窗、事件到达（或 2.5s 兜底）才收蒙层——贴图原地顶替选区、遮罩随后退场。
 - 热键注册由前端驱动（启动 + 设置变更调注册命令，冲突回执）；`hotkeys_sync` 单点全量重建（截图 + cliphist 回调按 id 分发，前端组装统一走 `lib/hotkey.ts` 的 `hotkeySpecs()` 防漂移）；scope `"system"` = 系统级热键不经 onGlobalKeyDown（keyboard.test 不强制覆盖）。
 - 共用核心 `spawn_pin_zoomed(app, &PinSpawn{..})`——滚动长图 `shot_pin_file` 同走（命令内联建窗的死锁隐患一并消除）。
 - **启动性能批**：shot 覆盖窗（2.5s）与 cliphist 浮窗（+1s）预热拆两个 run_on_main_thread 派发（同闭包连续建两窗停顿叠加成一次长卡顿）；`shot_save_prefs`/`cliphist_save_size` 改 async + spawn_blocking（settings.json 可达上百 KB，RMW 不占主线程）。
+- **激活/拖动提速批（2026-12-24 用户反馈「激活截图卡一下、拖动选区不流畅」）**：① **DXGI 静屏快路径**（shot_dxgi.rs `staging_valid` + `reuse_staging_on_timeout` 纯函数配 cargo test）：首轮 AcquireNextFrame 超时 = 桌面零合成事件 → 直接 Map 既有 staging 复用，免 4 轮 60ms 轮询 + 晃光标强制合成（静屏激活省 ~60-90ms 且光标不再 1px 抖动；垃圾帧 LastPresentTime==0 之后桌面状态未知不可复用，仅首轮超时可复用；首轮短等 40ms）；② **激活期前端重绘去重**（ShotOverlay）：ready 首跃跳过 useEffect 全量重绘（激活 effect 已同步压平 base/live，2026-11-21 闪屏口径不变）、揭幕兜底第三 rAF 重绘仅 `visibilityState !== 'visible'`（页面真未呈现的合成器缺位态）时执行——健康路径一次激活从 ~9-10 遍全屏像素降到 3 遍（putImageData + base 直贴 + live 全量遮罩）；③ **comp 画布懒建**（`ensureComp` 确认选区时创建，上下文属性定型点带 willReadFrequently；无标注时 `redrawBase` 直贴定格图跳过 comp 构建与全屏 blit；放大镜取样源 `comp ?? img`——跟随态两者逐像素等价）；④ **拖拽 clip 瘦身**（redrawLive 拖拽帧 clip 从整拖拽矩形改为描边环带 + 尺寸标签矩形——孔内拖拽态无绘制物（阴影/手柄/悬停框均已条件排除），每帧重画 O(面积)→O(周长+位移条带)，4K 大选区收益最大；live 上下文加 `desynchronized` 低延迟提示）；⑤ **放大镜重绘并入 rAF**（updateFollowDom 拆轻/重两层：十字线/盒/面板位置/胶囊 transform 同步直写保跟手，画布 drawImage + 1×1 取色回读拆 `updateMagnifierCanvas` 由 redrawLive 尾部合帧，125Hz 指针流不逐事件重画，跟随慢 ≤1 帧不可感）；⑥ **Rust 配套**：`begin_session` 尺寸/位置未变跳过 set_size/set_position（免 WebView2 全页重组，停靠位 → 位置每次必变只省尺寸）、感知延迟分段账（cap_ms 随 ShotCapture 下发 + 前端四节点 marks 随 shot_ready 上报，一行日志「采集 Xms · 事件→帧 Yms · 帧压平 Zms」，ipc.ts `shotReady(marks?)` 双端同步）。
 
 ### 10.2 标注工具
 
