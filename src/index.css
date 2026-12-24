@@ -1951,6 +1951,16 @@ body:has(
 .np-island.is-closing {
   width: min(400px, 46vw);
 }
+/* 展开岛总高上限（2026-12-24 用户需求「展开后的灵动岛宽高设一个最大限值，
+   超出最大高度用滚动展示」）：宽已有 min(400px,46vw)；高此前只靠内层各自
+   兜底（任务面 min(46vh,420px) 内滚 / 回执文本 6 行内滚），岛本体无总闸
+   ——短窗口下 420 任务面 + 按钮行 + 内距仍可堆高越界。加硬上限
+   min(480px,70vh)（70vh 同 .np-tb-morepop 口径），超出部分由
+   .np-island-body-in 滚动承载（见下）；常规内容（回执卡 / 少量任务）远低
+   于上限，高度仍随内容自适应收紧 */
+.np-island.is-open {
+  max-height: min(480px, 70vh);
+}
 /* 展开档位居中 = 基规则 translateX(-50%)（2026-12-17 下午随锚定回 tb-mid
    一并回归，撤 1659a29 的 margin-auto 锚定）：锚定 tb-mid 后 margin-auto
    在「中轨比展开卡窄」的窗口（minWidth 800 档中轨仅数十 px）会因过约束
@@ -2012,10 +2022,27 @@ body:has(
 .np-island-body {
   display: grid;
   grid-template-rows: 0fr;
+  /* flex 子项允许收缩（2026-12-24 展开岛总高上限配套）：岛 max-height
+     生效的前提——缺省 min-height:auto 会拒收缩，内容把岛顶破上限 */
+  min-height: 0;
   transition: grid-template-rows var(--np-dur-morph) var(--np-ease-spring);
 }
 .np-island.is-open .np-island-body {
   grid-template-rows: 1fr;
+}
+/* 展开态折页内容滚动（2026-12-24 展开岛总高上限配套）：上限内放不下的
+   内容由折页内容盒自滚；收起档仍走基础 overflow:hidden 裁切面（折叠途中
+   不出滚动条），scrollbar-gutter 稳定占位防滚动条出现/消失时内容横跳。
+   子项 flex-shrink:0——body-in 是列向 flex，缺省收缩会把回执/任务面压扁
+   （滚动容器 min-height auto=0 可无限压），压扁即内滚区被挤没、永远轮不到
+   折页滚动；禁收缩后子项守住各自上限（回执文本 6 行 / 任务面 420px），
+   总高超出的部分交给折页滚动条 */
+.np-island.is-open .np-island-body-in {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.np-island.is-open .np-island-body-in > * {
+  flex-shrink: 0;
 }
 /* 收起途中任务体快速淡出（2026-12-17 用户反馈「从展开收回时胶囊内容会不
    居中，过一会儿马上又居中了」）：0fr 折页全程 0.46s，期间 JobList 行仍
