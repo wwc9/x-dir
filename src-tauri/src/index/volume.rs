@@ -117,20 +117,21 @@ pub fn parse_usn_record(buf: &[u8]) -> Option<(UsnRec, usize)> {
     ))
 }
 
-/// 批量解析连续 USN 记录段
-pub fn parse_usn_records(buf: &[u8]) -> Vec<UsnRec> {
+/// 批量解析连续 USN 记录段；**任何中断（记录不完整/越界）返回 None**。
+/// 调用方（read_usn）收到 None 必须按日志重置处理（全量重建），不得带着
+/// 前缀子集推进位点——位点越过未解析记录 = 那部分变更永久丢失（USN 增量
+/// 链路的静默丢档位面，2026-12-24 与「穿透搜索结果不完整」同批定位）。
+/// 旧宽容版（中断处截断继续）已删：增量读取链路上不存在合法的「弃半批」
+/// 用法，宽容解析只会把丢档静默化
+pub fn parse_usn_records_checked(buf: &[u8]) -> Option<Vec<UsnRec>> {
     let mut out = Vec::new();
     let mut off = 0usize;
     while off < buf.len() {
-        match parse_usn_record(&buf[off..]) {
-            Some((rec, len)) => {
-                out.push(rec);
-                off += len;
-            }
-            None => break,
-        }
+        let (rec, len) = parse_usn_record(&buf[off..])?;
+        out.push(rec);
+        off += len;
     }
-    out
+    Some(out)
 }
 
 // ── 卷句柄与 Win32 调用 ───────────────────────────────────────────
@@ -355,7 +356,10 @@ impl VolumeHandle {
                             });
                             off += len;
                         }
-                        None => break,
+                        // 解析中断不得静默吞掉本块剩余记录——初建完整性不可信
+                        // 直接失败（卷进错误态 → 索引通道门禁关闭 → 遍历兜底），
+                        // 好过带着缺档建库
+                        None => return Err("MFT 记录解析中断".into()),
                     }
                 }
             }
@@ -412,7 +416,16 @@ impl VolumeHandle {
             return Ok((next_usn, vec![]));
         }
         let next = u64le(buf, 0);
-        Ok((next, parse_usn_records(&buf[8..returned])))
+        let recs = match parse_usn_records_checked(&buf[8..returned]) {
+            Some(r) => r,
+            None => {
+                // 记录解析中断：照旧推进位点会静默弃掉本批剩余记录（增量链路
+                // 的静默丢档位面，索引从此缺这些变更）——按日志重置处理，
+                // 全量重建兜底（秒级），正确性优先
+                return Err("JOURNAL_RESET".into());
+            }
+        };
+        Ok((next, recs))
     }
 }
 
@@ -474,7 +487,7 @@ mod tests {
             "新名.txt",
         ));
         buf.extend(build_record_v2(11, 5, USN_REASON_FILE_DELETE, 0, "删.txt"));
-        let recs = parse_usn_records(&buf);
+        let recs = parse_usn_records_checked(&buf).unwrap();
         assert_eq!(recs.len(), 3);
         // 改名 = 同 FRN 的 OLD+NEW 对：先删后增，表内等价原位改名
         assert!(recs[0].is_remove());
@@ -492,6 +505,22 @@ mod tests {
         rec[0] = 0xFF;
         rec[1] = 0xFF;
         assert!(parse_usn_record(&rec).is_none());
+    }
+
+    /// 严格版批量解析（2026-12-24 修复锁定）：整段可解析 = Some；任何中断
+    /// （末记录不完整/越界）= None——调用方必须全量重建，不得带前缀子集推进
+    /// 位点静默弃掉剩余记录
+    #[test]
+    fn parse_records_checked_requires_full_batch() {
+        let mut buf = build_record_v2(10, 5, USN_REASON_FILE_CREATE, 0, "甲.txt");
+        buf.extend(build_record_v2(11, 5, USN_REASON_FILE_CREATE, 0, "乙.txt"));
+        // 整段完整 → Some 全量
+        let checked = parse_usn_records_checked(&buf).unwrap();
+        assert_eq!(checked.len(), 2);
+        // 截掉末记录 2 字节 → None（不得返回前缀子集）
+        assert!(parse_usn_records_checked(&buf[..buf.len() - 2]).is_none());
+        // 空段 = 完整（无记录）
+        assert_eq!(parse_usn_records_checked(&[]).unwrap().len(), 0);
     }
 
     #[test]

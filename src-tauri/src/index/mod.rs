@@ -222,7 +222,8 @@ pub fn try_search_indexed(
             .then_with(|| natural_cmp(&a.name, &b.name))
     });
     let mut entries: Vec<FileEntry> = Vec::new();
-    for h in &all {
+    let mut truncated_meta = false;
+    for (pos, h) in all.iter().enumerate() {
         let Some(e) = meta::file_entry_from_path(&h.path) else {
             continue;
         };
@@ -231,13 +232,16 @@ pub fn try_search_indexed(
         }
         entries.push(e);
         if entries.len() >= max_results {
+            // 同 scoped_search_view：封顶后仍有未消费命中必须如实上报截断，
+            // 不得静默丢行（与遍历通道 / scoped 两处同语义）
+            truncated_meta = pos + 1 < all.len();
             break;
         }
     }
     let elapsed_ms = start.elapsed().as_millis() as u64;
     Ok(Some(GlobalSearchResult {
         entries,
-        truncated: overflow,
+        truncated: overflow || truncated_meta,
         scanned,
         elapsed_ms,
         engine: "index",
@@ -312,7 +316,8 @@ fn scoped_search_view(
     });
     let mut entries: Vec<FileEntry> = Vec::new();
     let mut meta_fail = 0usize;
-    for h in &all {
+    let mut truncated = false;
+    for (pos, h) in all.iter().enumerate() {
         let Some(e) = meta::file_entry_from_path(&h.path) else {
             meta_fail += 1;
             continue;
@@ -322,6 +327,11 @@ fn scoped_search_view(
         }
         entries.push(e);
         if entries.len() >= max_results {
+            // 封顶即停：后面还有未消费命中 = 结果不完整，必须如实上报（与遍历
+            // 通道同语义）。曾硬编码 false——前端未传 maxResults 恒为默认 500，
+            // 大子树命中超限即静默截断且状态条无「已截断」提示（2026-12-24
+            // 用户实测「穿透搜索结果不完整」的成因之一）
+            truncated = pos + 1 < all.len();
             break;
         }
     }
@@ -330,7 +340,7 @@ fn scoped_search_view(
     }
     Some(crate::fs::search::SearchResult {
         entries,
-        truncated: false,
+        truncated,
         scanned: 0, // 索引通道无"已扫描"语义，前端按引擎标识展示
         elapsed_ms: start.elapsed().as_millis() as u64,
         engine: "index",
@@ -747,6 +757,68 @@ mod tests {
             let view = store::IndexView::open(&idx).unwrap();
             let root = dir.join("目标");
             assert!(scoped(root.to_str().unwrap(), &view).is_none());
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+
+        /// 封顶截断必须如实上报（2026-12-24 修复锁定）：max_results 截停后
+        /// 仍有未消费命中 = truncated=true（旧实现硬编码 false——前端未传
+        /// maxResults 恒 500，超限静默截断且无「已截断」提示）；恰好用满
+        /// 不误报
+        #[test]
+        fn scoped_cap_reports_truncated_honestly() {
+            let dir = tempdir("cap");
+            let mut t = NameTable::new(5);
+            upsert_path(&mut t, &dir.join("目标"), true, 100);
+            for i in 0..4u64 {
+                upsert_path(
+                    &mut t,
+                    &dir.join("目标").join(format!("快报{i}.txt")),
+                    false,
+                    200 + i * 10,
+                );
+            }
+            save(
+                &dir,
+                b'C',
+                &t,
+                VolumeMeta {
+                    volume_serial: 1,
+                    journal_id: 1,
+                    next_usn: 1,
+                },
+            )
+            .unwrap();
+            let target = dir.join("目标");
+            std::fs::create_dir_all(&target).unwrap();
+            for i in 0..4 {
+                std::fs::write(target.join(format!("快报{i}.txt")), b"x").unwrap();
+            }
+            let view = store::IndexView::open(&store::index_path(&dir, b'C')).unwrap();
+            let root = target.to_str().unwrap();
+            // 封顶 2 条：命中 4 条 → truncated 必真
+            let r = scoped_search_view(
+                &view,
+                root,
+                &Query::parse("快报"),
+                TypeFilter::All,
+                2,
+                &AtomicBool::new(false),
+            )
+            .expect("子树命中必须走索引通道");
+            assert_eq!(r.entries.len(), 2);
+            assert!(r.truncated, "封顶后仍有未消费命中必须上报截断");
+            // max_results 恰好 = 命中数：不误报截断
+            let r2 = scoped_search_view(
+                &view,
+                root,
+                &Query::parse("快报"),
+                TypeFilter::All,
+                4,
+                &AtomicBool::new(false),
+            )
+            .expect("子树命中必须走索引通道");
+            assert_eq!(r2.entries.len(), 4);
+            assert!(!r2.truncated, "恰好用满不得误报截断");
             std::fs::remove_dir_all(&dir).unwrap();
         }
     }

@@ -611,12 +611,14 @@ pub fn search_all(
                             if stop.load(Ordering::Relaxed) || cancelled() {
                                 break;
                             }
-                            // 符号链接/junction：不跟随、不入结果（§6.11）
-                            if entry.file_type().is_ok_and(|t| t.is_symlink()) {
-                                continue;
-                            }
                             let name = entry.file_name().to_string_lossy().into_owned();
                             let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+                            // reparse 条目照常匹配入结果，仅 reparse 目录不入队递归
+                            // （§6.11「作为普通条目展示，不跟随、不递归」，2026-12-24
+                            // 修复：旧实现按 is_symlink 一刀切整条跳过——云占位文件
+                            // 漏档、junction 在结果隐身，与 search_tree/索引通道不一致）
+                            let follow_dir =
+                                is_dir && !entry.file_type().is_ok_and(|t| t.is_symlink());
                             if type_filter.allows(is_dir) {
                                 let name_lower = name.to_lowercase();
                                 // 属性过滤分层：ext 在名称层先行淘汰，size/dm 在元数据就绪后判定
@@ -642,7 +644,7 @@ pub fn search_all(
                                     }
                                 }
                             }
-                            if is_dir {
+                            if follow_dir {
                                 let lower = name.to_lowercase();
                                 if !SKIP_DIRS.contains(&lower.as_str()) {
                                     queue.dirs.lock().unwrap().push_back(join_name(&dir, &name));
@@ -713,13 +715,17 @@ pub fn search_tree(
                 truncated = true;
                 break 'outer;
             }
-            // 符号链接/junction：不跟随、不入结果（§6.11）
-            if entry.file_type().is_ok_and(|t| t.is_symlink()) {
-                continue;
-            }
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = join_name(&dir, &name);
             let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+            // reparse point（§6.11「作为普通条目展示，不跟随、不递归」）：reparse
+            // 条目照常参与匹配入结果（云占位文件/junction/文件 symlink），仅
+            // reparse **目录**不递归（防环）。std 的 is_symlink() 对任何 reparse
+            // 位为 true，旧实现按位一刀切整条 continue——云占位文件整类漏档、
+            // junction 目录在结果中隐身，与列表通道（scan_dir 展示含云状态）和
+            // 索引通道（MFT 枚举含全部条目）双不一致，云目录穿透搜索整片漏档
+            // （2026-12-24 用户实测「穿透搜索结果不完整」成因之一）
+            let follow_dir = is_dir && !entry.file_type().is_ok_and(|t| t.is_symlink());
             if type_filter.allows(is_dir) {
                 let name_lower = name.to_lowercase();
                 // 属性过滤分层：ext 在名称层先行淘汰，size/dm 在元数据就绪后判定
@@ -743,7 +749,7 @@ pub fn search_tree(
                     }
                 }
             }
-            if is_dir && deep {
+            if follow_dir && deep {
                 stack.push_back(path);
             }
         }
@@ -1119,6 +1125,104 @@ mod tests {
         assert_eq!(r.entries.len(), 1);
         assert_eq!(r.entries[0].name, "sub");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// reparse 实物回归（2026-12-24 修复锁定 §6.11「作为普通条目展示，不跟随、
+    /// 不递归」）：junction/reparse 文件照常参与匹配入结果（junction 自身以
+    /// 文件夹身份出现），联接子树不得被递归（无经联接路径的命中）；reparse
+    /// 文件（文件 symlink = OneDrive 云占位同类）照常入结果。旧实现按
+    /// is_symlink 一刀切整条跳过——云占位文件整类漏档、junction 在结果隐身
+    #[cfg(windows)]
+    #[test]
+    fn search_includes_reparse_entries_without_following_dirs() {
+        let root = tempdir("reparse");
+        std::fs::create_dir_all(std::path::Path::new(&root).join("target")).unwrap();
+        std::fs::write(
+            std::path::Path::new(&root).join("target\\deep-zebra.txt"),
+            "x",
+        )
+        .unwrap();
+        let rootp = std::path::Path::new(&root);
+        // junction 目录（mklink /J 无需提权）：指向 target——若被跟随，联接子树
+        // 的 deep-zebra.txt 会以 link\deep-zebra.txt 重复出现
+        let link = rootp.join("link");
+        let junction_ok = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(rootp.join("target"))
+            .output()
+            .is_ok_and(|o| o.status.success());
+        // 文件 symlink（需开发者模式/管理员；无权限则跳过对应断言）
+        let place = rootp.join("zebra-place.txt");
+        let symlink_ok = std::process::Command::new("cmd")
+            .args(["/c", "mklink"])
+            .arg(&place)
+            .arg(rootp.join("target\\deep-zebra.txt"))
+            .output()
+            .is_ok_and(|o| o.status.success());
+
+        let cancel = no_cancel();
+        let q = Query::parse("zebra");
+        let expected = 1 + usize::from(symlink_ok); // 真实文件 + reparse 文件
+        // 穿透：联接不跟随 → 无 "link\" 路径；总数 = 真实 1 条（+ symlink 1 条）
+        let r = search_tree(&root, &q, TypeFilter::All, 100, &cancel, None, true);
+        assert_eq!(
+            r.entries.len(),
+            expected,
+            "联接不得入结果/被跟随: {:?}",
+            r.entries
+                .iter()
+                .map(|e| e.path.as_str())
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            r.entries.iter().all(|e| !e.path.contains("\\link\\")),
+            "联接子树不得经联接路径出现"
+        );
+        if symlink_ok {
+            assert!(
+                r.entries.iter().any(|e| e.name == "zebra-place.txt"),
+                "reparse 文件必须入结果（云占位同类）"
+            );
+        }
+        // junction 自身作为普通条目出现（文件夹身份），联接子树不递归
+        if junction_ok {
+            let ql = Query::parse("link");
+            let rl = search_tree(&root, &ql, TypeFilter::All, 100, &cancel, None, true);
+            assert_eq!(
+                rl.entries.len(),
+                1,
+                "junction 自身入结果且不递归（联接子树的 deep-zebra 不经联接路径出现）"
+            );
+            assert_eq!(rl.entries[0].name, "link");
+            assert!(rl.entries[0].is_dir, "junction 按原始属性保持文件夹身份");
+        }
+        // 浅搜同口径：直接子项的 reparse 文件也命中
+        if symlink_ok {
+            let q2 = Query::parse("place");
+            let r2 = search_tree(&root, &q2, TypeFilter::All, 100, &cancel, None, false);
+            assert_eq!(r2.entries.len(), 1);
+            assert_eq!(r2.entries[0].name, "zebra-place.txt");
+        }
+        // 全盘遍历兜底同口径：联接不递归、reparse 文件照常
+        if junction_ok {
+            let q3 = Query::parse("deep-zebra");
+            let r3 = search_all(
+                std::slice::from_ref(&root),
+                &q3,
+                TypeFilter::All,
+                100,
+                &cancel,
+                None,
+            );
+            assert!(
+                r3.entries.iter().all(|e| !e.path.contains("\\link\\")),
+                "search_all 不得跟随联接"
+            );
+            let expected3 = 1 + usize::from(symlink_ok);
+            assert_eq!(r3.entries.len(), expected3);
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

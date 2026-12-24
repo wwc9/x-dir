@@ -279,8 +279,15 @@ impl VolumeState {
 /// 再失败 → 无限重载循环（2026-11-27 实机复现：C/E 每轮续载刷屏、索引冻结
 /// 25 分钟、CPU 与内存双烧）。重建秒级且位点取自日志头，重建后即恢复增量
 fn build_fresh(letter: u8, vol: &VolumeHandle) -> Result<(NameTable, u64, u64), String> {
-    let entries = vol.enum_mft()?;
+    // 位点必须先于 MFT 枚举取：next_usn 取在枚举之后时，枚举窗口期（大卷秒级
+    // 起）内创建/改名/删除的记录 USN 恒小于该位点，增量永远不会重放；枚举又没
+    // 看到这些变更（新文件落在已扫过的 MFT 区段——NTFS 复用已删记录号）即成
+    // **永久缺档**，穿透搜索索引通道永远搜不到该文件（2026-12-24 用户实测
+    // 「穿透搜索结果不完整」的成因之一，每次全量重建都在活跃卷上随机丢一批）。
+    // 先取位点：窗口期内的变更 USN ≥ 位点必被首轮回放补齐，对已在表条目的
+    // 重放是幂等 upsert/delete，无害
     let (journal_id, next_usn) = vol.journal()?;
+    let entries = vol.enum_mft()?;
     let mut table = NameTable::new(ROOT_FRN);
     for e in entries {
         table.upsert(e.frn, e.parent_frn, &e.name, e.is_dir);
