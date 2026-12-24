@@ -93,6 +93,8 @@ export interface ShotBoot {
   cx: number;
   cy: number;
   windows: { x: number; y: number; w: number; h: number }[];
+  /** 屏幕捕获段耗时 ms（2026-12-24 分段打点） */
+  capMs: number;
 }
 
 /** 三档线宽 / 字号（CSS 像素观感值） */
@@ -329,7 +331,7 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
   const pillRef = useRef<HTMLDivElement>(null);
   const compRef = useRef<HTMLCanvasElement | null>(null);
   /** 定格帧画布（RGBA 直绘，语义等同旧 img 元素，供 comp 底图拷贝） */
-  const imgRef = useRef<CanvasImageSource | null>(null);
+  const imgRef = useRef<HTMLCanvasElement | null>(null);
   const accentRef = useRef("#3574f0");
   const dragRef = useRef<DragState | null>(null);
   const moveRef = useRef<{ dx: number; dy: number } | null>(null);
@@ -616,10 +618,25 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
   useEffect(() => initTooltip(), []);
 
   // ── 画布初始化与重绘 ──────────────────────────────────────────────────────
+  /** comp 懒建（2026-12-24 激活提速）：comp = 定格图 + 已落标注压平层，激活
+   *  首绘时 shapes 必空、comp 与定格图逐像素等价——推迟到确认选区时再建，
+   *  激活关键路径少一次全屏画布构建。上下文属性在首次 getContext 时定型，
+   *  必须在创建处带 willReadFrequently（放大镜取色/马赛克采样逐帧回读，
+   *  Chromium 对未标记画布可能触发同步 GPU→CPU 回传，2026-10-30 口径） */
+  const ensureComp = useCallback((): HTMLCanvasElement => {
+    if (compRef.current) return compRef.current;
+    const comp = document.createElement("canvas");
+    comp.width = boot.mw;
+    comp.height = boot.mh;
+    comp.getContext("2d", { willReadFrequently: true });
+    compRef.current = comp;
+    return comp;
+  }, [boot.mw, boot.mh]);
+
   const redrawComposite = useCallback(() => {
-    const comp = compRef.current;
+    const comp = ensureComp();
     const img = imgRef.current;
-    if (!comp || !img) return;
+    if (!img) return;
     const ctx = comp.getContext("2d")!;
     ctx.clearRect(0, 0, boot.mw, boot.mh);
     ctx.drawImage(img, 0, 0);
@@ -632,13 +649,25 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
       for (const sh of shapesRef.current) drawShape(ctx, sh, s.x, s.y, scale);
       ctx.restore();
     }
-  }, [boot.mw, boot.mh, scale]);
+  }, [boot.mw, boot.mh, scale, ensureComp]);
 
   const redrawBase = useCallback(() => {
-    redrawComposite();
     const base = baseRef.current;
+    const img = imgRef.current;
+    if (!base || !img) return;
+    // 无标注：base 直贴定格图（comp 与 img 逐像素等价，跳过 comp 构建与
+    // 全屏 blit，激活链路少一遍全屏像素），并弃置 comp 引用——undo 到空
+    // 标注后残留压平层不可再被采样（马赛克/导出）；有标注才走 comp 压平
+    if (shapesRef.current.length === 0) {
+      compRef.current = null;
+      const ctx = base.getContext("2d")!;
+      ctx.clearRect(0, 0, boot.mw, boot.mh);
+      ctx.drawImage(img, 0, 0);
+      return;
+    }
+    redrawComposite();
     const comp = compRef.current;
-    if (!base || !comp) return;
+    if (!comp) return;
     const ctx = base.getContext("2d")!;
     ctx.clearRect(0, 0, boot.mw, boot.mh);
     ctx.drawImage(comp, 0, 0);
@@ -652,10 +681,12 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
    *  相交 shapes 全部重画保图层顺序（区域外的不动） */
   const redrawBaseRegion = useCallback(
     (rects: { x: number; y: number; w: number; h: number }[]) => {
-      const comp = compRef.current;
       const img = imgRef.current;
       const base = baseRef.current;
-      if (!comp || !img || !base || !rects.length) return;
+      if (!img || !base || !rects.length) return;
+      // 走到区域重绘必有已落标注（拖标注），comp 此时已由确认选区时
+      // ensureComp 建好；兜底懒建保证正确性
+      const comp = ensureComp();
       const cctx = comp.getContext("2d")!;
       cctx.save();
       cctx.beginPath();
@@ -690,7 +721,7 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
         bctx.drawImage(comp, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
       }
     },
-    [boot.mw, boot.mh, scale],
+    [boot.mw, boot.mh, scale, ensureComp],
   );
 
   /** 标注拖动的 rAF 合帧区域重绘：move 事件累积旧/新 bbox，每帧一次
@@ -733,12 +764,11 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
    *  切换）仍走全量重绘兜底。正确性依据：move 帧间绘制物集合不变（仅坐标
    *  移动或包围盒单调扩张），prev∪cur 并集覆盖新旧像素；集合变化都发生在
    *  离散事件后的全量帧。包围盒全部取保守上界（宁大勿漏，漏了会留残影） */
-  /** DOM 跟随层统一更新（2026-11-06 合成层化）：十字线/放大镜/信息胶囊的
-   *  高频几何全部走 DOM 直写——pointermove 同步调用（不经 rAF，合成器属性
-   *  变换下一渲染帧即生效，跟手性最优）；redrawLive 尾部也调（低频离散
-   *  状态：窗口切换/选区确认/工具切换）。文本与色块值变才写（避免布局
-   *  抖动），几何一律 transform（不触发布局） */
-  const updateFollowDom = useCallback(() => {
+  /** 跟随层轻量侧（2026-12-24 拖动提速）：十字线/放大镜盒/面板位置/胶囊
+   *  纯 transform 直写，pointermove 同步调用；放大镜画布重绘（drawImage +
+   *  1×1 取色回读）拆到 updateMagnifierCanvas 由 rAF 合帧——125Hz 指针流
+   *  不再逐事件重画，每帧至多一次（跟随慢 ≤1 帧不可感） */
+  const updateFollowDomLight = useCallback(() => {
     const mag = magRef.current;
     const following = followingRef.current;
     const dNow = dragRef.current;
@@ -758,7 +788,7 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
         xhV.style.transform = `translate3d(${cx}px,0,0)`;
       }
     }
-    // —— 放大镜：跟随态与拖拽态 ——
+    // —— 放大镜盒：跟随态与拖拽态（仅几何/可见性，画布归 rAF 侧）——
     const magShow = !!mag && (following || !!dNow);
     const box2 = magBoxRef.current;
     if (box2) {
@@ -766,106 +796,13 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
       if (magShow && mag) {
         const mb = magnifierBox(scale);
         const ml = magnifierLayout(mag.x, mag.y, boot.mw, boot.mh, scale);
-        const cv = magCvRef.current;
-        if (cv) {
-          // 尺寸随 scale 变（窗口换屏）；容器 CSS 尺寸同步
-          const grid = magGridRef.current;
-          if (cv.width !== mb.box) {
-            cv.width = mb.box;
-            cv.height = mb.box;
-            // 网格层重渲染（几何静态，尺寸/scale 变化才画一次）：
-            // 24 条淡 accent 网格 + 中心像素高亮 + 发丝十字 + 内白外黑描边
-            if (grid) {
-              grid.width = mb.box;
-              grid.height = mb.box;
-              const g = grid.getContext("2d")!;
-              const zb = mb.box / MAGNIFIER_SRC;
-              const acc = accentRef.current;
-              g.strokeStyle = acc;
-              g.globalAlpha = 0.25;
-              g.lineWidth = 1;
-              g.beginPath();
-              for (let i = 1; i < MAGNIFIER_SRC; i++) {
-                const q = Math.round(i * zb) + 0.5;
-                g.moveTo(q, 0);
-                g.lineTo(q, mb.box);
-                g.moveTo(0, q);
-                g.lineTo(mb.box, q);
-              }
-              g.stroke();
-              g.globalAlpha = 1;
-              const half = (MAGNIFIER_SRC - 1) / 2;
-              const cx0 = half * zb;
-              g.fillStyle = acc;
-              g.globalAlpha = 0.35;
-              g.fillRect(cx0, cx0, zb, zb);
-              g.globalAlpha = 1;
-              g.strokeRect(cx0 + 0.5, cx0 + 0.5, zb - 1, zb - 1);
-              g.strokeStyle = "#fff";
-              g.strokeRect(0.5, 0.5, mb.box - 1, mb.box - 1);
-              g.strokeStyle = "#000";
-              g.strokeRect(-0.5, -0.5, mb.box + 1, mb.box + 1);
-            }
-          }
-          box2.style.width = `${mb.box / scale}px`;
-          box2.style.height = `${mb.box / scale}px`;
-          box2.style.transform = `translate3d(${ml.boxX / scale}px,${ml.boxY / scale}px,0)`;
-          const cctx = cv.getContext("2d")!;
-          cctx.imageSmoothingEnabled = false;
-          const half = (MAGNIFIER_SRC - 1) / 2;
-          cctx.fillStyle = "#000";
-          cctx.fillRect(0, 0, mb.box, mb.box);
-          const src = compRef.current;
-          if (src) {
-            cctx.drawImage(
-              src,
-              mag.x - half,
-              mag.y - half,
-              MAGNIFIER_SRC,
-              MAGNIFIER_SRC,
-              0,
-              0,
-              mb.box,
-              mb.box,
-            );
-          }
-          cctx.imageSmoothingEnabled = true;
-          // 取色（comp 是 willReadFrequently CPU 画布，1×1 回读便宜）
-          let rgba: [number, number, number, number] = [0, 0, 0, 255];
-          const sctx = src?.getContext("2d");
-          if (sctx) {
-            const d = sctx.getImageData(mag.x, mag.y, 1, 1).data;
-            rgba = [d[0], d[1], d[2], d[3]];
-          }
-          magColorRef.current = rgba;
-          // 面板：位置贴放大镜下沿（原 barY 口径）；文本值变才写
-          const panel = magPanelRef.current;
-          if (panel) {
-            panel.style.transform = `translate3d(0,${(ml.barY - ml.boxY) / scale}px,0)`;
-            const posText =
-              formatMagCoords(
-                mag.x,
-                mag.y,
-                coordRelRef.current ? "relative" : "global",
-                s ? { x: s.x, y: s.y } : undefined,
-              ) +
-              (dNow
-                ? `  ${Math.round(Math.abs(dNow.x2 - dNow.x1))} × ${Math.round(Math.abs(dNow.y2 - dNow.y1))}`
-                : "");
-            if (magPosRef.current?.textContent !== posText) {
-              if (magPosRef.current) magPosRef.current.textContent = posText;
-            }
-            const hexText = formatMagColor(rgba, colorFmtRef.current);
-            if (magHexRef.current?.textContent !== hexText) {
-              if (magHexRef.current) magHexRef.current.textContent = hexText;
-            }
-            if (magSwatchRef.current) {
-              const bg = `rgb(${rgba[0]},${rgba[1]},${rgba[2]})`;
-              if (magSwatchRef.current.style.background !== bg) {
-                magSwatchRef.current.style.background = bg;
-              }
-            }
-          }
+        box2.style.width = `${mb.box / scale}px`;
+        box2.style.height = `${mb.box / scale}px`;
+        box2.style.transform = `translate3d(${ml.boxX / scale}px,${ml.boxY / scale}px,0)`;
+        // 面板位置贴放大镜下沿（原 barY 口径）
+        const panel = magPanelRef.current;
+        if (panel) {
+          panel.style.transform = `translate3d(0,${(ml.barY - ml.boxY) / scale}px,0)`;
         }
       }
     }
@@ -900,6 +837,125 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
     }
   }, [boot.mw, boot.mh, scale]);
 
+  /** 放大镜画布重绘（重侧，rAF 合帧）：尺寸/网格层只在换屏时重建，逐帧
+   *  drawImage 13×13 放大 + 1×1 取色回读 + 面板文本/色块——由 redrawLive
+   *  尾部（每 rAF 至多一次）与离散事件调用 */
+  const updateMagnifierCanvas = useCallback(() => {
+    const mag = magRef.current;
+    const following = followingRef.current;
+    const dNow = dragRef.current;
+    const s = selRef.current;
+    const magShow = !!mag && (following || !!dNow);
+    const box2 = magBoxRef.current;
+    if (!box2 || !magShow || !mag) return;
+    const mb = magnifierBox(scale);
+    const cv = magCvRef.current;
+    if (!cv) return;
+    // 尺寸随 scale 变（窗口换屏）；网格层重渲染（几何静态，尺寸/scale
+    // 变化才画一次）：24 条淡 accent 网格 + 中心像素高亮 + 发丝十字 +
+    // 内白外黑描边
+    const grid = magGridRef.current;
+    if (cv.width !== mb.box) {
+      cv.width = mb.box;
+      cv.height = mb.box;
+      if (grid) {
+        grid.width = mb.box;
+        grid.height = mb.box;
+        const g = grid.getContext("2d")!;
+        const zb = mb.box / MAGNIFIER_SRC;
+        const acc = accentRef.current;
+        g.strokeStyle = acc;
+        g.globalAlpha = 0.25;
+        g.lineWidth = 1;
+        g.beginPath();
+        for (let i = 1; i < MAGNIFIER_SRC; i++) {
+          const q = Math.round(i * zb) + 0.5;
+          g.moveTo(q, 0);
+          g.lineTo(q, mb.box);
+          g.moveTo(0, q);
+          g.lineTo(mb.box, q);
+        }
+        g.stroke();
+        g.globalAlpha = 1;
+        const half0 = (MAGNIFIER_SRC - 1) / 2;
+        const cx0 = half0 * zb;
+        g.fillStyle = acc;
+        g.globalAlpha = 0.35;
+        g.fillRect(cx0, cx0, zb, zb);
+        g.globalAlpha = 1;
+        g.strokeRect(cx0 + 0.5, cx0 + 0.5, zb - 1, zb - 1);
+        g.strokeStyle = "#fff";
+        g.strokeRect(0.5, 0.5, mb.box - 1, mb.box - 1);
+        g.strokeStyle = "#000";
+        g.strokeRect(-0.5, -0.5, mb.box + 1, mb.box + 1);
+      }
+    }
+    const cctx = cv.getContext("2d")!;
+    cctx.imageSmoothingEnabled = false;
+    const half = (MAGNIFIER_SRC - 1) / 2;
+    cctx.fillStyle = "#000";
+    cctx.fillRect(0, 0, mb.box, mb.box);
+    // 取样源：确认选区后 comp 已建（含已落标注）；懒建前的跟随态回退定格
+    // 图（两者逐像素等价，见 ensureComp 注）
+    const src = compRef.current ?? imgRef.current;
+    if (src) {
+      cctx.drawImage(
+        src,
+        mag.x - half,
+        mag.y - half,
+        MAGNIFIER_SRC,
+        MAGNIFIER_SRC,
+        0,
+        0,
+        mb.box,
+        mb.box,
+      );
+    }
+    cctx.imageSmoothingEnabled = true;
+    // 取色（willReadFrequently CPU 画布，1×1 回读便宜）
+    let rgba: [number, number, number, number] = [0, 0, 0, 255];
+    const sctx = src?.getContext("2d");
+    if (sctx) {
+      const d = sctx.getImageData(mag.x, mag.y, 1, 1).data;
+      rgba = [d[0], d[1], d[2], d[3]];
+    }
+    magColorRef.current = rgba;
+    // 面板文本/色块：值变才写
+    const panel = magPanelRef.current;
+    if (panel) {
+      const posText =
+        formatMagCoords(
+          mag.x,
+          mag.y,
+          coordRelRef.current ? "relative" : "global",
+          s ? { x: s.x, y: s.y } : undefined,
+        ) +
+        (dNow
+          ? `  ${Math.round(Math.abs(dNow.x2 - dNow.x1))} × ${Math.round(Math.abs(dNow.y2 - dNow.y1))}`
+          : "");
+      if (magPosRef.current?.textContent !== posText) {
+        if (magPosRef.current) magPosRef.current.textContent = posText;
+      }
+      const hexText = formatMagColor(rgba, colorFmtRef.current);
+      if (magHexRef.current?.textContent !== hexText) {
+        if (magHexRef.current) magHexRef.current.textContent = hexText;
+      }
+      if (magSwatchRef.current) {
+        const bg = `rgb(${rgba[0]},${rgba[1]},${rgba[2]})`;
+        if (magSwatchRef.current.style.background !== bg) {
+          magSwatchRef.current.style.background = bg;
+        }
+      }
+    }
+  }, [boot.mw, boot.mh, scale]);
+
+  /** DOM 跟随层统一更新：轻量侧（同步）+ 放大镜画布（重侧）。redrawLive
+   *  尾部与离散事件调用——rAF 合帧路径经此天然每帧至多一次重画 */
+  const updateFollowDom = useCallback(() => {
+    updateFollowDomLight();
+    updateMagnifierCanvas();
+  }, [updateFollowDomLight, updateMagnifierCanvas]);
+
   // 孔单独携带（2026-11-06 环带化）：rects = 其余绘制物 bbox；孔走 holeRingRects
   const liveDirtyRef = useRef<{
     rects: { x: number; y: number; w: number; h: number }[];
@@ -908,7 +964,10 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
   const redrawLive = useCallback((dirty = false) => {
     const live = liveRef.current;
     if (!live) return;
-    const ctx = live.getContext("2d")!;
+    // desynchronized（2026-12-24 拖动提速实验）：低延迟呈现提示，拖拽/跟
+    // 随态高频重绘减少合成排队；平台不支持时提示被忽略无副作用。本调用是
+    // live 画布首次 getContext（属性定型点）
+    const ctx = live.getContext("2d", { desynchronized: true })!;
     const accent = accentRef.current;
     // ── 本帧绘制物包围盒（先算几何再落笔；全量帧也记录，供下一脏区帧取 prev）──
     const gs = selRef.current;
@@ -925,7 +984,11 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
     // 拖拽边框 + 尺寸标签（信息条被放大镜吸收时无独立标签）
     const gdragR = gdNow ? normalizeSel(gdNow.x1, gdNow.y1, gdNow.x2, gdNow.y2, boot.mw, boot.mh, 1) : null;
     if (gdNow && gdragR) {
-      push(gdragR.x, gdragR.y, gdragR.w, gdragR.h);
+      // 描边环带替代整拖拽矩形（2026-12-24 拖动提速）：拖拽态孔内无绘制物
+      //（阴影/手柄/悬停框均已条件排除），clip 只需盖住边框线 + AA 余量——
+      // 大选区拖动每帧重画从 O(面积) 降到 O(周长 + 位移条带 + 标签)
+      const dbw = Math.max(1, Math.round(scale)) + 2;
+      push(gdragR.x - dbw, gdragR.y - dbw, gdragR.w + dbw * 2, gdragR.h + dbw * 2, 0);
       if (!gmagVis) {
         const fsL = 12 * scale;
         ctx.font = `${fsL}px "Segoe UI", sans-serif`;
@@ -1080,7 +1143,7 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
       ctx.beginPath();
       ctx.rect(s.x, s.y, s.w, s.h);
       ctx.clip();
-      drawShape(ctx, dr, s.x, s.y, scale, compRef.current ?? undefined);
+      drawShape(ctx, dr, s.x, s.y, scale, compRef.current ?? imgRef.current ?? undefined);
       ctx.restore();
     }
     // 悬停标记选中框（滚轮编辑目标指示，2026-10-30）：accent 虚线包围盒
@@ -1115,6 +1178,9 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
   useEffect(() => {
     let dead = false;
     void (async () => {
+      // 分段打点（2026-12-24）：tEvt=会话事件到达，随 shotReady 上报与
+      // Rust 采集段拼一行感知延迟账
+      const tEvt = performance.now();
       // 定格帧二进制直传（RGBA 原始字节）→ 离屏画布 putImageData 一次成底，
       // 无 BMP 落盘/asset 协议读回/浏览器解码三跳（各 ~100ms 级）
       const buf = await api.shotFrame();
@@ -1125,11 +1191,15 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
         void api.shotReady().catch(() => undefined);
         return;
       }
+      const tFrame = performance.now();
       const frame = document.createElement("canvas");
       frame.width = boot.mw;
       frame.height = boot.mh;
+      // willReadFrequently：放大镜跟随态的取样源（comp 懒建前的回退，见
+      // updateMagnifierCanvas）——软件后备免 GPU→CPU 回读停顿（Chromium
+      // 对未标记画布可能触发同步回传，2026-10-30 响应速度优化）
       frame
-        .getContext("2d")!
+        .getContext("2d", { willReadFrequently: true })!
         .putImageData(new ImageData(new Uint8ClampedArray(buf), boot.mw, boot.mh), 0, 0);
       imgRef.current = frame;
       for (const c of [baseRef.current, liveRef.current]) {
@@ -1138,14 +1208,8 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
           c.height = boot.mh;
         }
       }
-      const comp = document.createElement("canvas");
-      comp.width = boot.mw;
-      comp.height = boot.mh;
-      // willReadFrequently：放大镜逐 pointermove 1×1 取色 + 马赛克/模糊采样
-      // 都读本画布——软件后备免 GPU→CPU 回读停顿（Chromium 对未标记画布的
-      // getImageData 可能触发同步回传，2026-10-30 响应速度优化）
-      comp.getContext("2d", { willReadFrequently: true });
-      compRef.current = comp;
+      // comp 懒建（ensureComp，确认选区时创建）：激活首绘 shapes 必空，
+      // comp 与定格图逐像素等价——关键路径不再创建/构建全屏画布
       accentRef.current =
         getComputedStyle(document.documentElement).getPropertyValue("--np-accent").trim() ||
         "#3574f0";
@@ -1158,16 +1222,23 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
       redrawBase();
       redrawLive();
       setReady(true);
+      const marks = {
+        frameMs: Math.max(0, Math.round(tFrame - tEvt)),
+        flatMs: Math.max(0, Math.round(performance.now() - tFrame)),
+      };
       // 首帧上屏后再让 Rust 去罩上屏；双 rAF 确保画布已被合成器呈现
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          void api.shotReady().catch(() => undefined);
-          // 常驻窗停靠屏幕外期间 WebView2 合成器持续在场（不 SW_HIDE），此
-          // 处强制重绘一拍只是兜底（驱动异常等极端时序下保证定格图上屏）
-          requestAnimationFrame(() => {
-            redrawBase();
-            redrawLive();
-          });
+          void api.shotReady(marks).catch(() => undefined);
+          // 兜底重绘仅页面真未呈现时执行（驱动异常/挂起恢复等合成器缺位
+          // 态，原兜底针对的场景）：健康路径双 rAF 已保证画布上屏，跳过
+          // 省 2-3 遍全屏像素（2026-12-24 激活提速）
+          if (document.visibilityState !== "visible") {
+            requestAnimationFrame(() => {
+              redrawBase();
+              redrawLive();
+            });
+          }
         }),
       );
     })();
@@ -1177,12 +1248,18 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ready 首跃跳过（2026-12-24 激活提速）：激活 effect 已同步压平 base/live
+  // 才 setReady（2026-11-21 闪屏口径不变），effect 再跑 = 每次激活白做 2-3
+  // 遍全屏像素；此后 shapes/sel 变化仍全量重绘
+  const readyFlatRef = useRef(false);
   useEffect(() => {
-    if (ready) redrawBase();
+    if (!ready) return;
+    if (!readyFlatRef.current) {
+      readyFlatRef.current = true;
+      return;
+    }
+    redrawBase();
   }, [ready, shapes, sel, redrawBase]);
-  useEffect(() => {
-    if (ready) redrawLive();
-  }, [ready, redrawLive]);
 
 
   /** pointermove 高频路径的 rAF 合帧（2026-10-30 响应速度优化）：125Hz 指针
@@ -1218,15 +1295,17 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
   /** 选区合成结果裁剪成独立画布（copy 的像素源，尺寸 = 选区物理像素） */
   const cropCanvas = useCallback(
     (s: Sel): HTMLCanvasElement | null => {
-      const comp = compRef.current;
-      if (!comp) return null;
+      // 源按标注态选择：有标注 = comp 压平层（懒建兜底），无标注 = 定格图
+      // （undo 到空后 comp 已弃置，两者逐像素等价）
+      const src = shapesRef.current.length > 0 ? ensureComp() : imgRef.current;
+      if (!src) return null;
       const c = document.createElement("canvas");
       c.width = Math.max(1, Math.round(s.w));
       c.height = Math.max(1, Math.round(s.h));
-      c.getContext("2d")!.drawImage(comp, s.x, s.y, s.w, s.h, 0, 0, c.width, c.height);
+      c.getContext("2d")!.drawImage(src, s.x, s.y, s.w, s.h, 0, 0, c.width, c.height);
       return c;
     },
-    [],
+    [ensureComp],
   );
 
   const exportCanvas = useCallback(
@@ -1692,6 +1771,10 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
         hoverRef.current = null;
         moveMarkRef.current = null;
         wheelEditRef.current = null;
+        // comp 引用一并弃置（懒建批次）：重拍拖拽期间放大镜回退定格图取样
+        // （shapes 已清，两者逐像素等价），残留的上一场压平层不可再被采到；
+        // 确认选区时 redrawComposite 全量重建
+        compRef.current = null;
         redrawBase();
         redrawLive();
         return;
@@ -1863,7 +1946,9 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
       if (dragRef.current) {
         dragRef.current.x2 = px;
         dragRef.current.y2 = py;
-        updateFollowDom(); // 放大镜/胶囊同步跟手（canvas 脏区走 rAF 合帧）
+        // 轻量侧同步跟手（十字线/盒/胶囊 transform）；放大镜画布重绘并入
+        // scheduleLive 的 rAF（updateMagnifierCanvas，2026-12-24 拖动提速）
+        updateFollowDomLight();
         scheduleLive();
         return;
       }
@@ -1972,7 +2057,7 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, tool, boot.mw, boot.mh, boot.windows, redrawBase, scheduleLive, pushUndo],
+    [busy, tool, boot.mw, boot.mh, boot.windows, redrawBase, scheduleLive, pushUndo, updateFollowDomLight],
   );
 
   const onPointerUp = useCallback(() => {
@@ -1982,11 +2067,16 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
       magRef.current = null; // 选区已确认，放大镜退场（PixPin 语义）
       const r = normalizeSel(d.x1, d.y1, d.x2, d.y2, boot.mw, boot.mh);
       if (r) {
+        // 确认选区即建/重建 comp（懒建收口）：此后标注预览（马赛克/模糊
+        // 采样）、区域重绘、导出裁剪、OCR 全依赖 comp；就地重拍后 comp
+        // 可能残留上一场压平层，必须全量重建而非仅补建
+        redrawComposite();
         setSel(r);
         selRef.current = r;
       } else {
         // 单击：命中窗口 = 选中窗口矩形，否则取消选区
         const hw = hitWindow(boot.windows, d.x2, d.y2);
+        if (hw) redrawComposite();
         setSel(hw);
         selRef.current = hw;
       }
@@ -2059,7 +2149,7 @@ export function ShotOverlay({ boot }: { boot: ShotBoot }) {
         redrawLive();
       }
     }
-  }, [boot.mw, boot.mh, boot.windows, redrawLive, beginTextEdit]);
+  }, [boot.mw, boot.mh, boot.windows, redrawLive, beginTextEdit, redrawComposite]);
 
   // ── 键盘 ────────────────────────────────────────────────────────────────
   useEffect(() => {
