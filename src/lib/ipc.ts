@@ -1978,8 +1978,14 @@ export const api = {
   shotBegin: () => cmd<void>("shot_begin"),
   /** 关闭截图覆盖窗（完成 / 取消收尾） */
   shotClose: () => cmd<void>("shot_close"),
-  /** 截图窗族内容首帧就绪：Rust 此时才 show（提前 show 会闪黑屏） */
-  shotReady: () => cmd<void>("shot_ready"),
+  /** 截图窗族内容首帧就绪：Rust 此时才 show（提前 show 会闪黑屏）。
+   *  marks（2026-12-24 分段打点）：ShotOverlay 前端压平分段耗时，与 Rust
+   *  采集段拼成感知延迟一行账 */
+  shotReady: (marks?: { frameMs: number; flatMs: number }) =>
+    cmd<void>(
+      "shot_ready",
+      marks ? { marks: { frameMs: marks.frameMs, flatMs: marks.flatMs } } : undefined,
+    ),
   /** 常驻截图覆盖窗页面就绪（事件监听已注册）：Rust 放行会话事件下发 */
   shotPageReady: () => cmd<void>("shot_page_ready"),
   /** 会话定格帧二进制直传（RGBA 原始字节，显示器整幅）：前端 putImageData

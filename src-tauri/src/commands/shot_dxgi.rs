@@ -13,6 +13,11 @@
 // AcquireNextFrame；prewarm 在启动预热期做一次哑捕获，把设备/驱动/首帧
 // 合成全部热好。ACCESS_LOST（独占全屏/安全桌面/显示模式切换）等失效即弃
 // 缓存重建一次，再失败回落 xcap。
+//
+// 静屏快路径（2026-12-24 激活提速）：AcquireNextFrame 超时 = 自上次采集起
+// 桌面零合成事件，staging 内容必为当前画面——首轮超时直接 Map 既有 staging
+// 复用，免后续轮询 + 晃光标强制合成（静屏激活省 ~60-90ms，光标不再 1px
+// 抖动）。垃圾帧（LastPresentTime==0）之后桌面状态未知，不可复用。
 
 use image::RgbaImage;
 
@@ -54,6 +59,20 @@ pub(crate) fn prewarm() {
 #[cfg(not(windows))]
 pub(crate) fn prewarm() {}
 
+/// 静屏复用决策（纯函数供 test）：仅「首轮超时且 staging 已热」复用——
+/// 首轮超时 = 自上次采集起桌面零合成事件，staging 内容必为当前画面；
+/// 垃圾帧（LastPresentTime==0）之后桌面状态未知，不可复用
+#[cfg(windows)]
+fn reuse_staging_on_timeout(round: u32, staging_valid: bool) -> bool {
+    round == 0 && staging_valid
+}
+
+/// 首轮等待上限：有 staging 兜底时静屏场景无需等满，超时直接复用既有帧
+#[cfg(windows)]
+const FIRST_WAIT_MS: u32 = 40;
+#[cfg(windows)]
+const RETRY_WAIT_MS: u32 = 60;
+
 /// 把 Map 出来的带行距 BGRA 缓冲翻成 RGBA 写入 dst（单遍扫描，4K 约 10-15ms）
 fn copy_bgra_rows(dst: &mut RgbaImage, src: &[u8], row_pitch: usize) -> bool {
     let (w, h) = dst.dimensions();
@@ -80,7 +99,7 @@ fn copy_bgra_rows(dst: &mut RgbaImage, src: &[u8], row_pitch: usize) -> bool {
 
 #[cfg(windows)]
 mod imp {
-    use super::copy_bgra_rows;
+    use super::{FIRST_WAIT_MS, RETRY_WAIT_MS, copy_bgra_rows, reuse_staging_on_timeout};
     use image::RgbaImage;
     use std::sync::Mutex;
 
@@ -96,10 +115,10 @@ mod imp {
         context: windows::Win32::Graphics::Direct3D11::ID3D11DeviceContext,
         dup: windows::Win32::Graphics::Dxgi::IDXGIOutputDuplication,
         staging: windows::Win32::Graphics::Direct3D11::ID3D11Texture2D,
-        #[allow(dead_code)]
         width: u32,
-        #[allow(dead_code)]
         height: u32,
+        /// staging 已含有效桌面帧（成功采过一帧即置位）：静屏首轮超时可复用
+        staging_valid: bool,
     }
 
     static DUP_SESSION: Mutex<Option<DupSession>> = Mutex::new(None);
@@ -107,7 +126,7 @@ mod imp {
     pub(super) fn capture_impl(mon: &MonRect) -> Option<RgbaImage> {
         let mut guard = DUP_SESSION.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(img) = guard
-            .as_ref()
+            .as_mut()
             .filter(|s| s.key == (mon.x, mon.y))
             .and_then(|s| s.capture_frame())
         {
@@ -115,7 +134,7 @@ mod imp {
         }
         // 失效（ACCESS_LOST / 模式切换）或换了显示器：弃缓存重建
         *guard = None;
-        let s = DupSession::new(mon)?;
+        let mut s = DupSession::new(mon)?;
         let img = s.capture_frame()?;
         *guard = Some(s);
         Some(img)
@@ -232,17 +251,18 @@ mod imp {
                 staging,
                 width: td.Width,
                 height: td.Height,
+                staging_valid: false,
             })
         }
 
         /// 取一帧：DWM 对静止桌面可能长时间不合成新帧，AcquireNextFrame 常
         /// 返回 LastPresentTime==0 的未合成黑 buffer（实战高频坑）。循环等
-        /// 非零 present 时间；仍拿不到就轻微晃动光标 1px 强制触发一次合成
-        /// （原位还原，不影响会话光标语义），再失败返回 None 由调用方弃缓存
-        fn capture_frame(&self) -> Option<RgbaImage> {
-            use windows::Win32::Graphics::Direct3D11::{
-                D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_TEXTURE2D_DESC, ID3D11Texture2D,
-            };
+        /// 非零 present 时间；staging 已热时首轮超时直接复用（静屏快路径，
+        /// 见 reuse_staging_on_timeout）；staging 未热仍拿不到就轻微晃动光标
+        /// 1px 强制触发一次合成（原位还原，不影响会话光标语义），再失败返回
+        /// None 由调用方弃缓存
+        fn capture_frame(&mut self) -> Option<RgbaImage> {
+            use windows::Win32::Graphics::Direct3D11::{D3D11_TEXTURE2D_DESC, ID3D11Texture2D};
             use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
             use windows::Win32::Graphics::Dxgi::{
                 DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO, IDXGIResource,
@@ -254,7 +274,13 @@ mod imp {
             let mut resource: Option<IDXGIResource> = None;
             let mut acquired = false;
             for round in 0..4 {
-                match unsafe { self.dup.AcquireNextFrame(60, &mut info, &mut resource) } {
+                // 首轮短等：有 staging 兜底时静屏场景无需等满，超时即复用
+                let timeout = if round == 0 {
+                    FIRST_WAIT_MS
+                } else {
+                    RETRY_WAIT_MS
+                };
+                match unsafe { self.dup.AcquireNextFrame(timeout, &mut info, &mut resource) } {
                     Ok(()) => {
                         if info.LastPresentTime != 0 {
                             acquired = true;
@@ -265,7 +291,12 @@ mod imp {
                         }
                         resource = None;
                     }
-                    Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {}
+                    Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {
+                        // 静屏快路径：超时 = 无任何新合成帧 = staging 即当前桌面
+                        if reuse_staging_on_timeout(round, self.staging_valid) {
+                            return self.map_staging();
+                        }
+                    }
                     Err(_) => return None,
                 }
                 if round == 1 {
@@ -287,20 +318,30 @@ mod imp {
                 return None;
             }
 
-            // 拷进会话缓存的 staging 后立刻 ReleaseFrame，再 Map 读行
+            // 拷进会话缓存的 staging 后立刻 ReleaseFrame，再 Map 读行；拷入
+            // 成功即 staging 已热（此后静屏首轮超时可复用）
             unsafe { self.context.CopyResource(&self.staging, &tex) };
             let _ = unsafe { self.dup.ReleaseFrame() };
+            self.staging_valid = true;
+            self.map_staging()
+        }
+
+        /// Map 既有 staging 读出 RGBA（静屏复用路径零 GPU 拷贝：staging 即
+        /// 当前桌面）
+        fn map_staging(&self) -> Option<RgbaImage> {
+            use windows::Win32::Graphics::Direct3D11::{D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE};
+
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             unsafe {
                 self.context
                     .Map(&self.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
             }
             .ok()?;
-            let mut out = RgbaImage::new(td.Width, td.Height);
+            let mut out = RgbaImage::new(self.width, self.height);
             let ok = unsafe {
                 let bytes = std::slice::from_raw_parts(
                     mapped.pData.cast::<u8>(),
-                    mapped.RowPitch as usize * td.Height as usize,
+                    mapped.RowPitch as usize * self.height as usize,
                 );
                 copy_bgra_rows(&mut out, bytes, mapped.RowPitch as usize)
             };
@@ -340,5 +381,19 @@ mod tests {
         let mut img = RgbaImage::new(2, 2);
         assert!(!copy_bgra_rows(&mut img, &[0u8; 8], 12));
         assert!(!copy_bgra_rows(&mut img, &[0u8; 24], 0));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn staging_reuse_only_on_first_timeout_with_valid_staging() {
+        use super::reuse_staging_on_timeout;
+        // 首轮超时 + staging 已热 = 桌面零合成事件，复用
+        assert!(reuse_staging_on_timeout(0, true));
+        // staging 未热（会话刚建/重建）：走晃光标兜底
+        assert!(!reuse_staging_on_timeout(0, false));
+        // 非首轮超时（垃圾帧之后）：桌面状态未知，不可复用
+        assert!(!reuse_staging_on_timeout(1, true));
+        assert!(!reuse_staging_on_timeout(2, true));
+        assert!(!reuse_staging_on_timeout(3, true));
     }
 }

@@ -27,8 +27,8 @@
 
 use base64::Engine as _;
 use serde::Serialize;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder,
@@ -96,6 +96,8 @@ pub struct ShotCapture {
     pub cy: i32,
     /// 可截窗口矩形（智能窗口识别，本显示器相对物理坐标）
     pub windows: Vec<ShotWindow>,
+    /// 屏幕捕获段耗时 ms（2026-12-24 分段打点：感知延迟一行账用）
+    pub cap_ms: u64,
 }
 
 // ── Win32 窗口枚举（可截目标判定）───────────────────────────────────────────
@@ -298,13 +300,25 @@ static SAVE_DIALOG_OPEN: AtomicBool = AtomicBool::new(false);
 static SHOT_PAGE_READY: AtomicBool = AtomicBool::new(false);
 /// 本次会话起始时刻（millis）：shot_ready 时算感知延迟（log::info 实测口径）
 static SESSION_T0: AtomicU64 = AtomicU64::new(0);
+/// 最近一次会话的屏幕捕获段耗时 ms（2026-12-24 分段打点：感知延迟一行账）
+static LAST_CAP_MS: AtomicU64 = AtomicU64::new(0);
+/// 前端压平分段打点（随 shot_ready 上报；相对会话事件到达的毫秒数）
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShotFrontMarks {
+    /// 会话事件到达 → 定格帧二进制到手（IPC 传输段）
+    pub frame_ms: u64,
+    /// 帧到手 → 双画布压平完成（putImageData + 首绘段）
+    pub flat_ms: u64,
+}
 /// 5s 看门狗连续未就绪次数：≥2 = 常驻窗页面僵死（WebView2 建窗 0x8007139F
 /// 前科机器实证），销毁常驻窗待下按热键冷重建自愈
 static READY_FAIL_STREAK: AtomicU32 = AtomicU32::new(0);
 /// 当前会话定格帧（RGBA 原始字节，显示器整幅）：shot_frame 经 IPC 二进制
 /// 直传前端（putImageData 直绘，无落盘/读回/解码三跳）；收场释放；滚动
-/// 截图从内存裁首帧（不再读临时文件）
-static SESSION_FRAME: Mutex<Option<SessionFrame>> = Mutex::new(None);
+/// 截图从内存裁首帧（不再读临时文件）。Arc 包裹（2026-12-24）：shot_frame
+/// clone Arc（纳秒）出锁后再拷贝 IPC，全局锁不再被 ~10ms memcpy 占住
+static SESSION_FRAME: Mutex<Option<Arc<SessionFrame>>> = Mutex::new(None);
 /// 会话定格帧（显示器整幅 RGBA）
 pub(crate) struct SessionFrame {
     pub mw: u32,
@@ -491,8 +505,18 @@ pub(crate) fn begin_session(app: &AppHandle) {
                         // 「长距离移动」，低配 DWM 的呈现间隙无从触发
                         set_cloak(&w, true);
                         let _ = w.set_ignore_cursor_events(true);
-                        let _ = w.set_size(PhysicalSize::new(cap.mw, cap.mh));
-                        let _ = w.set_position(PhysicalPosition::new(cap.mx, cap.my));
+                        // 尺寸/位置未变则跳过 set_size/set_position（同屏重拍
+                        // 高频路径）：整窗 resize 触发 WebView2 全页重组，弱
+                        // 核显上可感（2026-12-24 激活提速）；停靠位 → 位置
+                        // 每次必变，只省尺寸
+                        if w.outer_size().ok().map(|s| (s.width, s.height))
+                            != Some((cap.mw, cap.mh))
+                        {
+                            let _ = w.set_size(PhysicalSize::new(cap.mw, cap.mh));
+                        }
+                        if w.outer_position().ok().map(|p| (p.x, p.y)) != Some((cap.mx, cap.my)) {
+                            let _ = w.set_position(PhysicalPosition::new(cap.mx, cap.my));
+                        }
                         SESSION_ACTIVE.store(true, Ordering::SeqCst);
                         if let Err(e) = app2.emit_to("shot", "shot-session", &cap) {
                             log::error!("截图会话下发失败：{e}");
@@ -568,17 +592,19 @@ fn capture_session(app: &AppHandle, reentry: bool) -> Result<ShotCapture, String
     let img = crate::commands::shot_dxgi::capture(&mon)
         .or_else(|| xcap_capture(&mon))
         .ok_or("屏幕捕获失败（DXGI 与 GDI 均不可用）")?;
-    log::debug!("截图计时：捕获 {}ms", t0.elapsed().as_millis());
+    let cap_ms = u64::from(t0.elapsed().as_millis() as u32);
+    LAST_CAP_MS.store(cap_ms, Ordering::Relaxed);
+    log::debug!("截图计时：捕获 {cap_ms}ms");
 
     // 定格帧留在内存：shot_frame 经 IPC 二进制直传前端 putImageData 直绘，
     // 滚动截图从内存裁剪——不再有 BMP 落盘/asset 读回/解码三跳（各 ~100ms 级）
     let seq = millis();
     let (fw, fh) = (img.width(), img.height());
-    *SESSION_FRAME.lock().unwrap_or_else(|p| p.into_inner()) = Some(SessionFrame {
+    *SESSION_FRAME.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(SessionFrame {
         mw: fw,
         mh: fh,
         rgba: img.into_raw(),
-    });
+    }));
 
     // 等常驻页就绪（事件监听注册完成）再下发，会话事件不丢；超 3s 照发
     // （看门狗兜底）——只发生在启动后头几秒预热未完成的极端时序
@@ -608,6 +634,7 @@ fn capture_session(app: &AppHandle, reentry: bool) -> Result<ShotCapture, String
         cx: (cx - mon.x).clamp(0, mon.w as i32 - 1),
         cy: (cy - mon.y).clamp(0, mon.h as i32 - 1),
         windows,
+        cap_ms,
     })
 }
 
@@ -844,8 +871,15 @@ pub(crate) fn set_session_window_pos(label: &str, pos: (i32, i32, i32)) {
 /// 「画好后再长距离移动」在低配 DWM 上有呈现间隙）——这里只恢复指针接收
 /// （开场为防拦截用户操作已开穿透）；伴生窗 = 停靠位原子移动上屏；
 /// show 仅作异常兜底（窗口若处于真隐藏态）
+///
+/// `marks`（2026-12-24 分段打点）：前端 ShotOverlay 的四节点耗时
+/// （事件到达→帧到手→压平完成，相对事件到达的 ms），与 Rust 侧采集段
+/// 拼成感知延迟一行账，低配机器定向优化给数据
 #[tauri::command]
-pub fn shot_ready(window: tauri::WebviewWindow) -> Result<(), String> {
+pub fn shot_ready(
+    window: tauri::WebviewWindow,
+    marks: Option<ShotFrontMarks>,
+) -> Result<(), String> {
     let label = window.label();
     if label == "shot" || label == "shot-result" || label.starts_with("pin-") {
         if label == "shot" {
@@ -858,7 +892,17 @@ pub fn shot_ready(window: tauri::WebviewWindow) -> Result<(), String> {
             READY_FAIL_STREAK.store(0, Ordering::SeqCst);
             let t0 = SESSION_T0.load(Ordering::SeqCst);
             if t0 > 0 {
-                log::info!("截图感知延迟 {}ms", millis().saturating_sub(u128::from(t0)));
+                let total = millis().saturating_sub(u128::from(t0));
+                let cap = LAST_CAP_MS.load(Ordering::Relaxed);
+                if let Some(m) = marks.as_ref().filter(|_| cap > 0) {
+                    log::info!(
+                        "截图感知延迟 {total}ms（采集 {cap}ms · 事件→帧 {}ms · 帧压平 {}ms）",
+                        m.frame_ms,
+                        m.flat_ms
+                    );
+                } else {
+                    log::info!("截图感知延迟 {total}ms");
+                }
             }
             window.set_focus().map_err(|e| e.to_string())?;
         }
@@ -917,8 +961,14 @@ pub fn shot_page_ready(window: tauri::WebviewWindow) -> Result<(), String> {
 /// 空响应 = 无进行中的会话（前端展示加载失败兜底）
 #[tauri::command]
 pub fn shot_frame() -> tauri::ipc::Response {
-    let g = SESSION_FRAME.lock().unwrap_or_else(|p| p.into_inner());
-    match g.as_ref() {
+    // clone Arc（纳秒）先出锁，~33MB memcpy 在锁外做（InvokeResponseBody 需
+    // owned Vec，这一次拷贝不可免）——全局锁不再被 4K 拷贝占住，滚动首帧
+    // session_frame_crop 等并发读者不受阻塞（2026-12-24 激活提速）
+    let f = {
+        let g = SESSION_FRAME.lock().unwrap_or_else(|p| p.into_inner());
+        g.as_ref().map(Arc::clone)
+    };
+    match f {
         Some(f) => tauri::ipc::Response::new(f.rgba.clone()),
         None => tauri::ipc::Response::new(Vec::new()),
     }
