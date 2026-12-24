@@ -1993,10 +1993,15 @@ body:has(
 /* 岛展开期间随顶栏整体浮到方案条带之上（浮层层级契约 45 档，见
    .np-pane-zoom 注释块）：glasswin 下 .np-titlebar 的 backdrop-filter 使其
    成为 stacking context，岛自身的 z-index 被锁死在顶栏内部层级——文档序
-   更靠后的方案条带（z auto）会盖住卡的下缘（实机「只见一条窄带」）。
+   更靠后的方案条带（z auto 流）会盖住卡的下缘（实机「只见一条窄带」）。
    顶栏 z 45 = 条带（auto 流）之上、对话框（100）之下；is-open 保持到收起
-   落位（收起途中仍是大盒，见 IslandPill 落位定时器） */
-.np-titlebar:has(.np-island.is-open) {
+   落位（收起途中仍是大盒，见 IslandPill 落位定时器）。
+   2026-12-24 私测17 复测补：悬停展笺同族同修（.np-titlebar:has(.np-island-sheet)）
+   ——glasswin 下折叠态悬停展笺整个被内容区盖住（elementFromPoint 命中
+   .np-nav；此前仅岛展开态 45 档生效时展笺才偶然可见，与展开卡叠加成重叠
+   假象），同给顶栏 45 档让展笺随顶栏浮起 */
+.np-titlebar:has(.np-island.is-open),
+.np-titlebar:has(.np-island-sheet) {
   position: relative;
   z-index: 45;
 }
