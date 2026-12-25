@@ -849,7 +849,6 @@ html.glasswin .np-pv-sheet-detail,
 html.glasswin .np-search-pop,
 html.glasswin .np-rfloat,
 html.glasswin .np-rs-clspanel,
-html.glasswin .np-island-sheet,
 html.glasswin .np-typeahead,
 html.glasswin .np-pv-pdf-jump,
 html.glasswin .np-bench-fps,
@@ -2005,13 +2004,9 @@ body:has(
    成为 stacking context，岛自身的 z-index 被锁死在顶栏内部层级——文档序
    更靠后的方案条带（z auto 流）会盖住卡的下缘（实机「只见一条窄带」）。
    顶栏 z 45 = 条带（auto 流）之上、对话框（100）之下；is-open 保持到收起
-   落位（收起途中仍是大盒，见 IslandPill 落位定时器）。
-   2026-12-24 私测17 复测补：悬停展笺同族同修——展笺本体已 portal 到 body
-   根层（穿透病修复，毛玻璃不再受顶栏 backdrop root 锁死），但顶栏仍需在
-   展笺在场时整体抬 45 档：否则收起中的岛本体（z 锁在顶栏内）会被内容区
-   盖住；sheet-open 类在岛上（:has 联动），展笺态与展开态同享 45 档 */
-.np-titlebar:has(.np-island.is-open),
-.np-titlebar:has(.np-island.sheet-open) {
+   落位（收起途中仍是大盒，见 IslandPill 落位定时器）。悬停展笺已退役
+   （2026-12-25 用户定案「两种提示只要一种」），展笺态 45 档联动随之撤除 */
+.np-titlebar:has(.np-island.is-open) {
   position: relative;
   z-index: 45;
 }
@@ -2268,67 +2263,10 @@ body:has(
 .np-island-act:hover {
   background: color-mix(in srgb, var(--np-accent) 14%, transparent);
 }
-/* 回执展笺（2026-11-17 方案 A 定案，design/toast-proposal-a-island.html）：
-   超长回执悬停岛胶囊向下展开全文（锚定岛下方，与任务面板同锚点语义）；
-   浮层规范（surface + radius-lg + shadow，§4.7），tone 色指示条随 ok/fail/info；
-   z 85 = 高于窗格临时放大 80（2026-12-13 修复：放大态内复制/移动等回执被
-   放大窗格压住不可见——同层 80 时 DOM 序顶栏在前仍输），低于命令面板 90 */
-.np-island-sheet {
-  /* portal 到 body 根层（2026-12-24 穿透病修复）：glasswin 下留顶栏子树内
-     则顶栏 backdrop-filter（backdrop root）把展笺毛玻璃锁死在顶栏画布——
-     盖到内容区的部分只剩半透明底稀释 = 锐利穿透（「窗格组合后点…」与
-     地址栏文字锐利可读）。根层后 backdrop-filter 取真实全量合成（与菜单
-     同构），z 85 终于落在契约本义上（窗格放大 80 < 展笺 85 < 功能库 90）。
-     fixed 定位坐标由 IslandPill 按定位上下文（tb-mid）中轨内联下发
-     （left = 中轨中心，top = 岛槽位），translateX(-50%) 原地居中 */
-  position: fixed;
-  transform: translateX(-50%);
-  width: min(560px, 58vw);
-  z-index: 85;
-  background: var(--np-surface);
-  border: 1px solid var(--np-hairline);
-  border-radius: var(--np-radius-lg);
-  box-shadow: var(--np-shadow);
-  padding: 10px 12px 0;
-  overflow: hidden;
-  cursor: default;
-}
-.np-island-sheet-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: var(--np-font-ui);
-  line-height: 1.65;
-  color: var(--np-fg);
-  word-break: break-all;
-}
-.np-island-sheet-body > svg,
-.np-island-sheet-body > span {
-  flex: 0 0 auto;
-}
-.np-island-sheet-body > span {
-  flex: 1 1 0;
-  min-width: 0;
-  /* 3 行上限（2026-12-24 用户需求「展开的灵动岛最大行高可以为 3 行」）：
-     超出内滚，展笺总高不随文本长度无界生长 */
-  max-height: calc(var(--np-font-ui) * 1.65 * 3);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-.np-island-sheet.is-fail .np-island-sheet-body > svg {
-  color: var(--np-danger);
-}
-.np-island-sheet.is-ok .np-island-sheet-body > svg {
-  color: var(--np-success);
-}
-.np-island-sheet-foot {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 9px;
-  padding: 8px 0;
-  border-top: 1px solid var(--np-hairline);
-}
+/* 展开卡按钮样式（类名为展笺时代遗产沿用：np-island-sheet-btn/x 现服役于
+   展开卡「复制详情/固定/收起」钮；悬停展笺本体已退役——2026-12-25 用户定案
+   「两种提示只要一种就行；含按钮总高 3 行以内」，回执详情收敛为点击展开卡
+   单面，其容器/正文/指示条规则随之移除，展笺 portal 与层级沿革见 git） */
 .np-island-sheet-btn {
   display: inline-flex;
   align-items: center;
@@ -2359,31 +2297,6 @@ body:has(
 .np-island-sheet-x:hover {
   background: var(--np-hover);
   color: var(--np-fg);
-}
-/* tone 指示条（静态细线；自动消失由 store 的悬停续期机制承担，条仅示意色别） */
-.np-island-sheet-line {
-  display: block;
-  height: 2px;
-  margin: 0 -12px;
-  background: var(--np-muted);
-  opacity: 0.55;
-}
-.np-island-sheet.is-fail .np-island-sheet-line {
-  background: var(--np-danger);
-}
-/* 单信息面（2026-12-24 用户需求「不需要这么多重复的提示信息，只要有一个
-   地方提示就行」）：胶囊与展笺同文双显撤掉——展笺在场时胶囊行隐藏，展笺
-   上移顶替胶囊位（同肤「原地生长」语义：岛原地长出全文面板），鼠标移开
-   展笺即回胶囊。与展开卡互斥口径并行（is-open 期间展笺本就不渲染）。
-   展笺已 portal 到 body（穿透病修复），选择器按岛上的 sheet-open 类联动 */
-.np-island.sheet-open .np-island-pill {
-  display: none;
-}
-.np-island-sheet.is-ok .np-island-sheet-line {
-  background: var(--np-success);
-}
-.np-island-sheet.is-alert .np-island-sheet-line {
-  background: var(--np-danger);
 }
 .np-winbtn {
   display: flex;
@@ -8452,12 +8365,11 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 }
 /* ═══ 任务进度（灵动岛展开面板，2026-10-15 从旧左下角 JobCenter 并入）：
    面板 = 浮层规范（surface + shadow，§4.7）锚定岛下方，任务卡走 Blueprint 进度条 ═══ */
-/* 岛容器：hover 事件冒泡壳（2026-12-24 展笺改锚 tb-mid 岛胶囊下缘后，
-   wrap 不再承担定位锚——岛本体与展笺含块同为 tb-mid，见 .np-island /
-   .np-island-sheet 注释），自身零尺寸 */
+/* 岛容器：hover 事件冒泡壳（悬停展笺已退役 2026-12-25，wrap 只承载
+   悬停续期的 enter/leave 采样），自身零尺寸 */
 .np-island-wrap {
-  /* 岛本体恒绝对定位于 tb-mid（同肤方案①），wrap 仅承载展笺锚定与
-     hover 事件冒泡（island 是其 DOM 子节点，事件照常冒泡），自身零尺寸 */
+  /* 岛本体恒绝对定位于 tb-mid（同肤方案①），wrap 仅承载 hover 事件
+     冒泡（island 是其 DOM 子节点，事件照常冒泡），自身零尺寸 */
   position: static;
   display: inline-flex;
   min-width: 0;
@@ -8520,9 +8432,10 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   background: var(--np-accent);
 }
 /* 长回执大胶囊排版（2026-12-16 用户需求「报错文本较长时点击展开」）：
-   完整文本可换行（2026-12-24 用户需求「最大行高可以为 3 行」——6 行收到
-   3 行，超出内滚）+ 底部按钮行（确认/复制/收起）；
-   文本行 = 图标（tone 色）+ 全文，行高 1.5 正文字号 */
+   完整文本可换行 + 底部按钮行（复制/固定/收起）。2026-12-25 用户定案
+   「两种提示只要一种就行；灵动岛含按钮高度限制在 3 行以内」——悬停展笺
+   退役，详情收敛为点击展开卡单面：正文 2 行上限（超出内滚）+ 按钮行一行，
+   总高恰 3 行内；文本行 = 图标（tone 色）+ 全文，行高 1.5 正文字号 */
 .np-island .np-island-rec {
   display: flex;
   flex-direction: column;
@@ -8538,7 +8451,8 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   font-size: var(--np-font-ui);
   color: var(--np-fg);
   line-height: 1.5;
-  max-height: calc(var(--np-font-ui) * 1.5 * 3);
+  /* 正文 2 行上限（总高含按钮行恰 3 行内，2026-12-25 定案），超出内滚 */
+  max-height: calc(var(--np-font-ui) * 1.5 * 2);
   overflow: auto;
   scrollbar-gutter: stable;
 }
@@ -13350,7 +13264,7 @@ button.np-cal-ym:hover {
 /* 灵动岛：通道内容切换（按钮按通道 key 重挂即播，回执 id 级粒度——
    进度百分比重渲染不重播）。作用域限折叠胶囊（:not 排除 is-open/is-
    closing）：①展开重挂不播动画（宽度/折页 morph 即入场）；②帧值合成
-   基规则的 translateX(-50%) 居中（同 np-sheet-in 口径）——动画期间
+   基规则的 translateX(-50%) 居中——动画期间
    transform 被帧值整体接管，缺 -50% 位移 = 胶囊左缘钉在视口中心、动画
    结束瞬跳回中 = 每次重挂可见的闪跳；展开档位居中走 margin-auto（见
    .is-open 段），若动画在展开节点上播放，帧里的 -50% 位移会与 margin-auto
@@ -13367,20 +13281,6 @@ button.np-cal-ym:hover {
 }
 .np-island:not(.is-open):not(.is-closing) {
   animation: np-island-in var(--np-dur-med) var(--np-ease-out);
-}
-/* 灵动岛展笺：悬停向下展开（基规则自带 translateX(-50%) 居中，动画须合成） */
-@keyframes np-sheet-in {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
-}
-.np-island-sheet {
-  animation: np-sheet-in var(--np-dur-fast) var(--np-ease-out);
 }
 /* 任务面板开合（岛下方锚定，自上而落入）+ 任务卡条目入场 */
 @keyframes np-drop-panel-in {
@@ -13692,7 +13592,6 @@ html.nofx-anim .np-cheatsheet-card {
 /* ── 上述进场动效统一守卫：性能模式与系统减弱动效一律禁用（!important
    压过 PreviewBody 行内重播样式）── */
 html.nofx-anim .np-island,
-html.nofx-anim .np-island-sheet,
 html.nofx-anim .np-joblist,
 html.nofx-anim .np-job-row,
 html.nofx-anim .np-palette,
@@ -13711,7 +13610,6 @@ html.nofx-anim .np-island-body {
 }
 @media (prefers-reduced-motion: reduce) {
   .np-island,
-  .np-island-sheet,
   .np-joblist,
   .np-job-row,
   .np-palette,
