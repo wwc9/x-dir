@@ -1951,7 +1951,13 @@ body:has(
    同样重定向实底防穿透 */
 .np-island.is-open,
 .np-island.is-closing {
-  width: min(400px, 46vw);
+  /* 展开宽度比折叠态宽一档（2026-12-25 用户需求「展开态的宽度比折叠态
+     正常要宽一点」）：折叠 = min(46vw, 400px)，展开 = min(440px, 46vw+40px)
+     —— +40px 档保证任意窗口宽度下展开 ≥ 折叠（46vw 共项 + 40 恒正）。
+     max-width 必须同步放宽：基础规则的折叠钳制 min(46vw,400px) 是同一
+     元素的属性，会原样压在展开态上把它削回 400（实测翻车点） */
+  width: min(440px, calc(46vw + 40px));
+  max-width: min(440px, calc(46vw + 40px));
 }
 /* 展开岛总高上限（2026-12-24 用户需求「展开后的灵动岛宽高设一个最大限值，
    超出最大高度用滚动展示」）：宽已有 min(400px,46vw)；高此前只靠内层各自
@@ -8435,16 +8441,43 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   background: var(--np-accent);
 }
 /* 长回执大胶囊排版（2026-12-16 用户需求「报错文本较长时点击展开」）：
-   完整文本可换行 + 底部按钮行（复制/固定/收起）。2026-12-25 用户定案
-   「两种提示只要一种就行；灵动岛含按钮高度限制在 3 行以内」——悬停展笺
-   退役，详情收敛为点击展开卡单面：正文 2 行上限（超出内滚）+ 按钮行一行，
-   总高恰 3 行内；文本行 = 图标（tone 色）+ 全文，行高 1.5 正文字号 */
+   完整文本可换行。2026-12-25 用户定案两连：①「两种提示只要一种就行」=
+   悬停展笺退役，详情收敛为点击展开卡单面；②「展开态宽度比折叠态正常宽
+   一点；两个按钮不展示完整文字放右侧，给文字更多展示空间」→ 卡改横排：
+   左列 = tone 图标 + 正文（3 行上限内滚），右列 = 操作钮竖排纯图标
+   （复制/固定/收起，标签走 data-tip；动作钮无固定图标保留窄文字），
+   总高 ≤ 3 行（正文 3 行与钮列等高取大） */
 .np-island .np-island-rec {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   gap: var(--np-gutter);
   width: 100%;
-  padding: 8px 24px;
+  padding: 8px 8px 8px 24px;
+}
+.np-island .np-island-rec-acts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+/* 钮列内图标化：方钮 22px 居中（标签已让位 data-tip）；动作钮窄文字档 */
+.np-island .np-island-rec-acts .np-island-sheet-btn {
+  width: 22px;
+  min-width: 22px;
+  padding: 0;
+  justify-content: center;
+}
+.np-island .np-island-rec-acts .np-island-sheet-x {
+  width: 20px;
+  height: 20px;
+}
+.np-island .np-island-rec-acts .np-island-act {
+  height: 20px;
+  padding: 0 6px;
+  font-size: var(--np-font-sm);
+  white-space: nowrap;
 }
 .np-island .np-island-rec-text {
   display: flex;
@@ -8454,8 +8487,9 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   font-size: var(--np-font-ui);
   color: var(--np-fg);
   line-height: 1.5;
-  /* 正文 2 行上限（总高含按钮行恰 3 行内，2026-12-25 定案），超出内滚 */
-  max-height: calc(var(--np-font-ui) * 1.5 * 2);
+  /* 正文 3 行上限（2026-12-25 定案：按钮移右侧竖排后文字拿满行数与卡宽，
+     总高与钮列等高取大仍 ≤ 3 行），超出内滚 */
+  max-height: calc(var(--np-font-ui) * 1.5 * 3);
   overflow: auto;
   scrollbar-gutter: stable;
 }

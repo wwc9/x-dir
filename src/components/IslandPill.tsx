@@ -137,7 +137,9 @@ export function IslandPill({ path }: { path: string }) {
       const w0 = w0Ref.current || el.offsetWidth;
       el.style.width = `${w0}px`;
       void el.offsetWidth;
-      el.style.width = `${Math.min(400, Math.round(window.innerWidth * 0.46))}px`;
+      // 目标宽与 CSS 展开档同源（见 index.css .is-open：min(440px, 46vw+40px)，
+      // 比折叠 min(46vw,400px) 宽一档——2026-12-25 用户「展开比折叠正常宽一点」）
+      el.style.width = `${Math.min(440, Math.round(window.innerWidth * 0.46 + 40))}px`;
       settleRef.current = window.setTimeout(() => {
         if (islandRef.current) islandRef.current.style.width = "";
       }, 560);
@@ -421,10 +423,15 @@ export function IslandPill({ path }: { path: string }) {
                     />
                     <span>{cardData.receipt.text}</span>
                   </div>
-                  <div className="np-island-rec-foot">
+                  {/* 操作钮竖排靠右、纯图标（2026-12-25 用户需求「图标放右侧，
+                      不展示完整文字，给文字更多展示空间」）：文字占满左列，
+                      标签走 data-tip；动作钮（撤销/查看详情等）无固定图标，
+                      保留文字但按列内窄钮排布 */}
+                  <div className="np-island-rec-acts">
                     {cardData.receipt.action && (
                       <button
                         className="np-island-act"
+                        data-tip={cardData.receipt.action.label}
                         onClick={(e) => {
                           e.stopPropagation();
                           cardData.receipt.action?.run();
@@ -436,6 +443,8 @@ export function IslandPill({ path }: { path: string }) {
                     )}
                     <button
                       className="np-island-sheet-btn"
+                      data-tip={t("复制详情")}
+                      aria-label={t("复制详情")}
                       onClick={(e) => {
                         e.stopPropagation();
                         navigator.clipboard
@@ -445,13 +454,11 @@ export function IslandPill({ path }: { path: string }) {
                       }}
                     >
                       <AppIcon icon={Copy} size={DENSITY.iconXs} />
-                      {t("复制详情")}
                     </button>
-                    {/* 固定/取消固定（2026-12-24 用户实测「灵动岛展示内容有
-                        问题」补齐）：此前只有悬停展笺有固定钮，展开卡缺失 =
-                        长报错想钉住必须先收起再悬停，口径与展笺对齐 */}
                     <button
                       className="np-island-sheet-btn"
+                      data-tip={cardData.receipt.pinned ? t("取消固定") : t("固定不自动消失")}
+                      aria-label={cardData.receipt.pinned ? t("取消固定") : t("固定不自动消失")}
                       onClick={(e) => {
                         e.stopPropagation();
                         useIsland
@@ -463,9 +470,7 @@ export function IslandPill({ path }: { path: string }) {
                         icon={cardData.receipt.pinned ? PinOff : Pin}
                         size={DENSITY.iconXs}
                       />
-                      {cardData.receipt.pinned ? t("取消固定") : t("固定不自动消失")}
                     </button>
-                    <span style={{ flex: 1 }} />
                     <button
                       className="np-island-sheet-x"
                       data-tip={t("收起")}
