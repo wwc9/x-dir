@@ -1923,7 +1923,10 @@ body:has(
      无自由空间（body 1fr 吃满）零影响，回执展开卡（头行+折页同现）同理 */
   justify-content: center;
   gap: 6px;
-  max-width: min(46vw, 540px);
+  /* 折叠宽度上限与展开态同值（2026-12-25 用户需求「折叠态宽度要加上限制，
+     不能比展开态还宽」——旧 540px 档下长回执胶囊比 400px 展开卡还宽）；
+     46vw 视口钳制保留（长回执挤穿工具栏事故的防线，见 features §1.4） */
+  max-width: min(46vw, 400px);
   min-height: var(--np-ctl-h);
   padding: 3px 16px;
   border: 0;
