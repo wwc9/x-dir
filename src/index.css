@@ -13952,6 +13952,20 @@ html.nofx-anim .np-cal-log {
   line-height: 1.5;
   color: var(--np-muted);
 }
+/* 毛玻璃参数块（2026-12-26 用户定案「毛玻璃参数跟着主题方案走吧，没有用到
+   毛玻璃效果的，就是参数关闭就行」）：挂在方案卡 / 说明行之下，不再另立
+   分组卡；小标题 = 参数组名 · 当前方案名，行沿用 .np-set-row（分隔线与
+   设置页各行同款；SettingsPanel 方案行内联，用磨砂的方案才渲染） */
+.np-theme-params {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.np-theme-params-h {
+  padding-top: var(--np-gap);
+  font-size: var(--np-font-sm);
+  line-height: 1.5;
+  color: var(--np-muted);
+}
 
 /* ── 各方案：只声明与缺省档不同的变量 ── */
 .np-theme-card[data-preset="plain"] {
@@ -13969,7 +13983,7 @@ html.nofx-anim .np-cal-log {
   --tp-canvas-size: 100% 100%;
   --tp-card: var(--np-prev-card-sage);
 }
-./* 自定义图片：已选图时预览 = 图片本身（组件内联 backgroundImage，cover 铺满）；
+/* 自定义图片：已选图时预览 = 图片本身（组件内联 backgroundImage，cover 铺满）；
    未选图走 .is-empty 占位 */
 .np-theme-card[data-preset="custom"] {
   --tp-card: var(--np-prev-card-aurora);

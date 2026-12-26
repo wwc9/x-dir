@@ -1643,7 +1643,8 @@ export const EN: Record<string, string> = {
   "磨砂玻璃 + 鼠尾草渐变（鼠尾草绿 / 暖沙 / 骨白）": "Frosted glass over the sage gradient (sage green / warm sand / bone white)",
   "工程图纸线框风：面板只有线、选中 = 红铅笔斜线（深色晒图蓝 / 浅色白图）": "Engineering-drawing line art: outlined panels, red-pencil hatched selection (cyanotype in dark / whiteprint in light)",
   "磨砂玻璃 + 本机图片作画布": "Frosted glass over a picture from this PC",
-  "模糊 / 霜面等参数在下方「毛玻璃参数」中调整": "Blur / frost and other parameters are under “Frosted glass parameters” below",
+  // 自定义图片方案名下的选图行（毛玻璃参数块跟随主题方案，2026-12-26）
+  "背景图片": "Background image",
   "默认": "Default",
   "蓝图": "Blueprint",
   "蓝图风格下面板恒为直角，此值切回默认风格后生效": "Panels stay square under the Blueprint style; this value applies again after switching back",

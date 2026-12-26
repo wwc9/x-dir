@@ -4,9 +4,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { THEME_PRESETS, presetPatch, resolveThemePreset } from "../themePreset";
+import { glassEffective } from "../skin";
+import { THEME_PRESETS, presetDef, presetPatch, resolveThemePreset } from "../themePreset";
 
 const css = readFileSync(join(__dirname, "..", "..", "index.css"), "utf8");
+const panel = readFileSync(join(__dirname, "..", "..", "components", "SettingsPanel.tsx"), "utf8");
 
 /** 取「锚点串之后的首个声明块」内某 token 的值 */
 function blockVar(after: string, open: string, token: string): string {
@@ -69,6 +71,30 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
   it("未知方案名回落素笺（等同出厂）", () => {
     expect(presetPatch("nebula")).toEqual(presetPatch("plain"));
     expect(presetPatch(undefined)).toEqual(presetPatch("plain"));
+    for (const p of THEME_PRESETS) expect(presetDef(p.key)).toBe(p);
+  });
+
+  it("毛玻璃参数跟着方案走：glass = 方案补丁落到出厂态后磨砂是否生效（素笺 / 蓝图 = 参数关闭）", () => {
+    for (const p of THEME_PRESETS) {
+      expect(p.glass).toBe(glassEffective(p.patch.windowGlass ?? "off", p.patch.skin ?? "default"));
+    }
+    expect(THEME_PRESETS.filter((p) => p.glass).map((p) => p.key)).toEqual(["aurora", "sage", "custom"]);
+  });
+
+  it("设置页参数块挂在方案卡正下方（不再另立「毛玻璃参数」分组，防回退）", () => {
+    const cards = panel.indexOf("<ThemePresetCards />");
+    const params = panel.indexOf('className="np-theme-params"');
+    const next = panel.indexOf('<SetRow label={t("明暗模式")}');
+    expect(cards).toBeGreaterThan(-1);
+    expect(params).toBeGreaterThan(cards);
+    expect(next).toBeGreaterThan(params);
+    expect(panel).toContain('{themeDef.glass && (');
+    expect(panel).toContain('{t("毛玻璃参数")} · {t(themeDef.label)}');
+    expect(panel).toContain('{themeDef.key === "custom" && (');
+    expect(panel).not.toMatch(/title=\{t\("毛玻璃参数"\)\}/);
+    // 自定义图片是独立方案：选图行归在该方案名下，行标题不再与方案名同名
+    expect(panel).toContain('label={t("背景图片")}');
+    expect(panel).not.toContain('label={t("自定义图片")}');
   });
 });
 

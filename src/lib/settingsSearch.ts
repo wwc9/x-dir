@@ -23,7 +23,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "appearance", title: "面板圆角" },
   { tab: "appearance", title: "组件间隔" },
   { tab: "appearance", title: "毛玻璃参数" },
-  { tab: "appearance", title: "自定义图片" },
+  { tab: "appearance", title: "背景图片" },
   { tab: "appearance", title: "蒙版浓度" },
   { tab: "appearance", title: "模糊强度" },
   { tab: "appearance", title: "霜面浓度" },

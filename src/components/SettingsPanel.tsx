@@ -92,6 +92,7 @@ import { PERF_TABLE, detectTier, type PerfTier } from "../lib/perf";
 import { ACCENT_PRESETS } from "../lib/accent";
 import { FontPicker } from "./FontPicker";
 import { searchSettings } from "../lib/settingsSearch";
+import { presetDef, resolveThemePreset } from "../lib/themePreset";
 import { NpSelect } from "./NpSelect";
 import { FONT_UI, TAG_COLORS, BACKUP_KEEP } from "../stores/settings";
 import { ThemePresetCards, pickGlassBgImage } from "./ThemePresetCards";
@@ -296,6 +297,8 @@ export function SettingsPanel() {
   }, []);
   /** 界面语言（更新历史 notes 双语行选择，2026-12-07 用户需求） */
   const lang = useSettings((s) => s.lang);
+  // 当前主题方案：毛玻璃参数块跟着方案走（用磨砂的方案才展开本方案参数）
+  const themeDef = presetDef(resolveThemePreset(s));
   /** 工作日历分类新增（设置 → 日历，2026-11-13 增强批） */
   useEffect(() => {
     if (settingsTab) {
@@ -499,7 +502,7 @@ export function SettingsPanel() {
         {tab === "appearance" && (
           <>
             {/* ── 二级分类分组（2026-12-21）：主题与语言 / 字体与缩放 / 文件图标 /
-                面板外观 / 毛玻璃参数 ── */}
+                面板外观（毛玻璃参数随主题方案走，见方案行）── */}
             <SetGroup title={t("主题与语言")}>
             {/* 主题方案（2026-12-26 用户需求「对主题进行统一管理，不用磨玻璃和界面
                 风格作为一个单独切换项目」）：现成方案预览卡取代原「界面风格」分段 /
@@ -512,6 +515,128 @@ export function SettingsPanel() {
               desc={t("整套外观的现成方案：点选即切换磨砂背景与界面风格，深浅由下方「明暗模式」决定")}
             >
               <ThemePresetCards />
+              {/* 毛玻璃参数跟着主题方案走（2026-12-26 用户定案「毛玻璃参数跟着
+                  主题方案走吧，没有用到毛玻璃效果的，就是参数关闭就行，自定义图片
+                  方案也拆分为一个独立主题方案」）：原页底独立「毛玻璃参数」组撤销——
+                  用磨砂的方案（themeDef.glass）在方案卡正下方展开**本方案**的参数
+                  （lib/glassTune 每案各记一套，切方案自动回填）；素笺 / 蓝图不用磨砂
+                  = 参数关闭、整块不出。自定义图片是独立方案：选图与蒙版两行归在
+                  该方案名下 */}
+              {themeDef.glass && (
+                <div className="np-theme-params">
+                  <div className="np-theme-params-h">
+                    {t("毛玻璃参数")} · {t(themeDef.label)}
+                  </div>
+                  {/* 自定义图片是独立方案：选图与蒙版两行归在该方案名下 */}
+                  {themeDef.key === "custom" && (
+                    <>
+                      <SetRow
+                        label={t("背景图片")}
+                        desc={t("选择本机图片作为毛玻璃画布；路径持久化，移动原文件后需重新选择")}
+                      >
+                        <div className="np-set-pathline">
+                          <span className="np-set-path">
+                            {/* 反斜杠后插零宽空格：换行优先发生在路径分隔处，
+                               扩展名不被截断（jpg 不再切成 j/pg） */}
+                            {s.glassBgCustom
+                              ? s.glassBgCustom.split("\\").join("\\\u200b")
+                              : t("未选择图片")}
+                          </span>
+                          <Button
+                            minimal
+                            size="small"
+                            icon={ic(ImagePlus)}
+                            data-tip={t("选择背景图片")}
+                            onClick={() => void pickGlassBgImage()}
+                          >
+                            {t("选择图片")}
+                          </Button>
+                        </div>
+                      </SetRow>
+                      <SetRow
+                        label={t("蒙版浓度")}
+                        desc={t("叠加在自定义图片上的可读性蒙版（浅色蒙白雾、深色蒙夜幕）")}
+                      >
+                        <div className="np-set-slider">
+                          <Slider
+                            min={0}
+                            max={60}
+                            stepSize={1}
+                            labelValues={[]}
+                            value={s.glassBgVeil}
+                            onChange={(v) => s.update({ glassBgVeil: Array.isArray(v) ? v[0] : v })}
+                          />
+                          <span className="np-set-slider-val">{s.glassBgVeil} %</span>
+                        </div>
+                      </SetRow>
+                    </>
+                  )}
+                  <SetRow
+                    label={t("模糊强度")}
+                    desc={t("玻璃卡片与浮层的实时模糊半径；0 = 不模糊，弹窗恒 40 保可读性")}
+                  >
+                    <div className="np-set-slider">
+                      <Slider
+                        min={0}
+                        max={48}
+                        stepSize={1}
+                        labelValues={[]}
+                        value={s.glassBlur}
+                        onChange={(v) => s.update({ glassBlur: Array.isArray(v) ? v[0] : v })}
+                      />
+                      <span className="np-set-slider-val">{s.glassBlur} px</span>
+                    </div>
+                  </SetRow>
+                  <SetRow
+                    label={t("霜面浓度")}
+                    desc={t("玻璃卡片霜面的不透明度，越高越实、越低越透；弹窗与菜单恒强霜保可读性")}
+                  >
+                    <div className="np-set-slider">
+                      <Slider
+                        min={20}
+                        max={80}
+                        stepSize={1}
+                        labelValues={[]}
+                        value={s.glassFrost}
+                        onChange={(v) => s.update({ glassFrost: Array.isArray(v) ? v[0] : v })}
+                      />
+                      <span className="np-set-slider-val">{s.glassFrost} %</span>
+                    </div>
+                  </SetRow>
+                  <SetRow
+                    label={t("弹层模糊")}
+                    desc={t("弹窗与菜单等浮层的模糊半径；菜单随弹窗按比例联动，8px 下限保可读")}
+                  >
+                    <div className="np-set-slider">
+                      <Slider
+                        min={0}
+                        max={64}
+                        stepSize={1}
+                        labelValues={[]}
+                        value={s.glassPopBlur}
+                        onChange={(v) => s.update({ glassPopBlur: Array.isArray(v) ? v[0] : v })}
+                      />
+                      <span className="np-set-slider-val">{s.glassPopBlur} px</span>
+                    </div>
+                  </SetRow>
+                  <SetRow
+                    label={t("弹层浓度")}
+                    desc={t("弹窗与菜单等浮层的霜面浓度，越高越实；弹窗染色渐变按比例缩放")}
+                  >
+                    <div className="np-set-slider">
+                      <Slider
+                        min={40}
+                        max={95}
+                        stepSize={1}
+                        labelValues={[]}
+                        value={s.glassPopFrost}
+                        onChange={(v) => s.update({ glassPopFrost: Array.isArray(v) ? v[0] : v })}
+                      />
+                      <span className="np-set-slider-val">{s.glassPopFrost} %</span>
+                    </div>
+                  </SetRow>
+                </div>
+              )}
             </SetRow>
             <SetRow label={t("明暗模式")} desc={t("跟随 Windows 深浅色自动切换，或固定浅色 / 深色")}>
               {/* 共享 Seg（滑块层供 accent 胶囊）；揭示特效取选中按钮圆心 */}
@@ -674,122 +799,6 @@ export function SettingsPanel() {
               </div>
             </SetRow>
             </SetGroup>
-            {/* 毛玻璃参数（2026-12-26 主题方案统一管理）：原「窗口毛玻璃」开关行与
-                「背景图案」下拉并入上方主题方案卡；磨砂方案在位时展开本组——蓝图
-                皮肤下磨砂暂停（开关值保留待切回），参数组不显示 */}
-            {s.windowGlass === "on" && s.skin !== "blueprint" && (
-              <SetGroup title={t("毛玻璃参数")}>
-              {/* 自定义图片 + 蒙版浓度（2026-12-21 用户需求两行一起上移）：选
-                  「自定义图片」方案后本组首两行即选图与蒙版 */}
-              {s.glassBg === "custom" && (
-                <>
-                  <SetRow
-                    label={t("自定义图片")}
-                    desc={t("选择本机图片作为毛玻璃画布；路径持久化，移动原文件后需重新选择")}
-                  >
-                    <div className="np-set-pathline">
-                      <span className="np-set-path">
-                        {/* 反斜杠后插零宽空格：换行优先发生在路径分隔处，
-                           扩展名不被截断（jpg 不再切成 j/pg） */}
-                        {s.glassBgCustom
-                          ? s.glassBgCustom.split("\\").join("\\\u200b")
-                          : t("未选择图片")}
-                      </span>
-                      <Button
-                        minimal
-                        size="small"
-                        icon={ic(ImagePlus)}
-                        data-tip={t("选择背景图片")}
-                        onClick={() => void pickGlassBgImage()}
-                      >
-                        {t("选择图片")}
-                      </Button>
-                    </div>
-                  </SetRow>
-                  <SetRow
-                    label={t("蒙版浓度")}
-                    desc={t("叠加在自定义图片上的可读性蒙版（浅色蒙白雾、深色蒙夜幕）")}
-                  >
-                    <div className="np-set-slider">
-                      <Slider
-                        min={0}
-                        max={60}
-                        stepSize={1}
-                        labelValues={[]}
-                        value={s.glassBgVeil}
-                        onChange={(v) => s.update({ glassBgVeil: Array.isArray(v) ? v[0] : v })}
-                      />
-                      <span className="np-set-slider-val">{s.glassBgVeil} %</span>
-                    </div>
-                  </SetRow>
-                </>
-              )}
-              <SetRow
-                label={t("模糊强度")}
-                desc={t("玻璃卡片与浮层的实时模糊半径；0 = 不模糊，弹窗恒 40 保可读性")}
-              >
-                <div className="np-set-slider">
-                  <Slider
-                    min={0}
-                    max={48}
-                    stepSize={1}
-                    labelValues={[]}
-                    value={s.glassBlur}
-                    onChange={(v) => s.update({ glassBlur: Array.isArray(v) ? v[0] : v })}
-                  />
-                  <span className="np-set-slider-val">{s.glassBlur} px</span>
-                </div>
-              </SetRow>
-              <SetRow
-                label={t("霜面浓度")}
-                desc={t("玻璃卡片霜面的不透明度，越高越实、越低越透；弹窗与菜单恒强霜保可读性")}
-              >
-                <div className="np-set-slider">
-                  <Slider
-                    min={20}
-                    max={80}
-                    stepSize={1}
-                    labelValues={[]}
-                    value={s.glassFrost}
-                    onChange={(v) => s.update({ glassFrost: Array.isArray(v) ? v[0] : v })}
-                  />
-                  <span className="np-set-slider-val">{s.glassFrost} %</span>
-                </div>
-              </SetRow>
-              <SetRow
-                label={t("弹层模糊")}
-                desc={t("弹窗与菜单等浮层的模糊半径；菜单随弹窗按比例联动，8px 下限保可读")}
-              >
-                <div className="np-set-slider">
-                  <Slider
-                    min={0}
-                    max={64}
-                    stepSize={1}
-                    labelValues={[]}
-                    value={s.glassPopBlur}
-                    onChange={(v) => s.update({ glassPopBlur: Array.isArray(v) ? v[0] : v })}
-                  />
-                  <span className="np-set-slider-val">{s.glassPopBlur} px</span>
-                </div>
-              </SetRow>
-              <SetRow
-                label={t("弹层浓度")}
-                desc={t("弹窗与菜单等浮层的霜面浓度，越高越实；弹窗染色渐变按比例缩放")}
-              >
-                <div className="np-set-slider">
-                  <Slider
-                    min={40}
-                    max={95}
-                    stepSize={1}
-                    labelValues={[]}
-                    value={s.glassPopFrost}
-                    onChange={(v) => s.update({ glassPopFrost: Array.isArray(v) ? v[0] : v })}
-                  />
-                  <span className="np-set-slider-val">{s.glassPopFrost} %</span>
-                </div>
-              </SetRow>
-              </SetGroup>
-            )}
           </>
         )}
         {tab === "perf" && (

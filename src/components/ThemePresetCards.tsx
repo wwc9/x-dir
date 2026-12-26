@@ -4,13 +4,15 @@
 // 选中行）画在方案自己的画布上，卡下方案名，当前方案高亮。方案名单与派生单源
 // lib/themePreset.ts，样式单源 index.css「主题方案预览卡」段。
 // applyThemePreset / pickGlassBgImage 同时供顶栏「显示与外观」快捷面板使用。
+// 毛玻璃参数块跟着方案走（2026-12-26 用户定案）：在 SettingsPanel 的方案行内、
+// 紧接本卡组下方内联（用磨砂的方案才展开本方案参数；lib/themePreset.glass）。
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { ImagePlus } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import { t, useT } from "../lib/i18n";
-import { THEME_PRESETS, presetPatch, resolveThemePreset, type ThemePreset } from "../lib/themePreset";
+import { THEME_PRESETS, presetDef, presetPatch, resolveThemePreset, type ThemePreset } from "../lib/themePreset";
 import { DENSITY } from "../lib/tokens";
 import { useSettings } from "../stores/settings";
 import { AppIcon } from "./AppIcon";
@@ -51,9 +53,7 @@ export function ThemePresetCards() {
   const t = useT();
   const s = useSettings();
   const cur = resolveThemePreset(s);
-  const curDef = THEME_PRESETS.find((p) => p.key === cur) ?? THEME_PRESETS[0]!;
-  // 磨砂方案才有参数组：提示往下方「毛玻璃参数」调
-  const hasGlassParams = cur === "aurora" || cur === "sage" || cur === "custom";
+  const curDef = presetDef(cur);
   return (
     <>
       <div className="np-theme-cards" role="radiogroup" aria-label={t("主题方案")}>
@@ -95,10 +95,7 @@ export function ThemePresetCards() {
           );
         })}
       </div>
-      <div className="np-theme-desc">
-        {t(curDef.desc)}
-        {hasGlassParams ? " · " + t("模糊 / 霜面等参数在下方「毛玻璃参数」中调整") : null}
-      </div>
+      <div className="np-theme-desc">{t(curDef.desc)}</div>
     </>
   );
 }
