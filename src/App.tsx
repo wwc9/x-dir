@@ -494,7 +494,7 @@ export default function App() {
 
   return (
     <div className="np-shell">
-      {/* 蓝图皮肤图框与坐标标尺（2026-12-26）：仅皮肤为 blueprint 时渲染，
+      {/* 蓝图皮肤双线图框（2026-12-26）：仅皮肤为 blueprint 时渲染，
           四周图框带由 .np-shell 皮肤作用域内 padding 让出 */}
       <BlueprintFrame />
       {/* 窗缘盖板×4（2026-10-17 顶缘 / 2026-10-21 扩四缘并拆小条）：弹层 portal 触发

@@ -13764,8 +13764,9 @@ html.nofx-anim .np-cal-log {
    界面风格皮肤 · 蓝图 Blueprint（2026-12-26 用户比选定案 = 科技主题第二批
    F 案「蓝图」，design/tech-skin-proposal-f-blueprint.html）
    母题「工程图纸」：整个界面是一张线绘的图纸——面板只有线没有面，选中 =
-   红铅笔斜线阴影（redline），卡片标题 = 详图编号圈，画布带图框与坐标标尺
-   （上下 1–8、左右 A–F，components/BlueprintFrame.tsx），详情列表 = 明细表。
+   红铅笔斜线阴影（redline），卡片标题 = 详图编号圈，画布带双线图框
+   （components/BlueprintFrame.tsx；首版的上下 1–8 / 左右 A–F 坐标标尺带经用户
+   反馈「不需要四周的列标和行标」移除），详情列表 = 明细表。
    画法：实线 = 轮廓；斜线阴影 = 悬停 / 非活动窗格的当前标签；实心 = 激活 /
    主操作；双线 = 浮层 / 焦点 / 灵动岛图签 / 活动窗格外框。
    机制：皮肤 = html + body 双锚点根类 .np-skin-blueprint（stores/settings
@@ -13903,7 +13904,7 @@ body.np-skin-blueprint {
   background-position: center, 0 0;
 }
 
-/* ══════════ 图框与坐标标尺（BlueprintFrame，仅皮肤在位时渲染） ══════════ */
+/* ══════════ 双线图框（BlueprintFrame，仅皮肤在位时渲染） ══════════ */
 body.np-skin-blueprint .np-bp-frame {
   position: fixed;
   inset: 0;
@@ -13922,60 +13923,6 @@ body.np-skin-blueprint .np-bp-frame::after {
   position: absolute;
   inset: calc(var(--np-bp-fr-line) + 4px);
   border: 1px solid var(--np-bp-ink);
-}
-body.np-skin-blueprint .np-bp-ruler {
-  position: absolute;
-  display: flex;
-  font-style: normal;
-  font-size: var(--np-font-sm);
-  letter-spacing: 0.08em;
-  color: var(--np-muted);
-}
-body.np-skin-blueprint .np-bp-rt,
-body.np-skin-blueprint .np-bp-rb {
-  left: var(--np-bp-fr-line);
-  right: var(--np-bp-fr-line);
-  height: 22px;
-}
-body.np-skin-blueprint .np-bp-rt {
-  top: 2px;
-}
-body.np-skin-blueprint .np-bp-rb {
-  bottom: 2px;
-}
-body.np-skin-blueprint .np-bp-rl,
-body.np-skin-blueprint .np-bp-rr {
-  top: var(--np-bp-fr-line);
-  bottom: var(--np-bp-fr-line);
-  width: 22px;
-  flex-direction: column;
-}
-body.np-skin-blueprint .np-bp-rl {
-  left: 2px;
-}
-body.np-skin-blueprint .np-bp-rr {
-  right: 2px;
-}
-body.np-skin-blueprint .np-bp-ruler span {
-  flex: 1;
-  display: grid;
-  place-items: center;
-}
-body.np-skin-blueprint .np-bp-rt span,
-body.np-skin-blueprint .np-bp-rb span {
-  border-left: 1px solid var(--np-bp-line);
-}
-body.np-skin-blueprint .np-bp-rt span:last-child,
-body.np-skin-blueprint .np-bp-rb span:last-child {
-  border-right: 1px solid var(--np-bp-line);
-}
-body.np-skin-blueprint .np-bp-rl span,
-body.np-skin-blueprint .np-bp-rr span {
-  border-top: 1px solid var(--np-bp-line);
-}
-body.np-skin-blueprint .np-bp-rl span:last-child,
-body.np-skin-blueprint .np-bp-rr span:last-child {
-  border-bottom: 1px solid var(--np-bp-line);
 }
 
 /* ══════════ 外壳让出图框带 ══════════ */
