@@ -1224,6 +1224,8 @@ export const EN: Record<string, string> = {
   "外观": "Appearance",
   "浏览": "Browsing",
   "着色规则": "Color rules",
+  // 设置侧栏分类名（TABS 的 label 经 t(tb.label) 间接传入；「剪贴板」曾漏收，2026-12-26 补）
+  "剪贴板": "Clipboard",
   "快捷键": "Shortcuts",
   "配置与备份": "Config & Backup",
   "红": "Red",

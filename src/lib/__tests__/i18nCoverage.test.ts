@@ -3,7 +3,8 @@
 // ① 全库 t()/t2() 字面量键（含 CJK）必须在 EN 词典或豁免清单（Rust 写盘硬编码
 //    后缀等回落中文即正确的串）；
 // ② typeName 全部可能输出（TYPE_NAMES 值 + 兜底）必须在 EN 词典；
-// ③ 数据文件的功能名/描述/分类标签（渲染端 t() 透传的间接键）必须在 EN 词典；
+// ③ 数据文件的功能名/描述/分类标签（渲染端 t() 透传的间接键）必须在 EN 词典
+//    （含设置侧栏分类名 TABS.label）；
 // ④ EN 词典不得有死词条（键串在除 i18n.ts 外全部源码中不再出现即剪）。
 import { describe, expect, it } from "vitest";
 
@@ -114,6 +115,12 @@ describe("i18n 英文覆盖审计（EN 模式不允许漏翻）", () => {
     for (const tp of REN_TEMPLATES) {
       indirect.add(tp.label);
       indirect.add(tp.desc);
+    }
+    // 设置侧栏分类名（SettingsPanel.TABS 的 label 经 t(tb.label) 间接传入；规则①
+    // 只看字面量键看不到它们——「剪贴板」曾因此漏收到 2026-12-26）
+    const panel = [...sources].find(([p]) => p.endsWith("components/SettingsPanel.tsx"))?.[1] ?? "";
+    for (const m of panel.matchAll(/\{ id: "[\w-]+", label: "((?:[^"\\]|\\.)*)", icon: /g)) {
+      indirect.add(JSON.parse(`"${m[1]}"`));
     }
     const missing = [...indirect].filter((k) => CJK.test(k) && !(k in EN));
     expect(missing).toEqual([]);
