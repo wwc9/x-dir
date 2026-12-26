@@ -18,7 +18,6 @@ import {
   Scissors,
   Search,
   TriangleAlert,
-  X,
 } from "lucide-react";
 
 import { THIS_PC } from "../lib/ipc";
@@ -471,17 +470,8 @@ export function IslandPill({ path }: { path: string }) {
                         size={DENSITY.iconXs}
                       />
                     </button>
-                    <button
-                      className="np-island-sheet-x"
-                      data-tip={t("收起")}
-                      aria-label={t("收起")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setExpandedReceipt(false);
-                      }}
-                    >
-                      <AppIcon icon={X} size={DENSITY.iconXs} />
-                    </button>
+                    {/* 收起无独立钮（2026-12-25 用户反馈「关闭小图标太占空间」）：
+                        点卡片任意空白处即收起（岛 onClick 同一 toggle） */}
                   </div>
                 </div>
               )}

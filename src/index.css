@@ -2273,7 +2273,7 @@ body:has(
   background: color-mix(in srgb, var(--np-accent) 14%, transparent);
 }
 /* 展开卡按钮样式（类名为展笺时代遗产沿用：np-island-sheet-btn/x 现服役于
-   展开卡「复制详情/固定/收起」钮；悬停展笺本体已退役——2026-12-25 用户定案
+   展开卡「复制/固定」钮；悬停展笺本体已退役——2026-12-25 用户定案
    「两种提示只要一种就行；含按钮总高 3 行以内」，回执详情收敛为点击展开卡
    单面，其容器/正文/指示条规则随之移除，展笺 portal 与层级沿革见 git） */
 .np-island-sheet-btn {
@@ -2291,21 +2291,6 @@ body:has(
 }
 .np-island-sheet-btn:hover {
   background: var(--np-hover);
-}
-.np-island-sheet-x {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: var(--np-radius-lg);
-  background: transparent;
-  color: var(--np-muted);
-  cursor: pointer;
-}
-.np-island-sheet-x:hover {
-  background: var(--np-hover);
-  color: var(--np-fg);
 }
 .np-winbtn {
   display: flex;
