@@ -13764,9 +13764,9 @@ html.nofx-anim .np-cal-log {
    界面风格皮肤 · 蓝图 Blueprint（2026-12-26 用户比选定案 = 科技主题第二批
    F 案「蓝图」，design/tech-skin-proposal-f-blueprint.html）
    母题「工程图纸」：整个界面是一张线绘的图纸——面板只有线没有面，选中 =
-   红铅笔斜线阴影（redline），卡片标题 = 详图编号圈，画布带双线图框
-   （components/BlueprintFrame.tsx；首版的上下 1–8 / 左右 A–F 坐标标尺带经用户
-   反馈「不需要四周的列标和行标」移除），详情列表 = 明细表。
+   红铅笔斜线阴影（redline），卡片标题 = 详图编号圈，画布带尺子刻度边 + 双线
+   图框（components/BlueprintFrame.tsx；首版上下 1–8 / 左右 A–F 坐标标尺带经
+   用户两轮反馈先去文字、再「收窄 + 换成尺子刻度」改成现状），详情列表 = 明细表。
    画法：实线 = 轮廓；斜线阴影 = 悬停 / 非活动窗格的当前标签；实心 = 激活 /
    主操作；双线 = 浮层 / 焦点 / 灵动岛图签 / 活动窗格外框。
    机制：皮肤 = html + body 双锚点根类 .np-skin-blueprint（stores/settings
@@ -13793,9 +13793,17 @@ body.np-skin-blueprint {
   --np-bp-on-ink: #ffffff;
   --np-bp-hatch-c: rgba(15, 58, 117, 0.2);
   --np-bp-hatch-r: rgba(217, 48, 37, 0.5);
-  /* 图框：外框线距窗缘 28、内框线再进 4；应用外壳让出 34 的图框带 */
-  --np-bp-fr: 34px;
-  --np-bp-fr-line: 28px;
+  /* 图框带（2026-12-26 用户反馈「宽度不需要留这么宽，浪费空间，换成尺子刻度的
+     效果」：34 → 13）：窗缘起 = 尺子刻度（短刻 3 / 长刻 6、格距 8、每 4 格一长刻），
+     长刻尖端让 2 到外框线、再进 3 到内细线，内线外 1 起排内容 */
+  --np-bp-fr: 13px;
+  --np-bp-fr-line: 8px;
+  --np-bp-tick-step: 8px;
+  --np-bp-tick-minor: 3px;
+  --np-bp-tick-major: 6px;
+  /* 纵向刻度带比横向多让一格起步：首刻不与角上的横刻相接成「⌐」 */
+  --np-bp-tick-vstart: calc(var(--np-bp-tick-major) + var(--np-bp-tick-step));
+  --np-bp-tick-vlen: calc(100% - 2 * var(--np-bp-tick-vstart));
   /* 详图编号圈直径（侧栏卡片标题行） */
   --np-bp-bubble: 18px;
   /* 圆形（pill token 在皮肤内归零，真圆——编号圈 / 单选——走本值） */
@@ -13804,6 +13812,12 @@ body.np-skin-blueprint {
   /* —— 派生：斜线阴影 / 双线图框 —— */
   --np-bp-hatch: repeating-linear-gradient(135deg, var(--np-bp-hatch-c) 0 1px, transparent 1px 6px);
   --np-bp-hatch-red: repeating-linear-gradient(135deg, var(--np-bp-hatch-r) 0 1px, transparent 1px 6px);
+  /* 尺子刻度：短刻淡线 / 长刻墨线，横（上下边）纵（左右边）各一对；四角由
+     background-size 让开长刻长度，四条刻度带不交叉 */
+  --np-bp-tick-h: repeating-linear-gradient(90deg, var(--np-bp-line) 0 1px, transparent 1px var(--np-bp-tick-step));
+  --np-bp-tick-h-major: repeating-linear-gradient(90deg, var(--np-bp-ink) 0 1px, transparent 1px calc(var(--np-bp-tick-step) * 4));
+  --np-bp-tick-v: repeating-linear-gradient(180deg, var(--np-bp-line) 0 1px, transparent 1px var(--np-bp-tick-step));
+  --np-bp-tick-v-major: repeating-linear-gradient(180deg, var(--np-bp-ink) 0 1px, transparent 1px calc(var(--np-bp-tick-step) * 4));
   --np-bp-dbl: 0 0 0 3px var(--np-bg), 0 0 0 4px var(--np-bp-ink);
 
   /* —— 画布 / 面色 / 线 —— */
@@ -13910,8 +13924,37 @@ body.np-skin-blueprint .np-bp-frame {
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  /* 窗缘四条尺子刻度带：上 / 下（横向，短刻 + 长刻两层）、左 / 右（纵向） */
+  background-image:
+    var(--np-bp-tick-h),
+    var(--np-bp-tick-h-major),
+    var(--np-bp-tick-h),
+    var(--np-bp-tick-h-major),
+    var(--np-bp-tick-v),
+    var(--np-bp-tick-v-major),
+    var(--np-bp-tick-v),
+    var(--np-bp-tick-v-major);
+  background-repeat: no-repeat;
+  background-size:
+    calc(100% - 2 * var(--np-bp-tick-major)) var(--np-bp-tick-minor),
+    calc(100% - 2 * var(--np-bp-tick-major)) var(--np-bp-tick-major),
+    calc(100% - 2 * var(--np-bp-tick-major)) var(--np-bp-tick-minor),
+    calc(100% - 2 * var(--np-bp-tick-major)) var(--np-bp-tick-major),
+    var(--np-bp-tick-minor) var(--np-bp-tick-vlen),
+    var(--np-bp-tick-major) var(--np-bp-tick-vlen),
+    var(--np-bp-tick-minor) var(--np-bp-tick-vlen),
+    var(--np-bp-tick-major) var(--np-bp-tick-vlen);
+  background-position:
+    var(--np-bp-tick-major) 0,
+    var(--np-bp-tick-major) 0,
+    var(--np-bp-tick-major) 100%,
+    var(--np-bp-tick-major) 100%,
+    0 var(--np-bp-tick-vstart),
+    0 var(--np-bp-tick-vstart),
+    100% var(--np-bp-tick-vstart),
+    100% var(--np-bp-tick-vstart);
 }
-/* 外粗线 + 内细线 = 双线图框 */
+/* 外粗线 + 内细线 = 双线图框（刻度带之内） */
 body.np-skin-blueprint .np-bp-frame::before {
   content: "";
   position: absolute;
@@ -13921,7 +13964,7 @@ body.np-skin-blueprint .np-bp-frame::before {
 body.np-skin-blueprint .np-bp-frame::after {
   content: "";
   position: absolute;
-  inset: calc(var(--np-bp-fr-line) + 4px);
+  inset: calc(var(--np-bp-fr-line) + 3px);
   border: 1px solid var(--np-bp-ink);
 }
 
