@@ -40,7 +40,8 @@ import {
 } from "lucide-react";
 
 import { api, DEFAULT_SETTINGS, type ClipHistItem, type ClipSource, type Settings } from "../lib/ipc";
-import { applyGlassParams, applyWindowGlass } from "../stores/settings";
+import { applySkin, applyGlassParams, applyWindowGlass } from "../stores/settings";
+import { resolveSkin, type Skin } from "../lib/skin";
 import { clipKindMeta, pickDigit, relTime } from "../lib/cliphist";
 import { AppIcon } from "../components/AppIcon";
 import { initTooltip } from "../lib/tooltip";
@@ -170,6 +171,8 @@ export function ClipHistWindow() {
     const offs: (() => void)[] = [initTooltip()];
     // 最近一次已应用的毛玻璃档（onScheme 重放主题时无需重取设置）
     const lastGlass = { current: "off" as Settings["windowGlass"] };
+    // 最近一次已应用的界面风格皮肤（2026-12-26）：同 lastGlass 口径重放
+    const lastSkin = { current: "default" as Skin };
     // 玻璃参数跟随（2026-11-19 外观可调）：浮窗 .np-clip 在卡片家族内，
     // 四参数与主窗同源——两取值路径（getSettings/config-imported）写 ref
     const lastTune = {
@@ -189,7 +192,8 @@ export function ClipHistWindow() {
       // 双锚点同主窗 applyTheme（settings.ts 2026-11-05 加固）：body 镜像挂类
       document.body.classList.toggle("dark", dark);
       document.body.classList.toggle("bp6-dark", dark);
-      applyWindowGlass(lastGlass.current);
+      applySkin(lastSkin.current);
+      applyWindowGlass(lastGlass.current, lastSkin.current);
       const t = lastTune.current;
       applyGlassParams(t.blur, t.frost, t.popBlur, t.popFrost);
     };
@@ -200,6 +204,7 @@ export function ClipHistWindow() {
         setDirectPaste(st?.cliphistDirectPaste ?? true);
         const theme = st?.theme ?? "system";
         lastGlass.current = st?.windowGlass ?? "off";
+        lastSkin.current = resolveSkin(st?.skin);
         lastTune.current = {
           blur: st?.glassBlur ?? DEFAULT_SETTINGS.glassBlur,
           frost: st?.glassFrost ?? DEFAULT_SETTINGS.glassFrost,
@@ -232,6 +237,7 @@ export function ClipHistWindow() {
         .then((st) => {
           setDirectPaste(st?.cliphistDirectPaste ?? true);
           lastGlass.current = st?.windowGlass ?? "off";
+          lastSkin.current = resolveSkin(st?.skin);
           lastTune.current = {
             blur: st?.glassBlur ?? DEFAULT_SETTINGS.glassBlur,
             frost: st?.glassFrost ?? DEFAULT_SETTINGS.glassFrost,

@@ -1632,6 +1632,13 @@ export const EN: Record<string, string> = {
   //    预览/文件列表/其他/窗口毛玻璃/性能模式/通用·本地·云端备份设置/工作日历
   //    （一级分类 tab 名「日历」→「工作日历」同批）──
   "主题与语言": "Theme & language",
+  // ── 界面风格皮肤（2026-12-26 科技主题 F 案「蓝图」）：设置 → 外观 ──
+  "界面风格": "UI style",
+  "默认": "Default",
+  "蓝图": "Blueprint",
+  "整套界面的视觉风格：蓝图 = 工程图纸线框风（深色晒图蓝 / 浅色白图），选中为红铅笔斜线": "Visual style for the whole UI. Blueprint = engineering-drawing line art (cyanotype when dark / whiteprint when light) with red-pencil selection",
+  "蓝图风格下毛玻璃暂停生效，切回默认风格后恢复": "Frosted glass is paused while the Blueprint style is active; it resumes after switching back",
+  "蓝图风格下面板恒为直角，此值切回默认风格后生效": "Panels stay square under the Blueprint style; this value applies again after switching back",
   "字体与缩放": "Font & zoom",
   "文件图标与角标": "File icons & badges",
   "圆角与间隔": "Corner radius & spacing",

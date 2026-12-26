@@ -73,6 +73,7 @@ import { PvBadge } from "./components/PvBadge";
 import { Sidebar } from "./components/Sidebar";
 import { SchemeStrip } from "./components/SchemeStrip";
 import { TitleBar } from "./components/TitleBar";
+import { BlueprintFrame } from "./components/BlueprintFrame";
 import { initCliBridge } from "./lib/cliBridge";
 
 export default function App() {
@@ -493,6 +494,9 @@ export default function App() {
 
   return (
     <div className="np-shell">
+      {/* 蓝图皮肤图框与坐标标尺（2026-12-26）：仅皮肤为 blueprint 时渲染，
+          四周图框带由 .np-shell 皮肤作用域内 padding 让出 */}
+      <BlueprintFrame />
       {/* 窗缘盖板×4（2026-10-17 顶缘 / 2026-10-21 扩四缘并拆小条）：弹层 portal 触发
           WebView2 固定层合成 glitch——顶缘 ~2px 蓝线 + backdrop 画不到的最外侧 ~1px
           亮边（合成器产物，elementsFromPoint 查无元素 = 逐像素实测定位）。画布色

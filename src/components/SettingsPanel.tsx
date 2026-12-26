@@ -95,6 +95,7 @@ import { FontPicker } from "./FontPicker";
 import { searchSettings } from "../lib/settingsSearch";
 import { NpSelect } from "./NpSelect";
 import { GLASS_BGS, FONT_UI, TAG_COLORS, BACKUP_KEEP } from "../stores/settings";
+import { SKINS, type Skin } from "../lib/skin";
 
 const VIEW_LABELS: Record<ViewMode, string> = {
   list: "列表",
@@ -536,6 +537,19 @@ export function SettingsPanel() {
                 }}
               />
             </SetRow>
+            {/* 界面风格皮肤（2026-12-26 科技主题比选定案 F「蓝图」）：default =
+                出厂极简现代 / blueprint = 工程图纸线框风；只切 CSS 作用域类，
+                与窗口毛玻璃互斥（下方毛玻璃行说明随切） */}
+            <SetRow
+              label={t("界面风格")}
+              desc={t("整套界面的视觉风格：蓝图 = 工程图纸线框风（深色晒图蓝 / 浅色白图），选中为红铅笔斜线")}
+            >
+              <Seg<Skin>
+                value={s.skin}
+                options={SKINS.map((x) => ({ value: x.key, label: t(x.label) }))}
+                onChange={(skin) => s.update({ skin })}
+              />
+            </SetRow>
             <SetRow label={t("语言")} desc={t("界面显示语言，切换即时生效")}>
               {/* 专属字面量「中文」：不得复用尺寸档的 t("中")（其 EN 词条是 Medium）；
                   与标题栏快捷设置浮窗的语言行同款控件 */}
@@ -644,7 +658,12 @@ export function SettingsPanel() {
             <SetGroup title={t("圆角与间隔")}>
             <SetRow
               label={t("面板圆角")}
-              desc={t("窗格、侧栏卡片、导航树、对话框等所有面板的统一圆角半径")}
+              desc={
+                // 蓝图皮肤面板恒为直角（工程图纸语言），滑杆值保留待切回默认风格生效
+                s.skin === "blueprint"
+                  ? t("蓝图风格下面板恒为直角，此值切回默认风格后生效")
+                  : t("窗格、侧栏卡片、导航树、对话框等所有面板的统一圆角半径")
+              }
             >
               <div className="np-set-slider">
                 <Slider
@@ -678,7 +697,12 @@ export function SettingsPanel() {
             <SetGroup title={t("窗口毛玻璃")}>
             <SetRow
               label={t("窗口毛玻璃")}
-              desc={t("画布铺柔和渐变，窗格与浮层实时模糊透出底色；低性能档默认关，可手动开启")}
+              desc={
+                // 与蓝图皮肤互斥：皮肤在位时毛玻璃暂停（设置值保留）
+                s.skin === "blueprint"
+                  ? t("蓝图风格下毛玻璃暂停生效，切回默认风格后恢复")
+                  : t("画布铺柔和渐变，窗格与浮层实时模糊透出底色；低性能档默认关，可手动开启")
+              }
             >
               {/* 2026-11-18 用户定案：与上方真实文件图标行同为开关（Switch），
                   替代关/开分段。2026-11-18 二次定案：放开低性能档禁用——

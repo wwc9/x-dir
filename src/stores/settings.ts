@@ -29,6 +29,7 @@ export const TAG_COLORS: { key: TagColor; label: string }[] = [
 ];
 import { ACCENT_PRESETS, DEFAULT_ACCENT_ID, resolveAccent } from "../lib/accent";
 import { GLASS_TUNE_PRESETS, resolveTune } from "../lib/glassTune";
+import { CANVAS_RGB, glassEffective, resolveSkin, SKIN_CLASS, type Skin } from "../lib/skin";
 import { buildFontStack, isDefaultFontFace, sanitizeFontFace } from "../lib/fonts";
 import {
   clampGsPreviewW,
@@ -89,6 +90,7 @@ const PINNED_CAP = 200;
 
 function toPlain(s: SettingsStore): SettingsSavePayload {  return {
     theme: s.theme,
+    skin: s.skin,
     lang: s.lang,
     terminal: s.terminal,
     showHidden: s.showHidden,
@@ -284,6 +286,14 @@ function migrateLegacyPrefs(target: Settings, saved: Partial<Settings>) {
 let borderCur = 0xe9ecf1;
 let borderFadeTimer: number | null = null;
 
+/** 画布色当前值（RGB 0xRRGGBB，原生窗缘/窗口底色取值源）：随主题与界面风格
+ *  取 lib/skin.CANVAS_RGB（与 index.css --np-bg 同值，由 skin.test.ts 校验） */
+function canvasRgb(dark: boolean): number {
+  const skin = resolveSkin(useSettings.getState().skin);
+  return CANVAS_RGB[skin][dark ? "dark" : "light"];
+}
+const canvasCss = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
+
 const toColorref = (rgb: number): number =>
   ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff);
 
@@ -296,9 +306,7 @@ function syncBorderColor() {
     clearInterval(borderFadeTimer);
     borderFadeTimer = null;
   }
-  const canvas = document.documentElement.classList.contains("dark")
-    ? 0x161616
-    : 0xe9ecf1;
+  const canvas = canvasRgb(document.documentElement.classList.contains("dark"));
   borderCur = canvas;
   api.setBorderColor(toColorref(canvas)).catch(() => undefined);
 }
@@ -363,8 +371,24 @@ export function fxMotionOk(): boolean {
  *  根类 glasswin 下画布换柔和渐变、面板卡片换「霜」玻璃半透明底并挂
  *  backdrop-filter 实时模糊渐变底——模糊在 WebView 内完成（backdrop-filter
  *  只采样页内内容，渐变在页内所以有效），不依赖 OS 合成器、远程会话友好 */
-export function applyWindowGlass(mode: Settings["windowGlass"]) {
-  document.documentElement.classList.toggle("glasswin", mode !== "off");
+export function applyWindowGlass(
+  mode: Settings["windowGlass"],
+  skin: Skin = resolveSkin(useSettings.getState().skin),
+) {
+  // 与界面风格皮肤互斥（lib/skin.glassEffective）：皮肤在位时不挂根类
+  document.documentElement.classList.toggle("glasswin", glassEffective(mode, resolveSkin(skin)));
+}
+
+/** 界面风格皮肤下发（2026-12-26）：根类挂 html + body 双锚点（同 .dark）——
+ *  皮肤 token 覆写块在 body 直声明压过 html 继承（:root 内联的 --np-radius-pane
+ *  等），单锚点则 body 之下拿不到皮肤值；default = 摘除全部皮肤类 */
+export function applySkin(skin: Skin) {
+  const key = resolveSkin(skin);
+  const on = key === "default" ? "" : SKIN_CLASS[key];
+  for (const cls of Object.values(SKIN_CLASS)) {
+    document.documentElement.classList.toggle(cls, cls === on);
+    document.body.classList.toggle(cls, cls === on);
+  }
 }
 
 /** 玻璃背景图案应用（2026-11-18）：html 挂 data-glassbg（CSS 按 attr 切
@@ -429,7 +453,7 @@ export function applyTheme(theme: Settings["theme"]) {
   // 侧栏拖宽时右缘黑条）；钉成画布色后即使露底也与界面同色不可见。
   // ?. 防御：guard 测试桩的 getCurrentWindow 不含本方法
   getCurrentWindow()
-    .setBackgroundColor?.(dark ? "#161616" : "#e9ecf1")
+    .setBackgroundColor?.(canvasCss(canvasRgb(dark)))
     .catch(() => undefined);
   if (!themeFxInFlight) syncBorderColor();
 }
@@ -539,7 +563,7 @@ export function setThemeWithFx(
       theme === "dark" ||
       (theme === "system" &&
         window.matchMedia("(prefers-color-scheme: dark)").matches);
-    fadeBorderColor(dark ? 0x161616 : 0xe9ecf1, THEME_FX_MS);
+    fadeBorderColor(canvasRgb(dark), THEME_FX_MS);
     void vt.finished
       .catch(() => undefined)
       .then(() => {
@@ -894,14 +918,17 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       merged.showFolderSize = legacySaved.folderSizePlaceholder === true;
     }
     migrateLegacyPrefs(merged, saved ?? {});
+    // 界面风格皮肤（2026-12-26）：脏档/旧档缺键回落出厂风格
+    merged.skin = resolveSkin(merged.skin);
     set({ ...merged, loaded: true });
     applyTheme(get().theme);
+    applySkin(get().skin);
     applyZoom(get().uiZoom);
     applyMetrics(get().uiRadius, get().uiGap);
     applyFontScale(get().fontUi);
     applyFontFace(get().fontFace);
     applyPerfFx(get().fxGlass, get().fxAnim);
-    applyWindowGlass(get().windowGlass);
+    applyWindowGlass(get().windowGlass, get().skin);
     applyGlassBg(
       get().glassBg,
       get().glassBgCustom,
@@ -953,7 +980,12 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     }
     set(p);
     if (!get().loaded) return;
-    if (p.windowGlass !== undefined) applyWindowGlass(get().windowGlass);
+    if (p.windowGlass !== undefined) applyWindowGlass(get().windowGlass, get().skin);
+    if (p.skin !== undefined) {
+      applySkin(get().skin);
+      // 皮肤与毛玻璃互斥：切换后重算根类（设置值不动）
+      applyWindowGlass(get().windowGlass, get().skin);
+    }
     if (
       p.glassBg !== undefined ||
       p.glassBgCustom !== undefined ||

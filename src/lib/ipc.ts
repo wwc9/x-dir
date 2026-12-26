@@ -3,6 +3,7 @@ import type { RenameOp } from "./batchRename";
 import type { SheetRowMode } from "./sheetGrid";
 import type { GlassTune } from "./glassTune";
 import { GLASS_TUNE_PRESETS } from "./glassTune";
+import type { Skin } from "./skin";
 import { invoke } from "@tauri-apps/api/core";
 
 export const THIS_PC = "::{ThisPC}";
@@ -567,6 +568,10 @@ export type SettingsSavePayload = Omit<Settings, "pvWindowGeom" | "pvWindowLayou
 
 export interface Settings {
   theme: "system" | "light" | "dark";
+  /** 界面风格皮肤（2026-12-26）：default = 出厂极简现代 / blueprint = 工程图纸
+   *  线框风格（lib/skin 名单单源）；只切 CSS 作用域类，脏档回落 default。
+   *  Rust 端 settings.json 为无 schema JSON，本键无需后端改动 */
+  skin: Skin;
   /** 界面语言（2026-10-21）：zh=中文 / en=English，暂只此两种 */
   lang: "zh" | "en";
   /** "在终端打开"用的 shell：wt 存在时按它追加命令行，回退经典控制台同规则 */
@@ -948,6 +953,7 @@ export interface MenuEntry {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
+  skin: "default",
   lang: "zh",
   terminal: "powershell",
   showHidden: false,

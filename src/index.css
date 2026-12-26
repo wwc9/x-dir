@@ -13759,3 +13759,473 @@ html.nofx-anim .np-cal-log {
     animation: none !important;
   }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   界面风格皮肤 · 蓝图 Blueprint（2026-12-26 用户比选定案 = 科技主题第二批
+   F 案「蓝图」，design/tech-skin-proposal-f-blueprint.html）
+   母题「工程图纸」：整个界面是一张线绘的图纸——面板只有线没有面，选中 =
+   红铅笔斜线阴影（redline），卡片标题 = 详图编号圈，画布带图框与坐标标尺
+   （上下 1–8、左右 A–F，components/BlueprintFrame.tsx），详情列表 = 明细表。
+   画法：实线 = 轮廓；斜线阴影 = 悬停 / 非活动窗格的当前标签；实心 = 激活 /
+   主操作；双线 = 浮层 / 焦点 / 灵动岛图签 / 活动窗格外框。
+   机制：皮肤 = html + body 双锚点根类 .np-skin-blueprint（stores/settings
+   applySkin）。本段全部规则以 body.np-skin-blueprint 作用域书写并置于文件
+   末尾——token 在 body 直声明（压过 :root 与 applyMetrics 的 html 内联
+   --np-radius-pane）；组件规则靠「皮肤类 + 源序在后」胜出。与窗口毛玻璃互斥
+   （lib/skin.glassEffective：皮肤在位时不挂 glasswin 根类；本段无 glasswin
+   作用域规则，不入霜家族 / 窗缘盖板成对审计）。
+   取色：深色 = 晒图蓝底白线（cyanotype），浅色 = 白图纸蓝线（whiteprint）；
+   原生窗缘 / 窗口底色随画布（settings.ts canvasRgb，与本段 --np-bg 同值，
+   改一处必须两处同改）。裸色值只出现在下方两块 token 声明区。
+   ════════════════════════════════════════════════════════════════ */
+html.np-skin-blueprint,
+body.np-skin-blueprint {
+  /* —— 蓝图自有色（浅色「白图」：白纸蓝线）—— */
+  --np-bp-ink: #0f3a75;
+  --np-bp-paper: #ffffff;
+  --np-bp-line: rgba(15, 58, 117, 0.24);
+  --np-bp-red: #d93025;
+  --np-bp-red-soft: rgba(217, 48, 37, 0.14);
+  --np-bp-dot: rgba(15, 58, 117, 0.1);
+  --np-bp-glow: #ffffff;
+  /* 压在墨线实底上的字色（实心激活块 / 主操作钮）：浅色白字、深色纸色字 */
+  --np-bp-on-ink: #ffffff;
+  --np-bp-hatch-c: rgba(15, 58, 117, 0.2);
+  --np-bp-hatch-r: rgba(217, 48, 37, 0.5);
+  /* 图框：外框线距窗缘 28、内框线再进 4；应用外壳让出 34 的图框带 */
+  --np-bp-fr: 34px;
+  --np-bp-fr-line: 28px;
+  /* 详图编号圈直径（侧栏卡片标题行） */
+  --np-bp-bubble: 18px;
+  /* 圆形（pill token 在皮肤内归零，真圆——编号圈 / 单选——走本值） */
+  --np-bp-circle: 50%;
+
+  /* —— 派生：斜线阴影 / 双线图框 —— */
+  --np-bp-hatch: repeating-linear-gradient(135deg, var(--np-bp-hatch-c) 0 1px, transparent 1px 6px);
+  --np-bp-hatch-red: repeating-linear-gradient(135deg, var(--np-bp-hatch-r) 0 1px, transparent 1px 6px);
+  --np-bp-dbl: 0 0 0 3px var(--np-bg), 0 0 0 4px var(--np-bp-ink);
+
+  /* —— 画布 / 面色 / 线 —— */
+  --np-bg: #f5f8fc;
+  --np-surface: var(--np-bp-paper);
+  --np-surface-2: rgba(15, 58, 117, 0.05);
+  --np-border: var(--np-bp-ink);
+  --np-pop-ring: var(--np-bp-ink);
+  --np-hairline: var(--np-bp-line);
+  --np-fg: #0f2a55;
+  --np-muted: rgba(15, 42, 85, 0.68);
+  --np-switch-track-off: rgba(15, 58, 117, 0.35);
+  --np-switch-track-off-hover: rgba(15, 58, 117, 0.5);
+  /* 强调 = 墨线本身：实心主操作 / 激活态一律墨色实底；用户强调色预设暂停 */
+  --np-accent: var(--np-bp-ink);
+  --np-accent-fg: var(--np-bp-on-ink);
+  --np-accent-border: var(--np-bp-ink);
+  --np-hover: rgba(15, 58, 117, 0.06);
+  --np-stripe: rgba(15, 58, 117, 0.04);
+  --np-sel: var(--np-bp-red-soft);
+  --np-danger: var(--np-bp-red);
+  --np-danger-fg: #ffffff;
+  --np-success: #0a9a58;
+  --np-success-fg: #ffffff;
+  --np-cat-replace: var(--np-bp-ink);
+  /* 霜玻璃四枚在皮肤内退化为纸面实底（glasswin 不挂根类，仅右键菜单家族直引） */
+  --np-glass: var(--np-bp-paper);
+  --np-glass-ring: var(--np-bp-ink);
+  --np-glass-hover: rgba(15, 58, 117, 0.12);
+  --np-glass-shadow: var(--np-bp-dbl);
+  --np-overlay: rgba(15, 42, 85, 0.3);
+  /* 浮层 / 图签投影 = 双线图框（画布色环 + 墨线） */
+  --np-shadow: var(--np-bp-dbl);
+  --np-shadow-float: var(--np-bp-dbl);
+  --np-shadow-float-up: var(--np-bp-dbl);
+  /* 焦点 = 双线（内 1px 墨线 + 外扩双线） */
+  --np-ring: 0 0 0 1px var(--np-bp-ink), var(--np-bp-dbl);
+
+  /* —— 形状：一切归直角（pill 仅真圆处改走 --np-bp-circle）—— */
+  --np-radius: 0px;
+  --np-radius-lg: 0px;
+  --np-radius-pane: 0px;
+  --np-radius-pill: 0px;
+
+  /* —— 文件类型图标 = 墨色线稿 —— */
+  --np-icon-folder: var(--np-bp-ink);
+  --np-icon-lock: var(--np-bp-ink);
+  --np-icon-drive: var(--np-bp-ink);
+  --np-icon-code: var(--np-bp-ink);
+  --np-icon-image: var(--np-bp-ink);
+  --np-icon-audio: var(--np-bp-ink);
+  --np-icon-video: var(--np-bp-ink);
+  --np-icon-text: var(--np-bp-ink);
+  --np-icon-pdf: var(--np-bp-ink);
+  --np-icon-table: var(--np-bp-ink);
+  --np-icon-archive: var(--np-bp-ink);
+  --np-icon-exe: var(--np-bp-ink);
+  --np-icon-doc: var(--np-bp-ink);
+  --np-icon-slide: var(--np-bp-ink);
+  --np-icon-font: var(--np-bp-ink);
+  --np-icon-generic: var(--np-bp-ink);
+}
+html.np-skin-blueprint.dark,
+body.np-skin-blueprint.dark {
+  /* 深色「晒图」：蓝底白线，红铅笔提亮一档 */
+  --np-bp-ink: #ffffff;
+  --np-bp-paper: #17498a;
+  --np-bp-line: rgba(255, 255, 255, 0.24);
+  --np-bp-red: #ff6a5a;
+  /* 平涂位（未并入红铅笔斜线的 --np-sel 用点）在蓝纸上比浅色淡一档才不发闷 */
+  --np-bp-red-soft: rgba(255, 106, 90, 0.14);
+  --np-bp-dot: rgba(255, 255, 255, 0.09);
+  --np-bp-glow: rgba(150, 200, 255, 0.2);
+  --np-bp-on-ink: var(--np-bp-paper);
+  --np-bp-hatch-c: rgba(255, 255, 255, 0.2);
+  --np-bp-hatch-r: rgba(255, 106, 90, 0.55);
+
+  --np-bg: #10417f;
+  --np-surface-2: rgba(255, 255, 255, 0.05);
+  --np-fg: #f2f8ff;
+  --np-muted: rgba(234, 243, 255, 0.72);
+  --np-switch-track-off: rgba(234, 243, 255, 0.3);
+  --np-switch-track-off-hover: rgba(234, 243, 255, 0.45);
+  --np-hover: rgba(255, 255, 255, 0.06);
+  --np-stripe: rgba(255, 255, 255, 0.04);
+  --np-success: #7dffb0;
+  --np-glass-hover: rgba(255, 255, 255, 0.12);
+  --np-overlay: rgba(4, 20, 50, 0.55);
+}
+
+/* ── 画布 = 晒图纸：中心提亮 + 8px 底网格 ── */
+body.np-skin-blueprint {
+  background-color: var(--np-bg);
+  background-image:
+    radial-gradient(120% 90% at 50% 38%, var(--np-bp-glow), transparent 70%),
+    radial-gradient(var(--np-bp-dot) 0.7px, transparent 1.2px);
+  background-size: 100% 100%, 8px 8px;
+  background-position: center, 0 0;
+}
+
+/* ══════════ 图框与坐标标尺（BlueprintFrame，仅皮肤在位时渲染） ══════════ */
+body.np-skin-blueprint .np-bp-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+/* 外粗线 + 内细线 = 双线图框 */
+body.np-skin-blueprint .np-bp-frame::before {
+  content: "";
+  position: absolute;
+  inset: var(--np-bp-fr-line);
+  border: 1.5px solid var(--np-bp-ink);
+}
+body.np-skin-blueprint .np-bp-frame::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--np-bp-fr-line) + 4px);
+  border: 1px solid var(--np-bp-ink);
+}
+body.np-skin-blueprint .np-bp-ruler {
+  position: absolute;
+  display: flex;
+  font-style: normal;
+  font-size: var(--np-font-sm);
+  letter-spacing: 0.08em;
+  color: var(--np-muted);
+}
+body.np-skin-blueprint .np-bp-rt,
+body.np-skin-blueprint .np-bp-rb {
+  left: var(--np-bp-fr-line);
+  right: var(--np-bp-fr-line);
+  height: 22px;
+}
+body.np-skin-blueprint .np-bp-rt {
+  top: 2px;
+}
+body.np-skin-blueprint .np-bp-rb {
+  bottom: 2px;
+}
+body.np-skin-blueprint .np-bp-rl,
+body.np-skin-blueprint .np-bp-rr {
+  top: var(--np-bp-fr-line);
+  bottom: var(--np-bp-fr-line);
+  width: 22px;
+  flex-direction: column;
+}
+body.np-skin-blueprint .np-bp-rl {
+  left: 2px;
+}
+body.np-skin-blueprint .np-bp-rr {
+  right: 2px;
+}
+body.np-skin-blueprint .np-bp-ruler span {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+body.np-skin-blueprint .np-bp-rt span,
+body.np-skin-blueprint .np-bp-rb span {
+  border-left: 1px solid var(--np-bp-line);
+}
+body.np-skin-blueprint .np-bp-rt span:last-child,
+body.np-skin-blueprint .np-bp-rb span:last-child {
+  border-right: 1px solid var(--np-bp-line);
+}
+body.np-skin-blueprint .np-bp-rl span,
+body.np-skin-blueprint .np-bp-rr span {
+  border-top: 1px solid var(--np-bp-line);
+}
+body.np-skin-blueprint .np-bp-rl span:last-child,
+body.np-skin-blueprint .np-bp-rr span:last-child {
+  border-bottom: 1px solid var(--np-bp-line);
+}
+
+/* ══════════ 外壳让出图框带 ══════════ */
+body.np-skin-blueprint .np-shell {
+  padding: calc(var(--np-gutter) + var(--np-bp-fr));
+}
+
+/* ══════════ 卡片家族 = 线框（只有线没有面） ══════════ */
+body.np-skin-blueprint .np-titlebar,
+body.np-skin-blueprint .np-pane,
+body.np-skin-blueprint .np-side-card,
+body.np-skin-blueprint .np-navtree,
+body.np-skin-blueprint .np-shelf,
+body.np-skin-blueprint .np-schemestrip {
+  background: transparent;
+  border: 1px solid var(--np-bp-ink);
+  border-radius: 0;
+  box-shadow: none;
+}
+/* 活动窗格 = 外扩一圈细线（双线框）；导航栏不再淡染 */
+body.np-skin-blueprint .np-pane.np-pane-active {
+  outline: 1px solid var(--np-bp-ink);
+  outline-offset: 2px;
+}
+body.np-skin-blueprint .np-pane-active .np-nav {
+  background: transparent;
+  border-bottom-color: var(--np-bp-line);
+}
+/* 卡片标题 = 详图编号圈（CSS 计数器：.np-body 内按文档序 01 / 02 / 03） */
+body.np-skin-blueprint .np-body {
+  counter-reset: np-bp-det;
+}
+body.np-skin-blueprint .np-side-h {
+  justify-content: flex-start;
+  counter-increment: np-bp-det;
+}
+body.np-skin-blueprint .np-side-h::before {
+  content: counter(np-bp-det, decimal-leading-zero);
+  flex: none;
+  width: var(--np-bp-bubble);
+  height: var(--np-bp-bubble);
+  margin-right: 6px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--np-bp-ink);
+  border-radius: var(--np-bp-circle);
+  font-size: var(--np-font-sm);
+  color: var(--np-fg);
+}
+body.np-skin-blueprint .np-side-h > .np-side-actions {
+  margin-left: auto;
+}
+/* 品牌标题 = 图纸标注字距 */
+body.np-skin-blueprint .np-title {
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin-right: 4px;
+}
+
+/* ══════════ 标签：当前标签在活动窗格实心、非活动窗格斜线 ══════════ */
+body.np-skin-blueprint .np-tab:hover {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+}
+body.np-skin-blueprint .np-tab-on {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+  color: var(--np-fg);
+}
+body.np-skin-blueprint .np-pane-active .np-tab-on {
+  background: var(--np-bp-ink);
+  color: var(--np-bp-paper);
+}
+body.np-skin-blueprint .np-pane-active .np-tab-on .np-tab-close {
+  color: var(--np-bp-paper);
+}
+
+/* ══════════ 明细表：表头上下线 + 行线；选中 = 红铅笔斜线 ══════════ */
+body.np-skin-blueprint .np-head {
+  box-shadow:
+    inset 0 1px 0 var(--np-bp-line),
+    inset 0 -1.5px 0 var(--np-bp-ink);
+}
+body.np-skin-blueprint .np-rows[data-view="details"] .np-row:not(.np-cell-grid) {
+  border-bottom-color: var(--np-bp-line);
+}
+body.np-skin-blueprint .np-row:hover {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+}
+body.np-skin-blueprint .np-row.is-sel {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch-red);
+  color: var(--np-fg);
+  box-shadow: inset 0 0 0 1px var(--np-bp-red);
+}
+body.np-skin-blueprint .np-row.is-sel .np-cell-muted {
+  color: var(--np-fg);
+}
+/* 目录图标半实心（线稿里的实体） */
+body.np-skin-blueprint svg.lucide-folder {
+  fill: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+/* ══════════ 导航树 / 收藏夹 / 暂存区 ══════════ */
+body.np-skin-blueprint .np-tree-row:hover,
+body.np-skin-blueprint .np-fav-item:hover,
+body.np-skin-blueprint .np-shelf-row:hover {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+}
+body.np-skin-blueprint .np-tree-row.on,
+body.np-skin-blueprint .np-fav-item.is-sel,
+body.np-skin-blueprint .np-shelf-row.is-sel,
+body.np-skin-blueprint .np-shelf-row.is-sel:hover {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch-red);
+  color: var(--np-fg);
+  box-shadow: inset 0 0 0 1px var(--np-bp-red);
+}
+body.np-skin-blueprint .np-tree-row.loc {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+}
+/* 平涂选中态收口（全表 27 处 background: var(--np-sel) 中的条目选中 / 开态家族）：
+   红淡染平涂压在蓝纸上发闷（2026-12-26 实测设置页导航当前项），一律并入
+   红铅笔斜线。未收录的平涂位（菜单页返回钮 / 欢迎页图标底 / 日历勾选格 /
+   拖放目标格 / 强调色色板环）语义不是「选中」，保持 token 平涂 */
+body.np-skin-blueprint .np-side-mini.on,
+body.np-skin-blueprint .np-scheme-chip.on,
+body.np-skin-blueprint .np-settings-nav-item.is-on,
+body.np-skin-blueprint .np-settings-hit.is-on,
+body.np-skin-blueprint .np-uhist-toc-item.is-cur,
+body.np-skin-blueprint .np-sugg-item:hover,
+body.np-skin-blueprint .np-sugg-item.on,
+body.np-skin-blueprint .np-pv-sheet-chip.is-active,
+body.np-skin-blueprint .np-rp-cat.is-on,
+body.np-skin-blueprint .np-shot-tool.on,
+body.np-skin-blueprint .np-clip-srcitem.is-on,
+body.np-skin-blueprint .np-palette-row.is-on,
+body.np-skin-blueprint .np-cal-chip.is-on,
+body.np-skin-blueprint .np-cal-trow.is-sel,
+body.np-skin-blueprint .np-cal-wd.is-on,
+body.np-skin-blueprint .np-cal-jumpcell.is-cur,
+body.np-skin-blueprint .np-font-item.is-on {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch-red);
+  box-shadow: inset 0 0 0 1px var(--np-bp-red);
+}
+/* 设置页分组卡（surface-2 凹陷容器）加一圈细线 = 图纸分区块；外框走 outline 不动布局 */
+body.np-skin-blueprint .np-set-area {
+  outline: 1px solid var(--np-bp-line);
+  outline-offset: -1px;
+}
+/* 滑杆手柄 = 方形游标（线稿里的取值块），轨道沿用墨色 */
+body.np-skin-blueprint .bp6-slider-handle {
+  border-radius: 0;
+  background: var(--np-bp-paper);
+  box-shadow: inset 0 0 0 1px var(--np-bp-ink);
+}
+
+/* ══════════ 按钮：实底钮 = 线框；幽灵钮悬停 = 斜线 ══════════ */
+body.np-skin-blueprint .bp6-button:not([class*="bp6-intent-"]):not(.bp6-minimal),
+body.np-skin-blueprint .bp6-button.np-select {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--np-bp-ink);
+}
+body.np-skin-blueprint .bp6-button:not([class*="bp6-intent-"]):not(.bp6-minimal):hover,
+body.np-skin-blueprint .bp6-button.np-select:hover,
+body.np-skin-blueprint .bp6-button.bp6-minimal:hover,
+body.np-skin-blueprint .np-seg .bp6-button:hover {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+}
+body.np-skin-blueprint .bp6-button.np-select.is-open {
+  background-color: var(--np-surface);
+  background-image: none;
+  box-shadow: var(--np-ring);
+}
+/* 分段槽 = 线框槽（选中胶囊仍为 accent 实心 = 墨色） */
+body.np-skin-blueprint .np-seg {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--np-bp-ink);
+}
+
+/* ══════════ 输入：线框（outline 不被各处上下文的 background 覆写冲掉） ══════════ */
+body.np-skin-blueprint .bp6-input,
+body.np-skin-blueprint input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="button"]):not([type="submit"])) {
+  outline: 1px solid var(--np-bp-ink);
+  outline-offset: -1px;
+}
+/* ⚠ 地址双层面（同上方 glasswin 段的坑）：面包屑覆盖层靠 surface-2 遮住下层
+   输入文字，皮肤内 surface-2 为半透明淡墨 → 遮盖失效、两层文字透叠。未聚焦时
+   输入文字转透明（crumbs 在场显示面包屑），聚焦即编辑恢复正常 */
+body.np-skin-blueprint .np-addrwrap:not(:focus-within) .np-addr .bp6-input {
+  color: transparent;
+  caret-color: transparent;
+}
+/* 分组卡内输入框的「井」底 = surface-2 向 border 混半步；皮肤内 border 是实墨线，
+   混出来成了墨色块（2026-12-26 实测设置页字体大小框）——改纸面实底，凹陷感交给线框 */
+body.np-skin-blueprint .np-set-area .bp6-input,
+body.np-skin-blueprint .np-set-area .np-set-quickadd-input,
+body.np-skin-blueprint .np-set-rules .bp6-input {
+  background: var(--np-bp-paper);
+}
+
+/* ══════════ 复选 / 单选 / 开关 ══════════ */
+body.np-skin-blueprint .bp6-checkbox .bp6-control-indicator,
+body.np-skin-blueprint .bp6-radio .bp6-control-indicator {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--np-bp-ink);
+}
+body.np-skin-blueprint .bp6-checkbox input:checked ~ .bp6-control-indicator,
+body.np-skin-blueprint .bp6-radio input:checked ~ .bp6-control-indicator {
+  background: var(--np-bp-ink);
+}
+body.np-skin-blueprint .bp6-radio .bp6-control-indicator {
+  border-radius: var(--np-bp-circle);
+}
+body.np-skin-blueprint .bp6-control.bp6-switch .bp6-control-indicator,
+body.np-skin-blueprint .bp6-control.bp6-switch:hover input:not(:checked) ~ .bp6-control-indicator,
+body.np-skin-blueprint .bp6-control.bp6-switch input:not(:checked) ~ .bp6-control-indicator {
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--np-bp-ink);
+}
+body.np-skin-blueprint .bp6-control.bp6-switch .bp6-control-indicator::before {
+  border-radius: 0;
+  background: var(--np-bp-ink);
+  box-shadow: none;
+}
+body.np-skin-blueprint .bp6-control.bp6-switch input:checked ~ .bp6-control-indicator {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+}
+
+/* ══════════ 浮层：纸面 + 双线图框（投影 token 已为双线） ══════════ */
+body.np-skin-blueprint .bp6-dialog-header {
+  background: var(--np-bp-hatch);
+  padding-bottom: 10px;
+  box-shadow: 0 1px 0 var(--np-bp-line);
+}
+body.np-skin-blueprint .bp6-menu-item:hover:not(.bp6-disabled) {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+}
+body.np-skin-blueprint .np-ctx .bp6-menu,
+body.np-skin-blueprint .np-ctx-pop .bp6-menu {
+  background: var(--np-bp-paper);
+  backdrop-filter: none;
+  border: 1px solid var(--np-bp-ink);
+  box-shadow: var(--np-bp-dbl);
+}

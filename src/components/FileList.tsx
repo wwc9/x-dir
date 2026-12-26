@@ -3132,6 +3132,8 @@ export function FileList({
       <div
         ref={scrollRef}
         className={`np-rows ${viewMode === "details" && contentW > width ? "np-scroll-x" : ""} ${dropHover ? "np-drop-hover" : ""}`}
+        /* 视图模式落 data-view（2026-12-26）：蓝图皮肤只给详情视图画明细表行线 */
+        data-view={viewMode}
         onScroll={syncHeadX}
         onMouseDown={startMarquee}
         onDoubleClick={(e) => {
