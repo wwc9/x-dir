@@ -5,7 +5,8 @@
 // 不改任何交互与布局逻辑，与窗口毛玻璃互斥（见 glassEffective）
 export type Skin = "default" | "blueprint";
 
-/** 皮肤名单（设置 → 外观「界面风格」分段选项；label 经 t() 翻译） */
+/** 皮肤名单（2026-12-26 起入口 = 设置 → 外观「主题方案」预览卡，lib/themePreset
+ *  经 resolveSkin 派生方案；label 为名单自述，不再直接渲染） */
 export const SKINS: { key: Skin; label: string }[] = [
   { key: "default", label: "默认" },
   { key: "blueprint", label: "蓝图" },

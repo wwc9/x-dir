@@ -491,6 +491,88 @@ html.nofx-anim .np-ctx .bp6-menu {
   backdrop-filter: none;
   background: var(--np-surface);
 }
+/* ═══ 主题方案画布配方 + 预览色板（2026-12-26 主题方案统一管理）
+   画布配方 --np-canvas-aurora / --np-canvas-sage：极光 / 鼠尾草两套磨砂画布的
+   渐变单源——下方 glasswin 画布规则与外观页「主题方案」预览卡共用同一 token
+   （原为各 glasswin 块内 --np-bg 字面量，预览卡在作用域外拿不到才提取到此处）。
+   预览色板 --np-prev-*：皮肤 / 毛玻璃作用域都不改写这组名字——当前处于蓝图
+   皮肤或磨砂开启时，别的方案预览恒定不串色。素笺 / 蓝图各值是对应 token 的
+   副本，由 __tests__/themePreset.test.ts 逐字校验防漂移；强调色取出厂蓝
+   （方案预览 = 出厂观感，不随用户自选强调色）。
+   声明在 html（:root / .dark，双锚点）：子元素继承已替换的计算值 ═══ */
+:root {
+  /* 画布（Big Sur 浅色映射：白云带 / 天空蓝 / 橙浪 / 珊瑚粉） */
+  --np-canvas-aurora: radial-gradient(
+    75% 50% at 60% 16%,
+    rgba(238, 244, 250, 0.9),
+    transparent 58%
+    ),
+    radial-gradient(110% 80% at 88% 2%, rgba(59, 130, 196, 0.5), transparent 62%),
+    radial-gradient(100% 80% at 52% 42%, rgba(255, 163, 71, 0.34), transparent 60%),
+    radial-gradient(130% 100% at 8% 96%, rgba(244, 78, 128, 0.42), transparent 64%),
+    linear-gradient(160deg, #f7f1f4, #f2eaef 50%, #e7ecf5);
+  /* 画布（鼠尾草浅色：暖沙光斑 / 鼠尾草绿 / 骨绿沉底） */
+  --np-canvas-sage: radial-gradient(
+    60% 50% at 78% 16%,
+    rgba(220, 205, 175, 0.5),
+    transparent 58%
+    ),
+    radial-gradient(62% 50% at 12% 32%, rgba(150, 170, 140, 0.45), transparent 58%),
+    radial-gradient(88% 55% at 48% 106%, rgba(180, 190, 165, 0.35), transparent 60%),
+    linear-gradient(155deg, #f0f2ec, #eef0e9 45%, #f1f1ec);
+  --np-prev-canvas-base: #e9ecf1;
+  --np-prev-card-base: #ffffff;
+  --np-prev-card-aurora: rgba(255, 255, 255, 0.4);
+  --np-prev-card-sage: rgba(252, 253, 250, 0.4);
+  /* 示意图里的细线（卡片描边 / 列表行）：浅色淡墨、深色淡白 */
+  --np-prev-line: rgba(15, 23, 42, 0.1);
+  --np-prev-accent: #3574f0;
+  --np-prev-bp-paper: #ffffff;
+  --np-prev-bp-ink: #0f3a75;
+  --np-prev-bp-line: rgba(15, 58, 117, 0.24);
+  --np-prev-bp-red: #d93025;
+  --np-prev-bp-dot: rgba(15, 58, 117, 0.1);
+  --np-prev-bp-hatch: repeating-linear-gradient(135deg, rgba(217, 48, 37, 0.5) 0 1px, transparent 1px 4px);
+  /* 预览卡几何（皮肤内圆角归零不波及：预览的是各方案自己的样子） */
+  --np-theme-prev-h: 64px;
+  --np-radius-prev: 6px;
+  --np-radius-prev-card: 3px;
+}
+.dark,
+html.bp6-dark {
+  /* 画布（Big Sur 深色映射：navy 顶 / 青蓝板岩 / 紫晕 / 绯红底） */
+  --np-canvas-aurora: radial-gradient(
+    90% 70% at 78% 30%,
+    rgba(139, 92, 246, 0.4),
+    transparent 62%
+    ),
+    radial-gradient(100% 80% at 90% 8%, rgba(26, 34, 56, 0.9), transparent 65%),
+    radial-gradient(110% 85% at 62% 55%, rgba(61, 110, 140, 0.5), transparent 62%),
+    radial-gradient(130% 100% at 6% 92%, rgba(196, 60, 92, 0.5), transparent 64%),
+    linear-gradient(160deg, #1e2436, #241d31 45%, #33141f);
+  /* 画布（鼠尾草深色：暖沙余晕 / 鼠尾草深绿 / 灰绿沉底） */
+  --np-canvas-sage: radial-gradient(
+    55% 45% at 80% 14%,
+    rgba(190, 175, 140, 0.22),
+    transparent 58%
+    ),
+    radial-gradient(60% 48% at 12% 34%, rgba(120, 145, 115, 0.35), transparent 58%),
+    radial-gradient(80% 50% at 50% 106%, rgba(140, 155, 125, 0.25), transparent 60%),
+    linear-gradient(160deg, #232823, #252a24 45%, #222420);
+  --np-prev-canvas-base: #161616;
+  --np-prev-card-base: #2b2b2b;
+  --np-prev-card-aurora: rgba(40, 38, 66, 0.4);
+  --np-prev-card-sage: rgba(42, 50, 42, 0.4);
+  --np-prev-line: rgba(255, 255, 255, 0.12);
+  --np-prev-accent: #5c9dff;
+  --np-prev-bp-paper: #17498a;
+  --np-prev-bp-ink: #ffffff;
+  --np-prev-bp-line: rgba(255, 255, 255, 0.24);
+  --np-prev-bp-red: #ff6a5a;
+  --np-prev-bp-dot: rgba(255, 255, 255, 0.09);
+  --np-prev-bp-hatch: repeating-linear-gradient(135deg, rgba(255, 106, 90, 0.55) 0 1px, transparent 1px 4px);
+}
+
 /* ═══ 窗口毛玻璃 glasswin（§4.10，2026-11-17 定案 = Big Sur 渐变底 + 霜玻璃卡片家族）：
    根类 glasswin 下画布 --np-bg 换主题化极光渐变（浅：白云带/天空蓝/橙浪/珊瑚粉；
    深：navy/青蓝板岩/紫晕/绯红），卡片家族换「霜」玻璃半透明底并挂 backdrop-filter
@@ -502,15 +584,8 @@ html.nofx-anim .np-ctx .bp6-menu {
 html.glasswin,
 html.glasswin > body {
   /* 画布（Big Sur 浅色映射：白云带 / 天空蓝 / 橙浪 / 珊瑚粉） */
-  --np-bg: radial-gradient(
-      75% 50% at 60% 16%,
-      rgba(238, 244, 250, 0.9),
-      transparent 58%
-    ),
-    radial-gradient(110% 80% at 88% 2%, rgba(59, 130, 196, 0.5), transparent 62%),
-    radial-gradient(100% 80% at 52% 42%, rgba(255, 163, 71, 0.34), transparent 60%),
-    radial-gradient(130% 100% at 8% 96%, rgba(244, 78, 128, 0.42), transparent 64%),
-    linear-gradient(160deg, #f7f1f4, #f2eaef 50%, #e7ecf5);
+  /* 画布配方单源 --np-canvas-*（上方 token 区；外观页主题方案预览卡共用） */
+  --np-bg: var(--np-canvas-aurora);;
   --np-surface: rgba(255, 255, 255, var(--np-glass-alpha, 0.4));
   /* ↑ 霜面浓度可调（2026-11-19 外观 tab）：alpha 由 applyGlassParams 内联
      下发 --np-glass-alpha（0.2-0.8），默认 0.4（2026-11-19 用户定档设默认）；
@@ -534,15 +609,8 @@ html.glasswin > body {
 html.glasswin.bp6-dark,
 html.glasswin.bp6-dark > body {
   /* 画布（Big Sur 深色映射：navy 顶 / 青蓝板岩 / 紫晕 / 绯红底） */
-  --np-bg: radial-gradient(
-      90% 70% at 78% 30%,
-      rgba(139, 92, 246, 0.4),
-      transparent 62%
-    ),
-    radial-gradient(100% 80% at 90% 8%, rgba(26, 34, 56, 0.9), transparent 65%),
-    radial-gradient(110% 85% at 62% 55%, rgba(61, 110, 140, 0.5), transparent 62%),
-    radial-gradient(130% 100% at 6% 92%, rgba(196, 60, 92, 0.5), transparent 64%),
-    linear-gradient(160deg, #1e2436, #241d31 45%, #33141f);
+  /* 画布配方单源 --np-canvas-*（上方 token 区；外观页主题方案预览卡共用） */
+  --np-bg: var(--np-canvas-aurora);;
   /* 深色卡片霜面随图案染色（2026-11-18 用户反馈「除极光外深色黑乎乎、无颜色变化」）：
      极光画布紫/绯红 → 卡片紫灰，与弹窗染色同语言；alpha 可调同浅色（--np-glass-alpha） */
   --np-surface: rgba(40, 38, 66, var(--np-glass-alpha, 0.4));
@@ -715,14 +783,8 @@ html.glasswin[data-glassbg="custom"].bp6-dark > body {
 html.glasswin[data-glassbg="sage"],
 html.glasswin[data-glassbg="sage"] > body {
   /* 画布（鼠尾草浅色：暖沙光斑 / 鼠尾草绿 / 骨绿沉底） */
-  --np-bg: radial-gradient(
-      60% 50% at 78% 16%,
-      rgba(220, 205, 175, 0.5),
-      transparent 58%
-    ),
-    radial-gradient(62% 50% at 12% 32%, rgba(150, 170, 140, 0.45), transparent 58%),
-    radial-gradient(88% 55% at 48% 106%, rgba(180, 190, 165, 0.35), transparent 60%),
-    linear-gradient(155deg, #f0f2ec, #eef0e9 45%, #f1f1ec);
+  /* 画布配方单源 --np-canvas-*（上方 token 区；外观页主题方案预览卡共用） */
+  --np-bg: var(--np-canvas-sage);;
   /* 霜面暖骨白（同极光 alpha 参数化：--np-glass-alpha 可调，默认 0.4） */
   --np-surface: rgba(252, 253, 250, var(--np-glass-alpha, 0.4));
   /* 玻璃子面（同极光口径：半透白，子面无文字穿透风险） */
@@ -741,14 +803,8 @@ html.glasswin[data-glassbg="sage"] > body {
 html.glasswin[data-glassbg="sage"].bp6-dark,
 html.glasswin[data-glassbg="sage"].bp6-dark > body {
   /* 画布（鼠尾草深色：暖沙余晕 / 鼠尾草深绿 / 灰绿沉底） */
-  --np-bg: radial-gradient(
-      55% 45% at 80% 14%,
-      rgba(190, 175, 140, 0.22),
-      transparent 58%
-    ),
-    radial-gradient(60% 48% at 12% 34%, rgba(120, 145, 115, 0.35), transparent 58%),
-    radial-gradient(80% 50% at 50% 106%, rgba(140, 155, 125, 0.25), transparent 60%),
-    linear-gradient(160deg, #232823, #252a24 45%, #222420);
+  /* 画布配方单源 --np-canvas-*（上方 token 区；外观页主题方案预览卡共用） */
+  --np-bg: var(--np-canvas-sage);;
   /* 深色卡片霜面随图案染色（同 hue 条款）：鼠尾草画布灰绿 → 卡片灰绿，
      与弹窗染色同语言（对照极光冷紫灰 40,38,66）；alpha 可调同浅色 */
   --np-surface: rgba(42, 50, 42, var(--np-glass-alpha, 0.4));
@@ -2316,7 +2372,8 @@ body:has(
   color: var(--np-danger-fg);
 }
 /* 显示与外观快捷面板（2026-11-23 三钮合一）：顶栏右缘悬浮弹出，四行直设
-   （缩放步进 / 主题三态 / 语言二态 / 毛玻璃开关），与设置浮窗同一 store
+   （缩放步进 / 明暗三态 / 语言二态 / 主题方案下拉〔2026-12-26 起取代毛玻璃
+   开关行〕），与设置浮窗同一 store
    双向同步；面板 = PopoverNext surface 卡（全局 .bp6-popover 脸），行高
    34px 中轴对齐，seg 复用 .np-seg 勾选 chip 配方 */
 .np-qs-panel {
@@ -13760,6 +13817,177 @@ html.nofx-anim .np-cal-log {
   }
 }
 
+/* ═══ 主题方案预览卡（2026-12-26 用户需求「对主题进行统一管理，不用磨玻璃和
+   界面风格作为一个单独切换项目，直接提供现成的主题方案…每个主题提供预览」）
+   外观页「主题方案」行（components/ThemePresetCards.tsx）：每卡 = 迷你窗格
+   示意图（顶栏条 + 左右两窗格，左窗格第二条为选中行）画在方案自己的画布上，
+   卡下方案名，当前方案高亮。几何全百分比（卡宽随栅格自适应，高走 token）；
+   方案差异只经 data-preset 上的局部变量表达，画布 / 色板取上方
+   --np-canvas-* / --np-prev-*（皮肤与毛玻璃作用域都不改写，预览不串色） ═══ */
+.np-theme-cards {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--np-gap);
+}
+.np-theme-card {
+  /* 方案局部变量的缺省档；各 data-preset 只覆写需要不同的项 */
+  --tp-card-radius: var(--np-radius-prev-card);
+  --tp-edge: var(--np-prev-line);
+  --tp-line: var(--np-prev-line);
+  --tp-sel: color-mix(in srgb, var(--np-prev-accent) 24%, transparent);
+  --tp-sel-edge: transparent;
+  /* 画布分两承载：--tp-canvas-color 纯色底（素笺 / 蓝图纸面），--tp-canvas-img
+     图像层（渐变配方 / 自定义图片 / 点阵）——渐变不是颜色，写进 background-color
+     整条失效（2026-12-26 实测极光 / 鼠尾草预览成灰白） */
+  --tp-canvas-size: cover;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--np-radius);
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--np-font-ui);
+  color: var(--np-fg);
+  cursor: pointer;
+}
+.np-theme-card:hover {
+  background: var(--np-hover);
+}
+.np-theme-card.is-on {
+  background: var(--np-sel);
+  box-shadow: inset 0 0 0 1px var(--np-accent-border);
+}
+.np-theme-prev {
+  position: relative;
+  display: block;
+  height: var(--np-theme-prev-h);
+  border-radius: var(--np-radius-prev);
+  overflow: hidden;
+  background-color: var(--tp-canvas-color, transparent);
+  background-image: var(--tp-canvas-img, none);
+  background-position: center;
+  background-size: var(--tp-canvas-size);
+  box-shadow: inset 0 0 0 1px var(--tp-edge);
+}
+.np-tp-bar,
+.np-tp-pane {
+  position: absolute;
+  border-radius: var(--tp-card-radius);
+  background: var(--tp-card);
+  box-shadow: inset 0 0 0 1px var(--tp-edge);
+}
+.np-tp-bar {
+  left: 5%;
+  right: 5%;
+  top: 6%;
+  height: 10%;
+}
+.np-tp-pane {
+  top: 22%;
+  bottom: 7%;
+}
+.np-tp-a {
+  left: 5%;
+  width: 58%;
+}
+.np-tp-b {
+  right: 5%;
+  width: 27%;
+}
+.np-tp-line {
+  display: block;
+  height: 12%;
+  margin: 10% 7% 0;
+  border-radius: var(--tp-card-radius);
+  background: var(--tp-line);
+}
+.np-tp-sel {
+  background: var(--tp-sel);
+  background-image: var(--tp-sel-img, none);
+  box-shadow: inset 0 0 0 1px var(--tp-sel-edge);
+}
+/* 自定义图片未选图：中性底 + 虚线框 + 图片图标占位（选图后预览即图片本身） */
+.np-theme-prev.is-empty {
+  --tp-canvas-color: var(--np-prev-canvas-base);
+  --tp-canvas-img: none;
+  --tp-card: var(--np-prev-canvas-base);
+  --tp-edge: var(--np-muted);
+}
+.np-theme-prev.is-empty .np-tp-bar,
+.np-theme-prev.is-empty .np-tp-pane {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed var(--np-muted);
+  outline-offset: -1px;
+}
+.np-theme-prev.is-empty .np-tp-line {
+  visibility: hidden;
+}
+.np-tp-empty-ic {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--np-muted);
+}
+.np-theme-name {
+  font-size: var(--np-font-ui);
+  line-height: 1.4;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.np-theme-card.is-on .np-theme-name {
+  font-weight: 600;
+}
+.np-theme-desc {
+  flex: 1 0 100%;
+  font-size: var(--np-font-sm);
+  line-height: 1.5;
+  color: var(--np-muted);
+}
+
+/* ── 各方案：只声明与缺省档不同的变量 ── */
+.np-theme-card[data-preset="plain"] {
+  --tp-canvas-color: var(--np-prev-canvas-base);
+  --tp-card: var(--np-prev-card-base);
+}
+.np-theme-card[data-preset="aurora"] {
+  --tp-canvas-img: var(--np-canvas-aurora);
+  --tp-canvas-size: 100% 100%;
+  /* 霜面 = 半透明白压在渐变上（示意图以底色近似模糊），深色随图案染紫灰 */
+  --tp-card: var(--np-prev-card-aurora);
+}
+.np-theme-card[data-preset="sage"] {
+  --tp-canvas-img: var(--np-canvas-sage);
+  --tp-canvas-size: 100% 100%;
+  --tp-card: var(--np-prev-card-sage);
+}
+./* 自定义图片：已选图时预览 = 图片本身（组件内联 backgroundImage，cover 铺满）；
+   未选图走 .is-empty 占位 */
+.np-theme-card[data-preset="custom"] {
+  --tp-card: var(--np-prev-card-aurora);
+}
+.np-theme-card[data-preset="blueprint"] {
+  --tp-card-radius: 0px;
+  --tp-canvas-color: var(--np-prev-bp-paper);
+  /* 晒图纸 = 纸面 + 点阵网格（同皮肤画布口径，格距按缩略图比例取 5px） */
+  --tp-canvas-img: radial-gradient(var(--np-prev-bp-dot) 0.6px, transparent 1px);
+  --tp-canvas-size: 5px 5px;
+  --tp-card: transparent;
+  --tp-edge: var(--np-prev-bp-ink);
+  --tp-line: var(--np-prev-bp-line);
+  --tp-sel: transparent;
+  --tp-sel-img: var(--np-prev-bp-hatch);
+  --tp-sel-edge: var(--np-prev-bp-red);
+}
+
 /* ════════════════════════════════════════════════════════════════
    界面风格皮肤 · 蓝图 Blueprint（2026-12-26 用户比选定案 = 科技主题第二批
    F 案「蓝图」，design/tech-skin-proposal-f-blueprint.html）
@@ -14110,7 +14338,8 @@ body.np-skin-blueprint .np-cal-chip.is-on,
 body.np-skin-blueprint .np-cal-trow.is-sel,
 body.np-skin-blueprint .np-cal-wd.is-on,
 body.np-skin-blueprint .np-cal-jumpcell.is-cur,
-body.np-skin-blueprint .np-font-item.is-on {
+body.np-skin-blueprint .np-font-item.is-on,
+body.np-skin-blueprint .np-theme-card.is-on {
   background-color: transparent;
   background-image: var(--np-bp-hatch-red);
   box-shadow: inset 0 0 0 1px var(--np-bp-red);

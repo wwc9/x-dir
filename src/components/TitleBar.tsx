@@ -28,13 +28,13 @@ import {
   LayoutTemplate,
   Minus,
   Moon,
+  Palette,
   PanelsLeftBottom,
   PanelsTopLeft,
   WandSparkles,
   Search,
   Send,
   Settings,
-  Sparkles,
   Square,
   Star,
   Trash2,
@@ -48,6 +48,8 @@ import { BrandLogo } from "./BrandLogo";
 import { IslandPill } from "./IslandPill";
 import { PresetPicker } from "./Sidebar";
 import { Seg } from "./ImgDialogs";
+import { NpSelect } from "./NpSelect";
+import { applyThemePreset } from "./ThemePresetCards";
 import { DENSITY } from "../lib/tokens";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ISSUE_URLS, REPO_URLS, isUpdateAvailable } from "../lib/update";
@@ -55,6 +57,7 @@ import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 import { setThemeWithFx, useSettings } from "../stores/settings";
 import { useT } from "../lib/i18n";
+import { THEME_PRESETS, resolveThemePreset, type ThemePreset } from "../lib/themePreset";
 import { zoomStep } from "../lib/zoom";
 import { useHistory } from "../stores/history";
 import { useUi } from "../stores/ui";
@@ -154,7 +157,8 @@ export function TitleBar() {
   const [qsOpen, setQsOpen] = useState(false);
   // 问题反馈面板（2026-12-10 用户需求）：反馈钮悬停展开引导面板
   const [fbOpen, setFbOpen] = useState(false);
-  const glassOn = useSettings((s) => s.windowGlass === "on");
+  // 主题方案（2026-12-26）：由 skin + windowGlass + glassBg 派生，写同一份设置
+  const themePreset = useSettings((st) => resolveThemePreset(st));
   // 更多钮（左段收纳聚合入口）：开合态 + 顶栏实际宽驱动档位。按钮显隐由
   // TSX 条件渲染（菜单项并入档位也靠它），CSS 容器查询只管各功能钮本体
   const [moreOpen, setMoreOpen] = useState(false);
@@ -1003,7 +1007,7 @@ export function TitleBar() {
               </div>
               <div className="np-qs-row">
                 <AppIcon icon={Moon} size={DENSITY.iconSm} className="np-qs-ic" />
-                <span className="np-qs-label">{t("主题")}</span>
+                <span className="np-qs-label">{t("明暗模式")}</span>
                 {/* 共享 Seg（滑块层供 accent 胶囊）；揭示特效取选中按钮圆心 */}
                 <Seg<"light" | "dark" | "system">
                   value={theme}
@@ -1034,18 +1038,16 @@ export function TitleBar() {
                   onChange={(l) => useSettings.getState().update({ lang: l })}
                 />
               </div>
+              {/* 主题方案（2026-12-26 用户需求「对主题进行统一管理」）：原「窗口毛玻璃」
+                  开关行退役，与设置 → 外观「主题方案」同一份名单（lib/themePreset），
+                  选中由当前设置派生、双向恒一致；方案预览图在设置页 */}
               <div className="np-qs-row">
-                <AppIcon icon={Sparkles} size={DENSITY.iconSm} className="np-qs-ic" />
-                <span className="np-qs-label">{t("窗口毛玻璃")}</span>
-                <Switch
-                  checked={glassOn}
-                  onChange={(e) => {
-                    const m = e.currentTarget.checked ? "on" : "off";
-                    useSettings.getState().update({ windowGlass: m });
-                    useUi
-                      .getState()
-                      .toast(`${t("窗口毛玻璃")}：${m === "off" ? t("关") : t("开")}`);
-                  }}
+                <AppIcon icon={Palette} size={DENSITY.iconSm} className="np-qs-ic" />
+                <span className="np-qs-label">{t("主题方案")}</span>
+                <NpSelect<ThemePreset>
+                  value={themePreset}
+                  options={THEME_PRESETS.map((p) => ({ value: p.key, label: t(p.label) }))}
+                  onChange={(k) => applyThemePreset(k)}
                 />
               </div>
               <div className="np-qs-hint">{t("改动即时生效，与设置浮窗同步")}</div>
