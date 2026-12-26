@@ -492,6 +492,13 @@ export interface FileLocks {
   truncated: boolean;
 }
 
+/** 逐路径占用查询进度（2026-12-25 提速：locks-progress 事件载荷，
+ *  Rust locks::LocksProgress 镜像——解锁弹窗按 index 渐进上屏） */
+export interface LocksProgress {
+  index: number;
+  file: FileLocks;
+}
+
 /** 解除占用结果（Rust locks::ReleaseLocksResult 镜像） */
 export interface ReleaseLocksResult {
   /** 已远程关闭的句柄数 */

@@ -20,7 +20,7 @@ import { ChevronDown, GripVertical, Info, OctagonAlert, Plus, Trash2, TriangleAl
 
 import { formatBytes, formatSize, formatTime } from "../lib/format";
 import { extOf, typeName } from "../lib/fileIcons";
-import { api, type FileEntry, type FileLocks } from "../lib/ipc";
+import { api, type FileEntry, type FileLocks, type LocksProgress } from "../lib/ipc";
 import {
   compileRegex,
   diffFragments,
@@ -816,9 +816,9 @@ function UnlockDialog({
   useEffect(() => {
     let alive = true;
     setLocks(items.map(() => null));
-    const un = listen<FileLocks & { index: number }>("locks-progress", (ev) => {
+    const un = listen<LocksProgress>("locks-progress", (ev) => {
       if (!alive) return;
-      const { index, ...file } = ev.payload;
+      const { index, file } = ev.payload;
       setLocks((cur) => {
         if (!cur || index < 0 || index >= cur.length) return cur;
         const next = cur.slice();
