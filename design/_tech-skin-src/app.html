@@ -1,0 +1,149 @@
+<!-- ════════ app.html · 整窗静态骨架（两窗格由 engine.js 渲染） ════════ -->
+<div class="win" id="win">
+  <header class="x-tbar">
+    <div class="x-tl">
+      <div class="x-brand">
+        <svg class="x-logo" viewBox="0 0 24 24" aria-hidden="true">
+          <!-- 九宫格对角渐变 logo（与应用图标同源的简化版） -->
+          <g fill="url(#lg)">
+            <rect x="2" y="2" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="16" y="2" width="6" height="6" rx="1"/>
+            <rect x="2" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/><rect x="16" y="9" width="6" height="6" rx="1"/>
+            <rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/>
+          </g>
+        </svg>
+        <b class="x-brand-n">X-Dir</b>
+        <span class="x-brand-v mono">v0.2.1</span>
+        <canvas class="x-led" id="ledmarq" width="10" height="10"></canvas>
+        <span class="x-brand-t mono">FILE OPS CONSOLE</span>
+      </div>
+      <div class="x-tbanks">
+        <div class="x-tbank">
+          <button class="x-ibtn" data-tip="浏览记录" data-kbd="Ctrl+H"><svg class="ic"><use href="#i-history"/></svg></button>
+          <button class="x-ibtn" data-tip="显示/隐藏侧边栏" data-kbd="Ctrl+B"><svg class="ic"><use href="#i-layout-panel-left"/></svg></button>
+          <button class="x-ibtn" data-tip="显示/隐藏导航树" data-kbd="Ctrl+L"><svg class="ic"><use href="#i-panel-left"/></svg></button>
+        </div>
+        <div class="x-tbank">
+          <button class="x-ibtn" data-tip="全盘搜索" data-kbd="Ctrl+Alt+F"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="x-ibtn" data-tip="截图" data-kbd="Ctrl+Alt+S"><svg class="ic"><use href="#i-camera"/></svg></button>
+          <button class="x-ibtn" data-tip="剪贴板历史" data-kbd="Ctrl+Shift+V"><svg class="ic"><use href="#i-clipboard-list"/></svg></button>
+        </div>
+        <div class="x-tbank">
+          <button class="x-ibtn" data-tip="工作日历" data-kbd="Ctrl+Alt+C"><svg class="ic"><use href="#i-calendar-days"/></svg></button>
+          <button class="x-ibtn" data-tip="贴图：把图片钉在屏幕上"><svg class="ic"><use href="#i-pin"/></svg></button>
+          <button class="x-ibtn" data-tip="分享 / 导出"><svg class="ic"><use href="#i-share"/></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="x-island" id="island"></div>
+
+    <div class="x-tr">
+      <div class="x-tbank">
+        <button class="x-ibtn" data-tip="设置" data-kbd="Ctrl+,"><svg class="ic"><use href="#i-settings"/></svg></button>
+        <button class="x-ibtn" data-tip="关于 X-Dir"><svg class="ic"><use href="#i-info"/></svg></button>
+        <button class="x-ibtn" data-tip="反馈"><svg class="ic"><use href="#i-message-circle"/></svg></button>
+      </div>
+      <div class="x-tbank x-wbtns">
+        <button class="x-ibtn" data-tip="最小化"><svg class="ic"><use href="#i-minus"/></svg></button>
+        <button class="x-ibtn" data-tip="最大化"><svg class="ic"><use href="#i-square"/></svg></button>
+        <button class="x-ibtn x-wb-close" data-tip="关闭" data-kbd="Alt+F4"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="x-sstrip">
+    <span class="x-sstrip-t">布局方案</span>
+    <button class="x-sch on">双栏工作台<span class="x-sch-x"><svg class="ic"><use href="#i-x"/></svg></span></button>
+    <button class="x-sch">默认方案</button>
+    <button class="x-sch">四窗格 · 审计</button>
+    <button class="x-ibtn" data-tip="保存当前布局为方案"><svg class="ic"><use href="#i-plus"/></svg></button>
+    <span class="x-sp"></span>
+    <span class="x-sch-note mono">LAYOUT PRESET</span>
+  </div>
+
+  <div class="x-main" id="main">
+    <aside class="x-side">
+      <section class="x-card x-fav">
+        <div class="x-ch">
+          <span class="x-modid mono">01</span>
+          <span class="x-ct">收藏夹</span>
+          <span class="x-chs"></span>
+          <button class="x-ibtn" data-tip="搜索收藏夹"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="x-ibtn" data-tip="收藏夹显示方式"><svg class="ic"><use href="#i-layers"/></svg></button>
+        </div>
+        <div class="x-cbody">
+          <div class="x-fgroup"><span class="x-tw open"><svg class="ic"><use href="#i-chevron-down"/></svg></span>工作<span class="x-fgc mono">3</span></div>
+          <div class="x-fitem on"><svg class="ic t-dir"><use href="#i-folder"/></svg><div class="x-fi-t"><b>x-dir</b><small>E:\Code\x-dir</small></div></div>
+          <div class="x-fitem"><svg class="ic t-dir"><use href="#i-folder"/></svg><div class="x-fi-t"><b>auditcube</b><small>E:\Code\auditcube</small></div></div>
+          <div class="x-fitem"><svg class="ic t-dir"><use href="#i-folder"/></svg><div class="x-fi-t"><b>wwcai</b><small>E:\Code\wwcai</small></div></div>
+          <div class="x-fgroup"><span class="x-tw"><svg class="ic"><use href="#i-chevron-right"/></svg></span>项目资料<span class="x-fgc mono">2</span></div>
+          <div class="x-fitem"><svg class="ic t-sheet"><use href="#i-table-2"/></svg><div class="x-fi-t"><b>25 年审计底稿.xlsx</b><small>D:\Business\审计</small></div></div>
+        </div>
+      </section>
+
+      <section class="x-card x-shelf">
+        <div class="x-ch">
+          <span class="x-modid mono">02</span>
+          <span class="x-ct">暂存区</span>
+          <span class="x-chs"></span>
+          <button class="x-ibtn" data-tip="添加到暂存区"><svg class="ic"><use href="#i-plus"/></svg></button>
+          <button class="x-ibtn" data-tip="复制暂存区内容"><svg class="ic"><use href="#i-copy"/></svg></button>
+          <button class="x-ibtn" data-tip="清空暂存区"><svg class="ic"><use href="#i-trash-2"/></svg></button>
+        </div>
+        <div class="x-cbody">
+          <div class="x-empty"><svg class="ic"><use href="#i-inbox"/></svg><b>暂存区还是空的</b><span>把文件或文件夹拖到这里，跨窗格暂存</span></div>
+        </div>
+      </section>
+    </aside>
+
+    <section class="x-card x-tree">
+      <div class="x-ch">
+        <span class="x-modid mono">03</span>
+        <span class="x-ct">导航树</span>
+        <span class="x-chs"></span>
+        <button class="x-ibtn" data-tip="刷新导航树"><svg class="ic"><use href="#i-rotate-cw"/></svg></button>
+        <button class="x-ibtn" data-tip="收起导航树"><svg class="ic"><use href="#i-panel-left"/></svg></button>
+      </div>
+      <div class="x-cbody">
+        <div class="x-trow" style="--d:0"><span class="x-tw open"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic t-disk"><use href="#i-monitor"/></svg><span>此电脑</span></div>
+        <div class="x-trow" style="--d:1"><span class="x-tw"></span><svg class="ic t-disk"><use href="#i-drv"/></svg><span>系统 (C:)</span></div>
+        <div class="x-trow" style="--d:1"><span class="x-tw"></span><svg class="ic t-disk"><use href="#i-drv"/></svg><span>软件 (D:)</span></div>
+        <div class="x-trow" style="--d:1"><span class="x-tw open"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic t-disk"><use href="#i-drv"/></svg><span>文件 (E:)</span></div>
+        <div class="x-trow" style="--d:2"><span class="x-tw open"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic t-dir"><use href="#i-folder"/></svg><span>Code</span></div>
+        <div class="x-trow on" style="--d:3"><span class="x-tw open"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic t-dir"><use href="#i-folder"/></svg><span>x-dir</span></div>
+        <div class="x-trow" style="--d:4"><span class="x-tw open"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic t-dir"><use href="#i-folder"/></svg><span>src</span></div>
+        <div class="x-trow" style="--d:5"><span class="x-tw"></span><svg class="ic t-code"><use href="#i-file-code"/></svg><span>App.tsx</span></div>
+        <div class="x-trow" style="--d:5"><span class="x-tw"></span><svg class="ic t-code"><use href="#i-file-code"/></svg><span>main.tsx</span></div>
+        <div class="x-trow" style="--d:4"><span class="x-tw"></span><svg class="ic t-dir"><use href="#i-folder"/></svg><span>src-tauri</span></div>
+        <div class="x-trow" style="--d:4"><span class="x-tw open"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic t-dir"><use href="#i-folder"/></svg><span>design</span></div>
+        <div class="x-trow" style="--d:5"><span class="x-tw"></span><svg class="ic t-img"><use href="#i-image"/></svg><span>nebula.png</span></div>
+        <div class="x-trow" style="--d:4"><span class="x-tw"></span><svg class="ic t-dir"><use href="#i-folder"/></svg><span>docs</span></div>
+        <div class="x-trow" style="--d:4"><span class="x-tw"></span><svg class="ic t-dir"><use href="#i-folder"/></svg><span>tools</span></div>
+        <div class="x-trow" style="--d:3"><span class="x-tw"></span><svg class="ic t-dir"><use href="#i-folder"/></svg><span>auditcube</span></div>
+      </div>
+    </section>
+
+    <section class="x-pane x-p1" id="p1" data-pane="p1"></section>
+    <section class="x-pane x-p2" id="p2" data-pane="p2"></section>
+  </div>
+
+  <footer class="x-status">
+    <span class="x-st-lead"><span class="led" id="stled"></span></span>
+    <span class="x-st-text" id="sttext">就绪</span>
+    <span class="x-prog" id="stprog"><i id="stfill"></i></span>
+    <span class="x-st-pct mono" id="stpct"></span>
+    <button class="x-ibtn x-st-x" id="stx" data-tip="取消任务"><svg class="ic"><use href="#i-x"/></svg></button>
+    <span class="x-sp"></span>
+    <span class="x-st-meta" id="stmeta"></span>
+  </footer>
+
+  <div class="x-menu" id="menu"></div>
+  <div class="x-menu" id="ctx"></div>
+  <div class="x-scrim" id="scrim"></div>
+  <div class="x-dlg" id="dlg"></div>
+  <div class="x-toast" id="toast"></div>
+</div>
+
+<div class="x-tip" id="tip"></div>
+<div class="sheet" id="sheet"></div>
+<nav class="pv" id="pv"></nav>

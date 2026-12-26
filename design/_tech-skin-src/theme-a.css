@@ -1,0 +1,467 @@
+/* ════════════════════════════════════════════════════════════════
+   A · 星云玻璃 Nebula Glass
+   母题「光边胶囊」：圆角玻璃面 + 受光边缘 + 发光即状态。
+   结构：顶栏拆成悬浮玻璃胶囊（品牌 / 工具组 / 岛）；方案条是玻璃 chip；
+        地址栏是面包屑胶囊；标签是玻璃药丸；选中行是渐变发光条。
+   ════════════════════════════════════════════════════════════════ */
+html[data-skin="nebula"] {
+  --font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, "SF Mono", monospace;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --r-pane: 16px; --r-ctl: 999px; --r-sm: 8px;
+  --logo-a: #3fe0ff; --logo-b: #8b7cff;
+  --tb-h: 44px; --gap: 10px; --tab-h: 28px;
+  --glass: blur(28px) saturate(1.5);
+  --cols: minmax(0, 1fr) 124px 96px 76px;
+}
+html[data-skin="nebula"][data-mode="dark"] {
+  --bg: #070a14;
+  --bg-img:
+    radial-gradient(60% 55% at 6% -8%, rgba(63, 224, 255, .22), transparent 62%),
+    radial-gradient(55% 50% at 97% 2%, rgba(139, 124, 255, .26), transparent 64%),
+    radial-gradient(70% 60% at 58% 114%, rgba(255, 106, 213, .15), transparent 60%),
+    linear-gradient(180deg, #0b1226 0%, #070a14 56%, #0a0815 100%);
+  --orb: radial-gradient(46% 44% at 78% 30%, rgba(139, 124, 255, .30), transparent 66%);
+  --stars: radial-gradient(1px 1px at 12% 22%, rgba(255,255,255,.55), transparent 1.6px),
+    radial-gradient(1px 1px at 34% 8%, rgba(255,255,255,.4), transparent 1.6px),
+    radial-gradient(1.5px 1.5px at 58% 16%, rgba(255,255,255,.5), transparent 2px),
+    radial-gradient(1px 1px at 78% 42%, rgba(255,255,255,.35), transparent 1.6px),
+    radial-gradient(1px 1px at 88% 12%, rgba(255,255,255,.5), transparent 1.6px),
+    radial-gradient(1.5px 1.5px at 22% 58%, rgba(255,255,255,.28), transparent 2px),
+    radial-gradient(1px 1px at 66% 70%, rgba(255,255,255,.3), transparent 1.6px),
+    radial-gradient(1px 1px at 44% 86%, rgba(255,255,255,.25), transparent 1.6px);
+  --surface: rgba(17, 26, 50, .60);
+  --surface-2: rgba(160, 190, 255, .07);
+  --surface-3: rgba(160, 190, 255, .13);
+  --hover: rgba(170, 200, 255, .09);
+  --hover-strong: rgba(170, 200, 255, .17);
+  --line: rgba(150, 180, 255, .16);
+  --line-2: rgba(160, 190, 255, .30);
+  --fg: #eef2ff; --muted: #9aa7c9; --faint: #6b7899;
+  --acc: #3fe0ff; --acc-2: #8b7cff; --acc-fg: #05131f;
+  --acc-grad: linear-gradient(135deg, #3fe0ff 0%, #6aa6ff 52%, #8b7cff 100%);
+  --acc-dim: color-mix(in srgb, var(--acc) 16%, transparent);
+  --sel: linear-gradient(90deg, color-mix(in srgb, var(--acc) 27%, transparent), color-mix(in srgb, var(--acc-2) 16%, transparent) 68%, color-mix(in srgb, var(--acc-2) 5%, transparent));
+  --sel-strong: color-mix(in srgb, var(--acc) 45%, #fff);
+  --ok: #3ef2b4; --warn: #ffc857; --dgr: #ff5c7a; --info: #5ab0ff;
+  --dgr-dim: color-mix(in srgb, var(--dgr) 17%, transparent);
+  --dgr-grad: linear-gradient(135deg, #ff7a90, #ff3d6e);
+  --shadow: 0 18px 48px rgba(2, 6, 20, .5), inset 0 1px 0 rgba(255, 255, 255, .08);
+  --shadow-pop: 0 24px 64px rgba(2, 6, 20, .7), inset 0 1px 0 rgba(255, 255, 255, .1);
+  --glass-pop: rgba(12, 20, 44, .82);
+  --glass-dlg: rgba(16, 26, 52, .84);
+  --tip-bg: rgba(9, 15, 32, .96);
+  --knob: #fff;
+  --t-dir: #ffc65c; --t-disk: #9fb6ff; --t-code: #5eead4; --t-json: #f7c948; --t-md: #c3cdea; --t-txt: #aeb9dc;
+  --t-img: #ff8ad8; --t-zip: #ffa45c; --t-exe: #7ee787; --t-sheet: #4ade80; --t-cfg: #a5b4fc; --t-ps: #6ee7ff;
+  --t-web: #60a5fa; --t-lock: #94a3b8; --t-file: #aab6d6;
+}
+html[data-skin="nebula"][data-mode="light"] {
+  --bg: #e9effa;
+  --bg-img:
+    radial-gradient(60% 55% at 6% -8%, rgba(34, 211, 238, .42), transparent 62%),
+    radial-gradient(55% 50% at 97% 2%, rgba(139, 124, 255, .32), transparent 64%),
+    radial-gradient(70% 60% at 58% 114%, rgba(255, 106, 213, .26), transparent 60%),
+    linear-gradient(180deg, #f6f9fe 0%, #e8eef9 56%, #f4eefb 100%);
+  --orb: radial-gradient(46% 44% at 78% 30%, rgba(139, 124, 255, .22), transparent 66%);
+  --stars: none;
+  --surface: rgba(255, 255, 255, .64);
+  --surface-2: rgba(22, 44, 96, .06);
+  --surface-3: rgba(22, 44, 96, .10);
+  --hover: rgba(22, 44, 96, .05);
+  --hover-strong: rgba(22, 44, 96, .10);
+  --line: rgba(40, 70, 160, .15);
+  --line-2: rgba(40, 70, 160, .28);
+  --fg: #0f172a; --muted: #5b6785; --faint: #98a3bb;
+  --acc: #0a93dc; --acc-2: #7c6cf5; --acc-fg: #ffffff;
+  --acc-grad: linear-gradient(135deg, #1aa9ee 0%, #5a8cff 55%, #8b7cff 100%);
+  --acc-dim: color-mix(in srgb, var(--acc) 13%, transparent);
+  --sel: linear-gradient(90deg, color-mix(in srgb, #18a6e8 22%, transparent), color-mix(in srgb, var(--acc-2) 14%, transparent) 68%, color-mix(in srgb, var(--acc-2) 4%, transparent));
+  --sel-strong: color-mix(in srgb, var(--acc) 35%, #fff);
+  --ok: #0aa870; --warn: #d98a00; --dgr: #e0335a; --info: #1d7bf0;
+  --dgr-dim: color-mix(in srgb, var(--dgr) 12%, transparent);
+  --dgr-grad: linear-gradient(135deg, #ff6b86, #e62e5c);
+  --shadow: 0 14px 40px rgba(40, 60, 120, .13), inset 0 1px 0 rgba(255, 255, 255, .85);
+  --shadow-pop: 0 24px 64px rgba(40, 60, 120, .22), inset 0 1px 0 rgba(255, 255, 255, .9);
+  --glass-pop: rgba(255, 255, 255, .86);
+  --glass-dlg: rgba(255, 255, 255, .88);
+  --tip-bg: rgba(255, 255, 255, .98);
+  --knob: #fff;
+  --t-dir: #e8960c; --t-disk: #3b6fe0; --t-code: #0c8f7e; --t-json: #a77900; --t-md: #5b6785; --t-txt: #7a86a3;
+  --t-img: #d63aa6; --t-zip: #d9731c; --t-exe: #1e9e50; --t-sheet: #16934f; --t-cfg: #5b5be8; --t-ps: #0389b8;
+  --t-web: #2563eb; --t-lock: #64748b; --t-file: #7b87a6;
+}
+
+/* ── 画布：星云漂移 + 星点 ── */
+html[data-skin="nebula"] body::before {
+  background: var(--orb); opacity: .85;
+  animation: np-drift 26s ease-in-out infinite alternate;
+}
+html[data-skin="nebula"] body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background-image: var(--stars); background-size: 100% 100%;
+}
+@keyframes np-drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); }
+  to { transform: translate3d(2%, 2.5%, 0) scale(1.08); }
+}
+
+/* ── 通用 ── */
+html[data-skin="nebula"] .led { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line); transition: background .18s, box-shadow .18s; }
+html[data-skin="nebula"] .led.on { background: var(--acc); box-shadow: 0 0 8px var(--acc); }
+html[data-skin="nebula"] .led.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+html[data-skin="nebula"] .led.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+html[data-skin="nebula"] .led.err { background: var(--dgr); box-shadow: 0 0 8px var(--dgr); }
+html[data-skin="nebula"] .led.info { background: var(--info); box-shadow: 0 0 8px var(--info); }
+html[data-skin="nebula"] .t-dir { color: var(--t-dir); } html[data-skin="nebula"] .t-disk { color: var(--t-disk); }
+html[data-skin="nebula"] .t-code { color: var(--t-code); } html[data-skin="nebula"] .t-json { color: var(--t-json); }
+html[data-skin="nebula"] .t-md { color: var(--t-md); } html[data-skin="nebula"] .t-txt { color: var(--t-txt); }
+html[data-skin="nebula"] .t-img { color: var(--t-img); } html[data-skin="nebula"] .t-zip { color: var(--t-zip); }
+html[data-skin="nebula"] .t-exe { color: var(--t-exe); } html[data-skin="nebula"] .t-sheet { color: var(--t-sheet); }
+html[data-skin="nebula"] .t-cfg { color: var(--t-cfg); } html[data-skin="nebula"] .t-ps { color: var(--t-ps); }
+html[data-skin="nebula"] .t-web { color: var(--t-web); } html[data-skin="nebula"] .t-lock { color: var(--t-lock); }
+html[data-skin="nebula"] .t-file { color: var(--t-file); }
+html[data-skin="nebula"] .x-rc.name .ic.t-dir,
+html[data-skin="nebula"] .x-rc.name .ic.t-disk { filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 55%, transparent)); }
+
+/* ══════════ 按钮 ══════════ */
+html[data-skin="nebula"] .x-btn {
+  border-radius: var(--r-ctl);
+  transition: transform var(--dur-fast, .15s) var(--ease), box-shadow .15s ease, background-color .15s ease, color .15s ease, filter .15s ease;
+}
+html[data-skin="nebula"] .x-btn:active { transform: scale(.96); }
+html[data-skin="nebula"] .x-btn.pri {
+  background: var(--acc-grad); color: var(--acc-fg); font-weight: 600;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 28%, transparent), 0 6px 18px color-mix(in srgb, var(--acc) 22%, transparent);
+}
+html[data-skin="nebula"] .x-btn.pri:hover, html[data-skin="nebula"] .x-btn.pri.is-hover {
+  filter: brightness(1.08) saturate(1.05);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 50%, transparent), 0 8px 26px color-mix(in srgb, var(--acc) 38%, transparent);
+}
+html[data-skin="nebula"] .x-btn.pri.is-on, html[data-skin="nebula"] .x-btn.pri:active { filter: brightness(.94); }
+html[data-skin="nebula"] .x-btn.pri:disabled { filter: saturate(.25) brightness(.85); box-shadow: none; }
+html[data-skin="nebula"] .x-btn.sec { background: var(--surface-3); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="nebula"] .x-btn.sec:hover, html[data-skin="nebula"] .x-btn.sec.is-hover { background: var(--hover-strong); }
+html[data-skin="nebula"] .x-btn.gho { color: var(--fg); }
+html[data-skin="nebula"] .x-btn.gho:hover, html[data-skin="nebula"] .x-btn.gho.is-hover { background: var(--hover-strong); }
+html[data-skin="nebula"] .x-btn.dgr {
+  color: var(--dgr); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dgr) 42%, transparent);
+}
+html[data-skin="nebula"] .x-btn.dgr:hover, html[data-skin="nebula"] .x-btn.dgr.is-hover { background: var(--dgr-dim); }
+html[data-skin="nebula"] .x-btn.dgr-s {
+  background: var(--dgr-grad); color: #fff; font-weight: 600;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dgr) 30%, transparent), 0 6px 18px color-mix(in srgb, var(--dgr) 24%, transparent);
+}
+html[data-skin="nebula"] .x-btn.dgr-s:hover, html[data-skin="nebula"] .x-btn.dgr-s.is-hover { filter: brightness(1.08); }
+html[data-skin="nebula"] .x-btn.dgr-s:disabled { filter: saturate(.25) brightness(.85); box-shadow: none; }
+html[data-skin="nebula"] .x-btn.is-focus, html[data-skin="nebula"] .x-ibtn.is-focus { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+html[data-skin="nebula"] .x-ibtn {
+  border-radius: var(--r-ctl); color: var(--fg);
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s var(--ease);
+}
+html[data-skin="nebula"] .x-ibtn:hover, html[data-skin="nebula"] .x-ibtn.is-hover { background: var(--hover-strong); }
+html[data-skin="nebula"] .x-ibtn:active { transform: scale(.9); }
+html[data-skin="nebula"] .x-ibtn.on { background: var(--acc-dim); color: var(--acc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 40%, transparent); }
+html[data-skin="nebula"] .x-ibtn.dgr:hover { background: var(--dgr-dim); color: var(--dgr); }
+html[data-skin="nebula"] .x-wb-close:hover { background: var(--dgr-dim); color: var(--dgr); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dgr) 45%, transparent); }
+
+/* ══════════ 输入 ══════════ */
+html[data-skin="nebula"] .x-inp {
+  background: var(--surface-2); border-radius: var(--r-ctl);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: box-shadow .15s ease, background-color .15s ease;
+}
+html[data-skin="nebula"] .x-inp:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="nebula"] .x-inp.is-focus, html[data-skin="nebula"] .x-inp:focus-within {
+  background: var(--surface); color: var(--fg);
+  box-shadow: inset 0 0 0 1.5px var(--acc), 0 0 0 3px color-mix(in srgb, var(--acc) 18%, transparent), 0 0 18px color-mix(in srgb, var(--acc) 22%, transparent);
+}
+html[data-skin="nebula"] .x-inp.is-err, html[data-skin="nebula"] .x-inp.is-err:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--dgr), 0 0 0 3px var(--dgr-dim);
+}
+html[data-skin="nebula"] .x-step button { border-radius: var(--r-ctl); }
+html[data-skin="nebula"] .x-step button:hover { background: var(--surface-3); }
+html[data-skin="nebula"] .x-err-t { color: var(--dgr); }
+html[data-skin="nebula"] .x-help { color: var(--muted); }
+
+/* ══════════ 选择控件 ══════════ */
+html[data-skin="nebula"] .x-box { border-radius: 5px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--acc-fg); }
+html[data-skin="nebula"] .x-box .ic { opacity: 0; transition: opacity .12s ease; }
+html[data-skin="nebula"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 55%, transparent); }
+html[data-skin="nebula"] .x-chk.on .x-box, html[data-skin="nebula"] .x-chk.mix .x-box {
+  background: var(--acc-grad); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 40%, transparent), 0 0 10px color-mix(in srgb, var(--acc) 35%, transparent);
+}
+html[data-skin="nebula"] .x-chk.on .x-box .ic, html[data-skin="nebula"] .x-chk.mix .x-box .ic { opacity: 1; }
+html[data-skin="nebula"] .x-chk:disabled { opacity: .45; }
+html[data-skin="nebula"] .x-dot { border-radius: 50%; background: var(--surface-3); box-shadow: inset 0 0 0 1.5px var(--line-2); }
+html[data-skin="nebula"] .x-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--acc-grad); opacity: 0; transition: opacity .12s ease; }
+html[data-skin="nebula"] .x-rad.on .x-dot { box-shadow: inset 0 0 0 1.5px var(--acc), 0 0 8px color-mix(in srgb, var(--acc) 45%, transparent); }
+html[data-skin="nebula"] .x-rad.on .x-dot::after { opacity: 1; }
+html[data-skin="nebula"] .x-sw-t { border-radius: var(--r-ctl); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line); transition: background .18s ease, box-shadow .18s ease; }
+html[data-skin="nebula"] .x-sw-t::after {
+  left: 2px; right: auto; border-radius: 50%; background: var(--knob);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .38);
+  transition: transform .18s var(--ease);
+}
+html[data-skin="nebula"] .x-sw.on .x-sw-t::after { left: 2px; right: auto; transform: translateX(14px); }
+html[data-skin="nebula"] .x-sw.on .x-sw-t { background: var(--acc-grad); box-shadow: 0 0 12px color-mix(in srgb, var(--acc) 40%, transparent); }
+html[data-skin="nebula"] .x-sw:disabled { opacity: .45; }
+html[data-skin="nebula"] .x-seg {
+  padding: 2px; border-radius: var(--r-ctl); background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+html[data-skin="nebula"] .x-seg-i { border-radius: var(--r-ctl); color: var(--muted); transition: background-color .15s ease, color .15s ease, box-shadow .15s ease; }
+html[data-skin="nebula"] .x-seg-i:hover { color: var(--fg); background: var(--surface-3); }
+html[data-skin="nebula"] .x-seg-i.on {
+  color: var(--fg); background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 0 14px color-mix(in srgb, var(--acc) 18%, transparent);
+}
+html[data-skin="nebula"][data-mode="light"] .x-seg-i.on { box-shadow: inset 0 0 0 1px var(--line-2), 0 0 14px color-mix(in srgb, var(--acc) 18%, transparent); }
+html[data-skin="nebula"] .x-sl-t::before { background: var(--surface-3); border-radius: var(--r-ctl); }
+html[data-skin="nebula"] .x-sl-f { background: var(--acc-grad); border-radius: var(--r-ctl); box-shadow: 0 0 8px color-mix(in srgb, var(--acc) 55%, transparent); }
+html[data-skin="nebula"] .x-sl-th {
+  border-radius: 50%; background: var(--knob);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 18%, transparent), 0 2px 6px rgba(0, 0, 0, .38);
+}
+html[data-skin="nebula"] .x-sl-v { color: var(--muted); }
+html[data-skin="nebula"] .x-chip {
+  border-radius: var(--r-ctl); background: var(--surface-2); color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line); transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+html[data-skin="nebula"] .x-chip .ic { opacity: 0; }
+html[data-skin="nebula"] .x-chip:hover { color: var(--fg); }
+html[data-skin="nebula"] .x-chip.on { background: var(--acc-dim); color: var(--fg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 40%, transparent); }
+html[data-skin="nebula"] .x-chip.on .ic { opacity: 1; color: var(--acc); }
+html[data-skin="nebula"] .x-segbar i { background: var(--surface-3); border-radius: 2px; }
+html[data-skin="nebula"] .x-segbar i.on { background: var(--acc); box-shadow: 0 0 6px var(--acc); }
+
+/* ══════════ 徽标 / 指标 ══════════ */
+html[data-skin="nebula"] .x-badge { border-radius: var(--r-ctl); background: var(--surface-3); color: var(--fg); }
+html[data-skin="nebula"] .x-badge.new { background: var(--acc-grad); color: var(--acc-fg); font-weight: 600; }
+html[data-skin="nebula"] .x-badge.hid { background: transparent; color: var(--faint); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-skin="nebula"] .x-badge.t-pdf { color: #ff7a8a; background: rgba(255, 122, 138, .13); }
+html[data-skin="nebula"] .x-badge.t-img { color: var(--t-img); background: color-mix(in srgb, var(--t-img) 14%, transparent); }
+html[data-skin="nebula"] .x-badge.t-zip { color: var(--t-zip); background: color-mix(in srgb, var(--t-zip) 14%, transparent); }
+html[data-skin="nebula"] .x-badge.t-code { color: var(--t-code); background: color-mix(in srgb, var(--t-code) 14%, transparent); }
+html[data-skin="nebula"] .x-badge.t-exe { color: var(--t-exe); background: color-mix(in srgb, var(--t-exe) 14%, transparent); }
+html[data-skin="nebula"] .x-badge.t-sheet { color: var(--t-sheet); background: color-mix(in srgb, var(--t-sheet) 14%, transparent); }
+html[data-skin="nebula"] .x-badge.st { gap: 5px; padding: 0 8px 0 6px; background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-skin="nebula"] .x-badge.st .led { width: 5px; height: 5px; box-shadow: none; }
+html[data-skin="nebula"] .x-kpi { background: var(--surface-2); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+html[data-skin="nebula"] .x-kpi-n { color: var(--fg); }
+html[data-skin="nebula"] .x-kpi-l { color: var(--muted); }
+html[data-skin="nebula"] .x-kv .x-k { color: var(--faint); letter-spacing: .06em; }
+html[data-skin="nebula"] .x-kv b { color: var(--muted); }
+
+/* ══════════ 标签页 / 面包屑 / 方案 chip ══════════ */
+html[data-skin="nebula"] .x-tab { border-radius: var(--r-ctl); color: var(--muted); transition: background-color .15s ease, color .15s ease, box-shadow .15s ease; }
+html[data-skin="nebula"] .x-tab:hover, html[data-skin="nebula"] .x-tab.is-hover { background: var(--hover-strong); color: var(--fg); }
+html[data-skin="nebula"] .x-tab.on {
+  color: var(--fg); background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0 16px color-mix(in srgb, var(--acc) 16%, transparent);
+}
+html[data-skin="nebula"][data-mode="light"] .x-tab.on { box-shadow: inset 0 0 0 1px var(--line-2), 0 0 16px color-mix(in srgb, var(--acc) 14%, transparent); }
+html[data-skin="nebula"] .x-tab-x { border-radius: var(--r-ctl); opacity: 0; color: var(--muted); transition: opacity .15s ease, background-color .15s ease, color .15s ease; }
+html[data-skin="nebula"] .x-tab:hover .x-tab-x, html[data-skin="nebula"] .x-tab.on .x-tab-x { opacity: 1; }
+html[data-skin="nebula"] .x-tab-x:hover { background: var(--dgr-dim); color: var(--dgr); }
+html[data-skin="nebula"] .x-tab .led, html[data-skin="nebula"] .x-tab .idx,
+html[data-skin="nebula"] .x-row .led, html[data-skin="nebula"] .x-rc.ix,
+html[data-skin="nebula"] .x-modid, html[data-skin="nebula"] .x-led, html[data-skin="nebula"] .x-brand-t,
+html[data-skin="nebula"] .x-addr-p, html[data-skin="nebula"] .x-addr-full,
+html[data-skin="nebula"] .x-pdiv, html[data-skin="nebula"] .x-sch-note { display: none; }
+
+html[data-skin="nebula"] .x-crumb-i { border-radius: var(--r-ctl); color: var(--muted); transition: background-color .15s ease, color .15s ease; }
+html[data-skin="nebula"] .x-crumb-i:hover { background: var(--hover-strong); color: var(--fg); }
+html[data-skin="nebula"] .x-crumb-i.on { color: var(--fg); }
+html[data-skin="nebula"] .x-crumb-s { color: var(--faint); }
+
+html[data-skin="nebula"] .x-sch {
+  border-radius: var(--r-ctl); color: var(--muted); border: 1px solid transparent;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+html[data-skin="nebula"] .x-sch:hover { background: var(--hover-strong); color: var(--fg); }
+html[data-skin="nebula"] .x-sch.on {
+  color: var(--fg); background: var(--surface); border-color: var(--line-2);
+  box-shadow: var(--shadow), 0 0 16px color-mix(in srgb, var(--acc) 12%, transparent);
+  backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass);
+}
+html[data-skin="nebula"] .x-sch-x { border-radius: var(--r-ctl); color: var(--muted); }
+html[data-skin="nebula"] .x-sch-x:hover { background: var(--dgr-dim); color: var(--dgr); }
+html[data-skin="nebula"] .x-sstrip-t { color: var(--muted); }
+
+/* ══════════ 树 / 收藏 / 空态 ══════════ */
+html[data-skin="nebula"] .x-trow { border-radius: var(--r-sm); transition: background-color .15s ease, color .15s ease, box-shadow .15s ease; }
+html[data-skin="nebula"] .x-trow:hover, html[data-skin="nebula"] .x-trow.is-hover { background: var(--hover-strong); }
+html[data-skin="nebula"] .x-trow.on {
+  background: var(--acc-dim); color: var(--fg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 32%, transparent);
+}
+html[data-skin="nebula"] .x-tw { color: var(--faint); }
+html[data-skin="nebula"] .x-fgroup { color: var(--muted); }
+html[data-skin="nebula"] .x-fgc { color: var(--faint); }
+html[data-skin="nebula"] .x-fitem { border-radius: 10px; transition: background-color .15s ease, box-shadow .15s ease; }
+html[data-skin="nebula"] .x-fitem:hover { background: var(--hover-strong); }
+html[data-skin="nebula"] .x-fitem.on {
+  background: var(--acc-dim);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 32%, transparent), 0 0 18px color-mix(in srgb, var(--acc) 10%, transparent);
+}
+html[data-skin="nebula"] .x-fitem small { color: var(--muted); }
+html[data-skin="nebula"] .x-empty .ic { color: var(--faint); }
+html[data-skin="nebula"] .x-empty span { color: var(--muted); }
+
+/* ══════════ 顶栏：悬浮玻璃胶囊 ══════════ */
+html[data-skin="nebula"] .x-tbar { padding: 0 14px; gap: 12px; }
+html[data-skin="nebula"] .x-brand, html[data-skin="nebula"] .x-tbank, html[data-skin="nebula"] .x-island {
+  height: 30px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-ctl);
+  box-shadow: var(--shadow); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass);
+}
+html[data-skin="nebula"] .x-brand { padding: 0 6px 0 9px; }
+html[data-skin="nebula"] .x-tbank { padding: 0 3px; }
+html[data-skin="nebula"] .x-brand-v { color: var(--muted); background: var(--surface-2); border-radius: var(--r-ctl); padding: 1px 7px; margin-left: 2px; }
+html[data-skin="nebula"] .x-logo { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--acc) 60%, transparent)); }
+html[data-skin="nebula"] .x-island {
+  height: 32px; padding: 0 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .05)), var(--surface);
+  border-color: var(--line-2);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .16), 0 0 24px color-mix(in srgb, var(--acc) 10%, transparent);
+}
+html[data-skin="nebula"][data-mode="light"] .x-island { background: linear-gradient(180deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .5)), var(--surface); }
+html[data-skin="nebula"] .x-island.busy { border-color: color-mix(in srgb, var(--acc) 55%, transparent); box-shadow: var(--shadow), 0 0 24px color-mix(in srgb, var(--acc) 28%, transparent); }
+html[data-skin="nebula"] .x-island-p { color: var(--muted); }
+html[data-skin="nebula"] .x-island .led { width: 7px; height: 7px; animation: np-pulse 2.4s ease-in-out infinite; }
+@keyframes np-pulse { 50% { box-shadow: 0 0 14px var(--acc); } }
+html[data-skin="nebula"] .x-island-bar { background: var(--surface-3); border-radius: var(--r-ctl); }
+html[data-skin="nebula"] .x-island-bar i { background: var(--acc-grad); border-radius: var(--r-ctl); }
+
+/* ══════════ 面板（卡片 / 窗格 / 组件页面板） ══════════ */
+html[data-skin="nebula"] .x-main { padding: 0 14px 10px; }
+html[data-skin="nebula"] .x-card, html[data-skin="nebula"] .x-pane, html[data-skin="nebula"] .sh-head, html[data-skin="nebula"] .sh-panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-pane);
+  box-shadow: var(--shadow); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass);
+}
+html[data-skin="nebula"] .x-pane.act {
+  border-color: color-mix(in srgb, var(--acc) 50%, transparent);
+  box-shadow: var(--shadow), 0 0 0 1px color-mix(in srgb, var(--acc) 14%, transparent), 0 0 44px color-mix(in srgb, var(--acc) 14%, transparent);
+}
+html[data-skin="nebula"] .x-ch { padding: 0 6px 0 12px; }
+html[data-skin="nebula"] .x-ct { display: inline-flex; align-items: center; gap: 7px; }
+html[data-skin="nebula"] .x-ct::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 8px var(--acc); }
+html[data-skin="nebula"] .x-pane .x-ch, html[data-skin="nebula"] .x-pnav { padding-left: 10px; padding-right: 10px; }
+html[data-skin="nebula"] .x-cbody { padding: 0 6px 8px; }
+
+/* ══════════ 窗格：地址 / 表头 / 行 ══════════ */
+html[data-skin="nebula"] .x-addr {
+  background: var(--surface-2); border-radius: var(--r-ctl); padding: 0 4px 0 6px;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: box-shadow .15s ease, background-color .15s ease;
+}
+html[data-skin="nebula"] .x-addr:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="nebula"] .x-addr:focus-within {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--acc), 0 0 0 3px color-mix(in srgb, var(--acc) 18%, transparent);
+}
+html[data-skin="nebula"] .x-hc { color: var(--muted); letter-spacing: .04em; }
+html[data-skin="nebula"] .x-hc:hover { color: var(--fg); }
+html[data-skin="nebula"] .x-hc.sorted { color: var(--fg); }
+html[data-skin="nebula"] .x-hc.sorted .x-sort { color: var(--acc); }
+
+html[data-skin="nebula"] .x-row { margin: 0 2px; padding-right: 10px; border-radius: 10px; transition: background-color .15s ease, box-shadow .15s ease; }
+html[data-skin="nebula"] .x-row:hover, html[data-skin="nebula"] .x-row.is-hover { background: var(--hover); }
+html[data-skin="nebula"] .x-row.sel, html[data-skin="nebula"] .x-row.is-drop {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 30%, transparent);
+}
+html[data-skin="nebula"] .x-row.sel .x-nm { color: var(--fg); font-weight: 600; text-shadow: 0 0 14px color-mix(in srgb, var(--acc) 55%, transparent); }
+html[data-skin="nebula"][data-mode="light"] .x-row.sel .x-nm { text-shadow: none; }
+html[data-skin="nebula"] .x-row.focus {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 70%, transparent), 0 0 20px color-mix(in srgb, var(--acc) 16%, transparent);
+}
+html[data-skin="nebula"] .x-row.cut { opacity: .5; }
+html[data-skin="nebula"] .x-row.cut .x-nm { text-decoration: underline dotted var(--faint) 1px; text-underline-offset: 3px; }
+html[data-skin="nebula"] .x-row.dim { opacity: .55; }
+html[data-skin="nebula"] .x-rc.mtime, html[data-skin="nebula"] .x-rc.type, html[data-skin="nebula"] .x-rc.size { color: var(--muted); }
+html[data-skin="nebula"] .x-row.sel .mtime, html[data-skin="nebula"] .x-row.sel .x-rc.type, html[data-skin="nebula"] .x-row.sel .x-rc.size { color: color-mix(in srgb, var(--muted) 50%, var(--fg)); }
+html[data-skin="nebula"] .x-cap { border-radius: var(--r-ctl); background: var(--surface-3); }
+html[data-skin="nebula"] .x-cap i { background: var(--acc-grad); border-radius: var(--r-ctl); box-shadow: 0 0 8px color-mix(in srgb, var(--acc) 60%, transparent); }
+html[data-skin="nebula"] .x-cap.warn i { background: linear-gradient(90deg, #ffc857, #ff8f5c); box-shadow: 0 0 8px rgba(255, 200, 87, .6); }
+html[data-skin="nebula"] .x-cap.bad i { background: var(--dgr-grad); box-shadow: 0 0 8px color-mix(in srgb, var(--dgr) 60%, transparent); }
+html[data-skin="nebula"] .x-ren { background: var(--surface); border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--acc), 0 0 0 3px color-mix(in srgb, var(--acc) 18%, transparent); }
+html[data-skin="nebula"] .x-pstatus { color: var(--muted); }
+html[data-skin="nebula"] .x-pstatus .x-kv b { color: var(--fg); }
+
+/* ══════════ 状态栏：悬浮玻璃条 ══════════ */
+html[data-skin="nebula"] .x-status {
+  flex-basis: 32px; height: 32px; margin: 0 14px 10px; padding: 0 6px 0 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-ctl);
+  box-shadow: var(--shadow); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); color: var(--muted);
+}
+html[data-skin="nebula"] .x-st-text.ok { color: var(--ok); }
+html[data-skin="nebula"] .x-prog { background: var(--surface-3); border-radius: var(--r-ctl); }
+html[data-skin="nebula"] .x-prog i { background: var(--acc-grad); border-radius: var(--r-ctl); box-shadow: 0 0 10px color-mix(in srgb, var(--acc) 55%, transparent); }
+html[data-skin="nebula"] .x-prog::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%);
+  background-size: 200% 100%; animation: np-shimmer 1.6s linear infinite; pointer-events: none;
+}
+@keyframes np-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+html[data-skin="nebula"] .x-st-meta .x-kv b { color: var(--fg); }
+html[data-skin="nebula"] .sh-prog { background: var(--surface-3); border-radius: var(--r-ctl); }
+html[data-skin="nebula"] .sh-prog i { background: var(--acc-grad); border-radius: var(--r-ctl); }
+html[data-skin="nebula"] .sh-prog.cancel i { background: var(--muted); }
+html[data-skin="nebula"] .sh-prog.indet i { animation: np-indet 1.2s ease-in-out infinite; }
+@keyframes np-indet { from { transform: translateX(-110%); } to { transform: translateX(300%); } }
+
+/* ══════════ 浮层 ══════════ */
+html[data-skin="nebula"] .x-menu, html[data-skin="nebula"] .x-pop, html[data-skin="nebula"] .x-tip, html[data-skin="nebula"] .x-toast {
+  background: var(--glass-pop); border: 1px solid var(--line-2); box-shadow: var(--shadow-pop);
+  backdrop-filter: blur(28px) saturate(1.7); -webkit-backdrop-filter: blur(28px) saturate(1.7);
+}
+html[data-skin="nebula"] .x-tip { background: var(--tip-bg); border-radius: 9px; color: var(--fg); }
+html[data-skin="nebula"] .x-menu { padding: 6px; border-radius: 14px; }
+html[data-skin="nebula"] .x-pop { border-radius: 14px; }
+html[data-skin="nebula"] .x-mi { border-radius: 9px; padding: 0 8px 0 6px; transition: background-color .12s ease; }
+html[data-skin="nebula"] .x-mi:hover, html[data-skin="nebula"] .x-mi.is-hover { background: var(--surface-3); }
+html[data-skin="nebula"] .x-mi-ic { color: var(--acc); }
+html[data-skin="nebula"] .x-mi.danger { color: var(--dgr); }
+html[data-skin="nebula"] .x-mi.danger .x-mi-ic { color: var(--dgr); }
+html[data-skin="nebula"] .x-mi.danger:hover { background: var(--dgr-dim); }
+html[data-skin="nebula"] .x-mi.is-dis { opacity: .4; }
+html[data-skin="nebula"] .x-msep { background: var(--line); }
+html[data-skin="nebula"] .x-msub { color: var(--faint); }
+html[data-skin="nebula"] .x-kbd { background: var(--surface-3); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+html[data-skin="nebula"] .x-toast { border-radius: var(--r-ctl); height: 34px; padding: 0 14px 0 12px; color: var(--fg); }
+html[data-skin="nebula"] .x-toast.static { border-radius: 12px; height: 30px; }
+html[data-skin="nebula"] .x-scrim { background: rgba(4, 8, 22, .48); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+html[data-skin="nebula"][data-mode="light"] .x-scrim { background: rgba(40, 60, 120, .22); }
+html[data-skin="nebula"] .x-dlg {
+  background: var(--glass-dlg); border: 1px solid var(--line-2); border-radius: 20px;
+  box-shadow: var(--shadow-pop), 0 0 90px color-mix(in srgb, var(--acc) 14%, transparent);
+  backdrop-filter: blur(40px) saturate(1.7); -webkit-backdrop-filter: blur(40px) saturate(1.7);
+}
+html[data-skin="nebula"] .x-dlg-h { border-bottom: 1px solid var(--line); }
+html[data-skin="nebula"] .x-dlg-ic { color: var(--acc); }
+html[data-skin="nebula"] .x-dlg-n { border-left: 2px solid var(--acc); color: var(--muted); }
+html[data-skin="nebula"] .x-dlg-f { border-top: 1px solid var(--line); }
+html[data-skin="nebula"] .x-dlg .x-lab { color: var(--muted); }
+
+/* ══════════ 组件总览页 ══════════ */
+html[data-skin="nebula"] .sh-head { padding: 28px 32px 30px; border-radius: 22px; }
+html[data-skin="nebula"] .sh-kicker { color: var(--acc); }
+html[data-skin="nebula"] .sh-title small { color: var(--muted); }
+html[data-skin="nebula"] .sh-pitch { color: var(--muted); }
+html[data-skin="nebula"] .sh-pitch b { color: var(--fg); }
+html[data-skin="nebula"] .sh-trait b { color: var(--acc); }
+html[data-skin="nebula"] .sh-trait span { color: var(--muted); }
+html[data-skin="nebula"] .sh-no { color: var(--acc); }
+html[data-skin="nebula"] .sh-sec-en { color: var(--faint); }
+html[data-skin="nebula"] .sh-panel { border-radius: 18px; }
+html[data-skin="nebula"] .sh-cap span, html[data-skin="nebula"] .sh-type .mono { color: var(--faint); }
+html[data-skin="nebula"] .sh-note { color: var(--muted); }
+html[data-skin="nebula"] .sh-demo.box, html[data-skin="nebula"] .sh-tree, html[data-skin="nebula"] .sh-fav, html[data-skin="nebula"] .sh-list { background: var(--surface-2); border-radius: 12px; }
+html[data-skin="nebula"] .sh-list { padding: 6px; }
+html[data-skin="nebula"] .sh-sw div b { color: var(--fg); }
+html[data-skin="nebula"] .sh-sw span, html[data-skin="nebula"] .sh-icons span, html[data-skin="nebula"] .sh-radius span,
+html[data-skin="nebula"] .sh-motion, html[data-skin="nebula"] .sh-led-row span, html[data-skin="nebula"] .sh-cap span { color: var(--muted); }
+html[data-skin="nebula"] .sh-sw i { border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); }

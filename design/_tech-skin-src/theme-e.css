@@ -1,0 +1,526 @@
+/* ════════════════════════════════════════════════════════════════
+   E · 霓虹落日 Sunset Drive
+   母题「落日霓虹」：画布是一整幅复古未来场景——天幕由深紫烧到橙红地平线，
+   一轮条纹落日从灵动岛后方升起，地平线以下是缓缓滚动的透视网格地面，全屏覆扫描线。
+   面板 = 霓虹灯管描边的暗紫玻璃（电青灯管，活动窗格换霓虹粉）；
+        标题 = 镀铬斜体；主按钮 = 粉→橙渐变；容量条 = VU 表；标签 = 霓虹下划线。
+   画布分层：body 背景 = 星点 + 日晕 + 地平线辉光 + 天幕；body::before = 条纹落日；
+            body::after = 透视网格地面（perspective + rotateX，纵向滚动）；
+            html::after = 地平线霓虹；.win::before/::after = 暗角 + 扫描线。
+   ════════════════════════════════════════════════════════════════ */
+html[data-skin="sunset"] {
+  --font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --disp: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --r-pane: 12px; --r-ctl: 6px; --r-sm: 4px;
+  --logo-a: #ff5ea8; --logo-b: #ffb36b;
+  --tb-h: 46px; --gap: 12px; --tab-h: 28px;
+  --horizon: 66%; --sun-top: 2vh; --sun-d: min(60vh, 48vw);
+  --neon-c: 41, 231, 255; --neon-p: 255, 46, 136;
+}
+html[data-skin="sunset"][data-mode="dark"] {
+  --bg: #12062e;
+  --surface: rgba(28, 10, 58, .70); --surface-2: rgba(12, 4, 30, .76); --surface-3: rgba(74, 26, 118, .55);
+  --surface-grad: linear-gradient(180deg, rgba(48, 16, 92, .72) 0%, rgba(18, 6, 42, .80) 100%);
+  --hover: rgba(41, 231, 255, .07); --hover-strong: rgba(41, 231, 255, .14);
+  --line: rgba(183, 159, 214, .22); --line-2: rgba(41, 231, 255, .5);
+  --fg: #fdf4ff; --muted: #bfa8dc; --faint: #8068a4;
+  --acc: #ff2e88; --acc-2: #29e7ff; --acc-fg: #ffffff;
+  --acc-grad: linear-gradient(90deg, #ff2e88 0%, #ff6a5a 55%, #ffa23d 100%);
+  --acc-dim: rgba(255, 46, 136, .2);
+  --sel: linear-gradient(90deg, rgba(255, 46, 136, .36), rgba(255, 46, 136, .1));
+  --sel-strong: rgba(255, 46, 136, .55);
+  --ok: #3dffa0; --warn: #ffc233; --dgr: #ff3d5e; --info: #29e7ff; --dgr-dim: rgba(255, 61, 94, .2);
+  --dgr-grad: linear-gradient(180deg, #ff5c7c, #d8173f);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+  --shadow-pop: 0 24px 64px rgba(4, 0, 16, .8);
+  --tip-bg: rgba(14, 5, 34, .96);
+  --grid: rgba(41, 231, 255, .8); --scan: rgba(6, 0, 20, .13);
+  --sun-1: #ffe66d; --sun-1b: #ffc94a; --sun-2: #ff9a62; --sun-3: #ff6f8e; --sun-4: #ff4f9c;
+  --t-dir: #ffb36b; --t-disk: #29e7ff; --t-code: #3dffa0; --t-json: #ffc233; --t-md: #dcc8f2; --t-txt: #bfa8dc;
+  --t-img: #ff7ac2; --t-zip: #ff8a5c; --t-exe: #3dffa0; --t-sheet: #9be89b; --t-cfg: #c9a6ff; --t-ps: #7fe0f0;
+  --t-web: #6fb7ff; --t-lock: #8068a4; --t-file: #bfa8dc;
+  /* 天幕：星点两行（仅顶部）→ 日晕 → 地平线辉光 → 上紫下橙在 66% 处硬切成暗紫地面 */
+  --bg-img:
+    radial-gradient(1.4px 1.4px at 22px 34px, rgba(255, 255, 255, .9) 50%, transparent 62%),
+    radial-gradient(1px 1px at 150px 70px, rgba(255, 255, 255, .7) 50%, transparent 62%),
+    radial-gradient(circle calc(var(--sun-d) * 1.6) at 50% calc(var(--sun-top) + var(--sun-d) / 2), rgba(255, 110, 170, .36), rgba(255, 110, 170, .08) 62%, transparent 100%),
+    radial-gradient(70% 20% at 50% var(--horizon), rgba(255, 150, 120, .5), transparent 72%),
+    linear-gradient(180deg, #0a0220 0%, #150534 18%, #2c0a52 40%, #6a1170 54%, #b62378 62%, #f0448a 65.6%, #ff8a6a 65.95%, #1c0630 66.1%, #0c0220 100%);
+  --bg-size: 200px 130px, 260px 150px, 100% 100%, 100% 100%, 100% 100%;
+  --bg-pos: 0 0, 70px 60px, 0 0, 0 0, 0 0;
+}
+html[data-skin="sunset"][data-mode="light"] {
+  --bg: #efe2ff;
+  --surface: rgba(255, 255, 255, .72); --surface-2: rgba(252, 246, 255, .84); --surface-3: rgba(236, 220, 255, .9);
+  --surface-grad: linear-gradient(180deg, rgba(255, 255, 255, .78) 0%, rgba(246, 236, 255, .82) 100%);
+  --hover: rgba(150, 60, 210, .07); --hover-strong: rgba(150, 60, 210, .14);
+  --line: rgba(90, 50, 140, .18); --line-2: rgba(140, 60, 210, .55);
+  --fg: #2a1246; --muted: #6d5590; --faint: #a58fc4;
+  --acc: #e5197a; --acc-2: #0a8fd0; --acc-fg: #ffffff;
+  --acc-grad: linear-gradient(90deg, #e5197a 0%, #f25a4a 55%, #ff9a2e 100%);
+  --acc-dim: rgba(229, 25, 122, .16);
+  --sel: linear-gradient(90deg, rgba(229, 25, 122, .24), rgba(229, 25, 122, .06));
+  --sel-strong: rgba(229, 25, 122, .4);
+  --ok: #0aa86a; --warn: #c77700; --dgr: #d92046; --info: #0a8fd0; --dgr-dim: rgba(217, 32, 70, .14);
+  --dgr-grad: linear-gradient(180deg, #ff5c7c, #d92046);
+  --shadow: inset 0 1px 0 #fff;
+  --shadow-pop: 0 24px 64px rgba(60, 20, 100, .3);
+  --tip-bg: rgba(40, 16, 70, .96);
+  --grid: rgba(160, 60, 210, .55); --scan: rgba(80, 30, 120, .06);
+  --sun-1: #ffd36b; --sun-1b: #ffb257; --sun-2: #ff8a6e; --sun-3: #ff5f88; --sun-4: #ff4f9c;
+  --t-dir: #d9680a; --t-disk: #0a7fb0; --t-code: #0a8a48; --t-json: #946a00; --t-md: #6d5590; --t-txt: #7d6a9c;
+  --t-img: #c4248a; --t-zip: #c25712; --t-exe: #1b8440; --t-sheet: #137a3a; --t-cfg: #5a3ad0; --t-ps: #047a9e;
+  --t-web: #2457d6; --t-lock: #8068a4; --t-file: #7d6a9c;
+  --bg-img:
+    radial-gradient(1.4px 1.4px at 22px 34px, rgba(255, 255, 255, .95) 50%, transparent 62%),
+    radial-gradient(1px 1px at 150px 70px, rgba(255, 255, 255, .8) 50%, transparent 62%),
+    radial-gradient(circle calc(var(--sun-d) * 1.6) at 50% calc(var(--sun-top) + var(--sun-d) / 2), rgba(255, 120, 170, .3), rgba(255, 120, 170, .06) 62%, transparent 100%),
+    radial-gradient(70% 20% at 50% var(--horizon), rgba(255, 170, 150, .55), transparent 72%),
+    linear-gradient(180deg, #cfe4ff 0%, #e0d2ff 22%, #f5c4f0 42%, #ffb3dc 56%, #ff9ecf 64%, #ffa68f 65.9%, #ffd0b0 66.1%, #e6d0fb 66.2%, #d4b8f2 100%);
+  --bg-size: 200px 130px, 260px 150px, 100% 100%, 100% 100%, 100% 100%;
+  --bg-pos: 0 0, 70px 60px, 0 0, 0 0, 0 0;
+}
+html[data-skin="sunset"] body { background-repeat: repeat-x, repeat-x, no-repeat, no-repeat, no-repeat; }
+
+/* ── 条纹落日：四条色带，越往下条纹越疏（百分比定位按「偏移 = P × (100% − 带高)」对齐） ── */
+html[data-skin="sunset"] body::before {
+  inset: auto auto auto 50%; top: var(--sun-top); width: var(--sun-d); height: var(--sun-d);
+  transform: translateX(-50%); border-radius: 50%;
+  background:
+    repeating-linear-gradient(180deg, var(--sun-4) 0 5px, transparent 5px 14px) 0 100% / 100% 26% no-repeat,
+    repeating-linear-gradient(180deg, var(--sun-3) 0 7px, transparent 7px 12.5px) 0 66.67% / 100% 22% no-repeat,
+    repeating-linear-gradient(180deg, var(--sun-2) 0 8px, transparent 8px 11px) 0 40.25% / 100% 20.5% no-repeat,
+    linear-gradient(180deg, var(--sun-1) 0%, var(--sun-1b) 100%) 0 0 / 100% 32.5% no-repeat;
+}
+/* ── 透视网格地面：以地平线为转轴向后倾，纵向匀速滚动 ── */
+html[data-skin="sunset"] body::after {
+  content: ""; position: fixed; left: 50%; top: var(--horizon); width: 340vw; height: 52vh; z-index: 0; pointer-events: none;
+  transform-origin: 50% 0; transform: translateX(-50%) perspective(60vh) rotateX(62deg);
+  background:
+    linear-gradient(var(--grid) 2px, transparent 2px) 0 0 / 100% 48px repeat,
+    linear-gradient(90deg, var(--grid) 2px, transparent 2px) 0 0 / 48px 100% repeat;
+  -webkit-mask: linear-gradient(180deg, transparent 0, #000 24%, #000 100%); mask: linear-gradient(180deg, transparent 0, #000 24%, #000 100%);
+  animation: sunset-floor 1.5s linear infinite;
+}
+@keyframes sunset-floor { to { background-position: 0 48px, 0 0; } }
+/* ── 地平线霓虹 ── */
+html[data-skin="sunset"]::after {
+  content: ""; position: fixed; left: 0; right: 0; top: var(--horizon); height: 2px; z-index: 0; pointer-events: none;
+  background: #ffe0ef; box-shadow: 0 0 8px 1px #ff7ac0, 0 0 30px 8px rgba(var(--neon-p), .5), 0 0 90px 28px rgba(255, 110, 170, .22);
+}
+/* ── 暗角 + 扫描线（盖在界面之上、浮层之下） ── */
+html[data-skin="sunset"] .win::before {
+  content: ""; position: absolute; inset: 0; z-index: 39; pointer-events: none;
+  background: radial-gradient(115% 100% at 50% 42%, transparent 58%, rgba(8, 0, 24, .5) 100%);
+}
+html[data-skin="sunset"] .win::after, html[data-skin="sunset"] .sheet::after {
+  content: ""; position: absolute; inset: 0; z-index: 40; pointer-events: none;
+  background: repeating-linear-gradient(180deg, var(--scan) 0 1px, transparent 1px 3px);
+}
+html[data-skin="sunset"] .sheet::after { position: fixed; z-index: 5; }
+html[data-skin="sunset"][data-mode="light"] .win::before { background: radial-gradient(115% 100% at 50% 42%, transparent 60%, rgba(90, 40, 140, .18) 100%); }
+
+/* ── 通用：霓虹指示灯 + 文件类型色 ── */
+html[data-skin="sunset"] .led { background: var(--faint); box-shadow: none; }
+html[data-skin="sunset"] .led.on { background: var(--acc); box-shadow: 0 0 6px var(--acc), 0 0 12px rgba(var(--neon-p), .5); }
+html[data-skin="sunset"] .led.ok { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+html[data-skin="sunset"] .led.warn { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+html[data-skin="sunset"] .led.err { background: var(--dgr); box-shadow: 0 0 6px var(--dgr); }
+html[data-skin="sunset"] .led.info { background: var(--info); box-shadow: 0 0 6px var(--info); }
+html[data-skin="sunset"] .t-dir { color: var(--t-dir); } html[data-skin="sunset"] .t-disk { color: var(--t-disk); }
+html[data-skin="sunset"] .t-code { color: var(--t-code); } html[data-skin="sunset"] .t-json { color: var(--t-json); }
+html[data-skin="sunset"] .t-md { color: var(--t-md); } html[data-skin="sunset"] .t-txt { color: var(--t-txt); }
+html[data-skin="sunset"] .t-img { color: var(--t-img); } html[data-skin="sunset"] .t-zip { color: var(--t-zip); }
+html[data-skin="sunset"] .t-exe { color: var(--t-exe); } html[data-skin="sunset"] .t-sheet { color: var(--t-sheet); }
+html[data-skin="sunset"] .t-cfg { color: var(--t-cfg); } html[data-skin="sunset"] .t-ps { color: var(--t-ps); }
+html[data-skin="sunset"] .t-web { color: var(--t-web); } html[data-skin="sunset"] .t-lock { color: var(--t-lock); }
+html[data-skin="sunset"] .t-file { color: var(--t-file); }
+html[data-skin="sunset"] .x-tab .led, html[data-skin="sunset"] .x-row .led, html[data-skin="sunset"] .x-led,
+html[data-skin="sunset"] .x-addr-p, html[data-skin="sunset"] .x-addr-full, html[data-skin="sunset"] .x-pdiv,
+html[data-skin="sunset"] .x-modid, html[data-skin="sunset"] .x-brand-t, html[data-skin="sunset"] .x-sch-note { display: none; }
+
+/* ══════════ 按钮：暗紫玻璃 + 电青灯管 ══════════ */
+html[data-skin="sunset"] .x-btn {
+  color: var(--fg); border-radius: var(--r-ctl); background: rgba(12, 4, 30, .72);
+  box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .5), 0 0 8px rgba(var(--neon-c), .12);
+  transition: background-color .15s ease, box-shadow .15s ease, color .15s ease, filter .15s ease;
+}
+html[data-skin="sunset"][data-mode="light"] .x-btn { background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .45); }
+html[data-skin="sunset"] .x-btn:hover, html[data-skin="sunset"] .x-btn.is-hover {
+  background: rgba(52, 18, 98, .85); color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(var(--neon-c), 1), 0 0 14px rgba(var(--neon-c), .4);
+}
+html[data-skin="sunset"][data-mode="light"] .x-btn:hover, html[data-skin="sunset"][data-mode="light"] .x-btn.is-hover {
+  background: #fff; color: var(--fg); box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .9), 0 0 14px rgba(160, 60, 220, .3);
+}
+html[data-skin="sunset"] .x-btn.pri {
+  background: var(--acc-grad); color: #fff; font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 0 0 1px rgba(255, 255, 255, .18), 0 0 16px rgba(var(--neon-p), .5), 0 4px 14px rgba(255, 46, 136, .3);
+  text-shadow: 0 1px 2px rgba(80, 0, 30, .35);
+}
+html[data-skin="sunset"] .x-btn.pri:hover, html[data-skin="sunset"] .x-btn.pri.is-hover { filter: brightness(1.12) saturate(1.05); }
+html[data-skin="sunset"] .x-btn.pri:active, html[data-skin="sunset"] .x-btn.pri.is-on { filter: brightness(.9); }
+html[data-skin="sunset"] .x-btn.gho { background: transparent; box-shadow: none; color: var(--muted); }
+html[data-skin="sunset"] .x-btn.gho:hover, html[data-skin="sunset"] .x-btn.gho.is-hover {
+  background: rgba(var(--neon-c), .1); color: var(--fg); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .4);
+}
+html[data-skin="sunset"] .x-btn.dgr { background: rgba(255, 61, 94, .08); color: #ff7a92; box-shadow: inset 0 0 0 1px rgba(255, 61, 94, .55); }
+html[data-skin="sunset"][data-mode="light"] .x-btn.dgr { background: rgba(217, 32, 70, .08); color: var(--dgr); }
+html[data-skin="sunset"] .x-btn.dgr:hover, html[data-skin="sunset"] .x-btn.dgr.is-hover {
+  background: rgba(255, 61, 94, .18); color: #ff9aae;
+  box-shadow: inset 0 0 0 1px var(--dgr), 0 0 14px rgba(255, 61, 94, .45);
+}
+html[data-skin="sunset"][data-mode="light"] .x-btn.dgr:hover { background: rgba(217, 32, 70, .16); color: var(--dgr); }
+html[data-skin="sunset"] .x-btn.dgr-s { background: var(--dgr-grad); color: #fff; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 16px rgba(255, 61, 94, .5); }
+html[data-skin="sunset"] .x-btn.dgr-s:hover { filter: brightness(1.12); }
+html[data-skin="sunset"] .x-btn.is-focus, html[data-skin="sunset"] .x-ibtn.is-focus { outline: 2px solid var(--acc-2); outline-offset: 2px; }
+
+/* ── 图标钮 ── */
+html[data-skin="sunset"] .x-ibtn { border-radius: var(--r-ctl); color: var(--muted); transition: background-color .15s ease, box-shadow .15s ease, color .15s ease; }
+html[data-skin="sunset"] .x-ibtn:hover, html[data-skin="sunset"] .x-ibtn.is-hover {
+  color: #fff; background: rgba(var(--neon-c), .12); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .55), 0 0 10px rgba(var(--neon-c), .2);
+}
+html[data-skin="sunset"][data-mode="light"] .x-ibtn:hover { background: rgba(255, 255, 255, .8); }
+html[data-skin="sunset"] .x-ibtn.on {
+  color: #fff; background: rgba(var(--neon-p), .2);
+  box-shadow: inset 0 0 0 1px var(--acc), 0 0 12px rgba(var(--neon-p), .4);
+}
+html[data-skin="sunset"][data-mode="light"] .x-ibtn.on { color: var(--acc); background: rgba(229, 25, 122, .12); box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="sunset"] .x-ibtn.dgr:hover { color: #ff9aae; background: rgba(255, 61, 94, .16); box-shadow: inset 0 0 0 1px var(--dgr); }
+html[data-skin="sunset"] .x-wb-close:hover { color: #fff; background: rgba(255, 61, 94, .9); box-shadow: 0 0 14px rgba(255, 61, 94, .6); }
+html[data-skin="sunset"] .x-ibtn.dis { opacity: .35; }
+
+/* ── 输入 ── */
+html[data-skin="sunset"] .x-inp {
+  border-radius: var(--r-ctl); background: rgba(8, 2, 22, .7);
+  box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .4); transition: box-shadow .15s ease, background-color .15s ease;
+}
+html[data-skin="sunset"][data-mode="light"] .x-inp { background: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .4); }
+html[data-skin="sunset"] .x-inp:hover { box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .75); }
+html[data-skin="sunset"] .x-inp.is-focus, html[data-skin="sunset"] .x-inp:focus-within {
+  background: rgba(10, 3, 28, .88);
+  box-shadow: inset 0 0 0 1px var(--acc-2), 0 0 12px rgba(var(--neon-c), .35);
+}
+html[data-skin="sunset"][data-mode="light"] .x-inp.is-focus, html[data-skin="sunset"][data-mode="light"] .x-inp:focus-within {
+  background: #fff; box-shadow: inset 0 0 0 1px var(--acc-2), 0 0 12px rgba(10, 143, 208, .3);
+}
+html[data-skin="sunset"] .x-inp.is-err, html[data-skin="sunset"] .x-inp.is-err:focus-within {
+  box-shadow: inset 0 0 0 1px var(--dgr), 0 0 12px rgba(255, 61, 94, .35);
+}
+html[data-skin="sunset"] .x-inp:disabled { opacity: var(--dis-op); }
+html[data-skin="sunset"] .x-step button:hover { background: rgba(var(--neon-c), .18); }
+html[data-skin="sunset"] .x-err-t { color: var(--dgr); }
+html[data-skin="sunset"] .x-help { color: var(--muted); }
+
+/* ── 选择控件 ── */
+html[data-skin="sunset"] .x-box { border-radius: var(--r-sm); background: rgba(8, 2, 22, .6); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .65); transition: box-shadow .15s ease, background-color .15s ease; }
+html[data-skin="sunset"][data-mode="light"] .x-box { background: #fff; box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .6); }
+html[data-skin="sunset"] .x-box .ic { opacity: 0; color: #fff; transition: opacity .12s ease; }
+html[data-skin="sunset"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1px var(--acc-2); }
+html[data-skin="sunset"] .x-chk.on .x-box, html[data-skin="sunset"] .x-chk.mix .x-box {
+  background: var(--acc-grad); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3), 0 0 10px rgba(var(--neon-p), .5);
+}
+html[data-skin="sunset"] .x-chk.on .x-box .ic, html[data-skin="sunset"] .x-chk.mix .x-box .ic { opacity: 1; }
+html[data-skin="sunset"] .x-chk:disabled { opacity: var(--dis-op); }
+html[data-skin="sunset"] .x-dot { border-radius: 50%; background: rgba(8, 2, 22, .6); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .65); }
+html[data-skin="sunset"][data-mode="light"] .x-dot { background: #fff; box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .6); }
+html[data-skin="sunset"] .x-dot::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--acc-grad); opacity: 0; transition: opacity .12s ease; }
+html[data-skin="sunset"] .x-rad:hover .x-dot { box-shadow: inset 0 0 0 1px var(--acc-2); }
+html[data-skin="sunset"] .x-rad.on .x-dot { box-shadow: inset 0 0 0 1px var(--acc), 0 0 8px rgba(var(--neon-p), .5); }
+html[data-skin="sunset"] .x-rad.on .x-dot::after { opacity: 1; }
+html[data-skin="sunset"] .x-sw-t { border-radius: 999px; background: rgba(8, 2, 22, .7); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .45); transition: background-color .18s ease, box-shadow .18s ease; }
+html[data-skin="sunset"][data-mode="light"] .x-sw-t { background: rgba(255, 255, 255, .85); box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .4); }
+html[data-skin="sunset"] .x-sw-t::after { top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: transform .18s var(--ease), background-color .18s ease, box-shadow .18s ease; }
+html[data-skin="sunset"] .x-sw.on .x-sw-t { background: rgba(var(--neon-p), .28); box-shadow: inset 0 0 0 1px var(--acc), 0 0 10px rgba(var(--neon-p), .4); }
+html[data-skin="sunset"] .x-sw.on .x-sw-t::after { left: 2px; right: auto; transform: translateX(14px); background: #fff; box-shadow: 0 0 8px rgba(var(--neon-p), .8); }
+html[data-skin="sunset"] .x-sw:disabled { opacity: var(--dis-op); }
+html[data-skin="sunset"] .x-seg { border-radius: var(--r-ctl); background: rgba(8, 2, 22, .7); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .45); }
+html[data-skin="sunset"][data-mode="light"] .x-seg { background: rgba(255, 255, 255, .85); box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .4); }
+html[data-skin="sunset"] .x-seg-i { color: var(--muted); border-radius: calc(var(--r-ctl) - 1px); transition: background-color .15s ease, color .15s ease; }
+html[data-skin="sunset"] .x-seg-i:hover { color: var(--fg); background: rgba(var(--neon-c), .1); }
+html[data-skin="sunset"] .x-seg-i.on { background: var(--acc-grad); color: #fff; font-weight: 600; box-shadow: 0 0 10px rgba(var(--neon-p), .45); }
+html[data-skin="sunset"] .x-sl-t::before { height: 3px; border-radius: 2px; background: rgba(var(--neon-c), .3); box-shadow: 0 0 6px rgba(var(--neon-c), .3); }
+html[data-skin="sunset"] .x-sl-f { height: 3px; border-radius: 2px; background: var(--acc-grad); }
+html[data-skin="sunset"] .x-sl-th { width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--acc), 0 0 10px rgba(var(--neon-p), .7); }
+html[data-skin="sunset"] .x-sl-v { color: var(--muted); font-family: var(--mono); }
+html[data-skin="sunset"] .x-chip { height: 22px; border-radius: 999px; color: var(--muted); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .35); transition: background-color .15s ease, box-shadow .15s ease, color .15s ease; }
+html[data-skin="sunset"] .x-chip:hover { color: var(--fg); background: rgba(var(--neon-c), .08); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .7); }
+html[data-skin="sunset"] .x-chip.on { color: #fff; background: rgba(var(--neon-p), .22); box-shadow: inset 0 0 0 1px var(--acc), 0 0 10px rgba(var(--neon-p), .35); }
+html[data-skin="sunset"] .x-chip .ic { opacity: 0; }
+html[data-skin="sunset"] .x-chip.on .ic { opacity: 1; }
+html[data-skin="sunset"][data-mode="light"] .x-chip.on { color: var(--acc); background: rgba(229, 25, 122, .12); box-shadow: inset 0 0 0 1px var(--acc), 0 0 10px rgba(229, 25, 122, .2); }
+html[data-skin="sunset"] .x-segbar { gap: 2px; height: 8px; }
+html[data-skin="sunset"] .x-segbar i { width: 4px; border-radius: 1px; background: rgba(183, 159, 214, .25); }
+html[data-skin="sunset"] .x-segbar i.on { background: var(--acc); box-shadow: 0 0 6px rgba(var(--neon-p), .6); }
+
+/* ── 徽标 / 指标 / 遥测 ── */
+html[data-skin="sunset"] .x-badge { border-radius: 999px; background: rgba(var(--neon-c), .14); color: var(--acc-2); font-family: var(--disp); letter-spacing: .04em; }
+html[data-skin="sunset"] .x-badge.new { background: var(--acc-grad); color: #fff; font-weight: 600; box-shadow: 0 0 10px rgba(var(--neon-p), .45); }
+html[data-skin="sunset"] .x-badge.hid { background: transparent; box-shadow: inset 0 0 0 1px var(--faint); color: var(--muted); }
+html[data-skin="sunset"] .x-badge.t-pdf { background: rgba(255, 61, 94, .16); color: #ff8fa0; }
+html[data-skin="sunset"] .x-badge.t-img { background: color-mix(in srgb, var(--t-img) 16%, transparent); color: var(--t-img); }
+html[data-skin="sunset"] .x-badge.t-zip { background: color-mix(in srgb, var(--t-zip) 16%, transparent); color: var(--t-zip); }
+html[data-skin="sunset"] .x-badge.t-code { background: color-mix(in srgb, var(--t-code) 16%, transparent); color: var(--t-code); }
+html[data-skin="sunset"] .x-badge.t-exe { background: color-mix(in srgb, var(--t-exe) 16%, transparent); color: var(--t-exe); }
+html[data-skin="sunset"] .x-badge.t-sheet { background: color-mix(in srgb, var(--t-sheet) 16%, transparent); color: var(--t-sheet); }
+html[data-skin="sunset"] .x-badge.st { gap: 5px; padding: 0 8px 0 7px; background: var(--surface-3); color: var(--muted); }
+html[data-skin="sunset"] .x-kpi {
+  border-radius: 10px; background: var(--surface-2); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .4), var(--shadow);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+html[data-skin="sunset"] .x-kpi-n { color: var(--fg); font-family: var(--mono); font-weight: 600; text-shadow: 0 0 14px rgba(var(--neon-p), .6); }
+html[data-skin="sunset"] .x-kpi-l { color: var(--muted); font-family: var(--disp); letter-spacing: .14em; text-transform: uppercase; }
+html[data-skin="sunset"] .x-kv .x-k { color: var(--faint); font-family: var(--disp); letter-spacing: .1em; }
+html[data-skin="sunset"] .x-kv b { color: var(--fg); font-family: var(--mono); }
+html[data-skin="sunset"] .x-actled .led.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+
+/* ── 标签 / 方案 chip：霓虹下划线 ── */
+html[data-skin="sunset"] .x-tab { color: var(--muted); border-radius: var(--r-sm) var(--r-sm) 0 0; transition: background-color .15s ease, color .15s ease; }
+html[data-skin="sunset"] .x-tab::after {
+  content: ""; position: absolute; left: 6px; right: 6px; bottom: 0; height: 2px; border-radius: 1px;
+  background: transparent; transition: background-color .15s ease, box-shadow .15s ease;
+}
+html[data-skin="sunset"] .x-tab:hover, html[data-skin="sunset"] .x-tab.is-hover { color: var(--fg); background: rgba(var(--neon-c), .07); }
+html[data-skin="sunset"] .x-tab:hover::after { background: var(--acc-2); box-shadow: 0 0 8px rgba(var(--neon-c), .8); }
+html[data-skin="sunset"] .x-tab.on { color: var(--fg); background: linear-gradient(180deg, rgba(var(--neon-p), .18), rgba(var(--neon-p), .04)); }
+html[data-skin="sunset"] .x-tab.on::after { background: var(--acc); box-shadow: 0 0 8px var(--acc), 0 2px 16px rgba(var(--neon-p), .7); }
+html[data-skin="sunset"] .x-tab.on .x-tab-n { color: #fff; }
+html[data-skin="sunset"][data-mode="light"] .x-tab.on .x-tab-n { color: var(--fg); }
+html[data-skin="sunset"] .x-tab-x { opacity: 0; color: var(--muted); transition: opacity .15s ease; }
+html[data-skin="sunset"] .x-tab:hover .x-tab-x, html[data-skin="sunset"] .x-tab.on .x-tab-x { opacity: 1; }
+html[data-skin="sunset"] .x-tab-x:hover { color: var(--dgr); }
+html[data-skin="sunset"] .x-sch { color: var(--muted); border-radius: var(--r-sm); transition: background-color .15s ease, box-shadow .15s ease, color .15s ease; }
+html[data-skin="sunset"] .x-sch:hover { color: var(--fg); background: rgba(var(--neon-c), .08); box-shadow: inset 0 -2px 0 rgba(var(--neon-c), .8); }
+html[data-skin="sunset"] .x-sch.on { color: #fff; background: rgba(var(--neon-p), .2); box-shadow: inset 0 -2px 0 var(--acc), 0 4px 14px -4px rgba(var(--neon-p), .8); }
+html[data-skin="sunset"][data-mode="light"] .x-sch.on { color: var(--fg); }
+html[data-skin="sunset"] .x-sch-x { color: var(--muted); }
+html[data-skin="sunset"] .x-sch-x:hover { color: var(--dgr); }
+html[data-skin="sunset"] .x-sstrip-t { color: var(--muted); font-family: var(--disp); letter-spacing: .18em; text-transform: uppercase; }
+
+/* ── 面包屑 / 树 / 收藏 / 空态 ── */
+html[data-skin="sunset"] .x-addr {
+  border-radius: var(--r-ctl); background: rgba(8, 2, 22, .6); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .35);
+  transition: box-shadow .15s ease, background-color .15s ease;
+}
+html[data-skin="sunset"][data-mode="light"] .x-addr { background: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .35); }
+html[data-skin="sunset"] .x-addr:hover { box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .7); }
+html[data-skin="sunset"] .x-addr:focus-within { background: rgba(10, 3, 28, .85); box-shadow: inset 0 0 0 1px var(--acc-2), 0 0 12px rgba(var(--neon-c), .3); }
+html[data-skin="sunset"][data-mode="light"] .x-addr:focus-within { background: #fff; }
+html[data-skin="sunset"] .x-crumb-i { color: var(--muted); border-radius: var(--r-sm); }
+html[data-skin="sunset"] .x-crumb-i:hover { color: var(--fg); background: rgba(var(--neon-c), .1); }
+html[data-skin="sunset"] .x-crumb-i.on { color: var(--fg); }
+html[data-skin="sunset"] .x-crumb-s { color: var(--acc); opacity: .8; }
+html[data-skin="sunset"] .x-trow, html[data-skin="sunset"] .x-fitem { border-radius: var(--r-sm); }
+html[data-skin="sunset"] .x-trow:hover, html[data-skin="sunset"] .x-trow.is-hover { background: var(--hover); color: var(--fg); }
+html[data-skin="sunset"] .x-trow.on { background: var(--sel); color: var(--fg); box-shadow: inset 2px 0 0 var(--acc); }
+html[data-skin="sunset"] .x-tw { color: var(--faint); }
+html[data-skin="sunset"] .x-fgroup { color: var(--muted); font-family: var(--disp); letter-spacing: .16em; text-transform: uppercase; }
+html[data-skin="sunset"] .x-fgc { color: var(--faint); font-family: var(--mono); }
+html[data-skin="sunset"] .x-fitem:hover { background: var(--hover-strong); }
+html[data-skin="sunset"] .x-fitem.on { background: var(--sel); box-shadow: inset 2px 0 0 var(--acc); }
+html[data-skin="sunset"] .x-fitem.on b { color: #fff; }
+html[data-skin="sunset"][data-mode="light"] .x-fitem.on b { color: var(--fg); }
+html[data-skin="sunset"] .x-fitem small { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+html[data-skin="sunset"] .x-empty .ic { color: var(--faint); filter: drop-shadow(0 0 6px rgba(var(--neon-c), .5)); }
+html[data-skin="sunset"] .x-empty span { color: var(--muted); }
+
+/* ══════════ 顶栏：镀铬斜体 + 霓虹岛 ══════════ */
+html[data-skin="sunset"] .x-tbar { padding: 0 18px; gap: 12px; }
+html[data-skin="sunset"] .x-brand { gap: 9px; }
+html[data-skin="sunset"] .x-logo { filter: drop-shadow(0 0 6px rgba(var(--neon-p), .7)); }
+html[data-skin="sunset"] .x-brand-n {
+  font-family: var(--disp); font-style: italic; font-weight: 600; font-size: 15px; text-transform: uppercase; letter-spacing: .16em; margin-right: -.16em;
+  background: linear-gradient(180deg, #ffffff 0%, #eaf7ff 36%, #8fb0d8 48%, #46669a 50%, #e2f1ff 54%, #ffffff 76%, #9db6d8 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 5px rgba(var(--neon-c), .6));
+}
+html[data-skin="sunset"][data-mode="light"] .x-brand-n {
+  background: linear-gradient(180deg, #7a4aa8 0%, #b888e0 36%, #5a2a90 50%, #d0a8f0 54%, #7a4aa8 100%);
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, .8));
+}
+html[data-skin="sunset"] .x-brand-v {
+  padding: 0 7px; line-height: 18px; border-radius: 999px; color: var(--acc-2);
+  background: rgba(var(--neon-c), .12); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .5); font-family: var(--mono);
+}
+html[data-skin="sunset"][data-mode="light"] .x-brand-v { background: rgba(140, 60, 210, .1); box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .5); color: var(--info); }
+html[data-skin="sunset"] .x-tbanks, html[data-skin="sunset"] .x-tr { gap: 6px; }
+html[data-skin="sunset"] .x-tbank { padding: 0 2px; gap: 4px; }
+html[data-skin="sunset"] .x-tbank + .x-tbank { position: relative; }
+html[data-skin="sunset"] .x-tbank + .x-tbank::before {
+  content: ""; position: absolute; left: -5px; top: 4px; bottom: 4px; width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(var(--neon-c), .5), transparent);
+}
+/* 岛 = 霓虹粉灯管药丸（落日正从它身后升起） */
+html[data-skin="sunset"] .x-island {
+  height: 30px; padding: 0 18px; border-radius: 999px;
+  background: rgba(18, 5, 40, .9);
+  box-shadow: inset 0 0 0 1px rgba(var(--neon-p), .95), 0 0 14px rgba(var(--neon-p), .55), 0 0 36px rgba(var(--neon-p), .28), inset 0 0 12px rgba(var(--neon-p), .18);
+}
+html[data-skin="sunset"] .x-island-p { color: #ff7ab8; font-family: var(--mono); }
+html[data-skin="sunset"] .x-island-n { color: #fff; font-family: var(--disp); letter-spacing: .06em; }
+html[data-skin="sunset"] .x-island.busy { animation: sunset-pulse 1.4s ease-in-out infinite; }
+@keyframes sunset-pulse { 50% { box-shadow: inset 0 0 0 1px var(--acc-2), 0 0 18px rgba(var(--neon-c), .6), 0 0 40px rgba(var(--neon-c), .3), inset 0 0 12px rgba(var(--neon-c), .2); } }
+html[data-skin="sunset"] .x-island-bar { border-radius: 2px; background: rgba(255, 255, 255, .12); }
+html[data-skin="sunset"] .x-island-bar i { background: var(--acc-grad); box-shadow: 0 0 8px rgba(var(--neon-p), .8); }
+html[data-skin="sunset"] .x-sstrip { padding: 0 18px; }
+
+/* ══════════ 面板 = 霓虹灯管描边的暗紫玻璃 ══════════ */
+html[data-skin="sunset"] .x-main { padding: 0 var(--gap) var(--gap); }
+html[data-skin="sunset"] .x-card, html[data-skin="sunset"] .x-pane, html[data-skin="sunset"] .sh-head, html[data-skin="sunset"] .sh-panel {
+  border-radius: var(--r-pane); border: 1px solid rgba(var(--neon-c), .75); background: var(--surface-grad);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35); backdrop-filter: blur(14px) saturate(1.35);
+  box-shadow: 0 0 0 1px rgba(var(--neon-c), .16), 0 0 14px rgba(var(--neon-c), .22), 0 0 44px rgba(var(--neon-c), .08), inset 0 0 28px rgba(var(--neon-c), .05), 0 18px 44px rgba(6, 0, 24, .5);
+}
+/* 内框细线：霓虹招牌的「框中框」 */
+html[data-skin="sunset"] .x-card::before, html[data-skin="sunset"] .x-pane::before, html[data-skin="sunset"] .sh-panel::before {
+  content: ""; position: absolute; inset: 4px; border-radius: calc(var(--r-pane) - 4px); pointer-events: none;
+  border: 1px solid rgba(var(--neon-c), .14);
+}
+html[data-skin="sunset"][data-mode="light"] .x-card, html[data-skin="sunset"][data-mode="light"] .x-pane,
+html[data-skin="sunset"][data-mode="light"] .sh-head, html[data-skin="sunset"][data-mode="light"] .sh-panel {
+  border-color: rgba(140, 60, 210, .7);
+  box-shadow: 0 0 0 1px rgba(140, 60, 210, .1), 0 0 14px rgba(160, 60, 220, .18), inset 0 0 28px rgba(255, 255, 255, .5), 0 18px 44px rgba(60, 20, 100, .18);
+}
+html[data-skin="sunset"][data-mode="light"] .x-card::before, html[data-skin="sunset"][data-mode="light"] .x-pane::before,
+html[data-skin="sunset"][data-mode="light"] .sh-panel::before { border-color: rgba(140, 60, 210, .16); }
+html[data-skin="sunset"] .x-pane.act { border-color: rgba(var(--neon-p), .95); }
+html[data-skin="sunset"] .x-pane.act {
+  box-shadow: 0 0 0 1px rgba(var(--neon-p), .22), 0 0 18px rgba(var(--neon-p), .4), 0 0 52px rgba(var(--neon-p), .16), inset 0 0 32px rgba(var(--neon-p), .07), 0 18px 44px rgba(6, 0, 24, .5);
+}
+html[data-skin="sunset"] .x-pane.act::before { border-color: rgba(var(--neon-p), .26); }
+html[data-skin="sunset"][data-mode="light"] .x-pane.act { border-color: rgba(229, 25, 122, .9); box-shadow: 0 0 0 1px rgba(229, 25, 122, .15), 0 0 18px rgba(229, 25, 122, .3), inset 0 0 28px rgba(255, 255, 255, .5), 0 18px 44px rgba(60, 20, 100, .18); }
+html[data-skin="sunset"][data-mode="light"] .x-pane.act::before { border-color: rgba(229, 25, 122, .3); }
+html[data-skin="sunset"] .x-ch { padding: 0 6px 0 14px; }
+html[data-skin="sunset"] .x-ct { display: inline-flex; align-items: center; gap: 8px; font-family: var(--disp); letter-spacing: .1em; color: var(--fg); }
+html[data-skin="sunset"] .x-ct::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--acc-grad); box-shadow: 0 0 8px rgba(var(--neon-p), .9); }
+html[data-skin="sunset"] .x-cbody { padding-top: 4px; }
+
+/* ══════════ 窗格 ══════════ */
+html[data-skin="sunset"] .x-pnav { padding: 0 10px; }
+html[data-skin="sunset"] .x-tabs { padding: 0 10px 6px; }
+html[data-skin="sunset"] .x-hc { height: 18px; font-family: var(--disp); text-transform: uppercase; letter-spacing: .14em; color: var(--muted); border-bottom: 2px solid transparent; }
+html[data-skin="sunset"] .x-hc:hover { color: var(--fg); }
+html[data-skin="sunset"] .x-hc.sorted { color: #fff; border-bottom-color: var(--acc); box-shadow: 0 4px 12px -4px rgba(var(--neon-p), .9); }
+html[data-skin="sunset"][data-mode="light"] .x-hc.sorted { color: var(--fg); }
+html[data-skin="sunset"] .x-rows { padding: 0 6px; }
+html[data-skin="sunset"] .x-row { border-radius: var(--r-sm); transition: background-color .12s ease, box-shadow .12s ease; }
+html[data-skin="sunset"] .x-row:hover, html[data-skin="sunset"] .x-row.is-hover { background: rgba(var(--neon-c), .08); box-shadow: inset 2px 0 0 rgba(var(--neon-c), .8); }
+html[data-skin="sunset"] .x-row.sel, html[data-skin="sunset"] .x-row.is-drop { background: var(--sel); box-shadow: inset 2px 0 0 var(--acc), inset 0 0 0 1px rgba(var(--neon-p), .5); }
+html[data-skin="sunset"] .x-row.sel .x-nm { color: #fff; text-shadow: 0 0 10px rgba(var(--neon-p), .55); }
+html[data-skin="sunset"][data-mode="light"] .x-row.sel .x-nm { color: var(--fg); text-shadow: none; }
+html[data-skin="sunset"] .x-row.focus { box-shadow: inset 2px 0 0 #fff, inset 0 0 0 1px var(--acc), inset 0 0 20px rgba(var(--neon-p), .2); }
+html[data-skin="sunset"] .x-row.cut { opacity: .5; }
+html[data-skin="sunset"] .x-row.cut .x-nm { text-decoration: underline dotted var(--faint) 1px; text-underline-offset: 3px; }
+html[data-skin="sunset"] .x-row.dim { opacity: .5; }
+html[data-skin="sunset"] .x-rc.mtime, html[data-skin="sunset"] .x-rc.type { color: var(--muted); }
+html[data-skin="sunset"] .x-rc.size { color: var(--muted); }
+/* 容量条 = VU 表：分段遮罩 + 绿→黄→红全程渐变（点亮到哪，末端就烧到哪种颜色） */
+html[data-skin="sunset"] .x-cap {
+  height: 7px; top: 1px; border-radius: 2px; background: rgba(255, 255, 255, .1);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px);
+}
+html[data-skin="sunset"][data-mode="light"] .x-cap { background: rgba(90, 50, 140, .14); }
+html[data-skin="sunset"] .x-cap i { background: linear-gradient(90deg, #3dffa0 0%, #ffc233 60%, #ff3355 100%); }
+html[data-skin="sunset"] .x-cap.warn i { background: linear-gradient(90deg, #ffc233 0%, #ff8a3d 100%); }
+html[data-skin="sunset"] .x-cap.bad i { background: linear-gradient(90deg, #ff8a3d 0%, #ff3355 100%); }
+html[data-skin="sunset"] .x-ren { border-radius: var(--r-sm); background: rgba(8, 2, 22, .85); color: var(--fg); box-shadow: inset 0 0 0 1px var(--acc-2); }
+html[data-skin="sunset"][data-mode="light"] .x-ren { background: #fff; }
+html[data-skin="sunset"] .x-pstatus { padding: 0 16px 0 12px; border-top: 1px solid var(--line); color: var(--muted); }
+html[data-skin="sunset"] .x-pstatus .x-kv b { color: var(--fg); }
+
+/* ══════════ 状态栏 ══════════ */
+html[data-skin="sunset"] .x-status {
+  margin: 0 var(--gap); padding: 0 14px; border-radius: 8px; color: var(--muted);
+  background: rgba(14, 5, 34, .62); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .4), 0 0 12px rgba(var(--neon-c), .12);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+html[data-skin="sunset"][data-mode="light"] .x-status { background: rgba(255, 255, 255, .72); box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .4), 0 0 12px rgba(160, 60, 220, .12); }
+html[data-skin="sunset"] .x-st-text.ok { color: var(--ok); }
+html[data-skin="sunset"] .x-prog { border-radius: 3px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .25); }
+html[data-skin="sunset"] .x-prog i { border-radius: 3px; background: var(--acc-grad); box-shadow: 0 0 10px rgba(var(--neon-p), .8); }
+html[data-skin="sunset"] .x-st-pct { color: var(--acc); font-family: var(--mono); }
+html[data-skin="sunset"] .x-st-meta .x-kv b { color: var(--fg); }
+html[data-skin="sunset"] .sh-prog { border-radius: 3px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .25); }
+html[data-skin="sunset"] .sh-prog i { border-radius: 3px; background: var(--acc-grad); box-shadow: 0 0 10px rgba(var(--neon-p), .8); }
+html[data-skin="sunset"] .sh-prog.cancel i { background: var(--muted); box-shadow: none; }
+html[data-skin="sunset"] .sh-prog.indet i { animation: sunset-indet 1.4s ease-in-out infinite; }
+@keyframes sunset-indet { from { transform: translateX(-110%); } to { transform: translateX(300%); } }
+
+/* ══════════ 浮层：暗紫玻璃 + 霓虹灯管 ══════════ */
+html[data-skin="sunset"] .x-menu, html[data-skin="sunset"] .x-dlg, html[data-skin="sunset"] .x-toast,
+html[data-skin="sunset"] .x-pop, html[data-skin="sunset"] .x-dlg-inline, html[data-skin="sunset"] .x-tip {
+  border-radius: 10px; color: var(--fg);
+  background: rgba(18, 6, 40, .94);
+  background-image: repeating-linear-gradient(180deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px);
+  box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .85), 0 0 20px rgba(var(--neon-c), .3), 0 0 60px rgba(var(--neon-c), .1), var(--shadow-pop);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+html[data-skin="sunset"][data-mode="light"] .x-menu, html[data-skin="sunset"][data-mode="light"] .x-dlg, html[data-skin="sunset"][data-mode="light"] .x-toast,
+html[data-skin="sunset"][data-mode="light"] .x-pop, html[data-skin="sunset"][data-mode="light"] .x-dlg-inline, html[data-skin="sunset"][data-mode="light"] .x-tip {
+  background-color: rgba(255, 250, 255, .97);
+  box-shadow: inset 0 0 0 1px rgba(140, 60, 210, .8), 0 0 20px rgba(160, 60, 220, .2), var(--shadow-pop);
+}
+html[data-skin="sunset"] .x-dlg, html[data-skin="sunset"] .x-dlg-inline, html[data-skin="sunset"] .x-pop { border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(var(--neon-p), .95), 0 0 24px rgba(var(--neon-p), .4), 0 0 70px rgba(var(--neon-p), .14), var(--shadow-pop); }
+html[data-skin="sunset"] .x-tip { border-radius: var(--r-ctl); color: var(--fg); font-family: var(--disp); letter-spacing: .04em; }
+html[data-skin="sunset"] .x-menu { padding: 5px; }
+html[data-skin="sunset"] .x-mi { border-radius: var(--r-sm); padding: 0 8px 0 6px; }
+html[data-skin="sunset"] .x-mi:hover, html[data-skin="sunset"] .x-mi.is-hover { color: #fff; background: rgba(var(--neon-p), .24); box-shadow: inset 2px 0 0 var(--acc); }
+html[data-skin="sunset"][data-mode="light"] .x-mi:hover { color: var(--fg); background: rgba(229, 25, 122, .14); }
+html[data-skin="sunset"] .x-mi-ic { color: var(--acc-2); }
+html[data-skin="sunset"] .x-mi.danger { color: #ff8fa0; } html[data-skin="sunset"] .x-mi.danger .x-mi-ic { color: var(--dgr); }
+html[data-skin="sunset"] .x-mi.danger:hover { background: var(--dgr-dim); box-shadow: inset 2px 0 0 var(--dgr); color: #ffb3bf; }
+html[data-skin="sunset"][data-mode="light"] .x-mi.danger { color: var(--dgr); }
+html[data-skin="sunset"] .x-mi.is-dis { opacity: .4; }
+html[data-skin="sunset"] .x-msep { background: rgba(var(--neon-c), .2); margin: 5px 8px; }
+html[data-skin="sunset"] .x-msub { color: var(--faint); }
+html[data-skin="sunset"] .x-kbd { background: rgba(var(--neon-c), .08); box-shadow: inset 0 0 0 1px rgba(var(--neon-c), .3); color: var(--muted); }
+html[data-skin="sunset"] .x-tip .x-kbd { color: var(--acc-2); }
+html[data-skin="sunset"] .x-pop { padding: 14px; }
+html[data-skin="sunset"] .x-toast { height: 32px; padding: 0 18px 0 12px; color: var(--fg); border-radius: 999px; }
+html[data-skin="sunset"] .x-toast.static { position: relative; top: auto; bottom: auto; left: auto; }
+html[data-skin="sunset"] .x-scrim { background: rgba(6, 0, 20, .66); }
+html[data-skin="sunset"][data-mode="light"] .x-scrim { background: rgba(60, 20, 100, .35); }
+html[data-skin="sunset"] .x-dlg-h { border-bottom: 1px solid rgba(var(--neon-c), .22); }
+html[data-skin="sunset"] .x-dlg-t { font-family: var(--disp); letter-spacing: .08em; }
+html[data-skin="sunset"] .x-dlg-ic { color: var(--acc); filter: drop-shadow(0 0 5px rgba(var(--neon-p), .8)); }
+html[data-skin="sunset"] .x-dlg-n { border-left: 2px solid var(--acc); color: var(--muted); font-family: var(--mono); background: rgba(var(--neon-p), .06); }
+html[data-skin="sunset"] .x-dlg-f { border-top: 1px solid rgba(var(--neon-c), .22); }
+html[data-skin="sunset"] .x-dlg .x-lab { color: var(--muted); }
+
+/* ══════════ 组件总览页 ══════════ */
+html[data-skin="sunset"] .sh-head { padding: 28px 32px 30px; }
+html[data-skin="sunset"] .sh-kicker { color: var(--acc); font-family: var(--disp); letter-spacing: .3em; text-shadow: 0 0 10px rgba(var(--neon-p), .6); }
+html[data-skin="sunset"] .sh-title {
+  font-family: var(--disp); font-weight: 700; letter-spacing: .04em;
+  background: linear-gradient(180deg, #ffffff 0%, #eaf7ff 36%, #8fb0d8 48%, #46669a 50%, #e2f1ff 54%, #ffffff 76%, #9db6d8 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 6px rgba(var(--neon-c), .5));
+}
+html[data-skin="sunset"][data-mode="light"] .sh-title {
+  background: linear-gradient(180deg, #7a4aa8 0%, #b888e0 36%, #5a2a90 50%, #d0a8f0 54%, #7a4aa8 100%);
+  -webkit-background-clip: text; background-clip: text; filter: none;
+}
+html[data-skin="sunset"] .sh-title small { color: var(--acc-2); -webkit-text-fill-color: var(--acc-2); font-style: italic; }
+html[data-skin="sunset"][data-mode="light"] .sh-title small { -webkit-text-fill-color: var(--info); }
+html[data-skin="sunset"] .sh-pitch { color: var(--muted); }
+html[data-skin="sunset"] .sh-pitch b { color: var(--acc-2); font-weight: 600; }
+html[data-skin="sunset"] .sh-trait b { color: var(--acc); font-family: var(--disp); letter-spacing: .2em; }
+html[data-skin="sunset"] .sh-trait span { color: var(--muted); }
+html[data-skin="sunset"] .sh-no { color: var(--acc); font-family: var(--disp); }
+html[data-skin="sunset"] .sh-sec-t { font-family: var(--disp); font-weight: 600; letter-spacing: .1em; }
+html[data-skin="sunset"] .sh-sec-en { color: var(--faint); font-family: var(--disp); }
+html[data-skin="sunset"] .sh-cap span, html[data-skin="sunset"] .sh-type .mono { color: var(--faint); font-family: var(--disp); letter-spacing: .08em; }
+html[data-skin="sunset"] .sh-note { color: var(--muted); }
+html[data-skin="sunset"] .sh-demo.box, html[data-skin="sunset"] .sh-tree, html[data-skin="sunset"] .sh-fav, html[data-skin="sunset"] .sh-list {
+  border-radius: var(--r-ctl); background: rgba(8, 2, 22, .42); box-shadow: inset 0 0 0 1px var(--line);
+}
+html[data-skin="sunset"][data-mode="light"] .sh-demo.box, html[data-skin="sunset"][data-mode="light"] .sh-tree,
+html[data-skin="sunset"][data-mode="light"] .sh-fav, html[data-skin="sunset"][data-mode="light"] .sh-list { background: rgba(255, 255, 255, .6); }
+html[data-skin="sunset"] .sh-list { padding: 4px; }
+html[data-skin="sunset"] .sh-sw div b { color: var(--fg); }
+html[data-skin="sunset"] .sh-sw span, html[data-skin="sunset"] .sh-icons span, html[data-skin="sunset"] .sh-radius span,
+html[data-skin="sunset"] .sh-motion, html[data-skin="sunset"] .sh-led-row span, html[data-skin="sunset"] .sh-cap span { color: var(--muted); }
+html[data-skin="sunset"] .sh-sw i { box-shadow: 0 0 0 1px rgba(var(--neon-c), .5); }

@@ -1,0 +1,398 @@
+/* ════════════════════════════════════════════════════════════════
+   F · 蓝图 Blueprint
+   母题「工程图纸」：整个界面是一张白线绘制的蓝图——面板只有线没有面，
+   选中 = 红铅笔斜线阴影（redline），卡片标题 = 详图编号圈，
+   画布带图框与坐标标尺（上下 1–8、左右 A–F），状态栏 = 图纸标题栏，
+   列表 = 带序号明细表（NO.）。
+   画法：实线 = 轮廓；斜线阴影 = 悬停 / 次选；实心 = 激活 / 主操作；
+        双线 = 焦点 / 活动窗格 / 浮层；虚线 = 键盘焦点环。
+   结构：.win 内缩成图框（外粗线 + ::before 内细线）；.x-rulers 四条标尺带；
+        面板四角挂十字定位标（::before 左上 / ::after 右下）。
+   ════════════════════════════════════════════════════════════════ */
+html[data-skin="blueprint"] {
+  --font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --disp: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --r-pane: 0px; --r-ctl: 0px; --r-sm: 0px;
+  --logo-a: #ffffff; --logo-b: #ffffff;
+  --tb-h: 46px; --gap: 12px; --tab-h: 28px;
+  --fr: 34px; --fr-b: 74px;
+  --cols: 40px minmax(0, 1fr) 104px 80px 64px;
+  --hatch: repeating-linear-gradient(135deg, var(--hatch-c) 0 1px, transparent 1px 6px);
+  --hatch-red: repeating-linear-gradient(135deg, var(--hatch-r) 0 1px, transparent 1px 6px);
+  --xh: linear-gradient(var(--ink), var(--ink)) 50% 0 / 1px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) 0 50% / 100% 1px no-repeat;
+  --dbl: 0 0 0 3px var(--bg), 0 0 0 4px var(--ink);
+}
+html[data-skin="blueprint"][data-mode="dark"] {
+  --bg: #10417f; --bg-hi: rgba(150, 200, 255, .2); --dot: rgba(255, 255, 255, .09);
+  --paper: #17498a;
+  --ink: #ffffff; --line: rgba(255, 255, 255, .24); --line-2: rgba(255, 255, 255, .55);
+  --fg: #f2f8ff; --muted: rgba(234, 243, 255, .72); --faint: rgba(234, 243, 255, .46);
+  --surface: transparent; --surface-2: rgba(255, 255, 255, .05); --surface-3: rgba(255, 255, 255, .1);
+  --hover: rgba(255, 255, 255, .05); --hover-strong: rgba(255, 255, 255, .1);
+  --acc: #ffffff; --acc-2: #ffffff; --acc-fg: #0f3a75;
+  --acc-grad: #ffffff; --acc-dim: rgba(255, 255, 255, .14);
+  --sel: var(--hatch-red); --sel-strong: rgba(255, 106, 90, .5);
+  --ok: #7dffb0; --warn: #ffd23f; --dgr: #ff6a5a; --info: #ffffff; --dgr-dim: rgba(255, 106, 90, .14);
+  --dgr-grad: #ff6a5a;
+  --hatch-c: rgba(255, 255, 255, .2); --hatch-r: rgba(255, 106, 90, .55);
+  --shadow: none; --shadow-pop: var(--dbl), 0 18px 40px rgba(4, 20, 50, .5);
+  --tip-bg: #0a2c5a;
+  --t-dir: #ffffff; --t-disk: #ffffff; --t-code: #ffffff; --t-json: #ffffff; --t-md: #ffffff; --t-txt: #ffffff;
+  --t-img: #ffffff; --t-zip: #ffffff; --t-exe: #ffffff; --t-sheet: #ffffff; --t-cfg: #ffffff; --t-ps: #ffffff;
+  --t-web: #ffffff; --t-lock: #ffffff; --t-file: #ffffff;
+}
+html[data-skin="blueprint"][data-mode="light"] {
+  --bg: #f5f8fc; --bg-hi: #ffffff; --dot: rgba(15, 58, 117, .1);
+  --paper: #ffffff;
+  --ink: #0f3a75; --line: rgba(15, 58, 117, .24); --line-2: rgba(15, 58, 117, .6);
+  --fg: #0f2a55; --muted: rgba(15, 42, 85, .68); --faint: rgba(15, 42, 85, .44);
+  --surface: transparent; --surface-2: rgba(15, 58, 117, .04); --surface-3: rgba(15, 58, 117, .08);
+  --hover: rgba(15, 58, 117, .05); --hover-strong: rgba(15, 58, 117, .1);
+  --acc: #0f3a75; --acc-2: #0f3a75; --acc-fg: #ffffff;
+  --acc-grad: #0f3a75; --acc-dim: rgba(15, 58, 117, .12);
+  --sel: var(--hatch-red); --sel-strong: rgba(217, 48, 37, .4);
+  --ok: #0a9a58; --warn: #c77700; --dgr: #d93025; --info: #0f3a75; --dgr-dim: rgba(217, 48, 37, .1);
+  --dgr-grad: #d93025;
+  --hatch-c: rgba(15, 58, 117, .2); --hatch-r: rgba(217, 48, 37, .5);
+  --shadow: none; --shadow-pop: var(--dbl), 0 18px 40px rgba(15, 42, 85, .18);
+  --tip-bg: #ffffff;
+  --t-dir: #0f3a75; --t-disk: #0f3a75; --t-code: #0f3a75; --t-json: #0f3a75; --t-md: #0f3a75; --t-txt: #0f3a75;
+  --t-img: #0f3a75; --t-zip: #0f3a75; --t-exe: #0f3a75; --t-sheet: #0f3a75; --t-cfg: #0f3a75; --t-ps: #0f3a75;
+  --t-web: #0f3a75; --t-lock: #0f3a75; --t-file: #0f3a75;
+}
+/* 晒图纸：中心提亮 + 8px 底网格 */
+html[data-skin="blueprint"] body {
+  background-image: radial-gradient(120% 90% at 50% 38%, var(--bg-hi), transparent 70%), radial-gradient(var(--dot) .7px, transparent 1.2px);
+  background-size: 100% 100%, 8px 8px; background-position: center, 0 0;
+}
+html[data-skin="blueprint"] body::before { display: none; }
+
+/* ══════════ 图框 + 坐标标尺 ══════════ */
+html[data-skin="blueprint"] .win { inset: var(--fr) var(--fr) var(--fr-b) var(--fr); border: 1.5px solid var(--ink); }
+html[data-skin="blueprint"] .win::before {
+  content: ""; position: absolute; inset: 4px; border: 1px solid var(--ink); pointer-events: none; z-index: -1;
+}
+html[data-skin="blueprint"] .x-rulers {
+  display: block; position: fixed; inset: 0; z-index: 5; pointer-events: none;
+  font: 11px var(--disp); letter-spacing: .08em; color: var(--muted);
+}
+html[data-skin="blueprint"] .x-rulers i { position: absolute; display: flex; font-style: normal; }
+html[data-skin="blueprint"] .xr-t { left: var(--fr); right: var(--fr); top: 2px; height: 26px; }
+html[data-skin="blueprint"] .xr-b { left: var(--fr); right: var(--fr); bottom: 44px; height: 26px; }
+html[data-skin="blueprint"] .xr-l { top: var(--fr); bottom: var(--fr-b); left: 2px; width: 26px; flex-direction: column; }
+html[data-skin="blueprint"] .xr-r { top: var(--fr); bottom: var(--fr-b); right: 2px; width: 26px; flex-direction: column; }
+html[data-skin="blueprint"] .x-rulers span { flex: 1; display: grid; place-items: center; }
+html[data-skin="blueprint"] .xr-t span, html[data-skin="blueprint"] .xr-b span { border-left: 1px solid var(--line); }
+html[data-skin="blueprint"] .xr-t span:last-child, html[data-skin="blueprint"] .xr-b span:last-child { border-right: 1px solid var(--line); }
+html[data-skin="blueprint"] .xr-l span, html[data-skin="blueprint"] .xr-r span { border-top: 1px solid var(--line); }
+html[data-skin="blueprint"] .xr-l span:last-child, html[data-skin="blueprint"] .xr-r span:last-child { border-bottom: 1px solid var(--line); }
+html[data-skin="blueprint"][data-view="sheet"] .x-rulers { display: none; }
+
+/* ── 通用：指示灯（空心圈 → 实心点）+ 类型图标（目录半实心） ── */
+html[data-skin="blueprint"] .led { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .led.on { background: var(--ink); box-shadow: none; }
+html[data-skin="blueprint"] .led.ok { background: var(--ok); box-shadow: none; }
+html[data-skin="blueprint"] .led.warn { background: var(--warn); box-shadow: none; }
+html[data-skin="blueprint"] .led.err { background: var(--dgr); box-shadow: none; }
+html[data-skin="blueprint"] .led.info { background: var(--ink); box-shadow: none; }
+html[data-skin="blueprint"] .t-dir { color: var(--t-dir); fill: color-mix(in srgb, currentColor 22%, transparent); }
+html[data-skin="blueprint"] .t-disk { color: var(--t-disk); } html[data-skin="blueprint"] .t-code { color: var(--t-code); }
+html[data-skin="blueprint"] .t-json { color: var(--t-json); } html[data-skin="blueprint"] .t-md { color: var(--t-md); }
+html[data-skin="blueprint"] .t-txt { color: var(--t-txt); } html[data-skin="blueprint"] .t-img { color: var(--t-img); }
+html[data-skin="blueprint"] .t-zip { color: var(--t-zip); } html[data-skin="blueprint"] .t-exe { color: var(--t-exe); }
+html[data-skin="blueprint"] .t-sheet { color: var(--t-sheet); } html[data-skin="blueprint"] .t-cfg { color: var(--t-cfg); }
+html[data-skin="blueprint"] .t-ps { color: var(--t-ps); } html[data-skin="blueprint"] .t-web { color: var(--t-web); }
+html[data-skin="blueprint"] .t-lock { color: var(--t-lock); } html[data-skin="blueprint"] .t-file { color: var(--t-file); }
+html[data-skin="blueprint"] .x-tab .led, html[data-skin="blueprint"] .x-row .led, html[data-skin="blueprint"] .x-led,
+html[data-skin="blueprint"] .x-addr-p, html[data-skin="blueprint"] .x-addr-full, html[data-skin="blueprint"] .x-pdiv,
+html[data-skin="blueprint"] .x-modid, html[data-skin="blueprint"] .x-brand-t, html[data-skin="blueprint"] .x-sch-note,
+html[data-skin="blueprint"] .x-tab .idx { display: none; }
+
+/* ══════════ 按钮：线框矩形；实心 = 主操作 ══════════ */
+html[data-skin="blueprint"] .x-btn { color: var(--fg); box-shadow: inset 0 0 0 1px var(--ink); transition: background-color .12s ease, color .12s ease; }
+html[data-skin="blueprint"] .x-btn:hover, html[data-skin="blueprint"] .x-btn.is-hover { background: var(--hatch); }
+html[data-skin="blueprint"] .x-btn.pri { background: var(--acc); color: var(--acc-fg); font-weight: 600; box-shadow: 3px 3px 0 0 var(--bg), 4px 4px 0 0 var(--ink); }
+html[data-skin="blueprint"] .x-btn.pri:hover, html[data-skin="blueprint"] .x-btn.pri.is-hover { box-shadow: 1px 1px 0 0 var(--bg), 2px 2px 0 0 var(--ink); }
+html[data-skin="blueprint"] .x-btn.pri:active, html[data-skin="blueprint"] .x-btn.pri.is-on { box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="blueprint"] .x-btn.gho { box-shadow: none; color: var(--muted); }
+html[data-skin="blueprint"] .x-btn.gho:hover, html[data-skin="blueprint"] .x-btn.gho.is-hover { background: var(--hatch); color: var(--fg); }
+html[data-skin="blueprint"] .x-btn.dgr { color: var(--dgr); box-shadow: inset 0 0 0 1px var(--dgr); }
+html[data-skin="blueprint"] .x-btn.dgr:hover, html[data-skin="blueprint"] .x-btn.dgr.is-hover { background: var(--hatch-red); }
+html[data-skin="blueprint"] .x-btn.dgr-s { background: var(--dgr); color: #fff; font-weight: 600; box-shadow: 3px 3px 0 0 var(--bg), 4px 4px 0 0 var(--dgr); }
+html[data-skin="blueprint"] .x-btn.is-focus, html[data-skin="blueprint"] .x-ibtn.is-focus { outline: 1px dashed var(--ink); outline-offset: 3px; }
+
+/* ── 图标钮 ── */
+html[data-skin="blueprint"] .x-ibtn { color: var(--muted); transition: background-color .12s ease, box-shadow .12s ease, color .12s ease; }
+html[data-skin="blueprint"] .x-ibtn:hover, html[data-skin="blueprint"] .x-ibtn.is-hover { color: var(--fg); background: var(--hatch); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .x-ibtn.on { color: var(--acc-fg); background: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="blueprint"] .x-ibtn.dgr:hover { color: var(--dgr); background: var(--hatch-red); box-shadow: inset 0 0 0 1px var(--dgr); }
+html[data-skin="blueprint"] .x-wb-close:hover { color: #fff; background: var(--dgr); box-shadow: inset 0 0 0 1px var(--dgr); }
+html[data-skin="blueprint"] .x-ibtn.dis { opacity: .35; }
+
+/* ── 输入：单线框；聚焦 = 双线（外扩一圈） ── */
+html[data-skin="blueprint"] .x-inp { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--ink); transition: box-shadow .12s ease, background-color .12s ease; }
+html[data-skin="blueprint"] .x-inp:hover { background: var(--hover); }
+html[data-skin="blueprint"] .x-inp.is-focus, html[data-skin="blueprint"] .x-inp:focus-within { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--ink), var(--dbl); }
+html[data-skin="blueprint"] .x-inp.is-err, html[data-skin="blueprint"] .x-inp.is-err:focus-within { background: var(--dgr-dim); box-shadow: inset 0 0 0 1px var(--dgr), 0 0 0 3px var(--bg), 0 0 0 4px var(--dgr); }
+html[data-skin="blueprint"] .x-inp:disabled { opacity: var(--dis-op); }
+html[data-skin="blueprint"] .x-step button:hover { background: var(--hatch); }
+html[data-skin="blueprint"] .x-err-t { color: var(--dgr); font-family: var(--mono); }
+html[data-skin="blueprint"] .x-help { color: var(--muted); }
+
+/* ── 选择控件 ── */
+html[data-skin="blueprint"] .x-box { background: transparent; box-shadow: inset 0 0 0 1px var(--ink); transition: background-color .12s ease; }
+html[data-skin="blueprint"] .x-box .ic { opacity: 0; color: var(--acc-fg); }
+html[data-skin="blueprint"] .x-chk:hover .x-box { background: var(--hatch); }
+html[data-skin="blueprint"] .x-chk.on .x-box { background: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="blueprint"] .x-chk.mix .x-box { background: var(--hatch); }
+html[data-skin="blueprint"] .x-chk.on .x-box .ic, html[data-skin="blueprint"] .x-chk.mix .x-box .ic { opacity: 1; }
+html[data-skin="blueprint"] .x-chk.mix .x-box .ic { color: var(--ink); }
+html[data-skin="blueprint"] .x-chk:disabled { opacity: var(--dis-op); }
+/* 单选 = 同心圆（钻孔符号） */
+html[data-skin="blueprint"] .x-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--ink); }
+html[data-skin="blueprint"] .x-dot::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--ink); opacity: 0; }
+html[data-skin="blueprint"] .x-rad.on .x-dot { box-shadow: inset 0 0 0 1.5px var(--ink); }
+html[data-skin="blueprint"] .x-rad.on .x-dot::after { opacity: 1; }
+/* 开关 = 方形导轨 + 方栓 */
+html[data-skin="blueprint"] .x-sw-t { background: transparent; box-shadow: inset 0 0 0 1px var(--ink); transition: background-color .15s ease; }
+html[data-skin="blueprint"] .x-sw-t::after { top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 0; background: var(--muted); transition: transform .18s var(--ease), background-color .18s ease; }
+html[data-skin="blueprint"] .x-sw.on .x-sw-t { background: var(--hatch); }
+html[data-skin="blueprint"] .x-sw.on .x-sw-t::after { left: 2px; right: auto; transform: translateX(14px); background: var(--ink); }
+html[data-skin="blueprint"] .x-sw:disabled { opacity: var(--dis-op); }
+html[data-skin="blueprint"] .x-seg { box-shadow: inset 0 0 0 1px var(--ink); }
+html[data-skin="blueprint"] .x-seg-i { color: var(--muted); transition: background-color .12s ease, color .12s ease; }
+html[data-skin="blueprint"] .x-seg-i + .x-seg-i { box-shadow: inset 1px 0 0 var(--line); }
+html[data-skin="blueprint"] .x-seg-i:hover { color: var(--fg); background: var(--hatch); }
+html[data-skin="blueprint"] .x-seg-i.on { background: var(--acc); color: var(--acc-fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--acc); }
+/* 滑杆 = 尺寸线：细线 + 每 16px 一格刻度，拇指 = 菱形节点 */
+html[data-skin="blueprint"] .x-sl-t { background: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 16px) 0 calc(50% + 1px) / 100% 4px no-repeat; }
+html[data-skin="blueprint"] .x-sl-t::before { height: 1px; background: var(--ink); }
+html[data-skin="blueprint"] .x-sl-f { height: 3px; background: var(--ink); }
+html[data-skin="blueprint"] .x-sl-th { width: 10px; height: 10px; margin-left: -5px; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--ink); transform: rotate(45deg); }
+html[data-skin="blueprint"] .x-sl-v { color: var(--muted); font-family: var(--mono); }
+html[data-skin="blueprint"] .x-chip { height: 22px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color .12s ease, box-shadow .12s ease, color .12s ease; }
+html[data-skin="blueprint"] .x-chip:hover { color: var(--fg); box-shadow: inset 0 0 0 1px var(--ink); }
+html[data-skin="blueprint"] .x-chip.on { color: var(--fg); font-weight: 600; background: var(--hatch); box-shadow: inset 0 0 0 1px var(--ink); }
+html[data-skin="blueprint"] .x-chip .ic { opacity: 0; }
+html[data-skin="blueprint"] .x-chip.on .ic { opacity: 1; }
+html[data-skin="blueprint"] .x-segbar { gap: 2px; height: 8px; }
+html[data-skin="blueprint"] .x-segbar i { width: 4px; background: var(--line); }
+html[data-skin="blueprint"] .x-segbar i.on { background: var(--ink); }
+
+/* ── 徽标 / 指标 / 遥测 ── */
+html[data-skin="blueprint"] .x-badge { color: var(--muted); font-family: var(--mono); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .x-badge.new { background: var(--ink); color: var(--acc-fg); font-weight: 700; box-shadow: none; }
+html[data-skin="blueprint"] .x-badge.hid { background: transparent; box-shadow: none; border: 1px dashed var(--line-2); color: var(--muted); }
+html[data-skin="blueprint"] .x-badge.t-pdf { color: var(--dgr); box-shadow: inset 0 0 0 1px var(--dgr); }
+html[data-skin="blueprint"] .x-badge.t-img, html[data-skin="blueprint"] .x-badge.t-zip, html[data-skin="blueprint"] .x-badge.t-code,
+html[data-skin="blueprint"] .x-badge.t-exe, html[data-skin="blueprint"] .x-badge.t-sheet { color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-skin="blueprint"] .x-badge.st { gap: 5px; padding: 0 8px 0 7px; background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .x-kpi { position: relative; background: transparent; box-shadow: inset 0 0 0 1px var(--ink); }
+html[data-skin="blueprint"] .x-kpi-n { color: var(--fg); font-family: var(--mono); font-weight: 400; }
+html[data-skin="blueprint"] .x-kpi-l { color: var(--muted); font-family: var(--disp); letter-spacing: .14em; text-transform: uppercase; }
+html[data-skin="blueprint"] .x-kv .x-k { color: var(--faint); font-family: var(--disp); letter-spacing: .1em; }
+html[data-skin="blueprint"] .x-kv b { color: var(--fg); font-family: var(--mono); font-weight: 400; }
+html[data-skin="blueprint"] .x-actled .led.on { background: var(--ok); }
+
+/* ── 标签 / 方案 chip：图纸标签框 ── */
+html[data-skin="blueprint"] .x-tab { color: var(--muted); box-shadow: inset 0 0 0 1px transparent; transition: background-color .12s ease, box-shadow .12s ease, color .12s ease; }
+html[data-skin="blueprint"] .x-tab:hover, html[data-skin="blueprint"] .x-tab.is-hover { color: var(--fg); background: var(--hatch); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .x-tab.on { background: var(--acc); color: var(--acc-fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="blueprint"] .x-tab.on .x-tab-n { color: var(--acc-fg); }
+html[data-skin="blueprint"] .x-tab-x { opacity: 0; color: var(--muted); transition: opacity .12s ease; }
+html[data-skin="blueprint"] .x-tab:hover .x-tab-x, html[data-skin="blueprint"] .x-tab.on .x-tab-x { opacity: 1; }
+html[data-skin="blueprint"] .x-tab.on .x-tab-x { color: var(--acc-fg); }
+html[data-skin="blueprint"] .x-tab-x:hover { color: var(--dgr); }
+html[data-skin="blueprint"] .x-tab.on .x-tab-x:hover { color: var(--dgr); background: var(--bg); }
+html[data-skin="blueprint"] .x-sch { color: var(--muted); box-shadow: inset 0 0 0 1px transparent; transition: background-color .12s ease, box-shadow .12s ease, color .12s ease; }
+html[data-skin="blueprint"] .x-sch:hover { color: var(--fg); background: var(--hatch); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .x-sch.on { background: var(--acc); color: var(--acc-fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="blueprint"] .x-sch-x { color: var(--muted); }
+html[data-skin="blueprint"] .x-sch-x:hover { color: var(--dgr); background: var(--bg); }
+html[data-skin="blueprint"] .x-sstrip-t { color: var(--muted); font-family: var(--disp); letter-spacing: .18em; text-transform: uppercase; }
+
+/* ── 面包屑 / 树 / 收藏 / 空态 ── */
+html[data-skin="blueprint"] .x-addr { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--ink); transition: box-shadow .12s ease, background-color .12s ease; }
+html[data-skin="blueprint"] .x-addr:hover { background: var(--hover); }
+html[data-skin="blueprint"] .x-addr:focus-within { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--ink), var(--dbl); }
+html[data-skin="blueprint"] .x-crumb-i { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+html[data-skin="blueprint"] .x-crumb-i:hover { color: var(--fg); background: var(--hatch); }
+html[data-skin="blueprint"] .x-crumb-i.on { color: var(--fg); }
+html[data-skin="blueprint"] .x-crumb-s { color: var(--faint); opacity: 1; }
+html[data-skin="blueprint"] .x-trow, html[data-skin="blueprint"] .x-fitem { transition: background-color .12s ease, box-shadow .12s ease; }
+html[data-skin="blueprint"] .x-trow:hover, html[data-skin="blueprint"] .x-trow.is-hover { background: var(--hatch); color: var(--fg); }
+html[data-skin="blueprint"] .x-trow.on { background: var(--hatch-red); color: var(--fg); box-shadow: inset 0 0 0 1px var(--dgr); }
+html[data-skin="blueprint"] .x-tw { color: var(--faint); }
+html[data-skin="blueprint"] .x-fgroup { color: var(--muted); font-family: var(--disp); letter-spacing: .16em; text-transform: uppercase; }
+html[data-skin="blueprint"] .x-fgc { color: var(--faint); font-family: var(--mono); }
+html[data-skin="blueprint"] .x-fitem:hover { background: var(--hatch); }
+html[data-skin="blueprint"] .x-fitem.on { background: var(--hatch-red); box-shadow: inset 0 0 0 1px var(--dgr); }
+html[data-skin="blueprint"] .x-fitem.on b { color: var(--fg); font-weight: 600; }
+html[data-skin="blueprint"] .x-fitem small { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+html[data-skin="blueprint"] .x-empty .ic { color: var(--line-2); }
+html[data-skin="blueprint"] .x-empty span { color: var(--muted); }
+
+/* ══════════ 顶栏 ══════════ */
+html[data-skin="blueprint"] .x-tbar { padding: 0 20px; gap: 12px; }
+html[data-skin="blueprint"] .x-brand { gap: 9px; }
+html[data-skin="blueprint"] .x-brand-n { font-family: var(--disp); font-weight: 600; font-size: 15px; text-transform: uppercase; letter-spacing: .22em; margin-right: -.22em; color: var(--ink); }
+html[data-skin="blueprint"] .x-brand-v { padding: 0 6px; line-height: 18px; color: var(--muted); font-family: var(--mono); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .x-tbanks, html[data-skin="blueprint"] .x-tr { gap: 4px; }
+html[data-skin="blueprint"] .x-tbank { padding: 0 4px; gap: 4px; }
+/* 工具组之间用「+」定位标分隔 */
+html[data-skin="blueprint"] .x-tbank + .x-tbank::before { content: "+"; margin-right: 8px; font: 13px var(--mono); color: var(--line-2); }
+/* 岛 = 双线图签 */
+html[data-skin="blueprint"] .x-island {
+  height: 30px; padding: 0 16px; background: var(--bg); color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--ink), var(--dbl);
+}
+html[data-skin="blueprint"] .x-island-p { color: var(--fg); font-family: var(--mono); }
+html[data-skin="blueprint"] .x-island-n { font-family: var(--mono); }
+html[data-skin="blueprint"] .x-island.busy { animation: bp-pulse 1.2s steps(2, jump-none) infinite; }
+@keyframes bp-pulse { 50% { box-shadow: inset 0 0 0 1px var(--ink), 0 0 0 3px var(--bg), 0 0 0 4px var(--line-2); } }
+html[data-skin="blueprint"] .x-island-bar { background: var(--line); }
+html[data-skin="blueprint"] .x-island-bar i { background: var(--ink); }
+html[data-skin="blueprint"] .x-sstrip { padding: 0 20px; }
+
+/* ══════════ 面板 = 白线框 + 十字定位标 ══════════ */
+html[data-skin="blueprint"] .x-main { padding: 0 16px 12px; }
+html[data-skin="blueprint"] .x-card, html[data-skin="blueprint"] .x-pane, html[data-skin="blueprint"] .sh-panel {
+  border: 1px solid var(--ink); background: transparent; transition: box-shadow .15s ease;
+}
+html[data-skin="blueprint"] .x-card::before, html[data-skin="blueprint"] .x-pane::before,
+html[data-skin="blueprint"] .x-card::after, html[data-skin="blueprint"] .x-pane::after {
+  content: ""; position: absolute; width: 11px; height: 11px; pointer-events: none; z-index: 2; background: var(--xh);
+}
+html[data-skin="blueprint"] .x-card::before, html[data-skin="blueprint"] .x-pane::before { left: -6px; top: -6px; }
+html[data-skin="blueprint"] .x-card::after, html[data-skin="blueprint"] .x-pane::after { right: -6px; bottom: -6px; }
+/* 活动窗格 = 双线框 */
+html[data-skin="blueprint"] .x-pane.act { box-shadow: var(--dbl); }
+/* 卡片标题 = 详图编号圈（CSS 计数器，侧栏卡片依次 01 / 02 / 03） */
+html[data-skin="blueprint"] .x-side { counter-reset: det; }
+html[data-skin="blueprint"] .x-card { counter-increment: det; }
+html[data-skin="blueprint"] .x-ch { padding: 0 6px 0 12px; }
+html[data-skin="blueprint"] .x-ct { display: inline-flex; align-items: center; gap: 8px; font-family: var(--disp); letter-spacing: .1em; color: var(--fg); }
+html[data-skin="blueprint"] .x-ct::before {
+  content: counter(det, decimal-leading-zero); flex: none; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--ink); font: 11px var(--disp); letter-spacing: 0;
+}
+html[data-skin="blueprint"] .x-ch .x-ibtn { --ctl-h: 20px; width: 22px; height: 20px; }
+html[data-skin="blueprint"] .x-cbody { padding-top: 4px; }
+
+/* ══════════ 窗格 = 明细表 ══════════ */
+html[data-skin="blueprint"] .x-pnav { padding: 0 12px; }
+html[data-skin="blueprint"] .x-tabs { padding: 0 12px 6px; }
+html[data-skin="blueprint"] .x-head { margin: 0 12px; padding: 0 6px 0 2px; border-top: 1px solid var(--line); border-bottom: 1.5px solid var(--ink); }
+html[data-skin="blueprint"] .x-hc { height: 18px; font-family: var(--disp); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+html[data-skin="blueprint"] .x-hc:hover { color: var(--fg); }
+html[data-skin="blueprint"] .x-hc.sorted { color: var(--fg); }
+html[data-skin="blueprint"] .x-hc .idx { color: var(--faint); padding: 0 8px 0 2px; }
+html[data-skin="blueprint"] .x-rows { padding: 0 12px; }
+html[data-skin="blueprint"] .x-row { padding: 0 6px 0 2px; border-bottom: 1px solid var(--line); transition: background-color .1s ease, box-shadow .1s ease; }
+html[data-skin="blueprint"] .x-rc.ix { color: var(--faint); padding-right: 12px; }
+html[data-skin="blueprint"] .x-row:hover, html[data-skin="blueprint"] .x-row.is-hover { background: var(--hatch); }
+/* 选中 = 红铅笔斜线阴影；焦点行 = 实线红框 */
+html[data-skin="blueprint"] .x-row.sel, html[data-skin="blueprint"] .x-row.is-drop { background: var(--hatch-red); box-shadow: inset 0 0 0 1px var(--dgr); }
+html[data-skin="blueprint"] .x-row.sel .x-nm { color: var(--fg); }
+html[data-skin="blueprint"] .x-row.sel .x-rc.ix { color: var(--dgr); }
+html[data-skin="blueprint"] .x-row.focus { box-shadow: inset 0 0 0 1.5px var(--dgr); background: var(--hatch-red); }
+html[data-skin="blueprint"] .x-row.cut { opacity: .55; }
+html[data-skin="blueprint"] .x-row.cut .x-nm { text-decoration: underline dashed var(--faint) 1px; text-underline-offset: 3px; }
+html[data-skin="blueprint"] .x-row.dim { opacity: .5; }
+html[data-skin="blueprint"] .x-rc.mtime, html[data-skin="blueprint"] .x-rc.type { color: var(--muted); font-family: var(--mono); }
+html[data-skin="blueprint"] .x-rc.size { color: var(--muted); }
+/* 容量条 = 尺寸线：阴影填充 + 末端实线止点 */
+html[data-skin="blueprint"] .x-cap { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .x-cap i { background: repeating-linear-gradient(135deg, var(--hatch-c) 0 1px, transparent 1px 4px); border-right: 1.5px solid var(--ink); }
+html[data-skin="blueprint"] .x-cap.warn i { background: var(--hatch-red); border-right-color: var(--warn); }
+html[data-skin="blueprint"] .x-cap.bad i { background: var(--hatch-red); border-right-color: var(--dgr); }
+html[data-skin="blueprint"] .x-ren { background: var(--bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--ink), var(--dbl); }
+html[data-skin="blueprint"] .x-pstatus { padding: 0 14px 0 12px; border-top: 1px solid var(--ink); color: var(--muted); font-family: var(--mono); }
+html[data-skin="blueprint"] .x-pstatus .x-kv b { color: var(--fg); }
+
+/* ══════════ 状态栏 = 标题栏（图名 / 读数） ══════════ */
+html[data-skin="blueprint"] .x-status {
+  flex-basis: 32px; height: 32px; margin: 0 5px 5px; padding: 0; gap: 0;
+  border-top: 1.5px solid var(--ink); background: var(--surface-2); color: var(--muted); font-family: var(--mono);
+}
+html[data-skin="blueprint"] .x-status::before {
+  content: "X-DIR"; display: inline-flex; align-items: center; height: 100%; padding: 0 16px; margin-right: 14px;
+  border-right: 1px solid var(--ink); font: 600 12px var(--disp); letter-spacing: .22em; color: var(--fg);
+}
+html[data-skin="blueprint"] .x-st-text, html[data-skin="blueprint"] .x-st-pct, html[data-skin="blueprint"] .x-st-meta { padding-left: 12px; border-left: 1px solid var(--line); }
+html[data-skin="blueprint"] .x-st-text.ok { color: var(--ok); }
+html[data-skin="blueprint"] .x-prog { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .x-prog i { background: var(--hatch); border-right: 1.5px solid var(--ink); }
+html[data-skin="blueprint"] .x-st-pct { color: var(--fg); }
+html[data-skin="blueprint"] .x-st-meta .x-kv b { color: var(--fg); }
+html[data-skin="blueprint"] .sh-prog { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="blueprint"] .sh-prog i { background: var(--hatch); border-right: 1.5px solid var(--ink); }
+html[data-skin="blueprint"] .sh-prog.cancel i { background: var(--hatch-red); border-right-color: var(--dgr); }
+html[data-skin="blueprint"] .sh-prog.indet i { background: var(--ink); animation: bp-indet 1.2s ease-in-out infinite; }
+@keyframes bp-indet { from { transform: translateX(-110%); } to { transform: translateX(300%); } }
+
+/* ══════════ 浮层 = 双线图框 ══════════ */
+html[data-skin="blueprint"] .x-menu, html[data-skin="blueprint"] .x-dlg, html[data-skin="blueprint"] .x-toast,
+html[data-skin="blueprint"] .x-pop, html[data-skin="blueprint"] .x-dlg-inline, html[data-skin="blueprint"] .x-tip {
+  color: var(--fg); background: var(--paper); border: 1px solid var(--ink); box-shadow: var(--shadow-pop);
+}
+html[data-skin="blueprint"] .x-tip { border-width: 1.5px; font-family: var(--mono); }
+html[data-skin="blueprint"] .x-menu { padding: 5px; }
+html[data-skin="blueprint"] .x-mi { padding: 0 8px 0 6px; transition: background-color .1s ease; }
+html[data-skin="blueprint"] .x-mi:hover, html[data-skin="blueprint"] .x-mi.is-hover { color: var(--fg); background: var(--hatch); }
+html[data-skin="blueprint"] .x-mi-ic { color: var(--fg); }
+html[data-skin="blueprint"] .x-mi.danger { color: var(--dgr); } html[data-skin="blueprint"] .x-mi.danger .x-mi-ic { color: var(--dgr); }
+html[data-skin="blueprint"] .x-mi.danger:hover { background: var(--hatch-red); }
+html[data-skin="blueprint"] .x-mi.is-dis { opacity: .4; }
+html[data-skin="blueprint"] .x-msep { background: var(--line); margin: 5px 8px; }
+html[data-skin="blueprint"] .x-msub { color: var(--faint); }
+html[data-skin="blueprint"] .x-kbd { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); }
+html[data-skin="blueprint"] .x-pop { padding: 14px; }
+html[data-skin="blueprint"] .x-toast { height: 32px; padding: 0 18px 0 12px; color: var(--fg); }
+html[data-skin="blueprint"] .x-toast.static { position: relative; top: auto; bottom: auto; left: auto; }
+html[data-skin="blueprint"] .x-scrim { background: rgba(4, 20, 50, .55); }
+html[data-skin="blueprint"][data-mode="light"] .x-scrim { background: rgba(15, 42, 85, .3); }
+/* 对话框：标题带 = 斜线阴影带 */
+html[data-skin="blueprint"] .x-dlg { border-width: 1.5px; }
+html[data-skin="blueprint"] .x-dlg-h { border-bottom: 1px solid var(--ink); background: var(--hatch); }
+html[data-skin="blueprint"] .x-dlg-t { font-family: var(--disp); letter-spacing: .1em; text-transform: uppercase; }
+html[data-skin="blueprint"] .x-dlg-ic { color: var(--dgr); }
+html[data-skin="blueprint"] .x-dlg-n { border-left: 1px solid var(--ink); background: var(--surface-2); color: var(--muted); font-family: var(--mono); }
+html[data-skin="blueprint"] .x-dlg-f { border-top: 1px solid var(--line); }
+html[data-skin="blueprint"] .x-dlg .x-lab { color: var(--muted); }
+
+/* ══════════ 组件总览页 = 图纸续页 ══════════ */
+html[data-skin="blueprint"] .sheet { padding: 36px 44px 40px; }
+html[data-skin="blueprint"] .sh-head { position: relative; padding: 28px 32px 30px; border: 1.5px solid var(--ink); background: transparent; }
+html[data-skin="blueprint"] .sh-head::after {
+  content: "SHEET 1 / 1"; position: absolute; right: 16px; top: 16px; padding: 2px 8px;
+  border: 1px solid var(--line-2); font: 11px var(--mono); letter-spacing: .14em; color: var(--muted);
+}
+html[data-skin="blueprint"] .sh-kicker { color: var(--muted); font-family: var(--mono); letter-spacing: .2em; }
+html[data-skin="blueprint"] .sh-title { font-family: var(--disp); font-weight: 600; letter-spacing: .04em; color: var(--ink); }
+html[data-skin="blueprint"] .sh-title small { color: var(--muted); font-family: var(--mono); }
+html[data-skin="blueprint"] .sh-pitch { color: var(--fg); }
+html[data-skin="blueprint"] .sh-pitch b { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--dgr); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+html[data-skin="blueprint"] .sh-trait b { color: var(--ink); font-family: var(--disp); letter-spacing: .2em; }
+html[data-skin="blueprint"] .sh-trait span { color: var(--muted); }
+html[data-skin="blueprint"] .sh-sec-h { align-items: center; }
+html[data-skin="blueprint"] .sh-no {
+  width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--ink); font: 11px var(--disp); color: var(--fg);
+}
+html[data-skin="blueprint"] .sh-sec-t { font-family: var(--disp); font-weight: 600; letter-spacing: .1em; }
+html[data-skin="blueprint"] .sh-sec-en { color: var(--faint); font-family: var(--mono); }
+html[data-skin="blueprint"] .sh-cap span, html[data-skin="blueprint"] .sh-type .mono { color: var(--faint); font-family: var(--mono); }
+html[data-skin="blueprint"] .sh-note { color: var(--muted); }
+html[data-skin="blueprint"] .sh-demo.box, html[data-skin="blueprint"] .sh-tree, html[data-skin="blueprint"] .sh-fav, html[data-skin="blueprint"] .sh-list {
+  background: transparent; box-shadow: inset 0 0 0 1px var(--line);
+}
+html[data-skin="blueprint"] .sh-list { padding: 4px; }
+html[data-skin="blueprint"] .sh-list5 .x-head, html[data-skin="blueprint"] .sh-list5 .x-row { --cols: 40px minmax(0, 1fr) 104px 80px 64px; }
+html[data-skin="blueprint"] .sh-list .x-head { margin: 0; }
+html[data-skin="blueprint"] .sh-sw div b { color: var(--fg); }
+html[data-skin="blueprint"] .sh-sw span, html[data-skin="blueprint"] .sh-icons span, html[data-skin="blueprint"] .sh-radius span,
+html[data-skin="blueprint"] .sh-motion, html[data-skin="blueprint"] .sh-led-row span, html[data-skin="blueprint"] .sh-cap span { color: var(--muted); }
+html[data-skin="blueprint"] .sh-sw i { box-shadow: inset 0 0 0 1px var(--line-2); }

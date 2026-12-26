@@ -1,0 +1,419 @@
+/* ════════════════════════════════════════════════════════════════
+   B · 轨道控制台 Orbital Console
+   母题「编号模块」：平板模块 + 铭牌头 + 四角定位角标 + 等宽遥测读数。
+   结构：面板 = 带铭牌条（MOD-01 / 标题）的平板；地址栏 = 终端提示符 >；
+        标签 = 带序号的矩形舱位（橙色顶轨）；列表多一列行号 NO.；
+        选中 = 信号橙左轨 + 角括号锁定；开关 = 电源拨杆；进度 = 分段 LED。
+   零辉光、零大圆角：唯一发光的是指示灯。
+   ════════════════════════════════════════════════════════════════ */
+html[data-skin="orbital"] {
+  --font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, "SF Mono", monospace;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --r-pane: 3px; --r-ctl: 2px; --r-sm: 2px;
+  --logo-a: #ff7a1c; --logo-b: #ffb067;
+  --tb-h: 38px; --gap: 6px; --tab-h: 28px;
+  --cols: 44px minmax(0, 1fr) 124px 96px 76px;
+}
+html[data-skin="orbital"][data-mode="dark"] {
+  --bg: #0e1116;
+  --bg-img:
+    linear-gradient(rgba(160, 190, 255, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(160, 190, 255, .05) 1px, transparent 1px),
+    linear-gradient(rgba(160, 190, 255, .09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(160, 190, 255, .09) 1px, transparent 1px),
+    radial-gradient(70% 50% at 50% -12%, rgba(92, 200, 255, .07), transparent 62%),
+    linear-gradient(180deg, #11151b, #0d1015);
+  --bg-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px, 100% 100%, 100% 100%;
+  --surface: #151920; --surface-2: #0d1015; --surface-3: #1c212a;
+  --hover: rgba(160, 190, 255, .06); --hover-strong: rgba(160, 190, 255, .11);
+  --line: #2a313c; --line-2: #424c5b;
+  --fg: #e8edf4; --muted: #8f9aab; --faint: #5c6677;
+  --acc: #ff7a1c; --acc-fg: #0e1116; --acc-dim: rgba(255, 122, 28, .14);
+  --sel: linear-gradient(90deg, rgba(255, 122, 28, .22), rgba(255, 122, 28, .06));
+  --sel-strong: rgba(255, 122, 28, .45);
+  --ok: #3ddc84; --warn: #ffc857; --dgr: #ff4d57; --info: #5cc8ff; --dgr-dim: rgba(255, 77, 87, .15);
+  --shadow: 0 1px 0 rgba(255, 255, 255, .03), 0 8px 22px rgba(0, 0, 0, .32);
+  --shadow-pop: 0 14px 36px rgba(0, 0, 0, .6);
+  --tip-bg: #0b0e13;
+  --t-dir: #f0a848; --t-disk: #5cc8ff; --t-code: #3ddc84; --t-json: #ffd166; --t-md: #c3ccd9; --t-txt: #9aa7b8;
+  --t-img: #ff7ab8; --t-zip: #ff9f6b; --t-exe: #7ee787; --t-sheet: #4ade80; --t-cfg: #a5b4fc; --t-ps: #6ee7ff;
+  --t-web: #60a5fa; --t-lock: #8a95a6; --t-file: #aab6c6;
+}
+html[data-skin="orbital"][data-mode="light"] {
+  --bg: #e9edf2;
+  --bg-img:
+    linear-gradient(rgba(30, 60, 120, .075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30, 60, 120, .075) 1px, transparent 1px),
+    linear-gradient(rgba(30, 60, 120, .14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30, 60, 120, .14) 1px, transparent 1px),
+    radial-gradient(70% 50% at 50% -12%, rgba(11, 116, 196, .08), transparent 62%),
+    linear-gradient(180deg, #f4f6f9, #e5e9ef);
+  --bg-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px, 100% 100%, 100% 100%;
+  --surface: #ffffff; --surface-2: #f0f3f7; --surface-3: #e7ecf2;
+  --hover: rgba(30, 60, 120, .06); --hover-strong: rgba(30, 60, 120, .11);
+  --line: #ccd4df; --line-2: #a7b2c1;
+  --fg: #141a22; --muted: #586476; --faint: #8d98a8;
+  --acc: #e8610c; --acc-fg: #ffffff; --acc-dim: rgba(232, 97, 12, .13);
+  --sel: linear-gradient(90deg, rgba(232, 97, 12, .2), rgba(232, 97, 12, .06));
+  --sel-strong: rgba(232, 97, 12, .4);
+  --ok: #12945a; --warn: #bd7600; --dgr: #d93036; --info: #0b74c4; --dgr-dim: rgba(217, 48, 54, .11);
+  --shadow: 0 1px 2px rgba(20, 30, 50, .08), 0 6px 18px rgba(20, 30, 50, .08);
+  --shadow-pop: 0 14px 36px rgba(20, 30, 50, .22);
+  --tip-bg: #ffffff;
+  --t-dir: #d9800c; --t-disk: #0b6fc2; --t-code: #0c8f5e; --t-json: #9a6b00; --t-md: #586476; --t-txt: #7a8698;
+  --t-img: #c92a90; --t-zip: #c75f14; --t-exe: #1e8e4a; --t-sheet: #158444; --t-cfg: #4f4fd6; --t-ps: #0380a8;
+  --t-web: #2563eb; --t-lock: #64748b; --t-file: #7b87a0;
+}
+
+/* ── 通用：方形指示灯（唯一允许发光的元素） ── */
+html[data-skin="orbital"] .led { border-radius: 1px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="orbital"] .led.on { background: var(--acc); box-shadow: 0 0 5px color-mix(in srgb, var(--acc) 60%, transparent); }
+html[data-skin="orbital"] .led.ok { background: var(--ok); box-shadow: 0 0 5px color-mix(in srgb, var(--ok) 60%, transparent); }
+html[data-skin="orbital"] .led.warn { background: var(--warn); box-shadow: 0 0 5px color-mix(in srgb, var(--warn) 60%, transparent); }
+html[data-skin="orbital"] .led.err { background: var(--dgr); box-shadow: 0 0 5px color-mix(in srgb, var(--dgr) 60%, transparent); }
+html[data-skin="orbital"] .led.info { background: var(--info); box-shadow: 0 0 5px color-mix(in srgb, var(--info) 60%, transparent); }
+html[data-skin="orbital"] .t-dir { color: var(--t-dir); } html[data-skin="orbital"] .t-disk { color: var(--t-disk); }
+html[data-skin="orbital"] .t-code { color: var(--t-code); } html[data-skin="orbital"] .t-json { color: var(--t-json); }
+html[data-skin="orbital"] .t-md { color: var(--t-md); } html[data-skin="orbital"] .t-txt { color: var(--t-txt); }
+html[data-skin="orbital"] .t-img { color: var(--t-img); } html[data-skin="orbital"] .t-zip { color: var(--t-zip); }
+html[data-skin="orbital"] .t-exe { color: var(--t-exe); } html[data-skin="orbital"] .t-sheet { color: var(--t-sheet); }
+html[data-skin="orbital"] .t-cfg { color: var(--t-cfg); } html[data-skin="orbital"] .t-ps { color: var(--t-ps); }
+html[data-skin="orbital"] .t-web { color: var(--t-web); } html[data-skin="orbital"] .t-lock { color: var(--t-lock); }
+html[data-skin="orbital"] .t-file { color: var(--t-file); }
+html[data-skin="orbital"] .x-tab .led, html[data-skin="orbital"] .x-row .led,
+html[data-skin="orbital"] .x-led, html[data-skin="orbital"] .x-crumb, html[data-skin="orbital"] .x-pdiv { display: none; }
+
+/* ══════════ 按钮 ══════════ */
+html[data-skin="orbital"] .x-btn {
+  border-radius: var(--r-ctl); transition: background-color .12s ease, color .12s ease, box-shadow .12s ease, transform .12s var(--ease);
+}
+html[data-skin="orbital"] .x-btn:active { transform: translateY(1px); }
+html[data-skin="orbital"] .x-btn.pri { background: var(--acc); color: var(--acc-fg); font-weight: 700; }
+html[data-skin="orbital"] .x-btn.pri:hover, html[data-skin="orbital"] .x-btn.pri.is-hover { filter: brightness(1.1); }
+html[data-skin="orbital"] .x-btn.pri.is-on, html[data-skin="orbital"] .x-btn.pri:active { filter: brightness(.92); }
+html[data-skin="orbital"] .x-btn.pri:disabled { filter: saturate(.2) brightness(.9); }
+html[data-skin="orbital"] .x-btn.sec { background: var(--surface-3); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="orbital"] .x-btn.sec:hover, html[data-skin="orbital"] .x-btn.sec.is-hover { box-shadow: inset 0 0 0 1px var(--acc); color: var(--fg); }
+html[data-skin="orbital"] .x-btn.gho { color: var(--fg); }
+html[data-skin="orbital"] .x-btn.gho:hover, html[data-skin="orbital"] .x-btn.gho.is-hover { background: var(--surface-3); }
+html[data-skin="orbital"] .x-btn.dgr { color: var(--dgr); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dgr) 55%, transparent); }
+html[data-skin="orbital"] .x-btn.dgr:hover, html[data-skin="orbital"] .x-btn.dgr.is-hover { background: var(--dgr-dim); }
+html[data-skin="orbital"] .x-btn.dgr-s { background: var(--dgr); color: #fff; font-weight: 700; }
+html[data-skin="orbital"] .x-btn.dgr-s:hover, html[data-skin="orbital"] .x-btn.dgr-s.is-hover { filter: brightness(1.1); }
+html[data-skin="orbital"] .x-btn.dgr-s:disabled { filter: saturate(.2) brightness(.9); }
+html[data-skin="orbital"] .x-btn.is-focus, html[data-skin="orbital"] .x-ibtn.is-focus { outline: 1px solid var(--acc); outline-offset: 2px; }
+html[data-skin="orbital"] .x-btn:disabled { opacity: .55; }
+
+html[data-skin="orbital"] .x-ibtn { border-radius: var(--r-ctl); color: var(--fg); transition: background-color .12s ease, color .12s ease, box-shadow .12s ease; }
+html[data-skin="orbital"] .x-ibtn:hover, html[data-skin="orbital"] .x-ibtn.is-hover { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="orbital"] .x-ibtn.on { background: var(--acc-dim); color: var(--acc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 55%, transparent); }
+html[data-skin="orbital"] .x-ibtn.dgr:hover { background: var(--dgr-dim); color: var(--dgr); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dgr) 55%, transparent); }
+html[data-skin="orbital"] .x-ibtn.dis { opacity: .35; }
+html[data-skin="orbital"] .x-wb-close:hover { background: var(--dgr); color: #fff; box-shadow: none; }
+
+/* ══════════ 输入 ══════════ */
+html[data-skin="orbital"] .x-inp {
+  background: var(--surface-2); border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow .12s ease;
+}
+html[data-skin="orbital"] .x-inp:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="orbital"] .x-inp.is-focus, html[data-skin="orbital"] .x-inp:focus-within { box-shadow: inset 0 0 0 1px var(--acc), 0 0 0 1px var(--acc); }
+html[data-skin="orbital"] .x-inp.is-err, html[data-skin="orbital"] .x-inp.is-err:focus-within { box-shadow: inset 0 0 0 1px var(--dgr), 0 0 0 1px var(--dgr); }
+html[data-skin="orbital"] .x-inp input { font-family: var(--mono); font-size: 12px; }
+html[data-skin="orbital"] .x-step { margin-right: -8px; }
+html[data-skin="orbital"] .x-step button { color: var(--muted); }
+html[data-skin="orbital"] .x-step button:first-child { box-shadow: inset 0 -1px 0 var(--line), inset 0 1px 0 var(--line); }
+html[data-skin="orbital"] .x-step button:last-child { box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line); }
+html[data-skin="orbital"] .x-step button:hover { background: var(--surface-3); color: var(--fg); }
+html[data-skin="orbital"] .x-err-t { color: var(--dgr); font-family: var(--mono); }
+html[data-skin="orbital"] .x-help { color: var(--muted); }
+html[data-skin="orbital"] .x-suffix { font-family: var(--mono); }
+
+/* ══════════ 选择控件 ══════════ */
+html[data-skin="orbital"] .x-box { border-radius: 1px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--acc-fg); }
+html[data-skin="orbital"] .x-box .ic { opacity: 0; }
+html[data-skin="orbital"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="orbital"] .x-chk.on .x-box, html[data-skin="orbital"] .x-chk.mix .x-box { background: var(--acc); box-shadow: none; }
+html[data-skin="orbital"] .x-chk.on .x-box .ic, html[data-skin="orbital"] .x-chk.mix .x-box .ic { opacity: 1; }
+html[data-skin="orbital"] .x-chk:disabled { opacity: .45; }
+html[data-skin="orbital"] .x-dot { border-radius: 50%; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="orbital"] .x-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--acc); opacity: 0; }
+html[data-skin="orbital"] .x-rad.on .x-dot { box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="orbital"] .x-rad.on .x-dot::after { opacity: 1; }
+/* 电源拨杆：矩形槽 + 方形滑块 */
+html[data-skin="orbital"] .x-sw-t { border-radius: var(--r-ctl); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); transition: box-shadow .18s ease; }
+html[data-skin="orbital"] .x-sw-t::after {
+  left: 2px; right: auto; width: 10px; height: 10px; border-radius: 1px; background: var(--muted);
+  transition: transform .18s var(--ease), background-color .18s ease;
+}
+html[data-skin="orbital"] .x-sw.on .x-sw-t::after { left: 2px; right: auto; transform: translateX(16px); background: var(--acc); }
+html[data-skin="orbital"] .x-sw.on .x-sw-t { box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="orbital"] .x-sw:disabled { opacity: .45; }
+html[data-skin="orbital"] .x-seg { border-radius: var(--r-ctl); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="orbital"] .x-seg-i { border-radius: 0; color: var(--muted); box-shadow: -1px 0 0 var(--line-2); transition: background-color .12s ease, color .12s ease; }
+html[data-skin="orbital"] .x-seg-i:first-child { box-shadow: none; }
+html[data-skin="orbital"] .x-seg-i:hover { color: var(--fg); background: var(--surface-3); }
+html[data-skin="orbital"] .x-seg-i.on { background: var(--acc); color: var(--acc-fg); font-weight: 700; }
+/* 滑杆：细轨 + 刻度尺 + 矩形推子 */
+html[data-skin="orbital"] .x-sl-t {
+  height: 18px;
+  background: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 20px) center / 100% 7px no-repeat;
+}
+html[data-skin="orbital"] .x-sl-t::before { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line); height: 2px; }
+html[data-skin="orbital"] .x-sl-f { background: var(--acc); height: 2px; }
+html[data-skin="orbital"] .x-sl-th { width: 8px; height: 14px; margin-left: -4px; border-radius: 1px; background: var(--acc); }
+html[data-skin="orbital"] .x-sl-v { color: var(--muted); }
+html[data-skin="orbital"] .x-chip {
+  border-radius: var(--r-ctl); background: var(--surface-2); color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color .12s ease, color .12s ease, box-shadow .12s ease;
+}
+html[data-skin="orbital"] .x-chip .ic { opacity: 0; }
+html[data-skin="orbital"] .x-chip:hover { color: var(--fg); }
+html[data-skin="orbital"] .x-chip.on { background: var(--acc-dim); color: var(--acc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 55%, transparent); }
+html[data-skin="orbital"] .x-chip.on .ic { opacity: 1; }
+html[data-skin="orbital"] .x-segbar { gap: 1px; height: 10px; padding: 1px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-skin="orbital"] .x-segbar i { width: 5px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-skin="orbital"] .x-segbar i.on { background: var(--acc); box-shadow: none; }
+
+/* ══════════ 徽标 / 指标 / 遥测 ══════════ */
+html[data-skin="orbital"] .x-badge { border-radius: var(--r-ctl); background: var(--surface-3); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-skin="orbital"] .x-badge.new { background: var(--acc); color: var(--acc-fg); font-weight: 700; }
+html[data-skin="orbital"] .x-badge.hid { background: transparent; color: var(--faint); box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="orbital"] .x-badge.t-pdf { color: #ff6b7a; background: color-mix(in srgb, #ff4d57 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #ff4d57 40%, transparent); }
+html[data-skin="orbital"] .x-badge.t-img { color: var(--t-img); background: color-mix(in srgb, var(--t-img) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t-img) 40%, transparent); }
+html[data-skin="orbital"] .x-badge.t-zip { color: var(--t-zip); background: color-mix(in srgb, var(--t-zip) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t-zip) 40%, transparent); }
+html[data-skin="orbital"] .x-badge.t-code { color: var(--t-code); background: color-mix(in srgb, var(--t-code) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t-code) 40%, transparent); }
+html[data-skin="orbital"] .x-badge.t-exe { color: var(--t-exe); background: color-mix(in srgb, var(--t-exe) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t-exe) 40%, transparent); }
+html[data-skin="orbital"] .x-badge.t-sheet { color: var(--t-sheet); background: color-mix(in srgb, var(--t-sheet) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t-sheet) 40%, transparent); }
+html[data-skin="orbital"] .x-badge.st { gap: 5px; padding: 0 8px 0 6px; background: var(--surface-2); color: var(--muted); }
+html[data-skin="orbital"] .x-badge.st .led { width: 5px; height: 5px; }
+html[data-skin="orbital"] .x-kpi { background: var(--surface-2); border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-skin="orbital"] .x-kpi-n { color: var(--fg); }
+html[data-skin="orbital"] .x-kpi-l { color: var(--muted); font-family: var(--mono); letter-spacing: .1em; }
+html[data-skin="orbital"] .x-kv .x-k { color: var(--faint); letter-spacing: .1em; }
+html[data-skin="orbital"] .x-kv b { color: var(--fg); }
+html[data-skin="orbital"] .x-actled .led.on { background: var(--ok); box-shadow: 0 0 5px color-mix(in srgb, var(--ok) 60%, transparent); }
+
+/* ══════════ 标签（矩形舱位）/ 方案 chip / 树 / 收藏 ══════════ */
+html[data-skin="orbital"] .x-tabs {
+  flex-basis: var(--tab-h); padding: 0 6px; gap: 0; border-bottom: 1px solid var(--line);
+}
+html[data-skin="orbital"] .sh-demo > .x-tabs { flex-basis: auto; border-bottom: 0; }
+html[data-skin="orbital"] .x-tab {
+  height: var(--tab-h); padding: 0 8px 0 6px; border-radius: 0; color: var(--muted);
+  border-right: 1px solid var(--line);
+  transition: background-color .12s ease, color .12s ease;
+}
+html[data-skin="orbital"] .x-tab:first-child { border-left: 1px solid var(--line); }
+html[data-skin="orbital"] .x-tab .idx { color: var(--faint); margin-right: 2px; }
+html[data-skin="orbital"] .x-tab:hover, html[data-skin="orbital"] .x-tab.is-hover { background: var(--surface-3); color: var(--fg); }
+html[data-skin="orbital"] .x-tab.on { background: var(--surface-2); color: var(--fg); box-shadow: inset 0 2px 0 var(--acc); }
+html[data-skin="orbital"] .x-tab.on .idx { color: var(--acc); }
+html[data-skin="orbital"] .x-tab-x { border-radius: var(--r-ctl); opacity: 0; color: var(--muted); transition: opacity .12s ease; }
+html[data-skin="orbital"] .x-tab:hover .x-tab-x, html[data-skin="orbital"] .x-tab.on .x-tab-x { opacity: 1; }
+html[data-skin="orbital"] .x-tab-x:hover { background: var(--dgr); color: #fff; }
+
+html[data-skin="orbital"] .x-sch {
+  border-radius: var(--r-ctl); color: var(--muted); border: 1px solid transparent; border-bottom: 0;
+  transition: background-color .12s ease, color .12s ease, box-shadow .12s ease;
+}
+html[data-skin="orbital"] .x-sch:hover { background: var(--surface-3); color: var(--fg); }
+html[data-skin="orbital"] .x-sch.on {
+  color: var(--fg); background: var(--surface);
+  box-shadow: inset 0 2px 0 var(--acc), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line);
+}
+html[data-skin="orbital"] .x-sch-x { border-radius: var(--r-ctl); color: var(--muted); }
+html[data-skin="orbital"] .x-sch-x:hover { background: var(--dgr); color: #fff; }
+
+html[data-skin="orbital"] .x-trow {
+  border-radius: var(--r-sm); border-left: 2px solid transparent; padding-left: calc(2px + var(--d, 0) * 12px);
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+html[data-skin="orbital"] .x-trow:not([style*="--d:0"]) {
+  background: repeating-linear-gradient(180deg, var(--line-2) 0 2px, transparent 2px 5px) calc(8px + (var(--d) - 1) * 12px) 0 / 1px 100% no-repeat;
+}
+html[data-skin="orbital"] .x-trow:hover, html[data-skin="orbital"] .x-trow.is-hover { background-color: var(--hover-strong); }
+html[data-skin="orbital"] .x-trow.on { background-color: var(--acc-dim); border-left-color: var(--acc); color: var(--fg); }
+html[data-skin="orbital"] .x-tw { color: var(--faint); }
+html[data-skin="orbital"] .x-fgroup { color: var(--muted); font-family: var(--mono); letter-spacing: .04em; }
+html[data-skin="orbital"] .x-fgc { color: var(--faint); }
+html[data-skin="orbital"] .x-fitem { border-radius: var(--r-sm); border-left: 2px solid transparent; transition: background-color .12s ease, box-shadow .12s ease; }
+html[data-skin="orbital"] .x-fitem:hover { background: var(--hover-strong); }
+html[data-skin="orbital"] .x-fitem.on { background: var(--acc-dim); border-left-color: var(--acc); }
+html[data-skin="orbital"] .x-fitem small { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+html[data-skin="orbital"] .x-empty .ic { color: var(--faint); }
+html[data-skin="orbital"] .x-empty span { color: var(--muted); }
+
+/* ══════════ 顶栏：控制台导轨 ══════════ */
+html[data-skin="orbital"] .x-tbar { padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--line); gap: 12px; }
+html[data-skin="orbital"] .x-brand { gap: 8px; }
+html[data-skin="orbital"] .x-brand-n { letter-spacing: .04em; }
+html[data-skin="orbital"] .x-brand-v { color: var(--muted); font-size: 11px; padding: 0 5px; line-height: 16px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); }
+html[data-skin="orbital"] .x-brand-t { color: var(--faint); padding-left: 10px; border-left: 1px solid var(--line); }
+html[data-skin="orbital"] .x-tbanks, html[data-skin="orbital"] .x-tr { gap: 10px; }
+html[data-skin="orbital"] .x-tbank { padding: 0 5px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+/* 岛 = 状态模块 */
+html[data-skin="orbital"] .x-island {
+  height: 26px; padding: 0 10px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--r-ctl);
+  font-family: var(--mono); font-size: 12px;
+}
+html[data-skin="orbital"] .x-island .led { width: 5px; height: 5px; }
+html[data-skin="orbital"] .x-island .led.on { background: var(--ok); }
+html[data-skin="orbital"] .x-island.busy { border-color: var(--acc); }
+html[data-skin="orbital"] .x-island.busy .led.on { background: var(--acc); animation: ob-blink 1s steps(2, start) infinite; }
+@keyframes ob-blink { 50% { opacity: .25; } }
+html[data-skin="orbital"] .x-island-p { color: var(--muted); padding-left: 8px; border-left: 1px solid var(--line-2); }
+html[data-skin="orbital"] .x-island-bar { width: 64px; height: 3px; background: var(--surface-3); }
+html[data-skin="orbital"] .x-island-bar i { background: var(--acc); }
+
+/* ══════════ 面板：带铭牌条的平板模块 + 四角定位角标 ══════════ */
+html[data-skin="orbital"] .x-sstrip { padding: 0 12px; border-bottom: 1px solid var(--line); }
+html[data-skin="orbital"] .x-sstrip-t { color: var(--faint); font-family: var(--mono); letter-spacing: .1em; }
+html[data-skin="orbital"] .x-sch-note { color: var(--faint); letter-spacing: .14em; display: inline; }
+html[data-skin="orbital"] .x-main { padding-top: 8px; }
+html[data-skin="orbital"] .x-card, html[data-skin="orbital"] .x-pane, html[data-skin="orbital"] .sh-head, html[data-skin="orbital"] .sh-panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-pane); box-shadow: var(--shadow);
+}
+html[data-skin="orbital"] .x-card::before, html[data-skin="orbital"] .x-pane::before,
+html[data-skin="orbital"] .x-card::after, html[data-skin="orbital"] .x-pane::after {
+  content: ""; position: absolute; width: 9px; height: 9px; pointer-events: none; z-index: 2;
+}
+html[data-skin="orbital"] .x-card::before, html[data-skin="orbital"] .x-pane::before { left: -5px; top: -5px; border-left: 1px solid var(--line-2); border-top: 1px solid var(--line-2); }
+html[data-skin="orbital"] .x-card::after, html[data-skin="orbital"] .x-pane::after { right: -5px; bottom: -5px; border-right: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
+html[data-skin="orbital"] .x-ch {
+  padding: 0 4px 0 8px; background: var(--surface-3); border-bottom: 1px solid var(--line); border-radius: var(--r-pane) var(--r-pane) 0 0;
+}
+html[data-skin="orbital"] .x-modid {
+  color: var(--acc); font-size: 11px; line-height: 15px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent);
+  border-radius: var(--r-ctl); letter-spacing: .06em;
+}
+html[data-skin="orbital"] .x-modid::before { content: "MOD-"; }
+html[data-skin="orbital"] .x-ch .x-ibtn { --ctl-h: 20px; width: 20px; height: 20px; }
+html[data-skin="orbital"] .x-cbody { padding-top: 4px; }
+
+/* ══════════ 窗格：终端地址 / 舱位标签 / 行号 / 选中锁定 ══════════ */
+html[data-skin="orbital"] .x-pnav { padding: 0 6px 0 8px; background: var(--surface-3); border-bottom: 1px solid var(--line); }
+html[data-skin="orbital"] .x-pane.act { box-shadow: var(--shadow), inset 0 2px 0 var(--acc); }
+html[data-skin="orbital"] .x-addr {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-ctl); height: 24px; padding: 0 6px;
+  font-family: var(--mono); font-size: 12px; color: var(--fg); position: relative;
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+html[data-skin="orbital"] .x-addr:hover { border-color: var(--line-2); }
+html[data-skin="orbital"] .x-addr:focus-within { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+html[data-skin="orbital"] .x-addr-p { color: var(--acc); font-weight: 700; margin-right: 2px; }
+html[data-skin="orbital"] .x-head { border-bottom: 1px solid var(--line); }
+html[data-skin="orbital"] .x-hc {
+  height: 18px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+  border-right: 1px solid var(--line);
+}
+html[data-skin="orbital"] .x-hc:last-child { border-right: 0; }
+html[data-skin="orbital"] .x-hc:hover { color: var(--fg); }
+html[data-skin="orbital"] .x-hc.sorted { color: var(--acc); }
+html[data-skin="orbital"] .x-hc .x-sort { color: var(--acc); }
+html[data-skin="orbital"] .x-hc .idx { color: var(--faint); padding: 0 6px 0 2px; }
+
+html[data-skin="orbital"] .x-rows { padding: 0; }
+html[data-skin="orbital"] .x-row {
+  padding: 0 12px 0 4px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+html[data-skin="orbital"] .x-row:hover, html[data-skin="orbital"] .x-row.is-hover { background: var(--hover); }
+html[data-skin="orbital"] .x-row.sel { background: var(--sel); box-shadow: inset 3px 0 0 var(--acc); }
+html[data-skin="orbital"] .x-row.sel .x-nm { color: var(--fg); }
+html[data-skin="orbital"] .x-row.sel .x-rc.ix { color: var(--acc); }
+html[data-skin="orbital"] .x-row.focus::before, html[data-skin="orbital"] .x-row.focus::after {
+  content: ""; position: absolute; width: 7px; height: 7px; pointer-events: none;
+}
+html[data-skin="orbital"] .x-row.focus::before { left: 1px; top: 3px; border-left: 1px solid var(--acc); border-top: 1px solid var(--acc); }
+html[data-skin="orbital"] .x-row.focus::after { right: 1px; bottom: 3px; border-right: 1px solid var(--acc); border-bottom: 1px solid var(--acc); }
+html[data-skin="orbital"] .x-row.cut { opacity: .55; box-shadow: inset 3px 0 0 var(--info); }
+html[data-skin="orbital"] .x-row.cut.sel { box-shadow: inset 3px 0 0 var(--info); }
+html[data-skin="orbital"] .x-row.dim { opacity: .5; }
+html[data-skin="orbital"] .x-row.is-drop { background: var(--acc-dim); box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="orbital"] .x-rc.ix { color: var(--faint); }
+html[data-skin="orbital"] .x-rc.mtime, html[data-skin="orbital"] .x-rc.size { color: var(--muted); font-size: 11px; }
+html[data-skin="orbital"] .x-rc.type { color: var(--muted); }
+html[data-skin="orbital"] .x-cap {
+  background: var(--surface-3); border-radius: 1px; box-shadow: inset 0 0 0 1px var(--line);
+  background-clip: padding-box;
+}
+html[data-skin="orbital"] .x-cap i { background-color: var(--acc); background-image: repeating-linear-gradient(90deg, transparent 0 4px, var(--surface) 4px 6px); }
+html[data-skin="orbital"] .x-cap.warn i { background-color: var(--warn); }
+html[data-skin="orbital"] .x-cap.bad i { background-color: var(--dgr); }
+html[data-skin="orbital"] .x-ren { background: var(--surface-2); border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--acc), 0 0 0 1px var(--acc); color: var(--fg); }
+html[data-skin="orbital"] .x-pstatus {
+  border-top: 1px solid var(--line); font-family: var(--mono); color: var(--muted);
+  border-radius: 0 0 var(--r-pane) var(--r-pane);
+}
+html[data-skin="orbital"] .x-pstatus .x-kv b { color: var(--fg); }
+
+/* ══════════ 状态栏：遥测读数 + 分段 LED 进度 ══════════ */
+html[data-skin="orbital"] .x-status { background: var(--surface); border-top: 1px solid var(--line); font-family: var(--mono); color: var(--muted); margin-top: 8px; }
+html[data-skin="orbital"] .x-st-text.ok { color: var(--ok); }
+html[data-skin="orbital"] .x-prog {
+  width: 184px; height: 12px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 1px; padding: 1px;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+}
+html[data-skin="orbital"] .x-prog i { background: var(--acc); }
+html[data-skin="orbital"] .x-st-pct { color: var(--fg); }
+html[data-skin="orbital"] .x-st-x { color: var(--muted); border: 1px solid var(--line-2); border-radius: var(--r-ctl); }
+html[data-skin="orbital"] .x-st-x:hover { color: var(--dgr); border-color: var(--dgr); }
+html[data-skin="orbital"] .sh-prog {
+  height: 10px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 1px; padding: 1px;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+}
+html[data-skin="orbital"] .sh-prog i { background: var(--acc); }
+html[data-skin="orbital"] .sh-prog.cancel i { background: var(--muted); }
+html[data-skin="orbital"] .sh-prog.indet i { animation: ob-indet 1.2s ease-in-out infinite; }
+@keyframes ob-indet { from { transform: translateX(-110%); } to { transform: translateX(300%); } }
+
+/* ══════════ 浮层 ══════════ */
+html[data-skin="orbital"] .x-menu, html[data-skin="orbital"] .x-pop, html[data-skin="orbital"] .x-dlg, html[data-skin="orbital"] .x-toast {
+  background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow-pop);
+}
+html[data-skin="orbital"] .x-menu { padding: 4px; border-radius: 3px; }
+html[data-skin="orbital"] .x-mi { border-radius: var(--r-ctl); padding: 0 6px; transition: background-color .1s ease, box-shadow .1s ease; }
+html[data-skin="orbital"] .x-mi:hover, html[data-skin="orbital"] .x-mi.is-hover { background: var(--surface-3); box-shadow: inset 2px 0 0 var(--acc); }
+html[data-skin="orbital"] .x-mi-ic { color: var(--acc); }
+html[data-skin="orbital"] .x-mi.danger { color: var(--dgr); }
+html[data-skin="orbital"] .x-mi.danger .x-mi-ic { color: var(--dgr); }
+html[data-skin="orbital"] .x-mi.danger:hover { background: var(--dgr-dim); box-shadow: inset 2px 0 0 var(--dgr); }
+html[data-skin="orbital"] .x-mi.is-dis { opacity: .4; }
+html[data-skin="orbital"] .x-msep { height: 0; border-top: 1px dashed var(--line-2); margin: 4px 6px; }
+html[data-skin="orbital"] .x-msub { color: var(--faint); }
+html[data-skin="orbital"] .x-kbd { min-width: 0; padding: 0 3px; height: auto; background: transparent; color: var(--muted); }
+html[data-skin="orbital"] .x-tip { background: var(--tip-bg); border: 1px solid var(--line-2); border-radius: var(--r-ctl); box-shadow: var(--shadow-pop); font-family: var(--mono); }
+html[data-skin="orbital"] .x-pop { border-radius: 3px; }
+html[data-skin="orbital"] .x-toast { border-radius: var(--r-ctl); color: var(--fg); font-family: var(--mono); font-size: 12px; }
+html[data-skin="orbital"] .x-scrim { background: rgba(6, 8, 12, .58); }
+html[data-skin="orbital"][data-mode="light"] .x-scrim { background: rgba(30, 40, 60, .3); }
+html[data-skin="orbital"] .x-dlg { border-top: 3px solid var(--acc); border-radius: 3px; }
+html[data-skin="orbital"] .x-dlg-h { background: var(--surface-3); border-bottom: 1px solid var(--line); }
+html[data-skin="orbital"] .x-dlg-ic { color: var(--acc); }
+html[data-skin="orbital"] .x-dlg-n { border-left: 2px solid var(--acc); color: var(--muted); font-family: var(--mono); }
+html[data-skin="orbital"] .x-dlg-f { border-top: 1px solid var(--line); background: var(--surface-3); }
+html[data-skin="orbital"] .x-dlg .x-lab { color: var(--muted); }
+
+/* ══════════ 组件总览页 ══════════ */
+html[data-skin="orbital"] .sh-head { position: relative; border-top: 3px solid var(--acc); }
+html[data-skin="orbital"] .sh-kicker { color: var(--acc); }
+html[data-skin="orbital"] .sh-title small { color: var(--muted); }
+html[data-skin="orbital"] .sh-pitch { color: var(--muted); }
+html[data-skin="orbital"] .sh-pitch b { color: var(--fg); }
+html[data-skin="orbital"] .sh-trait b { color: var(--acc); }
+html[data-skin="orbital"] .sh-trait span { color: var(--muted); }
+html[data-skin="orbital"] .sh-sec-h { border-left: 3px solid var(--acc); padding-left: 10px; }
+html[data-skin="orbital"] .sh-no { color: var(--acc); }
+html[data-skin="orbital"] .sh-sec-en { color: var(--faint); }
+html[data-skin="orbital"] .sh-cap span, html[data-skin="orbital"] .sh-type .mono { color: var(--faint); }
+html[data-skin="orbital"] .sh-note { color: var(--muted); }
+html[data-skin="orbital"] .sh-demo.box, html[data-skin="orbital"] .sh-tree, html[data-skin="orbital"] .sh-fav, html[data-skin="orbital"] .sh-list {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-ctl);
+}
+html[data-skin="orbital"] .sh-list { padding: 0; overflow: hidden; }
+html[data-skin="orbital"] .sh-sw div b { color: var(--fg); }
+html[data-skin="orbital"] .sh-sw span, html[data-skin="orbital"] .sh-icons span, html[data-skin="orbital"] .sh-radius span,
+html[data-skin="orbital"] .sh-motion, html[data-skin="orbital"] .sh-led-row span, html[data-skin="orbital"] .sh-cap span { color: var(--muted); }
+html[data-skin="orbital"] .sh-sw i { border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line-2); }

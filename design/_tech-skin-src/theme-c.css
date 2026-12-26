@@ -1,0 +1,475 @@
+/* ════════════════════════════════════════════════════════════════
+   C · 点阵仪器 Dot-Matrix Instrument
+   母题「仪器机身」：实体设备的面板语言——
+     · 顶栏 = 会走字的 LED 点阵屏（canvas）+ 机械按键
+     · 地址栏 / 状态读数 / 指标卡 = 液晶读数窗（深屏 + 等宽亮字）
+     · 按钮 / 标签 / 分段 = 带硬投影的机械键，按下会陷下去
+     · 选中 / 开启 = 红色 LED 点亮；未亮即熄灭
+     · 面板四角带螺钉，机身铺 8px 点阵肌理
+   ════════════════════════════════════════════════════════════════ */
+html[data-skin="matrix"] {
+  --font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, "SF Mono", monospace;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --r-pane: 6px; --r-ctl: 4px; --r-sm: 3px;
+  --logo-a: #ff3b30; --logo-b: #ff9f0a;
+  --tb-h: 44px; --gap: 8px; --tab-h: 28px;
+  /* 液晶窗（深浅模式同为深屏） */
+  --lcd-fg: #d9ffe3; --lcd-dim: #6a9a7b;
+  --lcd-inset: inset 0 2px 5px rgba(0, 0, 0, .72), 0 0 0 1px #000;
+}
+html[data-skin="matrix"][data-mode="dark"] {
+  --bg: #111214;
+  --bg-img: radial-gradient(circle, rgba(255, 255, 255, .04) 1px, transparent 1.5px);
+  --bg-size: 8px 8px;
+  --surface: #1a1b1e; --surface-2: #0c0d0e; --surface-3: #25272a;
+  --hover: rgba(255, 255, 255, .05); --hover-strong: rgba(255, 255, 255, .09);
+  --line: #2e3035; --line-2: #4b4e55;
+  --fg: #ececec; --muted: #9a9da4; --faint: #6b6d74;
+  --acc: #ff3b30; --acc-fg: #ffffff; --acc-dim: rgba(255, 59, 48, .2);
+  --sel: rgba(255, 59, 48, .10);
+  --sel-strong: rgba(255, 59, 48, .45);
+  --ok: #30d158; --warn: #ff9f0a; --dgr: #ff453a; --info: #5ac8fa; --dgr-dim: rgba(255, 69, 58, .16);
+  --led-off: #481815; --led-hov: #8a5a3a;
+  --key-a: #303236; --key-b: #1f2023; --key-line: #50535a; --key-shadow: 0 2px 0 #000;
+  --sw-knob-a: #5a5d63; --sw-knob-b: #36383c;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .04), 0 10px 26px rgba(0, 0, 0, .5);
+  --shadow-pop: 4px 4px 0 rgba(0, 0, 0, .6), 0 18px 40px rgba(0, 0, 0, .4);
+  --tip-bg: #0b0b0c;
+  --t-dir: #f2a93b; --t-disk: #6fd0e8; --t-code: #5fe08a; --t-json: #ffd23f; --t-md: #d2d5da; --t-txt: #a9adb5;
+  --t-img: #ff7fc0; --t-zip: #ff9a5c; --t-exe: #86e88f; --t-sheet: #55d97a; --t-cfg: #b3b8ff; --t-ps: #74e0ff;
+  --t-web: #74a9ff; --t-lock: #969aa3; --t-file: #b5b9c2;
+}
+html[data-skin="matrix"][data-mode="light"] {
+  --bg: #e2e0da;
+  --bg-img: radial-gradient(circle, rgba(0, 0, 0, .055) 1px, transparent 1.5px);
+  --bg-size: 8px 8px;
+  --surface: #efeeea; --surface-2: #101012; --surface-3: #e1dfd9;
+  --hover: rgba(0, 0, 0, .05); --hover-strong: rgba(0, 0, 0, .09);
+  --line: #cbc8c0; --line-2: #a6a39b;
+  --fg: #15161a; --muted: #5f6168; --faint: #96989f;
+  --acc: #ff2d20; --acc-fg: #ffffff; --acc-dim: rgba(255, 45, 32, .15);
+  --sel: rgba(255, 45, 32, .09);
+  --sel-strong: rgba(255, 45, 32, .4);
+  --ok: #22b14c; --warn: #e58a00; --dgr: #e02d20; --info: #1a8fe0; --dgr-dim: rgba(224, 45, 32, .12);
+  --led-off: #d6bfbc; --led-hov: #c79a72;
+  --key-a: #fbfaf8; --key-b: #e4e2dc; --key-line: #a6a39b; --key-shadow: 0 2px 0 rgba(0, 0, 0, .5);
+  --sw-knob-a: #ffffff; --sw-knob-b: #e8e6e0;
+  --shadow: 0 1px 0 #fff, 0 8px 20px rgba(40, 40, 40, .14);
+  --shadow-pop: 4px 4px 0 rgba(0, 0, 0, .5), 0 18px 40px rgba(40, 40, 40, .18);
+  --tip-bg: #0b0b0c;
+  --t-dir: #d9840a; --t-disk: #0b7fa8; --t-code: #0b8a48; --t-json: #946a00; --t-md: #5f6168; --t-txt: #7d8088;
+  --t-img: #c4248a; --t-zip: #c25712; --t-exe: #1b8440; --t-sheet: #137a3a; --t-cfg: #4a4ad0; --t-ps: #047a9e;
+  --t-web: #2457d6; --t-lock: #6b6f78; --t-file: #7d818b;
+}
+
+/* ── 通用：LED 灯（圆透镜；点亮 = 红 + 光晕） ── */
+html[data-skin="matrix"] .led {
+  border-radius: 50%; background: var(--led-off);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .55), inset 0 1px 1px rgba(0, 0, 0, .6);
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+html[data-skin="matrix"] .led.on { background: var(--acc); box-shadow: 0 0 6px var(--acc), 0 0 10px color-mix(in srgb, var(--acc) 50%, transparent); }
+html[data-skin="matrix"] .led.ok { background: var(--ok); box-shadow: 0 0 6px var(--ok), 0 0 10px color-mix(in srgb, var(--ok) 50%, transparent); }
+html[data-skin="matrix"] .led.warn { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+html[data-skin="matrix"] .led.err { background: var(--dgr); box-shadow: 0 0 6px var(--dgr); }
+html[data-skin="matrix"] .led.info { background: var(--info); box-shadow: 0 0 6px var(--info); }
+html[data-skin="matrix"] .t-dir { color: var(--t-dir); } html[data-skin="matrix"] .t-disk { color: var(--t-disk); }
+html[data-skin="matrix"] .t-code { color: var(--t-code); } html[data-skin="matrix"] .t-json { color: var(--t-json); }
+html[data-skin="matrix"] .t-md { color: var(--t-md); } html[data-skin="matrix"] .t-txt { color: var(--t-txt); }
+html[data-skin="matrix"] .t-img { color: var(--t-img); } html[data-skin="matrix"] .t-zip { color: var(--t-zip); }
+html[data-skin="matrix"] .t-exe { color: var(--t-exe); } html[data-skin="matrix"] .t-sheet { color: var(--t-sheet); }
+html[data-skin="matrix"] .t-cfg { color: var(--t-cfg); } html[data-skin="matrix"] .t-ps { color: var(--t-ps); }
+html[data-skin="matrix"] .t-web { color: var(--t-web); } html[data-skin="matrix"] .t-lock { color: var(--t-lock); }
+html[data-skin="matrix"] .t-file { color: var(--t-file); }
+html[data-skin="matrix"] .x-led, html[data-skin="matrix"] .x-crumb, html[data-skin="matrix"] .x-pdiv,
+html[data-skin="matrix"] .x-brand-t { display: none; }
+html[data-skin="matrix"] .x-tab .led { width: 5px; height: 5px; }
+
+/* ══════════ 按钮 = 机械键（硬投影，按下陷下去） ══════════ */
+html[data-skin="matrix"] .x-btn, html[data-skin="matrix"] .x-ibtn {
+  border-radius: var(--r-ctl); color: var(--fg);
+  background: linear-gradient(180deg, var(--key-a), var(--key-b));
+  border: 1px solid var(--key-line); box-shadow: var(--key-shadow);
+  transition: transform .08s ease, box-shadow .08s ease, filter .12s ease, color .12s ease, background-color .12s ease;
+}
+html[data-skin="matrix"] .x-btn:hover, html[data-skin="matrix"] .x-ibtn:hover,
+html[data-skin="matrix"] .x-btn.is-hover, html[data-skin="matrix"] .x-ibtn.is-hover { filter: brightness(1.14); }
+html[data-skin="matrix"] .x-btn:active, html[data-skin="matrix"] .x-ibtn:active,
+html[data-skin="matrix"] .x-btn.is-on, html[data-skin="matrix"] .x-ibtn.on,
+html[data-skin="matrix"] .x-ibtn.is-on { transform: translateY(2px); box-shadow: none; filter: brightness(.96); }
+html[data-skin="matrix"] .x-btn.pri {
+  background: linear-gradient(180deg, #ff6a5f, #e42d22); border-color: #7d1712; color: #fff; font-weight: 600;
+}
+html[data-skin="matrix"] .x-btn.dgr-s {
+  background: linear-gradient(180deg, #2a2b2e, #151617); border-color: #5a1a16; color: #ff6a5f; font-weight: 600;
+}
+html[data-skin="matrix"][data-mode="light"] .x-btn.dgr-s { color: #ff3b30; }
+html[data-skin="matrix"] .x-btn.gho { background: none; border-color: transparent; box-shadow: none; }
+html[data-skin="matrix"] .x-btn.gho:hover, html[data-skin="matrix"] .x-btn.gho.is-hover { background: var(--hover-strong); filter: none; }
+html[data-skin="matrix"] .x-btn.dgr {
+  background: none; border-color: color-mix(in srgb, var(--dgr) 60%, transparent); box-shadow: none; color: var(--dgr);
+}
+html[data-skin="matrix"] .x-btn.dgr:hover, html[data-skin="matrix"] .x-btn.dgr.is-hover { background: var(--dgr-dim); filter: none; }
+html[data-skin="matrix"] .x-btn:disabled { opacity: .45; }
+html[data-skin="matrix"] .x-btn.is-focus, html[data-skin="matrix"] .x-ibtn.is-focus { outline: 2px solid var(--info); outline-offset: 2px; }
+html[data-skin="matrix"] .x-ibtn.on { background: var(--surface-2); color: var(--fg); border-color: var(--line-2); }
+html[data-skin="matrix"] .x-ibtn.on::after {
+  content: ""; position: absolute; left: 50%; bottom: 1px; width: 10px; height: 2px; margin-left: -5px;
+  border-radius: 1px; background: var(--acc); box-shadow: 0 0 5px var(--acc);
+}
+html[data-skin="matrix"] .x-ibtn.dgr:hover { color: var(--dgr); }
+html[data-skin="matrix"] .x-ibtn.dis { opacity: .4; }
+html[data-skin="matrix"] .x-wb-close, html[data-skin="matrix"] .x-wb-close:hover { background: linear-gradient(180deg, #ff5d52, #d5261b); border-color: #7d1712; color: #fff; }
+
+/* ══════════ 输入 = 液晶录入窗 ══════════ */
+html[data-skin="matrix"] .x-inp {
+  background: var(--surface-2); border-radius: 3px; color: var(--lcd-fg);
+  box-shadow: var(--lcd-inset); transition: box-shadow .12s ease;
+}
+html[data-skin="matrix"] .x-inp input, html[data-skin="matrix"] .x-inp input::placeholder { color: inherit; }
+html[data-skin="matrix"] .x-inp input::placeholder { color: var(--lcd-dim); }
+html[data-skin="matrix"] .x-inp .ic { color: var(--lcd-dim); }
+html[data-skin="matrix"] .x-inp:hover { box-shadow: var(--lcd-inset), 0 0 0 1px var(--line-2); }
+html[data-skin="matrix"] .x-inp.is-focus, html[data-skin="matrix"] .x-inp:focus-within {
+  box-shadow: var(--lcd-inset), 0 0 0 2px color-mix(in srgb, var(--acc) 50%, transparent);
+}
+html[data-skin="matrix"] .x-inp.is-err, html[data-skin="matrix"] .x-inp.is-err:focus-within {
+  box-shadow: var(--lcd-inset), 0 0 0 2px color-mix(in srgb, var(--dgr) 60%, transparent);
+}
+html[data-skin="matrix"] .x-inp:disabled { opacity: .5; }
+html[data-skin="matrix"] .x-inp .x-ibtn { --ctl-h: 18px; width: 20px; height: 18px; color: var(--lcd-fg); background: none; border-color: transparent; box-shadow: none; }
+html[data-skin="matrix"] .x-inp .x-ibtn:hover { background: rgba(255, 255, 255, .1); }
+html[data-skin="matrix"] .x-suffix { color: var(--lcd-dim); font-family: var(--mono); }
+html[data-skin="matrix"] .x-step button { color: var(--lcd-dim); }
+html[data-skin="matrix"] .x-step button:hover { background: rgba(255, 255, 255, .1); color: var(--lcd-fg); }
+html[data-skin="matrix"] .x-err-t { color: var(--dgr); }
+html[data-skin="matrix"] .x-help { color: var(--muted); }
+
+/* ══════════ 选择控件 = 指示灯 / 拨杆 / 联动键 ══════════ */
+html[data-skin="matrix"] .x-box {
+  border-radius: 3px; background: #0a0a0a; color: #fff;
+  box-shadow: inset 0 1px 2px #000, 0 0 0 1px var(--line-2);
+}
+html[data-skin="matrix"] .x-box .ic { opacity: 0; }
+html[data-skin="matrix"] .x-chk.on .x-box, html[data-skin="matrix"] .x-chk.mix .x-box {
+  background: var(--acc); box-shadow: inset 0 0 0 1px #000, 0 0 7px color-mix(in srgb, var(--acc) 65%, transparent);
+}
+html[data-skin="matrix"] .x-chk.mix .x-box { background: var(--warn); box-shadow: inset 0 0 0 1px #000, 0 0 7px color-mix(in srgb, var(--warn) 65%, transparent); }
+html[data-skin="matrix"] .x-chk.on .x-box .ic, html[data-skin="matrix"] .x-chk.mix .x-box .ic { opacity: 1; }
+html[data-skin="matrix"] .x-chk:disabled { opacity: .45; }
+html[data-skin="matrix"] .x-dot {
+  border-radius: 50%; background: #0a0a0a;
+  box-shadow: inset 0 1px 2px #000, 0 0 0 1px var(--line-2);
+}
+html[data-skin="matrix"] .x-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 6px var(--acc); opacity: 0; }
+html[data-skin="matrix"] .x-rad.on .x-dot::after { opacity: 1; }
+/* 拨杆开关：凹槽 + 带肋纹的滑块 */
+html[data-skin="matrix"] .x-sw-t {
+  border-radius: 3px; background: #0a0a0a;
+  box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--line-2);
+  transition: box-shadow .18s ease;
+}
+html[data-skin="matrix"] .x-sw-t::after {
+  left: 1px; top: 1px; right: auto; width: 12px; height: 12px; border-radius: 2px;
+  background: linear-gradient(180deg, var(--sw-knob-a), var(--sw-knob-b)), repeating-linear-gradient(90deg, transparent 0 3px, rgba(0, 0, 0, .28) 3px 4px);
+  background-blend-mode: normal; border: 1px solid var(--key-line);
+  box-shadow: 0 1px 0 #000; transition: transform .18s var(--ease);
+}
+html[data-skin="matrix"] .x-sw.on .x-sw-t::after { left: 1px; right: auto; transform: translateX(14px); }
+html[data-skin="matrix"] .x-sw.on .x-sw-t { box-shadow: inset 0 1px 3px #000, 0 0 0 1px color-mix(in srgb, var(--acc) 65%, transparent); }
+html[data-skin="matrix"] .x-sw:disabled { opacity: .45; }
+html[data-skin="matrix"] .x-seg { gap: 2px; }
+html[data-skin="matrix"] .x-seg-i {
+  border-radius: var(--r-ctl); color: var(--muted);
+  background: linear-gradient(180deg, var(--key-a), var(--key-b)); border: 1px solid var(--key-line); box-shadow: var(--key-shadow);
+  transition: transform .08s ease, box-shadow .08s ease, color .12s ease;
+}
+html[data-skin="matrix"] .x-seg-i:hover { color: var(--fg); filter: brightness(1.14); }
+html[data-skin="matrix"] .x-seg-i.on {
+  transform: translateY(2px); box-shadow: none; filter: none;
+  background: var(--surface-2); color: var(--fg); border-color: var(--line-2);
+}
+html[data-skin="matrix"] .x-seg-i.on::after {
+  content: ""; position: absolute; left: 50%; bottom: 1px; width: 12px; height: 2px; margin-left: -6px;
+  border-radius: 1px; background: var(--acc); box-shadow: 0 0 5px var(--acc);
+}
+/* 推子：凹槽 + 刻度 + 带中线的手柄 */
+html[data-skin="matrix"] .x-sl-t {
+  height: 18px;
+  background: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 20px) center / 100% 8px no-repeat;
+}
+html[data-skin="matrix"] .x-sl-t::before { height: 4px; border-radius: 2px; background: #0a0a0a; box-shadow: inset 0 1px 2px #000, 0 0 0 1px var(--line-2); }
+html[data-skin="matrix"] .x-sl-f { height: 4px; border-radius: 2px; background: var(--acc); box-shadow: 0 0 5px color-mix(in srgb, var(--acc) 55%, transparent); }
+html[data-skin="matrix"] .x-sl-th {
+  width: 18px; height: 12px; margin-left: -9px; border-radius: 2px;
+  background: linear-gradient(180deg, var(--key-a), var(--key-b)); border: 1px solid var(--key-line); box-shadow: 0 2px 0 #000;
+}
+html[data-skin="matrix"] .x-sl-th::after { content: ""; position: absolute; left: 50%; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--acc); }
+html[data-skin="matrix"] .x-sl-v { color: var(--muted); }
+html[data-skin="matrix"] .x-chip {
+  height: 22px; border-radius: 3px; color: var(--muted);
+  background: linear-gradient(180deg, var(--key-a), var(--key-b)); border: 1px solid var(--key-line); box-shadow: 0 1px 0 #000;
+  transition: transform .08s ease, box-shadow .08s ease, color .12s ease;
+}
+html[data-skin="matrix"] .x-chip .ic { opacity: 0; color: var(--acc); }
+html[data-skin="matrix"] .x-chip:hover { color: var(--fg); filter: brightness(1.12); }
+html[data-skin="matrix"] .x-chip.on {
+  transform: translateY(1px); box-shadow: none; filter: none;
+  background: var(--surface-2); color: var(--fg); border-color: var(--line-2);
+}
+html[data-skin="matrix"] .x-chip.on .ic { opacity: 1; }
+html[data-skin="matrix"] .x-segbar { gap: 3px; height: 12px; padding: 2px 4px; background: #0a0a0a; border-radius: 2px; box-shadow: 0 0 0 1px var(--line-2); }
+html[data-skin="matrix"] .x-segbar i { width: 5px; height: 100%; border-radius: 50%; background: var(--led-off); }
+html[data-skin="matrix"] .x-segbar i.on { background: var(--acc); box-shadow: 0 0 4px var(--acc); }
+
+/* ══════════ 徽标 = LED 数码管 / 指标卡 = 液晶窗 ══════════ */
+html[data-skin="matrix"] .x-badge {
+  border-radius: 3px; height: 17px; background: #0a0a0a; color: var(--acc); font-weight: 600;
+  box-shadow: 0 0 0 1px var(--line-2); text-shadow: 0 0 6px color-mix(in srgb, var(--acc) 65%, transparent);
+}
+html[data-skin="matrix"] .x-badge.new { background: var(--acc); color: #fff; text-shadow: none; box-shadow: 0 0 0 1px #000; }
+html[data-skin="matrix"] .x-badge.hid { background: transparent; color: var(--faint); text-shadow: none; box-shadow: inset 0 0 0 1px var(--line-2); }
+html[data-skin="matrix"] .x-badge.t-pdf, html[data-skin="matrix"] .x-badge.t-img, html[data-skin="matrix"] .x-badge.t-zip,
+html[data-skin="matrix"] .x-badge.t-code, html[data-skin="matrix"] .x-badge.t-exe, html[data-skin="matrix"] .x-badge.t-sheet {
+  background: var(--surface-3); text-shadow: none; box-shadow: 0 0 0 1px var(--line-2); font-weight: 400;
+}
+html[data-skin="matrix"] .x-badge.t-pdf { color: #ff6b7a; } html[data-skin="matrix"] .x-badge.t-img { color: var(--t-img); }
+html[data-skin="matrix"] .x-badge.t-zip { color: var(--t-zip); } html[data-skin="matrix"] .x-badge.t-code { color: var(--t-code); }
+html[data-skin="matrix"] .x-badge.t-exe { color: var(--t-exe); } html[data-skin="matrix"] .x-badge.t-sheet { color: var(--t-sheet); }
+html[data-skin="matrix"] .x-badge.st { gap: 5px; padding: 0 8px 0 6px; background: var(--surface-3); color: var(--muted); text-shadow: none; box-shadow: 0 0 0 1px var(--line); }
+html[data-skin="matrix"] .x-badge.st .led { width: 5px; height: 5px; }
+html[data-skin="matrix"] .x-kpi { background: var(--surface-2); border-radius: 4px; box-shadow: var(--lcd-inset); }
+html[data-skin="matrix"] .x-kpi-n { color: var(--lcd-fg); text-shadow: 0 0 8px color-mix(in srgb, var(--lcd-fg) 35%, transparent); }
+html[data-skin="matrix"] .x-kpi-l { color: var(--lcd-dim); font-family: var(--mono); letter-spacing: .12em; }
+html[data-skin="matrix"] .x-kv .x-k { color: var(--faint); letter-spacing: .1em; }
+html[data-skin="matrix"] .x-kv b { color: var(--fg); }
+html[data-skin="matrix"] .x-actled .led.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+
+/* ══════════ 标签 = 通道键 / 方案 = 带灯按键 / 树 / 收藏 ══════════ */
+html[data-skin="matrix"] .x-tabs { gap: 4px; }
+html[data-skin="matrix"] .x-tab {
+  height: 26px; padding: 0 5px 0 7px; border-radius: var(--r-ctl); color: var(--muted); max-width: 176px;
+  background: linear-gradient(180deg, var(--key-a), var(--key-b)); border: 1px solid var(--key-line); box-shadow: var(--key-shadow);
+  transition: transform .08s ease, box-shadow .08s ease, filter .12s ease, color .12s ease;
+}
+html[data-skin="matrix"] .x-tab:hover { color: var(--fg); filter: brightness(1.14); }
+html[data-skin="matrix"] .x-tab.on {
+  transform: translateY(2px); box-shadow: none; filter: none;
+  background: var(--surface-2); color: var(--fg); border-color: var(--line-2);
+}
+html[data-skin="matrix"] .x-tab.on .led { background: var(--acc); box-shadow: 0 0 6px var(--acc); }
+html[data-skin="matrix"] .x-tab .idx { color: var(--faint); margin-right: 1px; }
+html[data-skin="matrix"] .x-tab-x { border-radius: 2px; opacity: 0; color: var(--muted); transition: opacity .12s ease; }
+html[data-skin="matrix"] .x-tab:hover .x-tab-x, html[data-skin="matrix"] .x-tab.on .x-tab-x { opacity: 1; }
+html[data-skin="matrix"] .x-tab-x:hover { background: var(--dgr); color: #fff; }
+
+html[data-skin="matrix"] .x-sch {
+  border-radius: var(--r-ctl); color: var(--muted); gap: 7px;
+  background: linear-gradient(180deg, var(--key-a), var(--key-b)); border: 1px solid var(--key-line); box-shadow: var(--key-shadow);
+  transition: transform .08s ease, box-shadow .08s ease, filter .12s ease, color .12s ease;
+}
+html[data-skin="matrix"] .x-sch::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--led-off); box-shadow: inset 0 0 0 1px rgba(0,0,0,.5); flex: none; }
+html[data-skin="matrix"] .x-sch:hover { color: var(--fg); filter: brightness(1.12); }
+html[data-skin="matrix"] .x-sch.on {
+  transform: translateY(2px); box-shadow: none; filter: none;
+  background: var(--surface-2); color: var(--fg); border-color: var(--line-2);
+}
+html[data-skin="matrix"] .x-sch.on::before { background: var(--acc); box-shadow: 0 0 6px var(--acc); }
+html[data-skin="matrix"] .x-sch-x { border-radius: 2px; color: var(--muted); }
+html[data-skin="matrix"] .x-sch-x:hover { background: var(--dgr); color: #fff; }
+html[data-skin="matrix"] .x-sstrip-t { color: var(--muted); letter-spacing: .06em; }
+html[data-skin="matrix"] .x-sch-note { display: none; }
+
+html[data-skin="matrix"] .x-trow {
+  border-radius: var(--r-sm); padding-left: calc(4px + var(--d, 0) * 12px);
+  transition: background-color .12s ease;
+}
+html[data-skin="matrix"] .x-trow:not([style*="--d:0"]) {
+  background: radial-gradient(circle, var(--line-2) 1px, transparent 1.4px) calc(10px + (var(--d) - 1) * 12px) 0 / 1px 6px repeat-y;
+}
+html[data-skin="matrix"] .x-trow:hover, html[data-skin="matrix"] .x-trow.is-hover { background-color: var(--hover-strong); }
+html[data-skin="matrix"] .x-trow.on { background-color: var(--sel); color: var(--fg); font-weight: 600; }
+html[data-skin="matrix"] .x-tw { color: var(--faint); }
+html[data-skin="matrix"] .x-fgroup { color: var(--muted); }
+html[data-skin="matrix"] .x-fgc { color: var(--faint); font-family: var(--mono); }
+html[data-skin="matrix"] .x-fitem { border-radius: var(--r-ctl); border: 1px solid transparent; transition: background-color .12s ease, border-color .12s ease; }
+html[data-skin="matrix"] .x-fitem:hover { background: var(--hover-strong); }
+html[data-skin="matrix"] .x-fitem.on { background: var(--sel); border-color: color-mix(in srgb, var(--acc) 38%, transparent); }
+html[data-skin="matrix"] .x-fitem small { color: var(--muted); }
+html[data-skin="matrix"] .x-empty .ic { color: var(--faint); }
+html[data-skin="matrix"] .x-empty span { color: var(--muted); }
+
+/* ══════════ 顶栏：LED 点阵屏 + 机械键 ══════════ */
+html[data-skin="matrix"] .x-tbar { padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--line); gap: 12px; }
+html[data-skin="matrix"] .x-brand { gap: 8px; }
+html[data-skin="matrix"] .x-brand-v { color: var(--muted); padding: 0 5px; line-height: 16px; border: 1px solid var(--line-2); border-radius: 3px; }
+/* 点阵屏：--led-on / --led-off 由本规则下发，走字引擎按帧读取 */
+html[data-skin="matrix"] .x-led {
+  display: block; margin-left: 8px; padding: 4px 6px;
+  background: #070708; border: 1px solid #000; border-radius: 3px;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), 0 1px 0 rgba(255, 255, 255, .06);
+  --led-on: var(--acc); --led-off: rgba(255, 255, 255, .075);
+}
+html[data-skin="matrix"] .x-tbanks, html[data-skin="matrix"] .x-tr { gap: 12px; }
+html[data-skin="matrix"] .x-tbank { gap: 4px; }
+/* 岛 = 液晶状态窗 */
+html[data-skin="matrix"] .x-island {
+  height: 28px; padding: 0 10px; background: var(--surface-2); color: var(--lcd-fg);
+  border-radius: 4px; box-shadow: var(--lcd-inset); font-family: var(--mono); font-size: 12px;
+}
+html[data-skin="matrix"] .x-island .ic { color: var(--lcd-fg); }
+html[data-skin="matrix"] .x-island-p { color: var(--lcd-dim); }
+html[data-skin="matrix"] .x-island.busy .led.on { animation: mx-blink 1s steps(2, start) infinite; }
+@keyframes mx-blink { 50% { opacity: .25; } }
+html[data-skin="matrix"] .x-island-bar { width: 64px; height: 4px; background: #14201a; border-radius: 1px; }
+html[data-skin="matrix"] .x-island-bar i { background: var(--acc); box-shadow: 0 0 4px var(--acc); }
+
+/* ══════════ 面板：带螺钉的仪器分面板 ══════════ */
+html[data-skin="matrix"] .x-sstrip { padding: 0 12px; }
+html[data-skin="matrix"] .x-card, html[data-skin="matrix"] .x-pane, html[data-skin="matrix"] .sh-head, html[data-skin="matrix"] .sh-panel {
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(circle at 8px 8px, var(--line-2) 0 1.5px, var(--surface) 1.5px 3.2px, transparent 3.8px),
+    radial-gradient(circle at calc(100% - 8px) 8px, var(--line-2) 0 1.5px, var(--surface) 1.5px 3.2px, transparent 3.8px),
+    radial-gradient(circle at 8px calc(100% - 8px), var(--line-2) 0 1.5px, var(--surface) 1.5px 3.2px, transparent 3.8px),
+    radial-gradient(circle at calc(100% - 8px) calc(100% - 8px), var(--line-2) 0 1.5px, var(--surface) 1.5px 3.2px, transparent 3.8px);
+  border: 1px solid var(--line); border-radius: var(--r-pane); box-shadow: var(--shadow);
+}
+html[data-skin="matrix"] .x-ch { padding: 0 4px 0 14px; border-bottom: 1px solid var(--line); }
+html[data-skin="matrix"] .x-modid { color: var(--faint); letter-spacing: .08em; }
+html[data-skin="matrix"] .x-modid::before { content: "["; }
+html[data-skin="matrix"] .x-modid::after { content: "]"; }
+html[data-skin="matrix"] .x-ct { font-weight: 600; letter-spacing: .04em; }
+html[data-skin="matrix"] .x-ch .x-ibtn { --ctl-h: 20px; width: 22px; height: 20px; }
+
+/* ══════════ 窗格：液晶地址窗 / 通道键 / 行首 LED ══════════ */
+html[data-skin="matrix"] .x-pnav { padding: 0 6px 0 10px; border-bottom: 1px solid var(--line); }
+html[data-skin="matrix"] .x-addr {
+  height: 26px; padding: 0 8px; background: var(--surface-2); color: var(--lcd-fg);
+  border-radius: 4px; box-shadow: var(--lcd-inset); font-family: var(--mono); font-size: 12px;
+  transition: box-shadow .12s ease;
+}
+html[data-skin="matrix"] .x-addr:hover { box-shadow: var(--lcd-inset), 0 0 0 1px var(--line-2); }
+html[data-skin="matrix"] .x-addr:focus-within { box-shadow: var(--lcd-inset), 0 0 0 2px color-mix(in srgb, var(--acc) 55%, transparent); }
+html[data-skin="matrix"] .x-addr-p { color: var(--acc); font-weight: 700; margin-right: 2px; }
+html[data-skin="matrix"] .x-head { background: var(--surface-3); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+html[data-skin="matrix"] .x-hc { color: var(--muted); font-family: var(--mono); letter-spacing: .04em; }
+html[data-skin="matrix"] .x-hc:hover { color: var(--fg); }
+html[data-skin="matrix"] .x-hc.sorted { color: var(--fg); }
+html[data-skin="matrix"] .x-hc.sorted .x-sort { color: var(--acc); }
+
+html[data-skin="matrix"] .x-rows { padding: 0; }
+html[data-skin="matrix"] .x-row {
+  padding: 0 12px 0 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+html[data-skin="matrix"] .x-row .led { margin: 0 3px 0 1px; }
+html[data-skin="matrix"] .x-row:hover, html[data-skin="matrix"] .x-row.is-hover { background: var(--hover); }
+html[data-skin="matrix"] .x-row:hover .led, html[data-skin="matrix"] .x-row.is-hover .led { background: var(--led-hov); }
+html[data-skin="matrix"] .x-row.sel { background: var(--sel); }
+html[data-skin="matrix"] .x-row.sel .led { background: var(--acc); box-shadow: 0 0 6px var(--acc), 0 0 10px color-mix(in srgb, var(--acc) 50%, transparent); }
+html[data-skin="matrix"] .x-row.sel .x-nm { color: var(--fg); }
+html[data-skin="matrix"] .x-row.focus { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 45%, transparent); }
+html[data-skin="matrix"] .x-row.cut { opacity: .5; }
+html[data-skin="matrix"] .x-row.cut .x-nm { text-decoration: underline dotted var(--faint) 1px; text-underline-offset: 3px; }
+html[data-skin="matrix"] .x-row.dim { opacity: .5; }
+html[data-skin="matrix"] .x-row.is-drop { background: var(--acc-dim); box-shadow: inset 0 0 0 1px var(--acc); }
+html[data-skin="matrix"] .x-rc.mtime, html[data-skin="matrix"] .x-rc.size { color: var(--muted); font-size: 11px; }
+html[data-skin="matrix"] .x-rc.type { color: var(--muted); }
+html[data-skin="matrix"] .x-cap { width: 60px; background: #0a0a0a; border-radius: 2px; box-shadow: 0 0 0 1px var(--line-2); }
+html[data-skin="matrix"] .x-cap i {
+  background-color: var(--acc);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px);
+}
+html[data-skin="matrix"] .x-cap.warn i { background-color: var(--warn); }
+html[data-skin="matrix"] .x-cap.bad i { background-color: var(--dgr); }
+html[data-skin="matrix"] .x-ren { background: var(--surface-2); border-radius: 3px; box-shadow: var(--lcd-inset), 0 0 0 2px color-mix(in srgb, var(--acc) 55%, transparent); color: var(--lcd-fg); }
+html[data-skin="matrix"] .x-pstatus {
+  background: var(--surface-2); color: var(--lcd-dim); font-family: var(--mono);
+  border-top: 1px solid var(--line); border-radius: 0 0 var(--r-pane) var(--r-pane); box-shadow: inset 0 2px 4px rgba(0, 0, 0, .5);
+}
+html[data-skin="matrix"] .x-pstatus .x-kv b { color: var(--lcd-fg); }
+
+/* ══════════ 状态栏：LED 进度 + 液晶读数窗 ══════════ */
+html[data-skin="matrix"] .x-status { background: var(--surface); border-top: 1px solid var(--line); font-family: var(--mono); color: var(--muted); }
+html[data-skin="matrix"] .x-st-text.ok { color: var(--ok); }
+html[data-skin="matrix"] .x-prog {
+  width: 184px; height: 12px; background: #0a0a0a; border-radius: 2px; padding: 1px 2px; box-shadow: 0 0 0 1px var(--line-2);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px);
+}
+html[data-skin="matrix"] .x-prog i { background: var(--acc); }
+html[data-skin="matrix"] .x-st-pct { color: var(--fg); }
+html[data-skin="matrix"] .x-st-meta {
+  height: 22px; padding: 0 9px; background: var(--surface-2); color: var(--lcd-fg);
+  border-radius: 3px; box-shadow: var(--lcd-inset);
+}
+html[data-skin="matrix"] .x-st-meta .x-k { color: var(--lcd-dim); }
+html[data-skin="matrix"] .x-st-meta .x-kv b { color: var(--lcd-fg); }
+html[data-skin="matrix"] .x-st-x { color: var(--muted); }
+html[data-skin="matrix"] .sh-prog {
+  height: 10px; background: #0a0a0a; border-radius: 2px; padding: 1px 2px; box-shadow: 0 0 0 1px var(--line-2);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+}
+html[data-skin="matrix"] .sh-prog i { background: var(--acc); }
+html[data-skin="matrix"] .sh-prog.cancel i { background: var(--muted); }
+html[data-skin="matrix"] .sh-prog.indet i { animation: mx-indet 1.2s ease-in-out infinite; }
+@keyframes mx-indet { from { transform: translateX(-110%); } to { transform: translateX(300%); } }
+
+/* ══════════ 浮层：仪器弹面板（硬投影） ══════════ */
+html[data-skin="matrix"] .x-menu, html[data-skin="matrix"] .x-pop, html[data-skin="matrix"] .x-dlg, html[data-skin="matrix"] .x-toast {
+  background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow-pop);
+}
+html[data-skin="matrix"] .x-menu { padding: 5px; border-radius: 6px; }
+html[data-skin="matrix"] .x-mi { border-radius: var(--r-sm); padding: 0 6px; transition: background-color .1s ease; }
+html[data-skin="matrix"] .x-mi:hover, html[data-skin="matrix"] .x-mi.is-hover { background: var(--surface-3); }
+html[data-skin="matrix"] .x-mi-ic { color: var(--acc); }
+html[data-skin="matrix"] .x-mi.danger { color: var(--dgr); }
+html[data-skin="matrix"] .x-mi.danger .x-mi-ic { color: var(--dgr); }
+html[data-skin="matrix"] .x-mi.danger:hover { background: var(--dgr-dim); }
+html[data-skin="matrix"] .x-mi.is-dis { opacity: .4; }
+html[data-skin="matrix"] .x-msep { height: 0; border-top: 1px dashed var(--line-2); margin: 5px 6px; }
+html[data-skin="matrix"] .x-msub { color: var(--faint); }
+html[data-skin="matrix"] .x-kbd { background: var(--surface-3); box-shadow: 0 0 0 1px var(--line); border-radius: 3px; color: var(--muted); }
+html[data-skin="matrix"] .x-tip {
+  background: var(--tip-bg); color: #ececec; border: 1px solid #33353a; border-radius: 4px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, .5); font-family: var(--mono);
+}
+html[data-skin="matrix"] .x-tip .x-kbd { background: #24262a; color: #c9ccd2; }
+html[data-skin="matrix"] .x-pop { border-radius: 6px; }
+html[data-skin="matrix"] .x-toast { border-radius: 4px; color: var(--fg); font-family: var(--mono); font-size: 12px; }
+html[data-skin="matrix"] .x-scrim { background: rgba(0, 0, 0, .55); }
+html[data-skin="matrix"][data-mode="light"] .x-scrim { background: rgba(30, 30, 30, .32); }
+html[data-skin="matrix"] .x-dlg { border-radius: 8px; }
+html[data-skin="matrix"] .x-dlg-h {
+  margin: 1px 1px 0; padding-left: 14px; border-radius: 7px 7px 0 0;
+  background: var(--surface-2); color: var(--lcd-fg); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .85);
+}
+html[data-skin="matrix"] .x-dlg-h .x-ibtn { color: var(--lcd-fg); background: none; border-color: transparent; box-shadow: none; }
+html[data-skin="matrix"] .x-dlg-h .x-ibtn:hover { background: rgba(255, 255, 255, .12); }
+html[data-skin="matrix"] .x-dlg-ic { color: var(--acc); }
+html[data-skin="matrix"] .x-dlg-n { border-left: 2px solid var(--acc); color: var(--muted); font-family: var(--mono); }
+html[data-skin="matrix"] .x-dlg-f { border-top: 1px solid var(--line); }
+html[data-skin="matrix"] .x-dlg .x-lab { color: var(--muted); }
+
+/* ══════════ 组件总览页 ══════════ */
+html[data-skin="matrix"] .sh-head { border-top: 3px solid var(--acc); }
+html[data-skin="matrix"] .sh-kicker { color: var(--acc); }
+html[data-skin="matrix"] .sh-title small { color: var(--muted); }
+html[data-skin="matrix"] .sh-pitch { color: var(--muted); }
+html[data-skin="matrix"] .sh-pitch b { color: var(--fg); }
+html[data-skin="matrix"] .sh-trait b { color: var(--acc); }
+html[data-skin="matrix"] .sh-trait span { color: var(--muted); }
+html[data-skin="matrix"] .sh-sec-h { border-left: 3px solid var(--acc); padding-left: 10px; }
+html[data-skin="matrix"] .sh-no { color: var(--acc); }
+html[data-skin="matrix"] .sh-sec-en { color: var(--faint); }
+html[data-skin="matrix"] .sh-cap span, html[data-skin="matrix"] .sh-type .mono { color: var(--faint); }
+html[data-skin="matrix"] .sh-note { color: var(--muted); }
+html[data-skin="matrix"] .sh-demo.box, html[data-skin="matrix"] .sh-tree, html[data-skin="matrix"] .sh-fav, html[data-skin="matrix"] .sh-list {
+  background: var(--surface-3); border: 1px solid var(--line); border-radius: 4px;
+}
+html[data-skin="matrix"] .sh-list { padding: 0; overflow: hidden; }
+html[data-skin="matrix"] .sh-sw div b { color: var(--fg); }
+html[data-skin="matrix"] .sh-sw span, html[data-skin="matrix"] .sh-icons span, html[data-skin="matrix"] .sh-radius span,
+html[data-skin="matrix"] .sh-motion, html[data-skin="matrix"] .sh-led-row span, html[data-skin="matrix"] .sh-cap span { color: var(--muted); }
+html[data-skin="matrix"] .sh-sw i { border-radius: var(--r-sm); box-shadow: 0 0 0 1px var(--line-2); }
