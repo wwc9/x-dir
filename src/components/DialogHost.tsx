@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { listen } from "@tauri-apps/api/event";
 import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import { t } from "../lib/i18n";
 import {
@@ -807,20 +808,35 @@ function UnlockDialog({
   permanent: boolean;
   onDone(): void;
 }) {
-  const [locks, setLocks] = useState<FileLocks[] | null>(null);
+  // 渐进上屏（2026-12-25 占用查询提速）：后端逐路径完成即发 `locks-progress`
+  // 事件，槽位按 index 就位——不再整批干等 5s 扫描预算；findFileLocks 的
+  // 最终返回仍是最终一致态（兜底事件丢失）
+  const [locks, setLocks] = useState<(FileLocks | null)[] | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let alive = true;
+    setLocks(items.map(() => null));
+    const un = listen<FileLocks & { index: number }>("locks-progress", (ev) => {
+      if (!alive) return;
+      const { index, ...file } = ev.payload;
+      setLocks((cur) => {
+        if (!cur || index < 0 || index >= cur.length) return cur;
+        const next = cur.slice();
+        next[index] = file;
+        return next;
+      });
+    });
     api
       .findFileLocks(items)
       .then((r) => {
         if (alive) setLocks(r);
       })
       .catch(() => {
-        if (alive) setLocks([]);
+        if (alive) setLocks(items.map(() => null));
       });
     return () => {
       alive = false;
+      void un.then((f) => f());
     };
   }, [items]);
 
@@ -831,7 +847,7 @@ function UnlockDialog({
     const freed: string[] = [];
     const stuck: string[] = [];
     let truncated = false;
-    for (const l of locks ?? []) {
+    for (const l of (locks ?? []).filter((l): l is FileLocks => l !== null)) {
       try {
         const r = await api.releaseFileLocks(l.path);
         truncated = truncated || r.truncated;
@@ -865,22 +881,24 @@ function UnlockDialog({
           {locks === null ? (
             <div className="np-dialog-muted">{t("正在查找占用进程…")}</div>
           ) : (
-            locks.map((l) => (
-              <div key={l.path} className="np-ellipsis">
-                · {baseName(l.path)}
-                {l.lockers.length > 0 && (
+            locks.map((l, i) => (
+              <div key={l?.path ?? i} className="np-ellipsis">
+                · {l ? baseName(l.path) : t("正在查找占用进程…")}
+                {l !== null && l.lockers.length > 0 && (
                   <> — {l.lockers.map((p) => p.name).join(t("、"))}</>
                 )}
               </div>
             ))
           )}
         </div>
-        {locks !== null && locks.every((l) => l.lockers.length === 0) && (
+        {locks !== null &&
+          locks.length > 0 &&
+          locks.every((l) => l !== null && l.lockers.length === 0) && (
           <div className="np-dialog-muted">
             {t("未找到占用进程（可能是瞬时占用已释放，或系统级进程）。")}
           </div>
         )}
-        {locks !== null && locks.some((l) => l.truncated) && (
+        {locks !== null && locks.some((l) => l?.truncated) && (
           <div className="np-dialog-muted">
             {t("部分系统句柄无响应，占用进程列表可能不完整。")}
           </div>
@@ -898,7 +916,9 @@ function UnlockDialog({
             <Button
               size="small"
               intent="primary"
-              disabled={busy || locks === null}
+              disabled={
+                busy || locks === null || locks.some((l) => l === null)
+              }
               onClick={() => void release()}
             >
               {t("解除占用并重试")}

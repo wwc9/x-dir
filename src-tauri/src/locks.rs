@@ -37,20 +37,23 @@ pub struct ReleaseLocksResult {
 
 /// 查询一批路径的占用进程（排除本应用自身：自身句柄不可远程关闭——
 /// 关了会让运行中的内部状态悬空，归因也不该指向自己）
+/// 逐路径进度载荷（2026-12-25 占用查询提速：前端解锁弹窗渐进上屏）
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LocksProgress {
+    pub index: usize,
+    pub file: FileLocks,
+}
+
+/// 批量流式查询：整批共享一次句柄表快照，路径间并发（chunk=3），每路径完成
+/// 即回调 emit（前端逐路径渐进上屏，不再整批干等 5s 预算）；返回按入参顺序
+/// 的全量结果（emit 与返回双通道并存，返回为最终一致态）
 #[cfg(windows)]
-pub fn find_locks(paths: &[String]) -> Vec<FileLocks> {
-    let self_pid = std::process::id();
-    paths
-        .iter()
-        .map(|p| {
-            let (lockers, truncated) = imp::lockers_of(p, self_pid);
-            FileLocks {
-                path: p.clone(),
-                lockers,
-                truncated,
-            }
-        })
-        .collect()
+pub fn find_locks_streamed(
+    paths: &[String],
+    emit: &mut dyn FnMut(usize, &FileLocks),
+) -> Vec<FileLocks> {
+    imp::stream_locks(paths, std::process::id(), emit)
 }
 
 /// 远程关闭指向 path 的全部句柄（占用者收到句柄失效，可能丢失未保存内容——
@@ -83,14 +86,14 @@ pub fn release_locks(_path: &str) -> ReleaseLocksResult {
 
 #[cfg(windows)]
 mod imp {
-    use std::collections::{BTreeMap, HashMap, VecDeque};
+    use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex, mpsc};
-    use std::time::Duration;
+    use std::sync::{Arc, Mutex, OnceLock, mpsc};
+    use std::time::{Duration, Instant};
 
-    use super::{LockingProcess, ReleaseLocksResult};
+    use super::{FileLocks, LockingProcess, ReleaseLocksResult};
     use crate::fs::path::to_extended;
     use windows::Wdk::System::SystemInformation::{
         NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS,
@@ -212,9 +215,9 @@ mod imp {
 
     /// 借探针句柄在句柄表里的自身条目取「文件」类型索引（免解析类型总表；
     /// 取不到时回落为不过滤，靠 FileId 比对兜底）
-    fn find_type_index_of(buf: &[u8], probe: HANDLE) -> Option<u16> {
+    fn find_type_index_of(entries: &[HandleEntryEx], probe: HANDLE) -> Option<u16> {
         let self_pid = std::process::id() as usize;
-        for e in entries_of(buf)? {
+        for e in entries {
             if e.unique_process_id == self_pid && e.handle_value == probe.0 as usize {
                 return Some(e.object_type_index);
             }
@@ -272,11 +275,32 @@ mod imp {
     }
 
     /// 扫描预算：病态句柄（挂起的网络/设备句柄）单次查询可卡数十秒
-    /// （2026-11-01 实测 33s），超预算即返回已得部分 + truncated 标记
+    /// （2026-11-01 实测 33s；2026-12-26 基线实测单句柄 373s——125,579 次
+    /// file_id 共 374s，除它以外平均 2.4µs），超预算即返回已得部分 + truncated 标记
     const SCAN_BUDGET: Duration = Duration::from_secs(5);
 
+    /// 单 pid 停顿判定线：claim 超过此限未见 Done = 该 pid 有卡死句柄（健康
+    /// 进程哪怕数千句柄也在百 ms 级；2026-12-26 基线：病态 pid 单句柄可卡
+    /// 373s）。超线即拉黑 + 提前返回截断部分结果，不再等满全局预算
+    const PID_STALL_LIMIT: Duration = Duration::from_millis(2500);
+
+    /// 病态 pid 会话黑名单（2026-12-26 占用查询提速核心）：超预算时把「未完成
+    /// pid」整体记入，后续查询直接跳过。基线实证本机恒有 1 个此类 pid（挂起
+    /// 网络句柄的服务），首轮发现后常态扫描 <1s；代价 = 黑名单 pid 的占用不再
+    /// 可见——卡死 6 分钟的进程本就无法响应解锁，取舍成立
+    static POISONED_PIDS: OnceLock<Mutex<HashSet<u32>>> = OnceLock::new();
+
+    fn poisoned_pids() -> std::sync::MutexGuard<'static, HashSet<u32>> {
+        POISONED_PIDS
+            .get_or_init(|| Mutex::new(HashSet::new()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
     enum ScanMsg {
+        Claim(u32),
         Match(u32, usize),
+        Done(u32),
         Fin,
     }
 
@@ -288,22 +312,36 @@ mod imp {
         pub(super) by_pid: BTreeMap<u32, Vec<usize>>,
     }
 
-    pub(super) fn build_plan(path: &str, exclude_pid: u32) -> Option<ScanPlan> {
-        // 探针必须在句柄表快照**之前**开：借它在快照里的自身条目取「文件」
-        // 类型索引（先查表后开探针 = 探针不在快照内，类型过滤失效，退化成
-        // 全量句柄逐一复制，秒级起步；2026-11-01 修复）
+    /// 计划构建（快照参数化，2026-12-25 占用查询提速）：同一批路径共享一次
+    /// 句柄表快照——旧实现逐路径全表重查（NtQuerySystemInformation 十万级
+    /// 条目拷贝 ×N），多文件批删时快照成本线性放大。探针必须在快照**之后**
+    /// 开（借快照里探针自身条目取「文件」类型索引，先查表后开探针 = 探针
+    /// 不在快照内，类型过滤失效，退化成全量句柄逐一复制，秒级起步；
+    /// 2026-11-01 修复口径不变，只是快照改为外部注入）
+    pub(super) fn build_plan_from(
+        entries: &[HandleEntryEx],
+        path: &str,
+        exclude_pid: u32,
+    ) -> Option<ScanPlan> {
         let probe = open_read_attributes(path)?;
         let id = file_id(probe)?;
-        let buf = query_handle_table()?;
-        let entries = entries_of(buf.as_slice())?;
-        let file_type = find_type_index_of(&buf, probe);
+        let file_type = find_type_index_of(entries, probe);
         unsafe {
             let _ = CloseHandle(probe);
         }
         let mut by_pid: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        let poison = poisoned_pids().clone();
         for e in entries {
             let pid = e.unique_process_id as u32;
             if pid == exclude_pid {
+                continue;
+            }
+            // 零访问幻影句柄（系统簿记）直接跳过——不可能持有文件数据（免费过滤）
+            if e._granted_access == 0 {
+                continue;
+            }
+            // 病态 pid（会话黑名单）跳过：其查询曾卡至分钟级
+            if poison.contains(&pid) {
                 continue;
             }
             if let Some(ft) = file_type
@@ -318,6 +356,13 @@ mod imp {
             _file_type: file_type,
             by_pid,
         })
+    }
+
+    /// 单路径薄包装（单测沿用）：自建快照 → 共享版计划
+    pub(super) fn build_plan(path: &str, exclude_pid: u32) -> Option<ScanPlan> {
+        let buf = query_handle_table()?;
+        let entries = entries_of(buf.as_slice())?;
+        build_plan_from(entries, path, exclude_pid)
     }
 
     /// 单 worker：从共享队列逐 pid 消费，逐句柄复制 → GetFileType → FileId 比对。
@@ -366,29 +411,46 @@ mod imp {
             if stop.load(Ordering::Relaxed) {
                 break;
             }
-            let next = queue.lock().map(|mut q| q.pop_front()).unwrap_or(None);
+            let next = queue.lock().map(|mut q| q.pop_back()).unwrap_or(None);
             let Some(pid) = next else { break };
+            if tx.send(ScanMsg::Claim(pid)).is_err() {
+                break;
+            }
             for hv in scan_pid(&plan, pid) {
                 if tx.send(ScanMsg::Match(pid, hv)).is_err() {
                     break; // 接收方已按预算返回，本 pid 剩余命中丢弃即可
                 }
             }
+            if tx.send(ScanMsg::Done(pid)).is_err() {
+                break;
+            }
         }
         let _ = tx.send(ScanMsg::Fin);
     }
 
-    /// 并行扫描全系统句柄表，收集指向 path 的 (pid, 句柄值)；返回 (命中, 是否
-    /// 超预算截断)。exclude_pid = 0 表示不排除（单测用：占用者恰是本进程）。
-    /// 卡死的 worker 不 join：病态句柄上的 syscall 不可中断，主线程按预算先行
-    /// 返回并置 stop 标志，worker 醒来后自行退出（有界泄漏，handle.exe 同款取舍）
-    pub(super) fn scan_lockers(path: &str, exclude_pid: u32) -> (Vec<(u32, usize)>, bool) {
-        let Some(plan) = build_plan(path, exclude_pid) else {
-            return (vec![], false); // 无法建立身份（打不开/表查询失败）→ 无占用信息
-        };
-        let plan = Arc::new(plan);
+    /// 并行扫描一个已建计划，收集指向目标的 (pid, 句柄值)；返回 (命中, 是否
+    /// 超预算截断)。卡死的 worker 不 join：病态句柄上的 syscall 不可中断，
+    /// 主线程按预算先行返回并置 stop 标志，worker 醒来后自行退出（有界泄漏，
+    /// handle.exe 同款取舍）。队列 LIFO 消费（2026-12-25 占用查询提速）：pid
+    /// 升序入队 + pop_back = 高 pid 优先——pid 高 ≈ 后创建 ≈ 用户应用，占用者
+    /// 恰多是它们，命中更早 = 流式上屏更早（截断时部分结果也更有用）
+    pub(super) fn scan_plan(plan: Arc<ScanPlan>) -> (Vec<(u32, usize)>, bool) {
+        // 黑名单快照：守卫只在克隆期持有（接收端超时也要写黑名单，跨循环
+        // 持锁 = 同线程二段锁自锁）
+        let skip = poisoned_pids().clone();
         let queue = Arc::new(Mutex::new(
-            plan.by_pid.keys().copied().collect::<VecDeque<u32>>(),
+            plan.by_pid
+                .keys()
+                .copied()
+                .filter(|pid| !skip.contains(pid))
+                .collect::<VecDeque<u32>>(),
         ));
+        eprintln!(
+            "[locks] scan_plan: by_pid={} queued={} (poisoned={})",
+            plan.by_pid.len(),
+            queue.lock().map(|q| q.len()).unwrap_or(0),
+            skip.len(),
+        );
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel::<ScanMsg>();
         let n_workers = std::thread::available_parallelism()
@@ -407,26 +469,75 @@ mod imp {
         let start = std::time::Instant::now();
         let mut matches = Vec::new();
         let mut fins = 0usize;
+        let mut claimed_at: HashMap<u32, Instant> = HashMap::new();
+        let mut done: HashSet<u32> = HashSet::new();
+        // 截断收尾：拉黑给定 pid + 停 worker + 标记截断
+        let truncate_with = |poison: Vec<u32>| -> bool {
+            stop.store(true, Ordering::Relaxed);
+            let mut p = poisoned_pids();
+            for pid in poison {
+                p.insert(pid);
+            }
+            true
+        };
         let truncated = loop {
+            // 最近一个未完成 claim 的停顿期限（无 = 全局预算兜底）
+            let stall_deadline = claimed_at
+                .iter()
+                .filter(|(pid, _)| !done.contains(*pid))
+                .map(|(_, t)| *t + PID_STALL_LIMIT)
+                .min();
             let remain = SCAN_BUDGET.saturating_sub(start.elapsed());
-            if remain.is_zero() {
+            // stall_deadline 是绝对时刻（claim 时刻 + 判定线），换算成等待时长
+            // 截断语义：wait 到点即醒（claim 期限或全局预算，取近者）
+            let wait = stall_deadline
+                .and_then(|d| d.checked_duration_since(std::time::Instant::now()))
+                .map(|d| d.min(remain))
+                .unwrap_or(remain);
+            if wait.is_zero() {
                 break true;
             }
-            match rx.recv_timeout(remain) {
+            match rx.recv_timeout(wait) {
+                Ok(ScanMsg::Claim(pid)) => {
+                    claimed_at.entry(pid).or_insert_with(std::time::Instant::now);
+                }
                 Ok(ScanMsg::Match(pid, hv)) => matches.push((pid, hv)),
+                Ok(ScanMsg::Done(pid)) => {
+                    claimed_at.remove(&pid);
+                    done.insert(pid);
+                }
                 Ok(ScanMsg::Fin) => {
                     fins += 1;
                     if fins == n_workers {
                         break false;
                     }
                 }
-                Err(mpsc::RecvTimeoutError::Timeout) => break true,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    // 唤醒 = 有 claim 越过停顿线（或全局预算到点）：
+                    // 拉黑全部越线/未完成 pid，提前返回截断结果
+                    let stalled: Vec<u32> = claimed_at
+                        .iter()
+                        .filter(|(pid, t)| !done.contains(*pid) && t.elapsed() >= PID_STALL_LIMIT)
+                        .map(|(pid, _)| *pid)
+                        .collect();
+                    if !stalled.is_empty() {
+                        eprintln!("[locks] poison (stalled >2.5s): {stalled:?}");
+                        break truncate_with(stalled);
+                    }
+                    if remain.is_zero() {
+                        // 全局预算到点仍未完成的 claim 一并拉黑
+                        let stuck: Vec<u32> = claimed_at
+                            .keys()
+                            .filter(|pid| !done.contains(*pid))
+                            .copied()
+                            .collect();
+                        eprintln!("[locks] poison (budget-cap): {stuck:?}");
+                        break truncate_with(stuck);
+                    }
+                }
                 Err(mpsc::RecvTimeoutError::Disconnected) => break fins != n_workers,
             }
         };
-        if truncated {
-            stop.store(true, Ordering::Relaxed);
-        }
         (matches, truncated)
     }
 
@@ -439,7 +550,7 @@ mod imp {
         let buf = query_handle_table().expect("table");
         let t2 = std::time::Instant::now();
         let entries = entries_of(buf.as_slice()).expect("entries");
-        let ft = find_type_index_of(&buf, probe).expect("type index");
+        let ft = find_type_index_of(entries, probe).expect("type index");
         unsafe {
             let _ = CloseHandle(probe);
         };
@@ -544,8 +655,82 @@ mod imp {
         );
     }
 
+    /// 单路径薄包装（单测专用）：完整链路一步到位
+    #[cfg(test)]
     pub(super) fn lockers_of(path: &str, exclude_pid: u32) -> (Vec<LockingProcess>, bool) {
-        let (matches, truncated) = scan_lockers(path, exclude_pid);
+        let Some(plan) = build_plan(path, exclude_pid) else {
+            return (vec![], false);
+        };
+        lockers_plan(Arc::new(plan))
+    }
+
+    /// 批量流式查询（2026-12-25 占用查询提速，见公共 API 注释）：
+    /// 整批一次快照；路径分 chunk 并发（每路径自有 worker 组，chunk=3 ×
+    /// worker 组 ≤8 可控不超订）；snapshot 失败 = 全部路径按「无占用信息」
+    /// 返回（与旧 build_plan 失败口径一致）；单路径 join panic 兜底为
+    /// truncated 空结果
+    pub(super) fn stream_locks(
+        paths: &[String],
+        self_pid: u32,
+        mut emit: impl FnMut(usize, &FileLocks),
+    ) -> Vec<FileLocks> {
+        let buf = query_handle_table();
+        let entries = buf.as_deref().and_then(entries_of);
+        // 逐路径建计划（快照共享；探针各自开——每路径自身的 FileId 身份）
+        let mut plans: Vec<Option<ScanPlan>> = paths
+            .iter()
+            .map(|p| entries.and_then(|e| build_plan_from(e, p, self_pid)))
+            .collect();
+        let fallback = |path: &str| FileLocks {
+            path: path.to_string(),
+            lockers: vec![],
+            truncated: true,
+        };
+        let chunk = 3;
+        let mut out: Vec<Option<FileLocks>> = paths.iter().map(|_| None).collect();
+        let mut start = 0usize;
+        while start < paths.len() {
+            let end = (start + chunk).min(paths.len());
+            let mut spawned: Vec<(usize, std::thread::JoinHandle<FileLocks>)> = Vec::new();
+            for (idx, path) in paths[start..end].iter().enumerate() {
+                let idx = start + idx;
+                let plan = plans[idx].take().map(Arc::new);
+                let p = path.clone();
+                spawned.push((
+                    idx,
+                    std::thread::spawn(move || match plan {
+                        Some(plan) => {
+                            let (lockers, truncated) = lockers_plan(plan);
+                            FileLocks {
+                                path: p,
+                                lockers,
+                                truncated,
+                            }
+                        }
+                        None => FileLocks {
+                            path: p,
+                            lockers: vec![],
+                            truncated: false,
+                        },
+                    }),
+                ));
+            }
+            for (idx, h) in spawned {
+                let fl = h.join().unwrap_or_else(|_| fallback(&paths[idx]));
+                emit(idx, &fl);
+                out[idx] = Some(fl);
+            }
+            start = end;
+        }
+        out.into_iter()
+            .enumerate()
+            .map(|(idx, f)| f.unwrap_or_else(|| fallback(&paths[idx])))
+            .collect()
+    }
+
+    /// 计划 → 占用进程名单（名字映射 + 截断标记）
+    pub(super) fn lockers_plan(plan: Arc<ScanPlan>) -> (Vec<LockingProcess>, bool) {
+        let (matches, truncated) = scan_plan(plan);
         let mut seen: BTreeMap<u32, String> = BTreeMap::new();
         for (pid, _) in matches {
             seen.entry(pid).or_insert_with(|| process_name(pid));
@@ -602,7 +787,14 @@ mod imp {
 
     /// 远程关闭指向 path 的全部句柄（DUPLICATE_CLOSE_SOURCE）；关不掉的进程入 remaining
     pub(super) fn release_core(path: &str, exclude_pid: u32) -> ReleaseLocksResult {
-        let (matches, truncated) = scan_lockers(path, exclude_pid);
+        let Some(plan) = build_plan(path, exclude_pid) else {
+            return ReleaseLocksResult {
+                closed: 0,
+                remaining: vec![],
+                truncated: false,
+            };
+        };
+        let (matches, truncated) = scan_plan(Arc::new(plan));
         let mut remaining: BTreeMap<u32, String> = BTreeMap::new();
         let closed = close_matches(&matches, &mut remaining);
         ReleaseLocksResult {
@@ -627,6 +819,7 @@ mod tests {
     use super::imp::{
         HandleEntryEx, build_plan, close_matches, lockers_of, process_name, release_core, scan_pid,
     };
+    use super::FileLocks;
     use windows::Win32::Foundation::GENERIC_READ;
     use windows::Win32::Storage::FileSystem::{
         CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, OPEN_EXISTING,
@@ -693,6 +886,61 @@ mod tests {
         // 句柄被远程关闭：不 CloseHandle(h)（已失效），文件此刻应可直接删除
         let _ = h;
         std::fs::remove_file(&f).expect("句柄已解除，删除应成功");
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    /// 流式批量查询（2026-12-25 提速改版）：锁文件 → stream_locks 命中本进程。
+    /// 隔离定位用：若此测挂死，病灶在 scan_plan/lockers_plan（与命令层无关）
+    #[test]
+    fn stream_locks_finds_locked() {
+        let tmp = std::env::temp_dir().join(format!("xdir-stream-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let f = tmp.join("stream.doc");
+        std::fs::write(&f, b"x").unwrap();
+        let path = f.to_str().unwrap().to_string();
+        let wide: Vec<u16> = f.as_os_str().encode_wide().chain(Some(0)).collect();
+        let h = unsafe {
+            CreateFileW(
+                PCWSTR(wide.as_ptr()),
+                GENERIC_READ.0,
+                FILE_SHARE_READ,
+                None,
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL,
+                None,
+            )
+        }
+        .unwrap();
+        let t0 = std::time::Instant::now();
+        let results = super::imp::stream_locks(&[path.clone()], 0, &mut |_: usize, _: &FileLocks| {});
+        let first = t0.elapsed();
+        eprintln!("stream first elapsed: {first:?}");
+        assert_eq!(results.len(), 1);
+        assert!(
+            results[0].lockers.iter().any(|l| l.pid == std::process::id()),
+            "应命中本进程锁: actual {:?}", results[0].lockers
+        );
+        // 第二次调用：病态 pid 已入会话黑名单 → 无预算截断 → 显著快于首次
+        // （首次吃满预算 = 病态 pid 发现成本；本机基线单句柄可卡 373s）
+        // 收敛循环：本机病态 pid 可能不止一个（基线实测 ≥2），每轮停顿判定
+        // 拉黑一个；断言最终轮不截断且耗时显著低于首次（首轮 = 发现成本上限
+        // 5s，收敛轮 ≤ 2.5s 停顿判定线）
+        let mut last = first;
+        let mut last_truncated = true;
+        let mut round = 1usize;
+        while (round < 6) && (last_truncated || last >= first) {
+            let t1 = std::time::Instant::now();
+            let results2 = super::imp::stream_locks(&[path.clone()], 0, &mut |_: usize, _: &FileLocks| {});
+            last = t1.elapsed();
+            last_truncated = results2[0].truncated;
+            eprintln!("stream round {round} elapsed: {last:?} truncated={last_truncated}");
+            round += 1;
+        }
+        assert!(!last_truncated, "收敛后不应再截断（round {round}）");
+        assert!(last < first, "收敛后应显著快于首轮: first={first:?} last={last:?}");
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(h);
+        }
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 
