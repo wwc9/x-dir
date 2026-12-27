@@ -65,22 +65,7 @@ pub async fn list_dir(
     let query = name_filter.filter(|s| !s.trim().is_empty());
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        // 两阶段（2026-11-01 审查修复）：缺快照时**锁外**扫描——旧实现整目录
-        // 扫描在全局缓存锁内进行，冷/网络目录扫数秒期间所有窗格的列目录、
-        // watcher 失效、任务收尾失效全部排队等锁；且旧命令虽 async 却直接在
-        // runtime worker 上跑阻塞 IO，占死一个 tokio 线程
-        let need = {
-            let c = state.cache.lock().unwrap_or_else(|p| p.into_inner());
-            c.needs_scan(&path, force.unwrap_or(false))
-        };
-        if need {
-            let entries = crate::fs::entry::scan_dir(&path)?;
-            state
-                .cache
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .insert(&path, entries);
-        }
+        ensure_snapshot(&state, &path, force.unwrap_or(false))?;
         let mut cache = state.cache.lock().unwrap_or_else(|p| p.into_inner());
         // 全局置顶（2026-12-08）：小写归一路径清单自 AppState 缓存取（启动/
         // save_settings/import_config 三处随磁盘档刷新），排序在 Rust 端完成
@@ -192,6 +177,102 @@ pub struct ConflictInfo {
 /// 导航树：列出子目录名（自然排序；复用 list_dir 的目录缓存，无额外 IO）。
 /// 与 list_dir 同款两阶段锁外扫描 + spawn_blocking（冷目录首扫不锁全局、
 /// 不占主线程也不占 tokio worker）
+/// 目录快照 ensure：缺快照或 force 时**锁外**扫描再回填。两阶段（2026-11-01
+/// 审查修复）：整目录扫描不得在全局缓存锁内进行——冷/网络目录扫数秒期间所有
+/// 窗格的列目录、watcher 失效、任务收尾失效全部排队等锁。list_dir 与
+/// locate_in_dir 共用（调用方在 spawn_blocking 内执行，不占 tokio worker）
+fn ensure_snapshot(
+    state: &tauri::State<'_, AppState>,
+    dir: &str,
+    force_rescan: bool,
+) -> Result<(), AppError> {
+    let need = {
+        let c = state.cache.lock().unwrap_or_else(|p| p.into_inner());
+        c.needs_scan(dir, force_rescan)
+    };
+    if need {
+        let entries = crate::fs::entry::scan_dir(dir)?;
+        state
+            .cache
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(dir, entries);
+    }
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocateHit {
+    pub index: usize,
+    pub total: usize,
+}
+
+/// 条目在分页视图中的序号（2026-12-27「大目录定位靠后条目丢选中」修复）：CLI
+/// --select / Quicker reveal / 搜索定位落到未加载页时，前端据此滚到目标页再置选。
+/// 排序 / 过滤 / 置顶 / 隐藏位与 list_dir 同 ViewKey（视图命中即零排序），序号
+/// 就是 list_dir 的分页序号；条目不在视图（不存在 / 被过滤）= None
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // 参数表 = list_dir 同款 IPC 契约
+pub async fn locate_in_dir(
+    app: tauri::AppHandle,
+    path: String,
+    target: String,
+    sort: Option<SortSpec>,
+    ext_filter: Option<Vec<String>>,
+    name_filter: Option<String>,
+    show_hidden: bool,
+    force: Option<bool>,
+) -> Result<Option<LocateHit>, AppError> {
+    let sort = sort.unwrap_or(SortSpec {
+        key: SortKey::Name,
+        dir: SortDir::Asc,
+    });
+    let exts = ext_filter.filter(|v| !v.is_empty());
+    let query = name_filter.filter(|s| !s.trim().is_empty());
+    let name = file_name_of(&target).to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        ensure_snapshot(&state, &path, force.unwrap_or(false))?;
+        let pinned = state
+            .pinned
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        let vkey = crate::fs::cache::ViewKey::new(
+            &sort,
+            show_hidden,
+            exts.as_deref(),
+            query.as_deref(),
+            &pinned,
+        );
+        let mut cache = state.cache.lock().unwrap_or_else(|p| p.into_inner());
+        let locate = |entries: &[FileEntry], v: &[u32]| {
+            crate::fs::sort::view_index_of(entries, v, &name).map(|index| LocateHit {
+                index,
+                total: v.len(),
+            })
+        };
+        Ok(cache.with_page(&path, vkey, |entries, view| match view {
+            Some(v) => (Vec::new(), locate(entries, v)),
+            None => {
+                let v = crate::fs::sort::build_view(
+                    entries,
+                    &sort,
+                    &pinned,
+                    exts.as_deref(),
+                    query.as_deref(),
+                    show_hidden,
+                );
+                let hit = locate(entries, &v);
+                (v, hit)
+            }
+        }))
+    })
+    .await
+    .map_err(|e| AppError::new("E_IO", format!("定位序号线程失败：{e}")))?
+}
+
 #[tauri::command]
 pub async fn list_dirs(
     app: tauri::AppHandle,

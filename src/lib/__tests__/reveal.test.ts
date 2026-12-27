@@ -90,7 +90,7 @@ describe("revealInActivePane", () => {
     expect(revealed).toEqual(["C:\\work\\a.txt"]);
   });
 
-  it("跨目录：navigate 后选中先行，条目到达补滚动定位", () => {
+  it("跨目录：navigate 后选中先行，列表就绪即下发定位（恰一次）", () => {
     const tabId = seedTab("C:\\other");
     const entries: FileEntry[] = [ent("C:\\work\\b.txt")];
     const { h, revealed } = fakeList(tabId, entries);
@@ -104,21 +104,29 @@ describe("revealInActivePane", () => {
     expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\work\\a.txt"]);
     expect(revealed).toEqual([]);
 
-    entries.push(ent("C:\\work\\a.txt"));
+    // 列表就绪的第一个轮询拍即下发（2026-12-27：不再等条目进已加载页——
+    // 目标是否已加载由列表自己判定，未加载则查序号翻页）
     vi.advanceTimersByTime(80);
     expect(revealed).toEqual(["C:\\work\\a.txt"]);
     expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\work\\a.txt"]);
+    // 受理即收：之后不再重复下发（防列表侧重复查序号 / 重复滚动）
+    entries.push(ent("C:\\work\\a.txt"));
+    vi.advanceTimersByTime(3200);
+    expect(revealed).toEqual(["C:\\work\\a.txt"]);
   });
 
-  it("跨目录 3s 未到：放弃滚动定位，保留选中态", () => {
+  it("跨目录目标不在已加载页（大目录靠后条目）：同样下发定位，不再 3s 静默放弃", () => {
     const tabId = seedTab("C:\\other");
     const { h, revealed } = fakeList(tabId, [ent("C:\\work\\b.txt")]);
     dispose = registerList(tabId, h);
 
     revealInActivePane(ent("C:\\work\\a.txt"));
 
+    // 旧口径：条目始终不在已加载页 → 3s 后放弃滚动、选中态空挂（定位丢失）。
+    // 新口径：定位请求交给列表，列表向后端查分页序号、滚到目标页，条目到达后
+    // 复置选中并居中——编排层只需下发一次
     vi.advanceTimersByTime(3200);
-    expect(revealed).toEqual([]);
+    expect(revealed).toEqual(["C:\\work\\a.txt"]);
     expect(usePanes.getState().tabs[tabId]?.selected).toEqual(["C:\\work\\a.txt"]);
   });
 });

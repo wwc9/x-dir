@@ -1412,6 +1412,23 @@ export const api = {
     }),
   listDirs: (path: string, showHidden = false) =>
     cmd<string[]>("list_dirs", { path, showHidden }),
+  /** 条目在当前分页视图中的序号（排序 / 过滤 / 隐藏位与 listDir 同参）：未加载页
+   *  的定位目标据此滚到目标页；不在视图（不存在 / 被过滤）= null */
+  locateInDir: (o: {
+    path: string;
+    target: string;
+    sort: Sort;
+    showHidden: boolean;
+    nameFilter?: string;
+  }) =>
+    cmd<{ index: number; total: number } | null>("locate_in_dir", {
+      path: o.path,
+      target: o.target,
+      sort: o.sort,
+      showHidden: o.showHidden,
+      force: false,
+      nameFilter: o.nameFilter,
+    }),
   /** 批量重命名「添加文件」：原生多选对话框回传的任意路径批量补全元数据
    *  （逐路径读取，失败路径后端跳过；时间类规则依赖真实 mtime） */
   statPaths: (paths: string[]) => cmd<FileEntry[]>("stat_paths", { paths }),

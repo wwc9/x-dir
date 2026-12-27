@@ -899,6 +899,12 @@ export function FileList({
       // 日后 F2+Esc 误触发永久删除——2026-11-28 二轮）
       purgeNewRegistrations();
       setPendingFocus(null);
+      // 挂起定位只保留目标就在新上下文目录里的（定位入口先于列表渲染到达、
+      // 目标页靠后等情形）；指向别处的陈旧请求作废
+      const pend = pendingRevealRef.current;
+      if (pend && normKey(parentPath(pend.path) ?? "") !== normKey(path)) {
+        pendingRevealRef.current = null;
+      }
       setPages(new Map());
       setTotal(0);
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -1209,14 +1215,29 @@ export function FileList({
   // 时行已可见则不动（F2 重命名），不在视口 / 尚未到达（乐观插入 + 软刷新在
   // 途 / Pane 工具栏入口 setEditing 早于行渲染）则挂起，行出现即居中——虚拟
   // 行未渲染则重命名输入不存在，必须先滚到位
-  const pendingRevealRef = useRef<string | null>(null);
+  /** 挂起的定位请求（2026-12-27 扩展）：path = 目标条目；select = 到达后同时置选
+   *  （定位入口用；行内改名只要滚动）；index = 已查到的分页序号（未加载页目标）。
+   *  目标不在已加载页时由下方 effect 向后端查分页序号并滚到目标页——补页 effect
+   *  随可视窗拉取该页，条目到达后置选 + 居中。此前定位只认已加载页，大目录靠后
+   *  条目（CLI --select / Quicker reveal / 搜索「打开所在文件夹」）静默丢失 */
+  const pendingRevealRef = useRef<{
+    path: string;
+    select: boolean;
+    /** 到达后要恢复的选中集（定位入口已有的多选不缩成单选） */
+    selectPaths?: string[];
+    index: number | null;
+  } | null>(null);
+  /** 挂起请求写入后触发一次重渲染（ref 变更本身不触发 effect；列表已加载完的
+   *  常见情形下没有后续状态变化可搭车） */
+  const [revealTick, setRevealTick] = useState(0);
+  const locateBusyRef = useRef(false);
   const prevEditingRef = useRef<string | null>(null);
   useEffect(() => {
     if (!editing || prevEditingRef.current === editing) return;
     prevEditingRef.current = editing;
     const idx = entries.findIndex((e) => e.path === editing);
     if (idx < 0) {
-      pendingRevealRef.current = editing;
+      pendingRevealRef.current = { path: editing, select: false, index: null };
       return;
     }
     pendingRevealRef.current = null;
@@ -1229,15 +1250,69 @@ export function FileList({
     }
   }, [editing, entries, virtualizer, perRow, rowH]);
 
-  // 挂起的行随软刷新到达 → 居中定位
+  // 挂起的行到达 → 定位入口同时置选（新标签的界面状态在面板挂载时才建、首次
+  // 导航会清掉预置选中，置选必须落在条目到达之后）→ 居中定位
   useEffect(() => {
     const p = pendingRevealRef.current;
     if (!p) return;
-    const idx = entries.findIndex((e) => e.path === p);
+    const idx = entries.findIndex((e) => e.path === p.path);
     if (idx < 0) return;
     pendingRevealRef.current = null;
+    if (
+      p.select &&
+      !(usePanes.getState().tabs[tabId]?.selected ?? []).includes(p.path)
+    ) {
+      usePanes.getState().setSelected(tabId, p.selectPaths ?? [p.path], p.path);
+    }
     virtualizer.scrollToIndex(Math.floor(idx / perRow), { align: "center" });
-  }, [entries, virtualizer, perRow]);
+  }, [entries, virtualizer, perRow, tabId, revealTick]);
+
+  // 挂起的行不在已加载页 → 查它在当前排序视图里的分页序号并滚过去（序号已知
+  // 则只滚；目标不在视图 = 已删 / 被过滤 → 放弃，保留调用方已置的选中态）。
+  // 只管定位入口（select）：行内改名的挂起行靠软刷新到达，建目录在途时磁盘上
+  // 尚无此名，查序号必空，查了反而把挂起清掉。搜索模式的结果集不是分页视图，不查
+  useEffect(() => {
+    const p = pendingRevealRef.current;
+    if (!p || !p.select || locateBusyRef.current) return;
+    if (isThisPc || isRecycleBin || searchActive || error) return;
+    if (p.index != null) {
+      virtualizer.scrollToIndex(Math.floor(p.index / perRow), { align: "center" });
+      return;
+    }
+    locateBusyRef.current = true;
+    const gen = loadGenRef.current;
+    api
+      .locateInDir({
+        path,
+        target: p.path,
+        sort,
+        showHidden,
+        nameFilter: filterActive ? filter.trim() : undefined,
+      })
+      .then((hit) => {
+        if (loadGenRef.current !== gen || pendingRevealRef.current?.path !== p.path) return;
+        if (!hit) {
+          pendingRevealRef.current = null;
+          return;
+        }
+        pendingRevealRef.current = { ...p, index: hit.index };
+        // 虚拟行数随 total 状态就位：行数未含目标页（首页未到）先补 total，滚动留给
+        // 本 effect 随 total 变化的下一跑（序号已知只滚）；行数已对则立即滚——
+        // 可视窗落到的页由补页 effect 拉取
+        if (hit.total === total) {
+          virtualizer.scrollToIndex(Math.floor(hit.index / perRow), { align: "center" });
+        } else {
+          setTotal(hit.total);
+        }
+      })
+      .catch(() => {
+        /* 定位失败：选中态保留，由状态条提示 */
+      })
+      .finally(() => {
+        locateBusyRef.current = false;
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, sort, showHidden, total, error, isThisPc, isRecycleBin, searchActive, filterActive, revealTick]);
 
   // 未决单击改名的生命周期清理：换目录/卸载丢弃计时器（路径已变编辑目标
   // 失效）；编辑态被其他入口（F2/右键/新建文件夹行内改名）接管时同样撤销
@@ -2961,7 +3036,22 @@ export function FileList({
         }),
         revealEntry: (p) => {
           const i = pathIndex.get(p);
-          if (i === undefined) return;
+          if (i === undefined) {
+            // 目标不在已加载页（新标签首页未到 / 大目录靠后条目）：先置选，再挂起
+            // ——序号查询、翻页、到达后复置选中与滚动都由挂起定位 effect 接手。
+            // 目标不属于当前目录 = 处理器闭包仍是换目录前的旧代，忽略
+            if (normKey(parentPath(p) ?? "") !== normKey(path)) return;
+            const sel = usePanes.getState().tabs[tabId]?.selected ?? [];
+            if (!sel.includes(p)) usePanes.getState().setSelected(tabId, [p], p);
+            pendingRevealRef.current = {
+              path: p,
+              select: true,
+              selectPaths: sel.includes(p) ? sel : [p],
+              index: null,
+            };
+            setRevealTick((x) => x + 1);
+            return;
+          }
           usePanes.getState().setSelected(tabId, [p], p);
           virtualizer.scrollToIndex(Math.floor(i / perRow), { align: "auto" });
         },

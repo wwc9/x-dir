@@ -393,6 +393,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::files::list_dir,
+            commands::files::locate_in_dir,
             commands::files::list_dirs,
             commands::files::probe_occupied,
             commands::files::check_conflicts,

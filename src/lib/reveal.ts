@@ -9,17 +9,26 @@ import { currentPath, dfsPanes } from "./layoutTree";
 import { useLayout } from "../stores/layout";
 import { usePanes } from "../stores/panes";
 
-/** 80ms 轮询条目随分页到达后补滚动定位；大目录里目标可能不在已加载页，3s 未到
- *  放弃——保留选中态由状态条提示。调用方负责先置选（选中先行）；CLI 桥
- *  （cliBridge.revealInTab）与搜索定位共用同一时序口径，防两份拷贝漂移 */
+/** 80ms 轮询到列表就绪即下发定位（3s 未就绪放弃——保留选中态由状态条提示）。
+ *  条目已在已加载页 = 当场选中滚动；不在（新标签首页未到 / 大目录靠后条目）=
+ *  列表自己向后端查分页序号、滚到目标页，条目到达后复置选中并居中——此前只在
+ *  已加载页里找，找不到 3s 后静默放弃，靠后条目的定位必丢（2026-12-27 修复）。
+ *  调用方负责先置选（选中先行）；CLI 桥（cliBridge.revealInTab）与搜索定位共用
+ *  同一时序口径，防两份拷贝漂移 */
 export function pollRevealEntry(tabId: string, path: string): void {
   const t0 = Date.now();
   const timer = window.setInterval(() => {
     const l = getList(tabId);
-    if (l?.getSnapshot().entries.some((e) => e.path === path)) {
-      window.clearInterval(timer);
-      l!.revealEntry(path);
-    } else if (Date.now() - t0 > 3000) {
+    if (!l) {
+      if (Date.now() - t0 > 3000) window.clearInterval(timer);
+      return;
+    }
+    l.revealEntry(path);
+    // 受理即收（列表已同步置选）；未受理 = 列表处理器仍是换目录前的旧代，下一拍重试
+    if (
+      usePanes.getState().tabs[tabId]?.selected.includes(path) ||
+      Date.now() - t0 > 3000
+    ) {
       window.clearInterval(timer);
     }
   }, 80);

@@ -218,6 +218,14 @@ pub fn page_from_view(entries: &[FileEntry], view: &[u32], offset: usize, limit:
     }
 }
 
+/// 目标条目在视图中的序号（= 分页序号；前端据此把未加载页的目标滚进可视窗，
+/// 2026-12-27「大目录定位靠后条目丢选中」修复）。名称大小写折叠匹配（§6.11，
+/// `same_name_ci`）；不在视图（不存在 / 被过滤或隐藏位挡住）= None
+pub fn view_index_of(entries: &[FileEntry], view: &[u32], target_name: &str) -> Option<usize> {
+    view.iter()
+        .position(|&i| super::path::same_name_ci(&entries[i as usize].name, target_name))
+}
+
 /// 导航树：仅保留目录名（可选含隐藏/系统项），自然排序。
 /// 输入 = list_dir 共用的目录缓存条目，不做额外 IO。
 pub fn dir_names(entries: &[FileEntry], show_hidden: bool) -> Vec<String> {
@@ -308,6 +316,44 @@ mod tests {
             },
             py: None,
         }
+    }
+
+    /// 分页序号 = 视图序号（前端未加载页定位据此滚到目标页）：序号取到的条目
+    /// 必须正是 list_dir 同 offset 翻出来的那一页里的条目；大小写折叠命中；
+    /// 被过滤 / 隐藏位挡住 / 不存在 = None
+    #[test]
+    fn view_index_matches_paging_and_filters() {
+        let mut entries: Vec<FileEntry> = (0..30)
+            .map(|i| e(&format!("f{i:02}.txt"), false, 1))
+            .collect();
+        entries.push(e("hidden.txt", false, 1));
+        entries.last_mut().unwrap().attrs.hidden = true;
+        let sort = asc(SortKey::Name);
+        let view = build_view(&entries, &sort, &[], None, None, false);
+        let idx = view_index_of(&entries, &view, "f17.txt").unwrap();
+        assert_eq!(idx, 17);
+        // 同序号翻页：第 idx 页偏移处正是目标
+        let page = page_from_view(&entries, &view, idx, 1);
+        assert_eq!(page.entries[0].name, "f17.txt");
+        assert_eq!(
+            view_index_of(&entries, &view, "F17.TXT"),
+            Some(17),
+            "大小写折叠"
+        );
+        assert_eq!(
+            view_index_of(&entries, &view, "hidden.txt"),
+            None,
+            "隐藏位挡住"
+        );
+        assert_eq!(view_index_of(&entries, &view, "nope.txt"), None);
+        // 过滤视图里的序号随过滤结果走（不是全量序号）
+        let view = build_view(&entries, &sort, &[], None, Some("f1"), false);
+        assert_eq!(view_index_of(&entries, &view, "f17.txt"), Some(7));
+        assert_eq!(
+            view_index_of(&entries, &view, "f25.txt"),
+            None,
+            "不匹配过滤词"
+        );
     }
 
     fn asc(key: SortKey) -> SortSpec {
