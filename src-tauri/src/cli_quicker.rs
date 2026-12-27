@@ -669,14 +669,16 @@ fn run_context(
 }
 
 /// 冷启动分离派生：请求交给全新 X-Dir.exe 进程（常规打开类参数面，实例/单实例
-/// 逻辑全量复用）。GUI 子系统 + NUL stdio = 不继承客户端的标准输入/输出/错误
-/// 句柄（调用方客户端退出即可读到两路输出结束）；CREATE_BREAKAWAY_FROM_JOB =
-/// Quicker 结束进程树时不连坐 GUI（作业禁止逃逸时降级原样创建，尽力而为）
+/// 逻辑全量复用）。GUI 子系统 + NUL stdio = 子进程拿到的标准句柄全为 NUL；
+/// CREATE_BREAKAWAY_FROM_JOB = Quicker 结束进程树时不连坐 GUI（作业禁止逃逸时
+/// 降级原样创建，尽力而为）。调用方要「本进程一退出即读到两路 EOF」还须先
+/// `clear_std_inherit`（见其注释）
 fn spawn_detached(args: &[String]) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    clear_std_inherit();
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let spawn = |flags: u32| {
         Command::new(&exe)
@@ -691,6 +693,29 @@ fn spawn_detached(args: &[String]) -> Result<(), String> {
     match spawn(CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP) {
         Ok(()) => Ok(()),
         Err(_) => spawn(CREATE_NEW_PROCESS_GROUP).map_err(|e| e.to_string()),
+    }
+}
+
+/// 派生前清掉本进程三个标准句柄的可继承位。`Stdio::null()` 只决定子进程拿到
+/// 什么标准句柄，拦不住 CreateProcess(bInheritHandles=TRUE) 把本进程全部可继承
+/// 句柄一并复制给 GUI——调用方递给 CLI 的输出管道因此被 GUI 长期持有，等 EOF
+/// 的调用方（.NET `WaitForExit()` / Node `spawnSync` / 管道捕获输出）要到 GUI
+/// 退出才返回（2026-12-27 私包实测：CLI 213ms 回执并退出，管道 15s 无 EOF；清位
+/// 后 16ms）。可继承位只影响子进程继承，本进程照常读写（回执在派生之后打印）
+fn clear_std_inherit() {
+    use windows::Win32::Foundation::{HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
+    use windows::Win32::System::Console::{
+        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    for n in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        let Ok(h) = (unsafe { GetStdHandle(n) }) else {
+            continue;
+        };
+        if !h.is_invalid() {
+            unsafe {
+                let _ = SetHandleInformation(h, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0));
+            }
+        }
     }
 }
 
@@ -1069,5 +1094,31 @@ mod tests {
         assert_eq!(err["status"], "error");
         assert_eq!(err["error"]["code"], "pathNotFound");
         assert_eq!(err["error"]["message"], "目标已经移走。");
+    }
+
+    #[test]
+    fn clear_std_inherit_clears_inherit_flag() {
+        use windows::Win32::Foundation::{GetHandleInformation, HANDLE_FLAG_INHERIT};
+        use windows::Win32::System::Console::{
+            GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+        };
+        clear_std_inherit();
+        let mut checked = 0;
+        for n in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+            let Ok(h) = (unsafe { GetStdHandle(n) }) else {
+                continue;
+            };
+            if h.is_invalid() {
+                continue;
+            }
+            let mut flags = 0u32;
+            if unsafe { GetHandleInformation(h, &mut flags) }.is_err() {
+                continue;
+            }
+            assert_eq!(flags & HANDLE_FLAG_INHERIT.0, 0);
+            checked += 1;
+        }
+        // 测试进程的标准句柄经管道捕获，至少一个有效且原本可继承
+        assert!(checked > 0);
     }
 }
