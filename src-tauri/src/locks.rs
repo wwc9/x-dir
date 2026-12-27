@@ -499,7 +499,9 @@ mod imp {
             }
             match rx.recv_timeout(wait) {
                 Ok(ScanMsg::Claim(pid)) => {
-                    claimed_at.entry(pid).or_insert_with(std::time::Instant::now);
+                    claimed_at
+                        .entry(pid)
+                        .or_insert_with(std::time::Instant::now);
                 }
                 Ok(ScanMsg::Match(pid, hv)) => matches.push((pid, hv)),
                 Ok(ScanMsg::Done(pid)) => {
@@ -816,10 +818,10 @@ mod tests {
     use super::ReleaseLocksResult;
     use std::collections::BTreeMap;
 
+    use super::FileLocks;
     use super::imp::{
         HandleEntryEx, build_plan, close_matches, lockers_of, process_name, release_core, scan_pid,
     };
-    use super::FileLocks;
     use windows::Win32::Foundation::GENERIC_READ;
     use windows::Win32::Storage::FileSystem::{
         CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, OPEN_EXISTING,
@@ -912,13 +914,18 @@ mod tests {
         }
         .unwrap();
         let t0 = std::time::Instant::now();
-        let results = super::imp::stream_locks(&[path.clone()], 0, &mut |_: usize, _: &FileLocks| {});
+        let results =
+            super::imp::stream_locks(&[path.clone()], 0, &mut |_: usize, _: &FileLocks| {});
         let first = t0.elapsed();
         eprintln!("stream first elapsed: {first:?}");
         assert_eq!(results.len(), 1);
         assert!(
-            results[0].lockers.iter().any(|l| l.pid == std::process::id()),
-            "应命中本进程锁: actual {:?}", results[0].lockers
+            results[0]
+                .lockers
+                .iter()
+                .any(|l| l.pid == std::process::id()),
+            "应命中本进程锁: actual {:?}",
+            results[0].lockers
         );
         // 第二次调用：病态 pid 已入会话黑名单 → 无预算截断 → 显著快于首次
         // （首次吃满预算 = 病态 pid 发现成本；本机基线单句柄可卡 373s）
@@ -930,14 +937,18 @@ mod tests {
         let mut round = 1usize;
         while (round < 6) && (last_truncated || last >= first) {
             let t1 = std::time::Instant::now();
-            let results2 = super::imp::stream_locks(&[path.clone()], 0, &mut |_: usize, _: &FileLocks| {});
+            let results2 =
+                super::imp::stream_locks(&[path.clone()], 0, &mut |_: usize, _: &FileLocks| {});
             last = t1.elapsed();
             last_truncated = results2[0].truncated;
             eprintln!("stream round {round} elapsed: {last:?} truncated={last_truncated}");
             round += 1;
         }
         assert!(!last_truncated, "收敛后不应再截断（round {round}）");
-        assert!(last < first, "收敛后应显著快于首轮: first={first:?} last={last:?}");
+        assert!(
+            last < first,
+            "收敛后应显著快于首轮: first={first:?} last={last:?}"
+        );
         unsafe {
             let _ = windows::Win32::Foundation::CloseHandle(h);
         }

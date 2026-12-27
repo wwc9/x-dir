@@ -15,7 +15,13 @@ pub async fn find_file_locks(
     eprintln!("[locks] find_file_locks enter: {} paths", paths.len());
     let r = tauri::async_runtime::spawn_blocking(move || {
         locks::find_locks_streamed(&paths, &mut |idx: usize, fl: &FileLocks| {
-            let _ = app.emit("locks-progress", LocksProgress { index: idx, file: fl.clone() });
+            let _ = app.emit(
+                "locks-progress",
+                LocksProgress {
+                    index: idx,
+                    file: fl.clone(),
+                },
+            );
         })
     })
     .await
