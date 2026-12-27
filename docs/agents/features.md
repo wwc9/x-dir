@@ -466,10 +466,11 @@ Explorer 同款剪切半透明语义：**剪贴板处于 cut 模式时，命中�
   - **日志落文件**：守护统一 `dlog` 落 `config/index/daemon.log`（512KB 滚动 .old，本地时间戳走 `SystemTimeToTzSpecificLocalTime`）。控制台通道彻底弃用——**console 处于选择模式（标题「选择」）时任何写入都会无限阻塞线程**，实机复现：停止收尾卡死在打印上，`exit(0)` 不可达、进程僵死（旧版 stop 文件已写、任务已删但进程不退即此因），强杀都需提权。
   - **启动即撤语义**：守护启动若见 `daemon.stop`（开关关闭可写于守护离线期间——普通权限删不动 HIGHEST 任务，删除只能由提权守护执行），按「关」语义全撤（删自启任务 + 清信号文件）后退出；此前无条件删 stop 文件会吞掉离线期间的停止请求，开关已关的守护仍被计划任务每日复活（实机复现）。`enable_index_mode` 显式 `clear_stop_request`（最新意图 = 开，不得被遗留 stop 拦截）；任务删除失败保留 stop 文件下次触发重试。
   - **计划任务改 /XML 注册**：schtasks 命令行**无电池参数**（缺省电池下不启动/切入电池即杀，笔记本上守护被静默终止）**无执行时限参数**（缺省 72h 到点强杀常驻）——XML 一次到位：电池双开 + `ExecutionTimeLimit = PT0S`。XML 组装为纯函数配 cargo test（转义/引号/UserId 省略）；暂存文件 UTF-16 LE + BOM，schema/编码经 schtasks 实测导入验证。**任务缺失判定改 exit code**：`delete_succeeded` 的中文「找不到」文案匹配在中文系统上永远失灵（schtasks 输出为 GBK 字节，UTF-8 lossy 解码即乱码；旧版从未真正走过该分支——删不存在的任务此前必然误报失败），改 `schtasks /Query` exit code 权威探测，文案匹配只作快捷旁路。
+  - **升级自愈（2026-12-27 v0.10.0 私包验收发现，`FORMAT_VERSION` 首次升版 v3→v4 才暴露）**：升版后的「一次性全量重建」由**新版守护**打开旧 .idx 失败触发（`load_or_build`），但守护副本只在开关重新拨到「开」且旧守护已退出时才被覆盖（`launch_elevated_daemon`：运行中的 exe 覆写失败后哈希不一致即拒绝提权；`enable_index_mode` 见守护存活直接返回、不换副本），登录自启任务又持续拉起旧副本——升级后旧守护继续跑，新主程序 `IndexView::open` 判「索引格式不符」后静默退回遍历、界面仍显示在线，永不重建。修复 = 启动期 `index::stop_stale_daemon_async`：「开关开 + 守护存活 + 副本 FileVersion ≠ 当前程序」即写 stop 文件（旧守护收场：保存退出 + 撤自启任务），界面转入既有「守护离线 · 重新启用索引」态，一键 + 一次 UAC → 新守护 → 副本刷新 → 旧索引判废全量重建。判定为纯函数 `is_stale_daemon` 配测：任一侧缺版本资源（cargo test 二进制、未嵌资源的 dev 守护 bin）= 不判定、维持原行为（dev 热重编译期间守护不被误停）。隔离配置端到端：v0.9.6 副本 + 新鲜心跳 → 新版启动 4.5s 内 `daemon.stop` 落盘 + WARN 日志；同版本对照不写。
 
 ### 4.4 拼音查询性能
 
-**组件与模块**：`fs/search.rs` 拼音通道三层加速 + 索引格式 `FORMAT_VERSION=3`。
+**组件与模块**：`fs/search.rs` 拼音通道三层加速 + 索引格式 `FORMAT_VERSION=4`（v3 = py_mask + 首字母 arena；v4 = `build_fresh` 位点先于枚举，升版判废触发一次性全量重建）。
 
 - ① 每条目 `py_mask`（建库期预生成）做 DP 必要条件预筛；② 首字母通道用建库期预生成首字母串（u8 contains 精确判定，免解码免 DP）；③ 全拼通道零分配位图 DP（≤63 字节走位图快版，超长回落 Vec 版，差分测试锁语义一致）+ 读音预编译表（`PinyinTables`）。
 - 实测（真实 458 万条目）：中文子串全量查询 3182ms → 284ms；拼音首字母/全拼词毫秒级；mmap 打开 0.1ms。合成/真实基准 `bench_synthetic_pinyin_scan` / `bench_real_index_query`（`#[ignore]` 可复测）。

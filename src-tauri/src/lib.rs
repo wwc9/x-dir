@@ -286,6 +286,10 @@ pub fn run() {
             });
             // 索引模式预热：后台把已建索引 mmap prefault 进文件缓存，消除首次查询冷映射
             crate::index::warm_views_async();
+            // 升级自愈：守护副本还是旧版本且仍在运行 → 写停止请求，界面转入
+            // 「守护离线 · 重新启用索引」；否则新程序读不了旧格式索引，静默退回
+            // 遍历且永不重建（2026-12-27 v0.10.0 私包验收发现，FORMAT_VERSION 首次升版）
+            crate::index::stop_stale_daemon_async();
             // 无边框窗口带阴影时，tao 在 Win11 顶部留 1px 非客户区（WM_NCCALCSIZE
             // insets，WebView 之外由系统绘制）。该区颜色由 DWMWA_BORDER_COLOR 决定：
             // 系统默认 = 强调色蓝线（弹层抢焦点后还会被重置回来），COLOR_NONE =

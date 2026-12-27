@@ -128,6 +128,95 @@ pub fn warm_views_async() {
     });
 }
 
+/// 升级自愈（2026-12-27 v0.10.0 私包验收发现）：索引格式升版后的「一次性全量
+/// 重建」由**新版守护**打开旧 .idx 失败触发（见 store::FORMAT_VERSION 注释），
+/// 但守护副本只在开关重新拨到「开」且旧守护已退出时才被覆盖
+/// （launch_elevated_daemon：运行中的 exe 覆写失败），登录自启任务又持续拉起
+/// 旧副本——升级后旧守护继续跑，新主程序 IndexView::open 判「索引格式不符」后
+/// 静默退回遍历，界面仍显示索引在线，且永远不会自动重建。启动期发现
+/// 「开关开 + 守护存活 + 副本版本 ≠ 当前程序」即写停止文件：旧守护收场
+/// （保存并退出、撤自启任务），界面转入既有「守护离线 · 重新启用索引」态，
+/// 用户点一下过一次 UAC → 新守护 → 副本刷新 → 旧索引判废全量重建
+pub fn stop_stale_daemon_async() {
+    std::thread::spawn(|| {
+        if !is_stale_daemon(
+            index_enabled(),
+            daemon::daemon_alive(),
+            std::env::current_exe().ok().and_then(|p| file_version(&p)),
+            file_version(&daemon::index_dir().join("x-dir-daemon.exe")),
+        ) {
+            return;
+        }
+        log::warn!(
+            "索引守护副本版本与当前程序不一致（升级后旧守护仍在运行）：已写停止请求，重新启用索引即刷新副本并重建"
+        );
+        daemon::request_stop();
+    });
+}
+
+/// 旧守护判定（纯函数，单测锁定）：开关开 + 守护存活 + 两侧版本资源都读得到
+/// 且不相等。任一侧缺版本资源（cargo test 二进制、未嵌资源的 dev 守护 bin）
+/// = 不判定，维持原行为——宁可少停，不可误停
+fn is_stale_daemon(
+    enabled: bool,
+    alive: bool,
+    current: Option<[u16; 4]>,
+    copy: Option<[u16; 4]>,
+) -> bool {
+    match (current, copy) {
+        (Some(a), Some(b)) => enabled && alive && a != b,
+        _ => false,
+    }
+}
+
+/// exe / dll 的 FileVersion 四段（无版本资源 / 读失败 = None）
+fn file_version(path: &std::path::Path) -> Option<[u16; 4]> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Storage::FileSystem::{
+        GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
+    };
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let name = windows::core::PCWSTR(wide.as_ptr());
+    // SAFETY：入参均为本函数内的有效缓冲；VerQueryValueW 回传的指针指向 buf
+    // 内部，仅在 buf 存活期内读取
+    unsafe {
+        let size = GetFileVersionInfoSizeW(name, None);
+        if size == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; size as usize];
+        GetFileVersionInfoW(name, None, size, buf.as_mut_ptr().cast()).ok()?;
+        let mut ptr: *mut core::ffi::c_void = std::ptr::null_mut();
+        let mut len = 0u32;
+        // 根块（"\"）= VS_FIXEDFILEINFO
+        if !VerQueryValueW(
+            buf.as_ptr().cast(),
+            windows::core::w!("\\"),
+            &mut ptr,
+            &mut len,
+        )
+        .as_bool()
+            || ptr.is_null()
+        {
+            return None;
+        }
+        let info = &*ptr.cast::<VS_FIXEDFILEINFO>();
+        if info.dwSignature != 0xFEEF_04BD {
+            return None;
+        }
+        Some([
+            (info.dwFileVersionMS >> 16) as u16,
+            info.dwFileVersionMS as u16,
+            (info.dwFileVersionLS >> 16) as u16,
+            info.dwFileVersionLS as u16,
+        ])
+    }
+}
+
 /// 全盘搜索的索引通道。
 /// 返回：Ok(Some) = 索引服务；Ok(None) = 设计上不适用（开关未开/纯路径词/纯体积时间词），
 /// 静默回退；Err(原因) = 降级回退（守护未运行/索引过期/文件加载失败），原因透传给前端展示。
@@ -543,6 +632,53 @@ mod tests {
         if let Ok(Some(r)) = try_search_indexed(&q, TypeFilter::All, 100, None) {
             assert!(daemon_alive());
             assert_eq!(r.engine, "index");
+        }
+    }
+
+    #[test]
+    fn stale_daemon_needs_enabled_alive_and_both_versions() {
+        let v0100 = Some([0, 10, 0, 0]);
+        let v096 = Some([0, 9, 6, 0]);
+        assert!(
+            is_stale_daemon(true, true, v0100, v096),
+            "升级后旧守护仍在跑 = 旧守护，须停下等用户重新启用"
+        );
+        assert!(
+            !is_stale_daemon(true, true, v0100, v0100),
+            "同版本不是旧守护"
+        );
+        assert!(
+            !is_stale_daemon(false, true, v0100, v096),
+            "开关关：不碰守护"
+        );
+        assert!(
+            !is_stale_daemon(true, false, v0100, v096),
+            "守护未运行：无事可做"
+        );
+        assert!(
+            !is_stale_daemon(true, true, None, v096),
+            "当前程序读不到版本资源：不判定"
+        );
+        assert!(
+            !is_stale_daemon(true, true, v0100, None),
+            "副本读不到版本资源：不判定"
+        );
+    }
+
+    #[test]
+    fn file_version_reads_resource_and_tolerates_missing() {
+        // 不存在的文件 = None（不 panic）
+        assert_eq!(
+            file_version(std::path::Path::new(r"Z:\__no_such__\x.exe")),
+            None
+        );
+        // 系统自带 DLL 必带版本资源：四段读取通路实跑一遍
+        let sys = std::env::var("SystemRoot")
+            .map(|r| std::path::PathBuf::from(r).join(r"System32\kernel32.dll"))
+            .ok();
+        if let Some(p) = sys.filter(|p| p.exists()) {
+            let v = file_version(&p).expect("kernel32.dll 应带版本资源");
+            assert!(v[0] >= 6 && v[1] > 0, "主次版本号应为合理值：{v:?}");
         }
     }
 
