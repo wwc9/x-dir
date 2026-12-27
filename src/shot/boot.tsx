@@ -12,6 +12,7 @@ import "../index.css";
 import { api } from "../lib/ipc";
 import { suppressDefaultContextMenu } from "../lib/contextMenu";
 import { ShotOverlay, type ShotBoot } from "./ShotOverlay";
+import { endAppliesTo } from "./session";
 import { PinWindow, type PinBoot } from "./PinWindow";
 import { ScrollBar, type ScrollBarBoot } from "./ScrollBar";
 import { ScrollPreview, type ScrollPreviewBoot } from "./ScrollPreview";
@@ -48,7 +49,11 @@ function ShotHost() {
         await listen<ShotBoot>("shot-session", (e) => {
           setSession(e.payload);
         }),
-        await listen("shot-session-end", () => setSession(null)),
+        // 载荷带要收的那一场的 seq：就地重拍时本事件可能晚于新会话事件到达，
+        // 只卸载不比它新的会话（否则刚重拍的新会话被杀，见 session.ts）
+        await listen<{ seq?: number }>("shot-session-end", (e) =>
+          setSession((cur) => (endAppliesTo(cur, e.payload?.seq) ? null : cur)),
+        ),
       );
       if (dead) {
         offs.forEach((f) => f());

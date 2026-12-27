@@ -124,7 +124,19 @@ mod imp {
     static DUP_SESSION: Mutex<Option<DupSession>> = Mutex::new(None);
 
     pub(super) fn capture_impl(mon: &MonRect) -> Option<RgbaImage> {
-        let mut guard = DUP_SESSION.lock().unwrap_or_else(|p| p.into_inner());
+        // try_lock（2026-12-27 加固）：正常流程门闸串行，同一时刻至多一个捕获
+        // 线程——锁被占只有两种情形：① 启动期 prewarm 尚未返回（首按撞上预热，
+        // 毫秒到百毫秒级）；② 上一个捕获线程卡在会话里（显卡驱动无响应）被门闸
+        // 判卡死后重开。两种情形都不再跟着等（② 会连新一场一起卡死），直接
+        // 回落 GDI 捕获
+        let mut guard = match DUP_SESSION.try_lock() {
+            Ok(g) => g,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                log::warn!("DXGI 复制会话被未返回的捕获线程占用，回落 GDI");
+                return None;
+            }
+        };
         if let Some(img) = guard
             .as_mut()
             .filter(|s| s.key == (mon.x, mon.y))

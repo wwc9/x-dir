@@ -298,8 +298,35 @@ static SAVE_DIALOG_OPEN: AtomicBool = AtomicBool::new(false);
 /// 常驻覆盖窗页面就绪（前端 shot_page_ready 回执，事件监听已注册）：
 /// 会话事件在此之前下发会丢，capture 线程等此标记再下发
 static SHOT_PAGE_READY: AtomicBool = AtomicBool::new(false);
-/// 本次会话起始时刻（millis）：shot_ready 时算感知延迟（log::info 实测口径）
+/// 本次会话起始时刻（millis）：shot_ready 时算感知延迟（log::info 实测口径）；
+/// 同时是「捕获进行中」的计时起点（capture_start_is_stale）
 static SESSION_T0: AtomicU64 = AtomicU64::new(0);
+/// 捕获代次：每场会话 +1。捕获线程迟到返回时若代次已变 = 本场已被更新的
+/// 会话取代（上一拍被判卡死后重开），结果丢弃、不碰门闸
+static CAPTURE_GEN: AtomicU64 = AtomicU64::new(0);
+/// 最近一次下发的会话序号（ShotCapture.seq）：收场事件与 5s 看门狗各带「自己那
+/// 一场」的 seq——前端只卸载不比它新的会话，看门狗只判定仍是当前的那一场
+/// （2026-12-27 私包验收：就地重拍被迟到的收场事件杀掉 → 连锁误销毁覆盖窗）
+static SESSION_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// `shot-session-end` 事件载荷：seq = 要收的那一场
+#[derive(Serialize, Clone)]
+struct ShotSessionEnd {
+    seq: u64,
+}
+/// 捕获线程卡死判定阈值（ms）：捕获链路全程有界——DXGI ≤ 4 轮 × 60ms + Map、
+/// GDI 回落百毫秒级、等常驻页就绪 ≤ 3s——正常远低于此；超过 = 线程卡在系统
+/// 调用里（DWM / 显卡驱动无响应），不会再自己返回
+const CAPTURE_STALE_MS: u64 = 5000;
+
+/// 捕获线程是否卡死（纯函数供 test）：「捕获进行中」持续超过 CAPTURE_STALE_MS
+/// 即判卡死。旧口径门闸（SESSION_STARTING）只在捕获线程返回时复位——线程卡在
+/// 系统调用里就永不复位，之后每次热键都当「连按」忽略，截图从此打不开直到
+/// 重启（2026-10-28「热键永久打不开截图」同一形态）。判定卡死 = 复位门闸
+/// 重开一场，由代次守卫丢弃迟到的旧结果
+pub(crate) fn capture_start_is_stale(now_ms: u64, start_ms: u64) -> bool {
+    now_ms.saturating_sub(start_ms) > CAPTURE_STALE_MS
+}
 /// 最近一次会话的屏幕捕获段耗时 ms（2026-12-24 分段打点：感知延迟一行账）
 static LAST_CAP_MS: AtomicU64 = AtomicU64::new(0);
 /// 前端压平分段打点（随 shot_ready 上报；相对会话事件到达的毫秒数）
@@ -459,10 +486,19 @@ pub(crate) fn disable_dwm_transitions(hwnd: windows::Win32::Foundation::HWND) {
 /// begin_session 必须在主线程调用（热键 WndProc / shot_begin 派发均满足）。
 /// （全局热键注册已收拢到 commands/hotkeys.rs 的 hotkeys_sync，2026-10-30）
 pub(crate) fn begin_session(app: &AppHandle) {
-    // 捕获/下发进行中：连按忽略
+    // 捕获/下发进行中：连按忽略。「进行中」超过 CAPTURE_STALE_MS 不可能是正常
+    // 态（捕获链路全程有界）= 捕获线程卡在系统调用里，门闸永不自行复位——
+    // 判定卡死即复位重开（2026-12-27 v0.10.0 私包验收加固）
     if SESSION_STARTING.load(Ordering::SeqCst) {
-        log::debug!("截图热键触发：上一拍仍在进行，忽略");
-        return;
+        let t0 = SESSION_T0.load(Ordering::SeqCst);
+        if !capture_start_is_stale(millis() as u64, t0) {
+            log::debug!("截图热键触发：上一拍仍在进行，忽略");
+            return;
+        }
+        log::warn!(
+            "截图捕获线程 {}ms 未返回，判定卡死，复位门闸重开",
+            millis().saturating_sub(u128::from(t0))
+        );
     }
     // 滚动截图进行中忽略热键（2026-10-29 实测事故：滚动会话上叠加新截图
     // 会话，钩子/定格帧/窗口状态互踩）：预览窗上有「完成/取消」，Esc 同效
@@ -489,6 +525,7 @@ pub(crate) fn begin_session(app: &AppHandle) {
     }
     SESSION_STARTING.store(true, Ordering::SeqCst);
     SESSION_T0.store(millis() as u64, Ordering::SeqCst);
+    let cap_gen = CAPTURE_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     let spawned = std::thread::Builder::new()
         .name("shot-capture".into())
@@ -496,6 +533,13 @@ pub(crate) fn begin_session(app: &AppHandle) {
             Ok(cap) => {
                 let app2 = app.clone();
                 let dispatch = app.run_on_main_thread(move || {
+                    // 被判卡死的旧捕获线程迟到返回：本场已被更新的会话取代，
+                    // 结果丢弃。必须先于一切状态写入（含末尾的门闸复位——新一场
+                    // 可能仍在捕获中，旧线程不得替它复位）
+                    if cap_gen != CAPTURE_GEN.load(Ordering::SeqCst) {
+                        log::info!("迟到的截图捕获结果已丢弃（会话已被取代）");
+                        return;
+                    }
                     if let Some(w) = app2.get_webview_window("shot") {
                         // 移动/缩放前置到透明空壳期（2026-11-21 低配黑屏修复）：
                         // 窗口此刻是上一场收尾后的透明空壳（会话 UI 已卸载，
@@ -518,6 +562,7 @@ pub(crate) fn begin_session(app: &AppHandle) {
                             let _ = w.set_position(PhysicalPosition::new(cap.mx, cap.my));
                         }
                         SESSION_ACTIVE.store(true, Ordering::SeqCst);
+                        SESSION_SEQ.store(cap.seq, Ordering::SeqCst);
                         if let Err(e) = app2.emit_to("shot", "shot-session", &cap) {
                             log::error!("截图会话下发失败：{e}");
                         }
@@ -525,10 +570,18 @@ pub(crate) fn begin_session(app: &AppHandle) {
                         // 重置门闸，热键可再按；不强制 show 空白窗（白屏闪屏）。
                         // 连续两次未就绪 = 页面僵死（非偶发丢事件），销毁常驻窗
                         // 让下次热键走冷重建路径自愈（滚动会话 WebView 僵死事故
-                        // 2026-10-28：热键从此永久打不开截图，只能重启应用）
+                        // 2026-10-28：热键从此永久打不开截图，只能重启应用）。
+                        // 只管自己这一场（2026-12-27）：5s 后当前会话已换场 = 本场
+                        // 已被取代，未就绪与否由新场自己的看门狗判定——否则会把
+                        // 刚下发、尚未就绪的新场误判未就绪而收掉，连续两次即误
+                        // 销毁覆盖窗
+                        let my_seq = cap.seq;
                         let app3 = app2.clone();
                         std::thread::spawn(move || {
                             std::thread::sleep(Duration::from_secs(5));
+                            if SESSION_SEQ.load(Ordering::SeqCst) != my_seq {
+                                return;
+                            }
                             if SESSION_ACTIVE.load(Ordering::SeqCst)
                                 && !SHOT_VISIBLE.load(Ordering::SeqCst)
                             {
@@ -553,6 +606,10 @@ pub(crate) fn begin_session(app: &AppHandle) {
                     log::error!("截图任务派发失败：{e}");
                     SESSION_STARTING.store(false, Ordering::SeqCst);
                 }
+            }
+            // 迟到的失败（本场已被取代）同样不碰门闸
+            Err(e) if cap_gen != CAPTURE_GEN.load(Ordering::SeqCst) => {
+                log::info!("迟到的截图捕获失败已忽略（会话已被取代）：{e}");
             }
             Err(e) => {
                 log::error!("截图启动失败：{e}");
@@ -834,11 +891,18 @@ pub(crate) fn end_session(app: &AppHandle) {
         set_cloak(&w, true);
         // 停靠是投给事件循环的异步消息，而 emit 直达 webview——若立即通知
         // 前端卸载会话 UI，可能在窗口真正离屏前触发一帧多余重绘。延迟一拍
-        // 等停靠呈现后再卸载（此后重绘全部发生在屏幕外，不可见）
+        // 等停靠呈现后再卸载（此后重绘全部发生在屏幕外，不可见）。
+        // 载荷带「要收的这一场」的 seq（2026-12-27）：就地重拍会紧跟着下发新
+        // 会话，静屏快路径下新会话事件 ~45ms 即达前端，早于这 80ms 的延迟收场
+        // ——无条件卸载会把刚重拍的新会话杀掉（覆盖层闪没，随后 5s 看门狗记
+        // 「未就绪」，连锁误销毁覆盖窗）。前端只卸载不比该 seq 新的会话
+        let end = ShotSessionEnd {
+            seq: SESSION_SEQ.load(Ordering::SeqCst),
+        };
         let app2 = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(80));
-            let _ = app2.emit_to("shot", "shot-session-end", ());
+            let _ = app2.emit_to("shot", "shot-session-end", end);
         });
     }
 }
@@ -1848,6 +1912,26 @@ mod tests {
         let z = [(1920, 0, 1920, 1080), (2000, 100, 800, 600)];
         let v = visible_shot_targets(&z, MON);
         assert_eq!(rects(&v), vec![(0, 0, 1920, 1080)]);
+    }
+
+    #[test]
+    fn 捕获进行中超时才判卡死() {
+        use super::{CAPTURE_STALE_MS, capture_start_is_stale};
+        // 正常态（捕获 ≤ 3.2s：DXGI/GDI + 等页面就绪上限）与刚起步的连按都不判
+        assert!(!capture_start_is_stale(0, 0), "刚起步不是卡死");
+        assert!(
+            !capture_start_is_stale(3_200, 0),
+            "启动期等页面就绪 ≤ 3s 仍属正常"
+        );
+        assert!(
+            !capture_start_is_stale(CAPTURE_STALE_MS, 0),
+            "恰好到阈值不判"
+        );
+        // 超过阈值 = 卡在系统调用里
+        assert!(capture_start_is_stale(CAPTURE_STALE_MS + 1, 0));
+        assert!(capture_start_is_stale(60_000, 10_000));
+        // 时钟回拨（now < start）：saturating 得 0，不误判
+        assert!(!capture_start_is_stale(5, 9_000));
     }
 
     #[test]
