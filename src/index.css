@@ -14556,6 +14556,15 @@ body.np-skin-blueprint .np-ctx-pop .bp6-menu {
    菜单 = 浮窗框 + › 指针 + 虚线分隔、快捷键片纯文字。
    取色 = Tokyo Night 官方色值（folke/tokyonight.nvim extras/kitty）：深色 =
    Tokyo Night，浅色 = Tokyo Night Day（正文即官方的偏蓝前景）。
+   可读性校准（2026-12-27 六态对比度审计）：官方「注释色」comment（深色 #565f89 /
+   浅色 #8990b3）在面板上只有 2.5:1，不得充当次要文字 / 图标色——首版把 --np-muted
+   绑到它，窗格拖拽把手、表头、ⓘ 说明图标、快捷键片全部看不清。定案口径：
+   · --np-muted（次要文字 + 图标：把手 / 列值 / 说明 / kbd）≥ 4.4:1（深 #8089b5 /
+     浅 #4f5e99，仍取 Night 蓝灰同色相）；线色 line / line-2 只做线；
+   · --np-terminal-faint（记号层：表头字 / 标签序号 / 括号 / 单选记号）≥ 4:1
+     （深 #7680ae / 浅 #56659f），与 muted 只差半档，不得承载正文；
+   · 浅色正文 / 强调 / 危险色各加深一档（fg #2d55b0、accent #1d5fc8、danger
+     #bf2750），选中行文字与强调色文字在 sel 淡染上也要 ≥ 4:1。
    字体 = 全等宽（--np-font-face-skin 钩子压过用户字体族，切回默认风格恢复）。
    ════════════════════════════════════════════════════════════════ */
 html.np-skin-terminal,
@@ -14565,9 +14574,9 @@ body.np-skin-terminal {
   --np-terminal-line: #8990b3;
   --np-terminal-line-2: #6172b0;
   --np-terminal-hairline: rgba(137, 144, 179, 0.5);
-  --np-terminal-faint: #8990b3;
-  --np-terminal-ok: #587539;
-  --np-terminal-warn: #8c6c3e;
+  --np-terminal-faint: #56659f;
+  --np-terminal-ok: #4d6a30;
+  --np-terminal-warn: #7d5e33;
   /* 文件类型图标同取 Day 调色板 */
   --np-terminal-dir: #b15c00;
   --np-terminal-disk: #2e7de9;
@@ -14590,18 +14599,18 @@ body.np-skin-terminal {
   --np-border: var(--np-terminal-line);
   --np-pop-ring: var(--np-terminal-line-2);
   --np-hairline: var(--np-terminal-hairline);
-  --np-fg: #3760bf;
-  --np-muted: var(--np-terminal-line-2);
+  --np-fg: #2d55b0;
+  --np-muted: #4f5e99;
   --np-switch-track-off: #a1a6c5;
-  --np-switch-track-off-hover: var(--np-terminal-faint);
+  --np-switch-track-off-hover: var(--np-terminal-line);
   /* 强调 = 蓝色提示符；用户强调色预设暂停 */
-  --np-accent: #2e7de9;
+  --np-accent: #1d5fc8;
   --np-accent-fg: #e1e2e7;
-  --np-accent-border: #2e7de9;
+  --np-accent-border: #1d5fc8;
   --np-hover: #d4d7e3;
   --np-stripe: rgba(137, 144, 179, 0.1);
-  --np-sel: #b7c1e3;
-  --np-danger: #f52a65;
+  --np-sel: #bfc8e6;
+  --np-danger: #bf2750;
   --np-danger-fg: #e1e2e7;
   --np-success: var(--np-terminal-ok);
   --np-success-fg: #e1e2e7;
@@ -14648,7 +14657,7 @@ body.np-skin-terminal.dark {
   --np-terminal-line: #3b4261;
   --np-terminal-line-2: #565f89;
   --np-terminal-hairline: rgba(86, 95, 137, 0.6);
-  --np-terminal-faint: #565f89;
+  --np-terminal-faint: #7680ae;
   --np-terminal-ok: #9ece6a;
   --np-terminal-warn: #e0af68;
   --np-terminal-dir: #e0af68;
@@ -14666,6 +14675,7 @@ body.np-skin-terminal.dark {
   --np-surface: #1a1b26;
   --np-surface-2: #1f2335;
   --np-fg: #c0caf5;
+  --np-muted: #8089b5;
   --np-switch-track-off: #414868;
   --np-switch-track-off-hover: #565f89;
   --np-accent: #7aa2f7;
@@ -14718,6 +14728,10 @@ body.np-skin-terminal .np-island:not(.is-open):not(.is-closing) .np-island-bar {
 body.np-skin-terminal .np-island:not(.is-open):not(.is-closing) .np-island-bar > span {
   background: var(--np-accent-fg);
 }
+/* 折叠块内的选中后缀（基础 = muted 小字）随反色块取 accent-fg，否则压在强调色上只剩 1–2:1 */
+body.np-skin-terminal .np-island:not(.is-open):not(.is-closing) .np-island-sel {
+  color: inherit;
+}
 body.np-skin-terminal .np-island.is-open,
 body.np-skin-terminal .np-island.is-closing {
   border-radius: 0;
@@ -14729,7 +14743,7 @@ body.np-skin-terminal .np-schemestrip {
   background: transparent;
 }
 body.np-skin-terminal .np-schemestrip-cap {
-  color: var(--np-terminal-faint);
+  color: var(--np-muted);
 }
 body.np-skin-terminal .np-scheme-chip {
   padding: 0 3px;
@@ -14850,6 +14864,19 @@ body.np-skin-terminal .np-pane-active .np-nav {
 body.np-skin-terminal .np-pane-active .np-nav .bp6-button,
 body.np-skin-terminal .np-pane-active .np-nav .bp6-button:hover {
   color: var(--np-accent-fg);
+}
+/* 拖拽把手（非 Blueprint 钮，基础 = muted）在反色导航行里同取 accent-fg（含悬停）：
+   2026-12-27 用户反馈「终端深色下窗格的拖拽把手看不清」 */
+body.np-skin-terminal .np-pane-active .np-nav .np-pane-grip,
+body.np-skin-terminal .np-pane-active .np-nav .np-pane-grip:hover {
+  color: var(--np-accent-fg);
+}
+/* 反色导航行里的路径段不再压暗（opacity .62 在强调色上仅 2–3:1），当前段靠粗体区分 */
+body.np-skin-terminal .np-pane-active .np-nav :is(.np-crumb, .np-crumb-tail) {
+  opacity: 1;
+}
+body.np-skin-terminal .np-pane-active .np-nav .np-crumb-tail {
+  opacity: 0.7;
 }
 body.np-skin-terminal .np-pane-active .np-nav .bp6-button.bp6-minimal:hover {
   background: color-mix(in srgb, var(--np-accent-fg) 18%, transparent);
@@ -14987,6 +15014,30 @@ body.np-skin-terminal .np-shelf-row.is-sel:hover {
   background-color: var(--np-sel);
   color: var(--np-fg);
   box-shadow: inset 3px 0 0 var(--np-accent);
+}
+/* 「sel 淡染 + accent 字」选中态家族收口：TUI 里当前项 = 正色（浅色下 accent 压 sel
+   仅 3.6:1；设置页导航 / 更新历史目录 / 主题卡名 / 全盘搜索建议 / 功能库分类 /
+   截图工具条 / 剪贴板来源 / 命令面板 / 日历片 / 表格跳转格 / 菜单页返回钮）。
+   子元素单独着色的三位（侧栏迷你钮字 / 命令面板名 / 剪贴板选中卡预览）随列 */
+body.np-skin-terminal :is(
+    .np-side-mini.on,
+    .np-settings-nav-item.is-on,
+    .np-settings-hit.is-on,
+    .np-uhist-toc-item.is-cur,
+    .np-uhist-cur,
+    .np-sugg-item.on,
+    .np-pv-sheet-chip.is-active,
+    .np-rp-cat.is-on,
+    .np-shot-tool.on,
+    .np-clip-srcitem.is-on,
+    .np-palette-row.is-on,
+    .np-cal-chip.is-on,
+    .np-cal-wd.is-on,
+    .np-cal-jumpcell.is-cur,
+    .np-menupage-back
+  ),
+body.np-skin-terminal :is(.np-side-mini.on .np-side-char, .np-palette-row.is-on .np-palette-name, .np-clip-row.is-sel .np-clip-preview) {
+  color: var(--np-fg);
 }
 
 /* ── 状态行：窗格底条，活动窗格反色 ── */
@@ -15205,13 +15256,14 @@ body.np-skin-terminal .np-tip {
   background: var(--np-surface-2);
   box-shadow: 0 0 0 1px var(--np-terminal-line-2);
 }
+/* 快捷键片 = 纯文字（次要文字档：快捷键页整页都是它，记号档 faint 压不住正文） */
 body.np-skin-terminal .np-kbd,
 body.np-skin-terminal .np-tip kbd {
   padding: 0 2px;
   border: 0;
   border-radius: 0;
   background: none;
-  color: var(--np-terminal-faint);
+  color: var(--np-muted);
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -15224,6 +15276,10 @@ body.np-skin-terminal .np-tip kbd {
    面板直角、标签胶囊。
    取色 = GitHub Primer 官方 token（Light / Dark）；深色实心位（主按钮 / 开关 /
    复选）用 Primer 的 accent.emphasis #1f6feb，链接 / 选中淡染用 #58a6ff。
+   可读性校准（2026-12-27 六态对比度审计）：浅色主按钮绿取 Primer success.emphasis
+   #1f883d（官方 btn.primary #2da44e 上白字仅 3.2:1，悬停再深一档 #1a7f37）；
+   方案条带必须有实底（transparent 时文字直接压在分隔线色画布 #d0d7de 上，标题
+   2.1:1）——取 subtle（同侧栏 Box 表头）；faint 只做面包屑分隔箭头。
    ════════════════════════════════════════════════════════════════ */
 html.np-skin-repo,
 body.np-skin-repo {
@@ -15236,8 +15292,8 @@ body.np-skin-repo {
   --np-repo-faint: #8c959f;
   --np-repo-coral: #fd8c73;
   --np-repo-acc-solid: #0969da;
-  --np-repo-green: #2da44e;
-  --np-repo-green-h: #2c974b;
+  --np-repo-green: #1f883d;
+  --np-repo-green-h: #1a7f37;
   --np-repo-btn-line: rgba(31, 35, 40, 0.15);
   --np-repo-knob: #ffffff;
   --np-repo-knob-shadow: rgba(31, 35, 40, 0.2);
@@ -15364,20 +15420,20 @@ body.np-skin-repo .np-island.is-closing.is-clickable:hover {
   font-weight: 600;
 }
 
-/* ── 方案条带 = 仓库 Tab 行：选中项字加重 + 橙色下划线 ── */
+/* ── 方案条带 = 仓库 Tab 行：实底 subtle（同 Box 表头）+ 选中项字加重 + 橙色下划线 ── */
 body.np-skin-repo .np-schemestrip {
   padding: 0 10px 0 16px;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  background: transparent;
+  background: var(--np-repo-subtle);
 }
 body.np-skin-repo .np-schemestrip-scroll {
   padding: 0;
 }
 body.np-skin-repo .np-schemestrip-cap {
   padding: 0 6px 0 0;
-  color: var(--np-repo-faint);
+  color: var(--np-muted);
 }
 body.np-skin-repo .np-scheme-chip {
   align-self: stretch;
@@ -15644,6 +15700,10 @@ body.np-skin-repo .np-ctx-pop .bp6-menu-divider {
    圆角卡 + 很淡的投影；行距比出厂松（body 1.5）。
    取色 = Anthropic 公开品牌色（米白 #f0eee6 / 暖白 #faf9f5 / 暖黑 #141413 /
    陶土 #d97757）及其深色对应；文件类型图标 = 同调暖色低饱和组。
+   可读性校准（2026-12-27 六态对比度审计）：品牌 book cloth #c96442 做文字（链接 /
+   致谢 / 当前版本片 / 简介标签）在米白纸上仅 3.1–3.7:1，浅色文字陶土加深为
+   #ad4f33（白字其上 5.3:1）；描边 / 开关 / 图标仍用原陶土；faint（面包屑分隔
+   箭头）抬到 ≥ 3:1（图标下限）。
    ════════════════════════════════════════════════════════════════ */
 html.np-skin-paper,
 body.np-skin-paper {
@@ -15654,8 +15714,8 @@ body.np-skin-paper {
   --np-paper-line: #e3e1d8;
   --np-paper-hairline: rgba(20, 20, 19, 0.06);
   --np-paper-line-2: #c9c6bb;
-  --np-paper-faint: #93908a;
-  --np-paper-clay: #c96442;
+  --np-paper-faint: #85827a;
+  --np-paper-clay: #ad4f33;
   --np-paper-clay-2: #d97757;
   --np-paper-clay-dim: rgba(217, 119, 87, 0.14);
   --np-paper-ink: #141413;
