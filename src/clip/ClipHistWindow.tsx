@@ -197,26 +197,38 @@ export function ClipHistWindow() {
       const t = lastTune.current;
       applyGlassParams(t.blur, t.frost, t.popBlur, t.popFrost);
     };
+    // 系统明暗监听：只在主题 = 跟随系统时挂（重水合后主题可能变，按最新值增删）
+    let schemeOn = false;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const syncSchemeListener = (theme: Settings["theme"]) => {
+      const want = theme === "system";
+      if (want === schemeOn) return;
+      schemeOn = want;
+      if (want) mq.addEventListener("change", onScheme);
+      else mq.removeEventListener("change", onScheme);
+    };
     const onScheme = () => applyTheme("system");
-    void api
-      .getSettings()
-      .then((st) => {
-        setDirectPaste(st?.cliphistDirectPaste ?? true);
-        const theme = st?.theme ?? "system";
-        lastGlass.current = st?.windowGlass ?? "off";
-        lastSkin.current = resolveSkin(st?.skin);
-        lastTune.current = {
-          blur: st?.glassBlur ?? DEFAULT_SETTINGS.glassBlur,
-          frost: st?.glassFrost ?? DEFAULT_SETTINGS.glassFrost,
-          popBlur: st?.glassPopBlur ?? DEFAULT_SETTINGS.glassPopBlur,
-          popFrost: st?.glassPopFrost ?? DEFAULT_SETTINGS.glassPopFrost,
-        };
-        applyTheme(theme);
-        if (theme === "system") {
-          window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", onScheme);
-        }
-      })
-      .catch(() => undefined);
+    // 重读设置并应用外观（启动 / 导入配置 / 主窗保存设置三条路共用）：浮窗是
+    // 独立 WebView、不挂 settings store，每次整读磁盘
+    const rehydrate = () =>
+      api
+        .getSettings()
+        .then((st) => {
+          setDirectPaste(st?.cliphistDirectPaste ?? true);
+          lastGlass.current = st?.windowGlass ?? "off";
+          lastSkin.current = resolveSkin(st?.skin);
+          lastTune.current = {
+            blur: st?.glassBlur ?? DEFAULT_SETTINGS.glassBlur,
+            frost: st?.glassFrost ?? DEFAULT_SETTINGS.glassFrost,
+            popBlur: st?.glassPopBlur ?? DEFAULT_SETTINGS.glassPopBlur,
+            popFrost: st?.glassPopFrost ?? DEFAULT_SETTINGS.glassPopFrost,
+          };
+          const theme = st?.theme ?? "system";
+          applyTheme(theme);
+          syncSchemeListener(theme);
+        })
+        .catch(() => undefined);
+    void rehydrate();
     let unlistenEv: (() => void) | undefined;
     void listen("cliphist-updated", () => {
       if (!document.hasFocus()) return;
@@ -232,23 +244,20 @@ export function ClipHistWindow() {
     // 设置热重载——导入含主题/直接粘贴偏好变更时重读 settings 立即跟随
     let unImported: (() => void) | undefined;
     void listen("config-imported", () => {
-      void api
-        .getSettings()
-        .then((st) => {
-          setDirectPaste(st?.cliphistDirectPaste ?? true);
-          lastGlass.current = st?.windowGlass ?? "off";
-          lastSkin.current = resolveSkin(st?.skin);
-          lastTune.current = {
-            blur: st?.glassBlur ?? DEFAULT_SETTINGS.glassBlur,
-            frost: st?.glassFrost ?? DEFAULT_SETTINGS.glassFrost,
-            popBlur: st?.glassPopBlur ?? DEFAULT_SETTINGS.glassPopBlur,
-            popFrost: st?.glassPopFrost ?? DEFAULT_SETTINGS.glassPopFrost,
-          };
-          applyTheme(st?.theme ?? "system");
-        })
-        .catch(() => undefined);
+      void rehydrate();
     }).then((f) => {
       unImported = f;
+    });
+    // 主窗设置实时跟随（2026-12-27 用户需求「剪贴板的主题也要适应主题变化」）：
+    // 主窗 save_settings 落盘成功后 Rust 定点广播（预览界面窗同款），防抖重读
+    // ——明暗 / 界面风格皮肤 / 毛玻璃 / 玻璃参数即时跟随，不必重开浮窗
+    let unSettings: (() => void) | undefined;
+    let settingsT = 0;
+    void listen("settings-changed", () => {
+      window.clearTimeout(settingsT);
+      settingsT = window.setTimeout(() => void rehydrate(), 150);
+    }).then((f) => {
+      unSettings = f;
     });
     let unFocus: (() => void) | undefined;
     // 边缘拖拽调宽高 → 防抖 600ms 持久化（最大化态为工作区尺寸，不落盘）；
@@ -302,12 +311,12 @@ export function ClipHistWindow() {
       unlistenEv?.();
       unImported?.();
       unFocus?.();
+      unSettings?.();
+      window.clearTimeout(settingsT);
       window.clearInterval(focusGuard);
       window.removeEventListener("resize", onWinResize);
       window.clearTimeout(saveSizeT);
-      window
-        .matchMedia("(prefers-color-scheme: dark)")
-        .removeEventListener("change", onScheme);
+      mq.removeEventListener("change", onScheme);
     };
   }, [fetchPage]);
 

@@ -44,6 +44,9 @@ const SELF_WRITE_WINDOW: Duration = Duration::from_secs(3);
 /// 浮窗逻辑尺寸（inner_size 逻辑像素；定位换算物理像素）
 const WIN_W: i32 = 460;
 const WIN_H: i32 = 540;
+/// 剪贴板浮窗 label（建窗处 ensure_clip_window 同字面量）：save_settings 落盘后
+/// 定点广播 settings-changed 用（2026-12-27 主窗换主题 / 皮肤浮窗实时跟随）
+pub(crate) const CLIPHIST_LABEL: &str = "cliphist";
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()

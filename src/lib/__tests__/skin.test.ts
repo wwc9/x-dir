@@ -109,4 +109,39 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
       expect(code.match(/\brgba?\(/g), `np-skin-${["terminal", "repo", "paper"][s]} 签名规则区出现 rgb() 字面色`).toBeNull();
     }
   });
+
+  it("每套皮肤都给剪贴板浮窗的独立组件留了签名规则（浮窗不在主窗 DOM，token 自动生效但画法要单独给）", () => {
+    // 浮窗骨架五件：外框 / 顶栏 / 过滤档选中钮 / 条目选中 / 页脚键帽——缺任一 = 浮窗停在「换配色的出厂画法」
+    const must = [
+      "body.np-skin-KEY .np-clip {",
+      "body.np-skin-KEY .np-cliptb {",
+      "body.np-skin-KEY .np-clip-seg button.is-on {",
+      "body.np-skin-KEY .np-clip-row.is-sel .np-clip-card {",
+      "body.np-skin-KEY .np-clip-keys .np-kbd {",
+    ];
+    for (const key of Object.keys(SKIN_CLASS)) {
+      for (const m of must) {
+        expect(css, `${key} 缺浮窗规则 ${m.replace("KEY", key)}`).toContain(m.replace("KEY", key));
+      }
+    }
+  });
+
+  it("各皮肤 token 块是真正的样式规则（块头紧邻上一条规则的结尾，前面没有游离的裸文本）", () => {
+    // 2026-12-27 实测：编辑时误删段头注释的开启符「/*」，整段注释正文变成游离
+    // 裸文本，CSS 解析器把它连同紧随其后的选择器一起当成非法声明丢弃——整段
+    // token 失效（仓库皮肤全不生效），而 indexOf 仍能找到那串文本、位置类断言
+    // 全过（注释正文不含花括号，「花括号配平」也拦不住）。可靠判据 = 剥掉注释后
+    // 块头之前最近的非空白字符必须是「}」：段头注释正常时前一规则刚闭合，
+    // 注释开启符丢失时前面是注释正文的汉字 / 句号
+    const noComment = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const key of Object.keys(SKIN_CLASS)) {
+      for (const variant of ["", ".dark"]) {
+        const head = `html.np-skin-${key}${variant},`;
+        const i = noComment.indexOf(head);
+        expect(i, `np-skin-${key}${variant} token 块头不在样式代码里（落在注释中或缺失）`).toBeGreaterThan(-1);
+        const prev = noComment.slice(0, i).trimEnd().slice(-1);
+        expect(prev, `np-skin-${key}${variant} 块头前有游离文本（段头注释的 /* 丢了？）`).toBe("}");
+      }
+    }
+  });
 });

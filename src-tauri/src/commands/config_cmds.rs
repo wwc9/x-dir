@@ -155,20 +155,25 @@ const PATCH_OWNED_KEYS: &[&str] = &[
 #[tauri::command]
 pub async fn save_settings(app: tauri::AppHandle, json: Value) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let r = save_settings_blocking(json);
+        let (r, look_changed) = save_settings_blocking(json);
         // 置顶缓存随写盘刷新（返回前完成，前端「冲刷 → 刷新列表」的时序
         // 契约依赖此点；刷新失败不阻断保存结果）
         refresh_pinned_cache(&app);
-        // 预览界面窗设置实时跟随（2026-12-19）：主窗保存设置后定点广播，pv
-        // 窗防抖重水合（load 内重放主题/玻璃/缩放/语言）；无预览窗在场时
-        // emit 无接收者静默，零成本
-        if r.is_ok() {
+        // 预览界面窗 / 剪贴板浮窗设置实时跟随（预览窗 2026-12-19；剪贴板
+        // 2026-12-27 用户需求「剪贴板的主题也要适应主题变化」——此前浮窗只在
+        // 启动与导入配置时读设置，主窗换明暗 / 皮肤 / 毛玻璃后要重开才生效）：
+        // 主窗保存设置落盘后定点广播，两窗各自防抖重读（读磁盘，故必须在
+        // write_settings_doc 之后发）；无窗在场时 emit 无接收者静默，零成本。
+        // 仅当 LOOK_KEYS 中有键真的变了才发——主窗 update 逐次全量落盘（翻
+        // 文件夹、滚动列表都触发），不过滤则两窗随每次导航空转一轮重载
+        if r.is_ok() && look_changed {
             use tauri::Emitter;
             let _ = app.emit_to(
                 crate::commands::preview_win::PV_LABEL,
                 "settings-changed",
                 (),
             );
+            let _ = app.emit_to(crate::cliphist::CLIPHIST_LABEL, "settings-changed", ());
         }
         r
     })
@@ -176,30 +181,65 @@ pub async fn save_settings(app: tauri::AppHandle, json: Value) -> Result<(), Str
     .map_err(|e| format!("保存线程失败：{e}"))?
 }
 
-fn save_settings_blocking(json: Value) -> Result<(), String> {
+/// 决定子窗口外观的设置键（settings-changed 定点广播的触发面）：明暗 / 皮肤 /
+/// 语言 / 缩放 / 字体 / 度量 / 强调色 / 性能动效 / 毛玻璃开关·图案·参数。
+/// 与预览界面窗 load 重放项、剪贴板浮窗 rehydrate 消费项同口径，改一处须同步
+const LOOK_KEYS: &[&str] = &[
+    "theme",
+    "skin",
+    "lang",
+    "uiZoom",
+    "fontUi",
+    "fontFace",
+    "uiRadius",
+    "uiGap",
+    "accent",
+    "fxGlass",
+    "fxAnim",
+    "windowGlass",
+    "glassBg",
+    "glassBgCustom",
+    "glassBgVeil",
+    "glassBlur",
+    "glassFrost",
+    "glassPopBlur",
+    "glassPopFrost",
+];
+
+/// 合并落盘，返回（结果，外观键是否有变化）：外观变化 = 写盘文档与写前磁盘
+/// 档在 LOOK_KEYS 任一键上取值不同
+fn save_settings_blocking(json: Value) -> (Result<(), String>, bool) {
     // 合并落盘：以磁盘现档为底（损坏时自动从 .bak 自愈）、incoming 覆盖，
     // 补丁键回填磁盘值；原子写 + 写前快照 .bak。RMW 互斥：与 pv_save_geometry
     // /pv_save_layout 同锁，防「读盘早于对方写盘」窗口把新几何整段顶掉
-    let _rmw = crate::config::settings_rmw_lock()
-        .lock()
-        .map_err(|e| e.to_string())?;
-    let disk = load_settings_doc().unwrap_or_else(|| serde_json::json!({}));
-    let mut merged = disk.clone();
-    if let (Some(m), Some(n)) = (merged.as_object_mut(), json.as_object()) {
-        for (k, v) in n {
-            m.insert(k.clone(), v.clone());
+    let run = || -> Result<bool, String> {
+        let _rmw = crate::config::settings_rmw_lock()
+            .lock()
+            .map_err(|e| e.to_string())?;
+        let disk = load_settings_doc().unwrap_or_else(|| serde_json::json!({}));
+        let mut merged = disk.clone();
+        if let (Some(m), Some(n)) = (merged.as_object_mut(), json.as_object()) {
+            for (k, v) in n {
+                m.insert(k.clone(), v.clone());
+            }
+        } else {
+            merged = json;
         }
-    } else {
-        merged = json;
-    }
-    if let Some(m) = merged.as_object_mut() {
-        for k in PATCH_OWNED_KEYS {
-            if let Some(v) = disk.get(k) {
-                m.insert((*k).to_string(), v.clone());
+        if let Some(m) = merged.as_object_mut() {
+            for k in PATCH_OWNED_KEYS {
+                if let Some(v) = disk.get(k) {
+                    m.insert((*k).to_string(), v.clone());
+                }
             }
         }
+        let look_changed = LOOK_KEYS.iter().any(|k| merged.get(k) != disk.get(k));
+        write_settings_doc(&merged)?;
+        Ok(look_changed)
+    };
+    match run() {
+        Ok(look_changed) => (Ok(()), look_changed),
+        Err(e) => (Err(e), false),
     }
-    write_settings_doc(&merged)
 }
 
 /// 工具使用统计上报一次（2026-12-03 用户需求）：键与口径单一来源

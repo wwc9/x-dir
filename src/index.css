@@ -14530,6 +14530,145 @@ body.np-skin-blueprint .np-ctx-pop .bp6-menu {
   box-shadow: var(--np-bp-dbl);
 }
 
+/* ═══ 剪贴板历史浮窗（独立 WebView，clipboard.html）= 一张零件明细表 ═══
+   2026-12-27 用户需求「剪贴板的主题也要适应主题变化」：浮窗组件类主窗没有，
+   画法在此单独给——外框 = 双线图框（--np-bp-dbl）；顶栏 = 图纸标题栏（底线 +
+   品牌标注字距），计数 = 编号圈；条目 = 线框行（撤卡底与留白间隔，行间细线），
+   选中 = 红铅笔斜线 + 红细线框（条目选中态一律走红铅笔，禁平涂）；过滤档 =
+   圆形线圈钮，激活 = 实心墨底；页脚键帽 = 墨线小框 */
+body.np-skin-blueprint .np-clip {
+  border-radius: 0;
+  box-shadow: var(--np-bp-dbl);
+}
+body.np-skin-blueprint .np-cliptb {
+  border-bottom: 1px solid var(--np-bp-ink);
+}
+body.np-skin-blueprint .np-cliptb-logo {
+  border-radius: var(--np-bp-circle);
+  background: none;
+  border: 1px solid var(--np-bp-ink);
+  color: var(--np-fg);
+}
+body.np-skin-blueprint .np-cliptb-title {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+body.np-skin-blueprint .np-cliptb-count {
+  padding: 0 6px;
+  border-radius: var(--np-bp-circle);
+  background: none;
+  border: 1px solid var(--np-bp-ink);
+  color: var(--np-fg);
+}
+body.np-skin-blueprint .np-cliptb .np-clip-searchbar {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--np-bp-ink);
+}
+body.np-skin-blueprint .np-cliptb .np-clip-searchbar:focus-within {
+  background: var(--np-bp-paper);
+  box-shadow: var(--np-ring);
+}
+body.np-skin-blueprint .np-clip-seg {
+  gap: 6px;
+  padding-block: var(--np-gap);
+}
+body.np-skin-blueprint .np-clip-seg button {
+  min-height: calc(var(--np-ctl-h) - 4px);
+  min-width: calc(var(--np-ctl-h) - 2px);
+  padding: 1px 6px;
+  border: 1px solid var(--np-bp-ink);
+  border-radius: var(--np-bp-circle);
+  background: transparent;
+  color: var(--np-fg);
+}
+body.np-skin-blueprint .np-clip-seg button:hover {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+  color: var(--np-fg);
+}
+body.np-skin-blueprint .np-clip-seg button.is-on {
+  background: var(--np-bp-ink);
+  border-color: var(--np-bp-ink);
+  color: var(--np-bp-on-ink);
+}
+/* 条目 = 线框行：撤 8px 留白间隔，行间细线 */
+body.np-skin-blueprint .np-clip-list {
+  margin-top: 0;
+  padding: var(--np-gap) var(--np-gutter);
+}
+body.np-skin-blueprint .np-clip-row {
+  padding: 0;
+}
+body.np-skin-blueprint .np-clip-row + .np-clip-row {
+  border-top: 1px solid var(--np-bp-line);
+}
+body.np-skin-blueprint .np-clip-card {
+  padding: 6px 10px;
+  border-radius: 0;
+  background: transparent;
+}
+body.np-skin-blueprint .np-clip-card:hover {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch);
+}
+body.np-skin-blueprint .np-clip-row.is-sel .np-clip-card {
+  background-color: transparent;
+  background-image: var(--np-bp-hatch-red);
+  box-shadow: inset 0 0 0 1px var(--np-bp-red);
+  color: var(--np-fg);
+}
+body.np-skin-blueprint .np-clip-row.is-sel .np-clip-preview {
+  color: var(--np-fg);
+}
+body.np-skin-blueprint .np-clip-row.is-pick .np-clip-card {
+  box-shadow: inset 0 0 0 1px var(--np-bp-ink);
+}
+/* 类型标 = 墨线小框（文字 = 正文档，类型色不做文字） */
+body.np-skin-blueprint .np-clip-chip {
+  padding: 1px 5px;
+  border-radius: 0;
+  background: none;
+  border: 1px solid var(--np-bp-line);
+  color: var(--np-fg);
+  font-weight: 400;
+}
+body.np-skin-blueprint .np-clip-row.is-sel :is(.np-clip-src, .np-clip-meta) {
+  opacity: 1;
+}
+body.np-skin-blueprint .np-clip-src {
+  opacity: 1;
+}
+body.np-skin-blueprint .np-clip-actions button {
+  border-radius: 0;
+}
+body.np-skin-blueprint .np-clip-foot {
+  border-top: 1px solid var(--np-bp-line);
+  padding-top: var(--np-gap);
+}
+body.np-skin-blueprint .np-clip-keys .np-kbd {
+  padding: 1px 5px;
+  border-radius: 0;
+  background: transparent;
+  border: 1px solid var(--np-bp-ink);
+}
+body.np-skin-blueprint .np-clip-srcmenu {
+  padding: 4px;
+  border: 1px solid var(--np-bp-ink);
+  border-radius: 0;
+  background: var(--np-bp-paper);
+  box-shadow: var(--np-bp-dbl);
+}
+body.np-skin-blueprint .np-clip-srcitem {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 0;
+}
+body.np-skin-blueprint .np-clip-srcitem.is-on {
+  color: var(--np-fg);
+  font-weight: 700;
+}
+
 /* ════════════════════════════════════════════════════════════════
    界面风格皮肤 · 第二批三套（2026-12-27 用户比选「终端、仓库、暖纸。先做
    这 3 套」，design/agent-skin-proposals.html A / B / D 案）：终端 Terminal
@@ -15268,6 +15407,183 @@ body.np-skin-terminal .np-tip kbd {
   color: var(--np-muted);
 }
 
+/* ═══ 剪贴板历史浮窗（独立 WebView，clipboard.html）= 一块 TUI 会话窗口 ═══
+   2026-12-27 用户需求「剪贴板的主题也要适应主题变化」。浮窗不在主窗 DOM 里，
+   上方签名规则靠 body.np-skin-* 作用域对它同样生效（applySkin 双锚点挂类），
+   但它的组件类（np-clip-* / np-cliptb-*）主窗没有，须在此单独给画法：
+   外框 = 制表符框线（1px line，直角）；顶栏 = 状态行（surface-2 + 底线），
+   标题嵌线同主窗卡片标题（❯ 提示符）；过滤档 = 方形记号钮，选中 = 反色实块；
+   条目 = 通栏行 + 行间虚线（撤卡片流 + 留白间隔），序号 [n]，选中 = 反显 +
+   左缘块光标；类型标 = 括号记号〔文本〕→ [文本]；页脚键帽 = 纯文字。 */
+body.np-skin-terminal .np-clip {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--np-terminal-line);
+}
+body.np-skin-terminal .np-cliptb {
+  border-bottom: 1px solid var(--np-terminal-line);
+  background: var(--np-surface-2);
+}
+body.np-skin-terminal .np-cliptb-logo {
+  border-radius: 0;
+  background: none;
+  color: var(--np-terminal-ok);
+}
+body.np-skin-terminal .np-cliptb-title {
+  font-weight: 700;
+}
+/* 标题 = 提示符 ❯ 剪贴板（同主窗品牌）；计数 = 方括号会话标 [8] */
+body.np-skin-terminal .np-cliptb-title::before {
+  content: "❯ ";
+  color: var(--np-terminal-ok);
+  font-weight: 400;
+}
+body.np-skin-terminal .np-cliptb-count {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--np-terminal-faint);
+}
+body.np-skin-terminal .np-cliptb-count::before {
+  content: "[";
+}
+body.np-skin-terminal .np-cliptb-count::after {
+  content: "]";
+}
+/* 搜索胶囊 / 搜索条 = 框内输入（直角 + inset 框线），聚焦 = 强调环 */
+body.np-skin-terminal .np-cliptb .np-clip-searchbar {
+  border-radius: 0;
+  background: var(--np-terminal-nav, var(--np-surface));
+  box-shadow: inset 0 0 0 1px var(--np-terminal-line-2);
+}
+body.np-skin-terminal .np-cliptb .np-clip-searchbar:focus-within {
+  box-shadow: inset 0 0 0 1px var(--np-accent);
+}
+/* 过滤档：方形记号钮（同 < 钮 > 语言的方括号版），选中 = 反色实块 */
+body.np-skin-terminal .np-clip-seg button {
+  min-width: 0;
+  min-height: 0;
+  height: calc(var(--np-ctl-h) - 4px);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--np-muted);
+}
+body.np-skin-terminal .np-clip-seg button:hover {
+  background: var(--np-hover);
+  color: var(--np-fg);
+}
+body.np-skin-terminal .np-clip-seg button.is-on {
+  background: var(--np-accent);
+  color: var(--np-accent-fg);
+}
+/* 条目 = 通栏行 + 行间虚线（撤卡片流的 surface-2 卡底与 8px 留白间隔）；
+   外壳只留底部 1px 给分隔线，内距全部下放到卡片（块光标 / 悬停底要贴到
+   行左缘——画在带左右内距的外壳上会悬空成一条独立蓝条） */
+body.np-skin-terminal .np-clip-row {
+  padding: 0;
+  margin: 0;
+}
+body.np-skin-terminal .np-clip-row + .np-clip-row {
+  border-top: 1px dashed var(--np-terminal-line);
+}
+body.np-skin-terminal .np-clip-card {
+  padding: 4px 10px 6px 14px;
+  border-radius: 0;
+  background: transparent;
+}
+body.np-skin-terminal .np-clip-card:hover {
+  background-color: var(--np-hover);
+}
+/* 键盘选中 = 反显 + 左缘块光标（同文件行）；多选勾选 = 左缘双线 */
+body.np-skin-terminal .np-clip-row.is-sel .np-clip-card {
+  background-color: var(--np-sel);
+  box-shadow: inset 3px 0 0 var(--np-accent);
+  color: var(--np-fg);
+}
+body.np-skin-terminal .np-clip-row.is-sel .np-clip-preview {
+  color: var(--np-fg);
+}
+body.np-skin-terminal .np-clip-row.is-pick .np-clip-card {
+  box-shadow: inset 3px 0 0 var(--np-accent), inset 6px 0 0 var(--np-terminal-line-2);
+}
+/* 序号 = 编号 n:（同标签 [0:name] 的编号语言） */
+body.np-skin-terminal .np-clip-idx {
+  width: auto;
+  min-width: 22px;
+  text-align: right;
+  color: var(--np-terminal-faint);
+}
+body.np-skin-terminal .np-clip-idx::after {
+  content: ":";
+}
+body.np-skin-terminal .np-clip-idxpick {
+  min-width: 22px;
+}
+body.np-skin-terminal .np-clip-idxpick::after {
+  content: "";
+}
+/* 类型标 / 来源名 / 时间 = 括号记号（tmux 状态行语言），撤淡染小胶囊。文字走
+   muted（类型色做 10px 小字在 sel 淡染上仅 2.8–3.6:1，图标色只留给括号）；
+   选中行里类型标与来源名同取正文档（来源名基础 opacity .85 压在反显上仅 3:1） */
+body.np-skin-terminal .np-clip-chip {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  color: var(--np-muted);
+}
+body.np-skin-terminal .np-clip-chip::before {
+  content: "[";
+  color: var(--np-terminal-faint);
+}
+body.np-skin-terminal .np-clip-chip::after {
+  content: "]";
+  color: var(--np-terminal-faint);
+}
+body.np-skin-terminal .np-clip-row.is-sel :is(.np-clip-chip, .np-clip-src, .np-clip-meta) {
+  color: var(--np-fg);
+  opacity: 1;
+}
+body.np-skin-terminal .np-clip-row.is-sel .np-clip-idx {
+  color: var(--np-fg);
+}
+body.np-skin-terminal .np-clip-src {
+  opacity: 1;
+}
+/* 动作钮 = 方形记号位；页脚键帽 = 纯文字 */
+body.np-skin-terminal .np-clip-actions button {
+  border-radius: 0;
+}
+body.np-skin-terminal .np-clip-keys .np-kbd {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--np-muted);
+}
+body.np-skin-terminal .np-clip-foot {
+  border-top: 1px solid var(--np-terminal-line);
+  padding-top: var(--np-gap);
+  margin-top: var(--np-gap);
+}
+/* 来源下拉 = 浮窗框（同右键菜单） */
+body.np-skin-terminal .np-clip-srcmenu {
+  padding: 2px;
+  border: 0;
+  border-radius: 0;
+  background: var(--np-surface-2);
+  box-shadow: 0 0 0 1px var(--np-terminal-line-2);
+}
+body.np-skin-terminal .np-clip-srcitem {
+  border-radius: 0;
+  padding: 0 10px;
+}
+body.np-skin-terminal .np-clip-srcitem.is-on {
+  color: var(--np-fg);
+  font-weight: 700;
+}
+
 /* ════════════════════════════════════════════════════════════════
    界面风格皮肤 · 仓库 Repo（GitHub Primer）
    母题「仓库文件表」：取消「卡片 + 沟槽」——整页是一张平铺的表，面板之间只剩
@@ -15693,6 +16009,139 @@ body.np-skin-repo .np-ctx-pop .bp6-menu-divider {
   border-top: 1px solid var(--np-repo-line);
 }
 
+/* ═══ 剪贴板历史浮窗（独立 WebView，clipboard.html）= 一张仓库 Issue 列表 ═══
+   2026-12-27 用户需求「剪贴板的主题也要适应主题变化」：浮窗组件类主窗没有，
+   画法在此单独给——外框 = 细线直角；顶栏 = 页头（header 色 + 底线）；过滤档 =
+   带框小胶囊（同标签），选中 = Primer 实蓝实块；条目 = Box 行（撤留白间隔，
+   行间 1px 细线），选中 = 淡蓝底 + 左缘 2px 蓝竖条；页脚 = 细线 + 键帽描边 */
+body.np-skin-repo .np-clip {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--np-repo-line);
+}
+body.np-skin-repo .np-cliptb {
+  background: var(--np-repo-header);
+  border-bottom: 1px solid var(--np-repo-line);
+}
+body.np-skin-repo .np-cliptb-logo {
+  border-radius: 6px;
+  background: var(--np-repo-subtle);
+  color: var(--np-fg);
+}
+body.np-skin-repo .np-cliptb-title {
+  font-weight: 600;
+}
+body.np-skin-repo .np-cliptb-count {
+  border: 1px solid var(--np-repo-line);
+  border-radius: 999px;
+  background: transparent;
+  font-weight: 500;
+}
+body.np-skin-repo .np-cliptb .np-clip-searchbar {
+  border-radius: 6px;
+  background: var(--np-repo-canvas);
+  box-shadow: inset 0 0 0 1px var(--np-repo-line);
+}
+body.np-skin-repo .np-cliptb .np-clip-searchbar:focus-within {
+  box-shadow: inset 0 0 0 1px var(--np-accent);
+}
+body.np-skin-repo .np-clip-head {
+  padding: var(--np-gap) var(--np-gutter);
+  background: var(--np-repo-subtle);
+  border-bottom: 1px solid var(--np-repo-line);
+}
+body.np-skin-repo .np-clip-seg {
+  gap: 4px;
+  padding-block: 0;
+}
+body.np-skin-repo .np-clip-seg button {
+  min-height: calc(var(--np-ctl-h) - 4px);
+  min-width: calc(var(--np-ctl-h) - 2px);
+  border: 1px solid var(--np-repo-line);
+  border-radius: 6px;
+  color: var(--np-muted);
+}
+body.np-skin-repo .np-clip-seg button:hover {
+  background: var(--np-repo-canvas);
+  color: var(--np-fg);
+}
+body.np-skin-repo .np-clip-seg button.is-on {
+  background: var(--np-repo-acc-solid);
+  border-color: var(--np-repo-acc-solid);
+  /* 实蓝上的字同开关旋钮 / 复选勾：纯白（--np-repo-knob，两态同值） */
+  color: var(--np-repo-knob);
+}
+/* 条目 = Box 行：撤 8px 留白间隔，行间 1px 细线 */
+body.np-skin-repo .np-clip-list {
+  margin-top: 0;
+  padding: var(--np-gap) var(--np-gutter);
+}
+body.np-skin-repo .np-clip-row {
+  padding: 0;
+}
+body.np-skin-repo .np-clip-row + .np-clip-row {
+  border-top: 1px solid var(--np-repo-line);
+}
+body.np-skin-repo .np-clip-card {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: transparent;
+}
+body.np-skin-repo .np-clip-card:hover {
+  background-color: var(--np-repo-subtle);
+}
+body.np-skin-repo .np-clip-row.is-sel .np-clip-card {
+  background-color: var(--np-sel);
+  box-shadow: inset 2px 0 0 var(--np-accent);
+  color: var(--np-fg);
+}
+body.np-skin-repo .np-clip-row.is-sel .np-clip-preview {
+  color: var(--np-fg);
+}
+body.np-skin-repo .np-clip-row.is-pick .np-clip-card {
+  box-shadow: inset 0 0 0 1px var(--np-accent);
+}
+body.np-skin-repo .np-clip-chip {
+  border-radius: 999px;
+  font-weight: 500;
+  /* Label 文字走 fg（出厂类型色做小字在白底仅 3.1:1）；底 = 同色 12% 淡染 */
+  background: color-mix(in srgb, var(--np-fg) 10%, transparent);
+  color: var(--np-fg);
+}
+body.np-skin-repo .np-clip-row.is-sel :is(.np-clip-src, .np-clip-meta) {
+  opacity: 1;
+}
+body.np-skin-repo .np-clip-src {
+  opacity: 1;
+}
+body.np-skin-repo .np-clip-actions button {
+  border-radius: 6px;
+}
+body.np-skin-repo .np-clip-foot {
+  border-top: 1px solid var(--np-repo-line);
+  padding-top: var(--np-gap);
+}
+body.np-skin-repo .np-clip-keys .np-kbd {
+  border-radius: 6px;
+  background: var(--np-repo-subtle);
+  border: 1px solid var(--np-repo-line);
+}
+body.np-skin-repo .np-clip-srcmenu {
+  padding: 4px 0;
+  border: 1px solid var(--np-repo-line);
+  border-radius: 6px;
+  background: var(--np-repo-canvas);
+}
+body.np-skin-repo .np-clip-srcitem {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 0;
+}
+body.np-skin-repo .np-clip-srcitem.is-on {
+  background: var(--np-sel);
+  color: var(--np-fg);
+  font-weight: 600;
+}
+
 /* ════════════════════════════════════════════════════════════════
    界面风格皮肤 · 暖纸 Paper（Anthropic）
    母题「暖纸」：米白纸底 + 暖白卡片 + 14px 大圆角 + 1px 暖灰细线、无投影；
@@ -16071,4 +16520,118 @@ body.np-skin-paper .np-ctx-pop .bp6-menu-divider {
 }
 body.np-skin-paper .np-tip {
   box-shadow: var(--np-paper-shadow-float), 0 0 0 1px var(--np-paper-line);
+}
+
+/* ═══ 剪贴板历史浮窗（独立 WebView，clipboard.html）= 一叠便签纸 ═══
+   2026-12-27 用户需求「剪贴板的主题也要适应主题变化」：浮窗组件类主窗没有，
+   画法在此单独给——外框 = 暖白纸 + 1px 暖灰细线 + 14px 圆角、无投影；顶栏
+   标题衬线，logo 章 = 陶土淡染圆章；条目 = 暖纸便签卡（surface-2 底 + 细线，
+   8px 圆角，保留卡片流留白）；选中 = 深一档暖纸色不染色 + 陶土细描边；
+   过滤档 = 暖灰细框胶囊，选中 = 暖黑 / 暖白实心（主操作语言，不用蓝） */
+body.np-skin-paper .np-clip {
+  border-radius: var(--np-radius-pane);
+  box-shadow: 0 0 0 1px var(--np-paper-line), var(--np-paper-shadow-float);
+}
+body.np-skin-paper .np-cliptb {
+  border-bottom-color: var(--np-paper-hairline);
+}
+body.np-skin-paper .np-cliptb-logo {
+  border-radius: 8px;
+  background: var(--np-paper-clay-dim);
+  /* 章上的图标 = 文字陶土（clay-2 在陶土淡染上仅 2.6:1） */
+  color: var(--np-paper-clay);
+}
+body.np-skin-paper .np-cliptb-title {
+  font-family: var(--np-paper-serif);
+  font-size: calc(var(--np-font-ui) + 1px);
+  font-weight: 600;
+}
+body.np-skin-paper .np-cliptb-count {
+  background: transparent;
+  color: var(--np-muted);
+  box-shadow: inset 0 0 0 1px var(--np-paper-line);
+}
+body.np-skin-paper .np-cliptb .np-clip-searchbar {
+  border-radius: 999px;
+  background: var(--np-surface-2);
+  box-shadow: inset 0 0 0 1px var(--np-paper-line);
+}
+body.np-skin-paper .np-cliptb .np-clip-searchbar:focus-within {
+  background: var(--np-paper-surface);
+  box-shadow: var(--np-ring);
+}
+body.np-skin-paper .np-clip-seg button {
+  min-height: calc(var(--np-ctl-h) - 4px);
+  border: 1px solid var(--np-paper-line-2);
+  background: transparent;
+}
+body.np-skin-paper .np-clip-seg button:hover {
+  background: var(--np-paper-hover-strong);
+  color: var(--np-fg);
+}
+body.np-skin-paper .np-clip-seg button.is-on {
+  background: var(--np-paper-ink);
+  border-color: var(--np-paper-ink);
+  color: var(--np-paper-cream);
+  font-weight: 600;
+}
+body.np-skin-paper .np-clip-card {
+  border-radius: 10px;
+  background-color: var(--np-paper-surface);
+  box-shadow: 0 0 0 1px var(--np-paper-line);
+}
+body.np-skin-paper .np-clip-card:hover {
+  background-color: var(--np-paper-surface);
+  box-shadow: 0 0 0 1px var(--np-paper-line-2);
+}
+body.np-skin-paper .np-clip-row.is-sel .np-clip-card {
+  background-color: var(--np-sel);
+  box-shadow: inset 0 0 0 0.5px var(--np-paper-clay-2), 0 0 0 2px var(--np-paper-clay-dim);
+  color: var(--np-fg);
+}
+body.np-skin-paper .np-clip-row.is-sel .np-clip-preview {
+  color: var(--np-fg);
+}
+body.np-skin-paper .np-clip-row.is-pick .np-clip-card {
+  box-shadow: 0 0 0 1.5px var(--np-paper-clay-2);
+}
+body.np-skin-paper .np-clip-chip {
+  border-radius: 999px;
+  font-weight: 500;
+  /* 暖色低饱和类型色做小字在米白纸上仅 2.6–3.4:1：文字走 muted，底保留类型色淡染 */
+  color: var(--np-muted);
+}
+body.np-skin-paper .np-clip-row.is-sel :is(.np-clip-src, .np-clip-meta) {
+  opacity: 1;
+}
+body.np-skin-paper .np-clip-src {
+  opacity: 1;
+}
+body.np-skin-paper .np-clip-actions button {
+  border-radius: 6px;
+}
+body.np-skin-paper .np-clip-foot {
+  border-top: 1px solid var(--np-paper-hairline);
+  padding-top: var(--np-gap);
+}
+body.np-skin-paper .np-clip-keys .np-kbd {
+  border-radius: 6px;
+  border-color: var(--np-paper-line-2);
+}
+body.np-skin-paper .np-clip-srcmenu {
+  padding: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--np-paper-surface);
+  box-shadow: var(--np-paper-shadow-pop);
+}
+body.np-skin-paper .np-clip-srcitem {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+body.np-skin-paper .np-clip-srcitem.is-on {
+  background: var(--np-sel);
+  color: var(--np-fg);
+  font-weight: 600;
 }
