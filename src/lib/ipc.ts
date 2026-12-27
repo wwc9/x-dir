@@ -39,7 +39,9 @@ export interface Sort {
   dir: "asc" | "desc";
 }
 export type ViewMode = "list" | "details" | "grid";
-export type Policy = "overwrite" | "skip" | "rename";
+/** 冲突策略：copyRename / copyRename:en = 同窗格粘贴副本（`名 - 副本` / `名 - 副本 (2)`，
+ *  冒号后缀选界面语言；不预检不弹框，见 lib/operations.ts 的 transfer） */
+export type Policy = "overwrite" | "skip" | "rename" | "copyRename" | "copyRename:en";
 /** V2 颜色标记键（与 index.css --np-tag-* token 一一对应） */
 export type TagColor = "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 

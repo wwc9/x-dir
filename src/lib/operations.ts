@@ -25,6 +25,26 @@ import { t } from "./i18n";
  *  后续传输遇到冲突直接套用（重启即失效，不落盘） */
 let sessionConflictPolicy: Policy | null = null;
 
+/** 同窗格粘贴分流（2026-12-27 用户定案「在同一窗格中复制粘贴文件生成副本时，不需要
+ *  再弹出选择，像 Windows 资源管理器一样，默认直接生成一个副本，加序号增量」）：源就在
+ *  目标目录里的条目分到 sameDir——复制 = 直接走「同窗格副本」策略（`名 - 副本` /
+ *  `名 - 副本 (2)`，副本一词随界面语言）；剪切 = 无事可做静默跳过（资源管理器同款）。
+ *  其余条目（暂存区跨目录混贴等）照常走冲突预检。路径比较大小写不敏感、忽略尾随反斜杠 */
+export function splitSameDir(
+  sources: string[],
+  destDir: string,
+): { sameDir: string[]; others: string[] } {
+  const norm = (p: string) => p.replace(/\\+$/, "").toLowerCase();
+  const key = norm(destDir);
+  const sameDir: string[] = [];
+  const others: string[] = [];
+  for (const s of sources) {
+    const parent = parentPath(s);
+    (parent != null && norm(parent) === key ? sameDir : others).push(s);
+  }
+  return { sameDir, others };
+}
+
 /** 返回 false = 用户取消（冲突框取消）或落点拒绝——调用方（doPaste 的
  *  cut clear / 拖放收尾）据此保留现场；true = 已入队或确认继续 */
 export async function transfer(
@@ -46,6 +66,57 @@ export async function transfer(
     // 的覆盖语义由系统决定无法介入），旧文件回收在 Rust resolve_conflict 落地
     const trashOverwrite = useSettings.getState().overwriteToRecycleBin;
     const native = useSettings.getState().nativeFileOps && !trashOverwrite;
+    /** 入队一组并登记撤销（成功回执的精确 from→to 对；native 不入栈） */
+    const enqueueGroup = async (
+      groupSources: string[],
+      groupPolicy: Policy,
+      useNative: boolean,
+    ) => {
+      const { jobId } =
+        mode === "copy"
+          ? await api.copyItems(groupSources, destDir, groupPolicy, useNative, trashOverwrite)
+          : await api.moveItems(groupSources, destDir, groupPolicy, useNative, trashOverwrite);
+      const sourceParents = groupSources
+        .map((s) => parentPath(s))
+        .filter((p): p is string => !!p);
+      // 撤销入栈（2026-11-06 精确化）：job-done 的 items 携带成功项的精确
+      // from→to 路径对（rename 策略 "(2)" 落点名、skip 排除项都对得上）——
+      // copy 撤销 = 删除 to 副本、move 撤销 = to 移回 from 父目录；native
+      // （IFileOperation）与部分成功无 items 时不入栈：宁可不可撤销不可错撤销
+      const onDone = ({
+        ok,
+        cancelled,
+        items,
+      }: {
+        ok: boolean;
+        cancelled: boolean;
+        items?: { from: string; to: string }[];
+      }) => {
+        if (!ok || cancelled || !items?.length) return;
+        if (mode === "copy") {
+          useUndo.getState().push({
+            kind: "copy",
+            sources: groupSources,
+            destDir,
+            copies: items.map((i) => i.to),
+          });
+        } else {
+          useUndo.getState().push({ kind: "move", destDir, pairs: items });
+        }
+      };
+      useJobs.getState().register(jobId, mode, destDir, sourceParents, onDone);
+    };
+    // 同窗格分流（2026-12-27）：源就在目标目录里的条目不参与冲突预检——
+    // 复制直接走 copyRename（固定内置引擎：原生引擎的冲突/进度由系统 UI 承担，
+    // 这里必须零弹框、落点名确定且可撤销）；剪切无事可做静默跳过
+    const { sameDir, others } = splitSameDir(sources, destDir);
+    if (sameDir.length && mode === "copy") {
+      const copyPolicy: Policy =
+        useSettings.getState().lang === "en" ? "copyRename:en" : "copyRename";
+      await enqueueGroup(sameDir, copyPolicy, false);
+    }
+    if (!others.length) return true;
+    sources = others;
     let policy: Policy = native ? "rename" : "skip";
     /** 逐项策略覆盖（2026-12-16 冲突框逐项选择）：sourceName → 有效策略，
      *  仅覆盖与统一策略不同的项；入队按有效策略分组（≤3 组） */
@@ -90,43 +161,8 @@ export async function transfer(
       if (list) list.push(s);
       else groups.set(p, [s]);
     }
-    const enqueueGroup = async (groupSources: string[], groupPolicy: Policy) => {
-      const { jobId } =
-        mode === "copy"
-          ? await api.copyItems(groupSources, destDir, groupPolicy, native, trashOverwrite)
-          : await api.moveItems(groupSources, destDir, groupPolicy, native, trashOverwrite);
-      const sourceParents = groupSources
-        .map((s) => parentPath(s))
-        .filter((p): p is string => !!p);
-      // 撤销入栈（2026-11-06 精确化）：job-done 的 items 携带成功项的精确
-      // from→to 路径对（rename 策略 "(2)" 落点名、skip 排除项都对得上）——
-      // copy 撤销 = 删除 to 副本、move 撤销 = to 移回 from 父目录；native
-      // （IFileOperation）与部分成功无 items 时不入栈：宁可不可撤销不可错撤销
-      const onDone = ({
-        ok,
-        cancelled,
-        items,
-      }: {
-        ok: boolean;
-        cancelled: boolean;
-        items?: { from: string; to: string }[];
-      }) => {
-        if (!ok || cancelled || !items?.length) return;
-        if (mode === "copy") {
-          useUndo.getState().push({
-            kind: "copy",
-            sources: groupSources,
-            destDir,
-            copies: items.map((i) => i.to),
-          });
-        } else {
-          useUndo.getState().push({ kind: "move", destDir, pairs: items });
-        }
-      };
-      useJobs.getState().register(jobId, mode, destDir, sourceParents, onDone);
-    };
     for (const [groupPolicy, groupSources] of groups) {
-      await enqueueGroup(groupSources, groupPolicy);
+      await enqueueGroup(groupSources, groupPolicy, native);
     }
     return true;
   } catch (e) {

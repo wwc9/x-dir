@@ -110,6 +110,7 @@ fn plan_conflict(target: &str, policy: Policy, overwrite_trash: bool) -> Option<
     match policy {
         Policy::Skip => None,
         Policy::Rename => Some((pick::available_name(target), false)),
+        Policy::CopyRename(word) => Some((pick::available_copy_name(target, word.as_str()), false)),
         Policy::Overwrite => {
             if overwrite_trash && !target_is_dir(target) {
                 Some((target.to_string(), true))
@@ -145,8 +146,11 @@ pub(crate) fn plan_transfer(
             return None; // 盘符根等无名称项：串行路径既有语义处理
         }
         let target = join_name(dest, &name);
-        // 源即目标（原地粘贴/拖放）+ 非「保留两者」= no-op 跳过（串行同款守卫）
-        if src.eq_ignore_ascii_case(&target) && policy != Policy::Rename {
+        // 源即目标（原地粘贴/拖放）+ 非「另起名」策略 = no-op 跳过（串行同款守卫）：
+        // Rename（保留两者）/ CopyRename（同窗格副本）须放行解析旁名
+        if src.eq_ignore_ascii_case(&target)
+            && !matches!(policy, Policy::Rename | Policy::CopyRename(_))
+        {
             continue;
         }
         // 顶层联接：记跳过失败（move 据此不删源），不深入（串行同口径）
@@ -172,6 +176,21 @@ pub(crate) fn plan_transfer(
             .map(|m| m.is_dir())
             .unwrap_or(false);
         if is_dir {
+            // 顶层目录目标先过冲突解析（2026-12-27 修复，与串行 resolve_conflict 同
+            // 口径）：此前顶层目录不过解析——目标已有同名目录时 Rename / 同窗格
+            // 副本会把子项改名散落进既有目录，而不是另起「foo (2) / foo - 副本」
+            // 整目录。Overwrite = 合并（目标不变；目标是文件时回收标记随行）；
+            // Skip = 整树跳过
+            let Some((target, trash)) = plan_conflict(&target, policy, overwrite_trash) else {
+                tops.push(TopSrc {
+                    src: src.clone(),
+                    target: String::new(),
+                    kind: TopKind::Dir,
+                    trash: false,
+                    range: (files.len(), files.len()),
+                });
+                continue;
+            };
             // 同卷移动整树：原子 rename（瞬时路径，串行同款判定）
             if is_move && is_same_volume(src, &target) && !path_exists(&target) {
                 tops.push(TopSrc {
@@ -203,7 +222,7 @@ pub(crate) fn plan_transfer(
                 src: src.clone(),
                 target,
                 kind: TopKind::Dir,
-                trash: false,
+                trash,
                 range: (range_start, files.len()),
             });
         } else {
@@ -908,6 +927,83 @@ mod tests {
         // Overwrite + 覆盖安全网：回收标记
         let plan = plan_transfer(false, &s, &d, Policy::Overwrite, true, &cancel).unwrap();
         assert!(plan.files[0].trash_first);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn plan_same_folder_copy_and_dir_keep_both() {
+        // 顶层目录先过冲突解析（2026-12-27 修复，此前顶层目录不过解析）：
+        // ① 同窗格粘贴目录副本 → 另起「foo - 副本」整目录，子项保持原名落入
+        //    （旧实现把子项改名散落在 foo 自己内部）
+        // ② Rename × 既有同名目录 → 另起「foo (2)」整目录（串行 resolve_conflict 同口径）
+        // ③ 同窗格粘贴文件 ×2 → 各落「a - 副本.txt」「b - 副本.txt」，源即目标不被 no-op 吞掉
+        use crate::jobs::CopyWord;
+        let root = tmp("keepboth");
+        let foo = root.join("foo");
+        std::fs::create_dir_all(foo.join("sub")).unwrap();
+        write(&foo.join("a.txt"), 10, 1);
+        write(&foo.join("sub").join("b.txt"), 10, 2);
+        write(&root.join("a.txt"), 10, 3);
+        write(&root.join("b.txt"), 10, 4);
+        let cancel = AtomicBool::new(false);
+        let d = root.to_string_lossy().to_string();
+        let copy_rename = Policy::CopyRename(CopyWord::Zh);
+
+        let s = vec![foo.to_string_lossy().to_string()];
+        let plan = plan_transfer(false, &s, &d, copy_rename, false, &cancel).unwrap();
+        let base = root.join("foo - 副本").to_string_lossy().into_owned();
+        assert_eq!(plan.files.len(), 2);
+        assert!(
+            plan.files.iter().all(|f| f.target.starts_with(&base)),
+            "子项须整树落入 foo - 副本：{:?}",
+            plan.files
+                .iter()
+                .map(|f| f.target.clone())
+                .collect::<Vec<_>>()
+        );
+        assert!(find_top(&plan, &foo).target.ends_with("foo - 副本"));
+        assert!(plan.dirs.iter().any(|x| x.ends_with("foo - 副本\\sub")));
+
+        let dest = root.join("dest");
+        std::fs::create_dir_all(dest.join("foo")).unwrap();
+        let plan = plan_transfer(
+            false,
+            &s,
+            &dest.to_string_lossy(),
+            Policy::Rename,
+            false,
+            &cancel,
+        )
+        .unwrap();
+        assert!(
+            plan.files.iter().all(|f| f.target.contains("foo (2)\\")),
+            "Rename 须另起 foo (2) 整目录：{:?}",
+            plan.files
+                .iter()
+                .map(|f| f.target.clone())
+                .collect::<Vec<_>>()
+        );
+
+        let s = vec![
+            root.join("a.txt").to_string_lossy().to_string(),
+            root.join("b.txt").to_string_lossy().to_string(),
+        ];
+        let plan = plan_transfer(false, &s, &d, copy_rename, false, &cancel).unwrap();
+        let names: Vec<String> = plan
+            .files
+            .iter()
+            .map(|f| {
+                std::path::Path::new(&f.target)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(
+            names,
+            vec!["a - 副本.txt".to_string(), "b - 副本.txt".to_string()]
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

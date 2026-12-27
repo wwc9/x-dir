@@ -213,6 +213,27 @@ pub enum Policy {
     Overwrite,
     Skip,
     Rename,
+    /// 同窗格粘贴副本（2026-12-27 用户定案「不需要再弹出选择，像 Windows 资源管理器
+    /// 一样，默认直接生成一个副本，加序号增量」）：落 `名 - 副本` / `名 - 副本 (2)`，
+    /// 副本一词随界面语言。与 Rename（`名 (2)`，跨目录撞名的「保留两者」）分开：
+    /// 两者都是不覆盖另起名，但同窗格复制粘贴的资源管理器口径是 `- 副本`
+    CopyRename(CopyWord),
+}
+
+/// `- 副本` 一词的界面语言（跟随应用界面语言，与系统资源管理器同款取词）
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CopyWord {
+    Zh,
+    En,
+}
+
+impl CopyWord {
+    fn as_str(self) -> &'static str {
+        match self {
+            CopyWord::Zh => "副本",
+            CopyWord::En => "Copy",
+        }
+    }
 }
 
 impl Policy {
@@ -220,6 +241,8 @@ impl Policy {
         match s {
             "overwrite" => Policy::Overwrite,
             "rename" => Policy::Rename,
+            "copyRename" => Policy::CopyRename(CopyWord::Zh),
+            "copyRename:en" => Policy::CopyRename(CopyWord::En),
             _ => Policy::Skip,
         }
     }
@@ -1641,10 +1664,10 @@ fn dest_ok_same_volume(src: &str, dest: &str) -> bool {
 }
 
 /// 源即目标（原地粘贴/拖放）时该策略是否无事可做：Overwrite/Skip = no-op；
-/// Rename（保留两者）= false，须放行进 resolve_conflict 解析出 "(2)" 旁名
-/// （2026-12-18 修复：no-op 守卫曾一刀切拦下原地粘贴的保留两者）
+/// Rename（保留两者）/ CopyRename（同窗格副本）= false，须放行进 resolve_conflict
+/// 解析出旁名（2026-12-18 修复：no-op 守卫曾一刀切拦下原地粘贴的保留两者）
 fn same_target_noop(policy: Policy) -> bool {
-    policy != Policy::Rename
+    !matches!(policy, Policy::Rename | Policy::CopyRename(_))
 }
 
 /// 目标是否为目录（覆盖安全网只对文件目标生效；目录覆盖 = copy_dir 合并语义）
@@ -1667,6 +1690,7 @@ fn resolve_conflict(target: &str, policy: Policy, overwrite_trash: bool) -> Opti
     match policy {
         Policy::Skip => None,
         Policy::Rename => Some(pick::available_name(target)),
+        Policy::CopyRename(word) => Some(pick::available_copy_name(target, word.as_str())),
         Policy::Overwrite => {
             if overwrite_trash && !target_is_dir(target) {
                 clear_readonly_if_set(target);
@@ -1968,6 +1992,14 @@ mod tests {
         assert_eq!(Policy::parse("overwrite"), Policy::Overwrite);
         assert_eq!(Policy::parse("rename"), Policy::Rename);
         assert_eq!(Policy::parse("skip"), Policy::Skip);
+        assert_eq!(
+            Policy::parse("copyRename"),
+            Policy::CopyRename(CopyWord::Zh)
+        );
+        assert_eq!(
+            Policy::parse("copyRename:en"),
+            Policy::CopyRename(CopyWord::En)
+        );
         assert_eq!(Policy::parse("nonsense"), Policy::Skip);
     }
 
@@ -1978,6 +2010,7 @@ mod tests {
         // Skip 原地无事可做维持 no-op——Overwrite 的 no-op 尤其必须先于
         // resolve_conflict（覆盖安全网会先把源自己回收掉）
         assert!(!same_target_noop(Policy::Rename));
+        assert!(!same_target_noop(Policy::CopyRename(CopyWord::Zh)));
         assert!(same_target_noop(Policy::Overwrite));
         assert!(same_target_noop(Policy::Skip));
     }
@@ -2064,6 +2097,40 @@ mod tests {
             )
             .unwrap(),
             tmp.join("absent.txt").to_string_lossy()
+        );
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn resolve_conflict_copy_rename_uses_explorer_naming() {
+        // 同窗格粘贴副本（2026-12-27）：`名 - 副本.ext` → `名 - 副本 (2).ext`
+        //（资源管理器口径），英文界面 `- Copy`；目录同款（整名作主干）。
+        // 源即目标照常放行，且绝不触发覆盖安全网——源文件必须原样在
+        let tmp = std::env::temp_dir().join(format!("xdir-cpre-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let src = tmp.join("a.txt");
+        std::fs::write(&src, "x").unwrap();
+        let t = src.to_str().unwrap();
+        let zh = Policy::CopyRename(CopyWord::Zh);
+        assert_eq!(
+            resolve_conflict(t, zh, true),
+            Some(tmp.join("a - 副本.txt").to_string_lossy().into_owned())
+        );
+        assert!(src.exists(), "覆盖安全网不得波及 CopyRename");
+        std::fs::write(tmp.join("a - 副本.txt"), "x").unwrap();
+        assert_eq!(
+            resolve_conflict(t, zh, false).unwrap(),
+            tmp.join("a - 副本 (2).txt").to_string_lossy().into_owned()
+        );
+        assert_eq!(
+            resolve_conflict(t, Policy::CopyRename(CopyWord::En), false).unwrap(),
+            tmp.join("a - Copy.txt").to_string_lossy().into_owned()
+        );
+        let d = tmp.join("folder");
+        std::fs::create_dir_all(&d).unwrap();
+        assert_eq!(
+            resolve_conflict(d.to_str().unwrap(), zh, false).unwrap(),
+            tmp.join("folder - 副本").to_string_lossy().into_owned()
         );
         std::fs::remove_dir_all(&tmp).unwrap();
     }
