@@ -1,0 +1,141 @@
+/* 工单 · Linear 风 —— 配色 = Linear 公开的设计 token（靛蓝 #5e6ad2 / 近黑分层 / 灰字三档）
+   「Linear style design」被当成一个设计流派；Linear 是开发与 Agent 团队最常用的工具，外观 = 认真的工程工具。
+   画法：近黑分层面板 + 1px 半透明细线；标题全是「小号大写 + 拉开字距」微标签；列表行细线分隔；
+        状态 = 小圆环（进行中黄橙 3/4 环 / 待办空心圈 / 完成实心带勾）；优先级 = 信号条 ▮▮▮▮；
+        按钮全圆角胶囊 + 主操作内高光；快捷键片常驻；侧栏顶部一层靛蓝光晕。 */
+.win[data-skin="linear"] {
+  --font: Inter, "Segoe UI Variable", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --disp: var(--font);
+  --r-pane: 8px; --r-ctl: 6px; --r-menu: 12px; --r-pill: 999px; --r-chk: 4px;
+  --glow: rgba(94, 106, 210, .13);
+  --seg-on: #ffffff; --seg-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1), 0 1px 2px rgba(0, 0, 0, .08);
+  /* Linear · Light */
+  --bg: #fbfbfb; --status-fg: #6f6e77;
+  --surface: #ffffff; --surface-2: #f7f8f8; --surface-3: #ebecef;
+  --line: rgba(0, 0, 0, .09); --hairline: rgba(0, 0, 0, .06); --line-2: rgba(0, 0, 0, .16);
+  --fg: #282a30; --muted: #6f6e77; --faint: #8a8f98;
+  --acc: #5e6ad2; --acc-fg: #ffffff; --acc-2: #6e79d6; --acc-dim: rgba(94, 106, 210, .11);
+  --hover: rgba(0, 0, 0, .035); --hover-strong: rgba(0, 0, 0, .06);
+  --sel: rgba(94, 106, 210, .14); --sel-fg: #282a30;
+  --ring: #f2c94c; --ok: #26b5ce; --warn: #f2c94c; --dgr: #eb5757; --dgr-dim: rgba(235, 87, 87, .12);
+  --sw-off: #d5d6da;
+  --shadow-card: none; --shadow-pop: 0 12px 32px rgba(0, 0, 0, .14), 0 0 0 1px rgba(0, 0, 0, .06);
+  --shadow-float: 0 4px 12px rgba(0, 0, 0, .08);
+  --tip-bg: #1c1c1f; --tip-fg: #f7f8f8;
+}
+.win[data-skin="linear"][data-mode="dark"] {
+  /* Linear · Dark */
+  --glow: rgba(94, 106, 210, .3);
+  --seg-on: #3c3f44; --seg-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1px 2px rgba(0, 0, 0, .4);
+  --bg: #08090a; --status-fg: #8a8f98;
+  --surface: #141516; --surface-2: #1c1c1f; --surface-3: #232326;
+  --line: rgba(255, 255, 255, .08); --hairline: rgba(255, 255, 255, .06); --line-2: rgba(255, 255, 255, .16);
+  --fg: #f7f8f8; --muted: #8a8f98; --faint: #62666d;
+  --acc: #5e6ad2; --acc-fg: #ffffff; --acc-2: #6e79d6; --acc-dim: rgba(94, 106, 210, .24);
+  --hover: rgba(255, 255, 255, .05); --hover-strong: rgba(255, 255, 255, .08);
+  --sel: rgba(94, 106, 210, .24); --sel-fg: #f7f8f8;
+  --sw-off: #4a4d52;
+  --shadow-card: none; --shadow-pop: 0 12px 32px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06);
+  --shadow-float: 0 4px 12px rgba(0, 0, 0, .35);
+  --tip-bg: #232326; --tip-fg: #f7f8f8;
+}
+
+/* ── 画布：侧栏上方一层靛蓝光晕（压在面板之下） ── */
+.win[data-skin="linear"]::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(55% 46% at 12% 0%, var(--glow), transparent 72%);
+}
+
+/* ── 微标签：卡片标题 / 方案条带标题 / 表头 / 分组名 = 小号大写 + 字距 ── */
+.win[data-skin="linear"] :is(.x-ct, .x-sstrip-t, .x-hc, .x-fgroup) { font-size: 11px; font-weight: 500; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.win[data-skin="linear"] .x-ch { box-shadow: inset 0 -1px 0 var(--hairline); }
+.win[data-skin="linear"] .x-head { box-shadow: 0 1px 0 var(--hairline); }
+.win[data-skin="linear"] .x-fgc { font-weight: 500; }
+.win[data-skin="linear"] .x-ct::before { content: "◉"; margin-right: 6px; font-size: 9px; color: var(--acc); }
+
+/* ── 品牌 / 工作区胶囊：进行中 = 黄橙 3/4 圆环 ── */
+.win[data-skin="linear"] .x-brand-n { font-weight: 600; letter-spacing: -.01em; }
+.win[data-skin="linear"] .x-island { background: var(--surface-2); border: 1px solid var(--line); box-shadow: none; font-weight: 500; }
+.win[data-skin="linear"] .x-island .led.on { width: 10px; height: 10px; background: none; border: 2px solid var(--ring); border-right-color: transparent; }
+.win[data-skin="linear"] .x-island-p { color: var(--muted); font-family: var(--mono); }
+.win[data-skin="linear"] .x-sch { border-radius: 999px; font-size: 12px; font-weight: 500; }
+.win[data-skin="linear"] .x-sch.on { background: var(--hover-strong); color: var(--fg); }
+
+/* ── 列表：行细线分隔、无圆角；表头微标签；选中 = 靛蓝淡染 ── */
+.win[data-skin="linear"] .x-rows { padding: 0; }
+.win[data-skin="linear"] .x-row { margin: 0; padding: 0 14px; border-radius: 0; border-block-end: 1px solid var(--hairline); }
+.win[data-skin="linear"] .x-head { padding: 0 14px; }
+.win[data-skin="linear"] .x-row.sel { background: var(--sel); color: var(--fg); }
+.win[data-skin="linear"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="linear"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="linear"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="linear"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="linear"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="linear"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="linear"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="linear"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="linear"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="linear"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="linear"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="linear"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; color: var(--muted); }
+.win[data-skin="linear"] :is(.x-fitem, .x-trow) { border-radius: 6px; }
+.win[data-skin="linear"] :is(.x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--fg); }
+.win[data-skin="linear"] .x-fitem small { font-size: 12px; color: var(--muted); }
+.win[data-skin="linear"] .x-fitem.on small { color: var(--muted); }
+.win[data-skin="linear"] .x-empty .ic { color: var(--faint); }
+
+/* ── 窗格：细线分隔；地址 = 输入框；标签 = 胶囊；活动窗格 = 靛蓝描边 ── */
+.win[data-skin="linear"] .x-pnav { padding: 0 12px; border-bottom: 1px solid var(--line); }
+.win[data-skin="linear"] .x-addr { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; }
+.win[data-skin="linear"] .x-crumb-i:not(.on) { color: var(--muted); }
+.win[data-skin="linear"] .x-crumb-i:hover { background: var(--hover-strong); }
+.win[data-skin="linear"] .x-tabs { padding: 5px 8px; }
+.win[data-skin="linear"] .x-tab { border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 500; }
+.win[data-skin="linear"] .x-tab.on { background: var(--hover-strong); color: var(--fg); }
+.win[data-skin="linear"] .x-tab-x { opacity: .6; }
+.win[data-skin="linear"] .x-pane.act::after { content: none; }
+.win[data-skin="linear"] .x-pane.act { border-color: rgba(94, 106, 210, .65); box-shadow: 0 0 0 1px rgba(94, 106, 210, .35); }
+
+/* ── 状态：待办 = 空心圈（活动窗格）/ 完成 = 实心带点（窗口底条） ── */
+.win[data-skin="linear"] .x-pstatus { padding: 0 14px; font-size: 12px; }
+.win[data-skin="linear"] .x-pstatus .led.on { width: 9px; height: 9px; background: none; border: 1.5px solid var(--muted); }
+.win[data-skin="linear"] .x-status { padding: 0 14px; font-size: 12px; }
+.win[data-skin="linear"] .x-status .led.on { width: 10px; height: 10px; background: var(--acc); background-image: radial-gradient(circle, #ffffff 0 1.6px, transparent 2.1px); }
+.win[data-skin="linear"] .x-status .x-kv b { color: var(--muted); font-weight: 400; }
+
+/* ── 浮层：命令面板（12px 圆角 / 行 6px 圆角）+ 快捷键片 ── */
+.win[data-skin="linear"] .x-menu { min-width: 240px; padding: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop); }
+.win[data-skin="linear"] .x-mi { height: 30px; padding: 0 10px; border-radius: 6px; }
+.win[data-skin="linear"] .x-mi:hover, .win[data-skin="linear"] .x-mi.is-hover { background: var(--hover-strong); }
+.win[data-skin="linear"] .x-mi .x-kbd-grp { margin-left: 12px; }
+.win[data-skin="linear"] .x-msep { height: 1px; margin: 6px 4px; background: var(--hairline); }
+.win[data-skin="linear"] .x-msub { color: var(--muted); }
+.win[data-skin="linear"] .x-kbd { height: 18px; min-width: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--hover); color: var(--muted); }
+.win[data-skin="linear"] .x-tip { border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow-float); font-size: 12px; }
+
+/* ── 控件：胶囊按钮 / 胶囊分段（选中片抬升）/ 圆角复选 / 薄轨滑杆 ── */
+.win[data-skin="linear"] .x-btn { padding: 0 14px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 500; }
+.win[data-skin="linear"] .x-btn:hover { background: var(--hover-strong); }
+.win[data-skin="linear"] .x-btn.pri { background: var(--acc); border-color: transparent; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(0, 0, 0, .2); }
+.win[data-skin="linear"] .x-btn.pri:hover { background: var(--acc-2); filter: none; }
+.win[data-skin="linear"] .x-btn.gho { background: none; border-color: transparent; color: var(--fg); }
+.win[data-skin="linear"] .x-seg { padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.win[data-skin="linear"] .x-seg i { border-radius: 999px; font-size: 12px; font-weight: 500; }
+.win[data-skin="linear"] .x-seg i.on { background: var(--seg-on); color: var(--fg); box-shadow: var(--seg-shadow); }
+.win[data-skin="linear"] .x-sw-t { border-radius: 999px; }
+.win[data-skin="linear"] .x-sw-t::after { background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+.win[data-skin="linear"] .x-box { border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="linear"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1px var(--muted); }
+.win[data-skin="linear"] :is(.x-chk.on, .x-chk.mix, .x-chk.on:hover) .x-box { background: var(--acc); box-shadow: none; }
+.win[data-skin="linear"] .x-rad.on .x-dot::after { background: var(--acc); }
+.win[data-skin="linear"] .x-sl-t::before { background: var(--line-2); }
+.win[data-skin="linear"] .x-sl-f { background: var(--acc); }
+.win[data-skin="linear"] .x-sl-th { background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.win[data-skin="linear"] .x-chip { border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12px; font-weight: 500; }
+.win[data-skin="linear"] .x-chip.on { background: var(--acc-dim); border-color: transparent; color: var(--acc); }
+.win[data-skin="linear"] .x-badge { border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 500; }
+.win[data-skin="linear"] .win-strip .x-kbd { background: var(--surface-2); }
+
+/* ── 优先级信号条（紧急 = 橙四格） ── */
+.win[data-skin="linear"] .x-prio { display: inline-flex; align-items: flex-end; gap: 2px; height: 15px; }
+.win[data-skin="linear"] .x-prio i { width: 3px; border-radius: 1px; background: #f2994a; }
+.win[data-skin="linear"] .x-prio i:nth-child(1) { height: 15px; }
+.win[data-skin="linear"] .x-prio i:nth-child(2) { height: 11px; }
+.win[data-skin="linear"] .x-prio i:nth-child(3) { height: 8px; }
+.win[data-skin="linear"] .x-prio i:nth-child(4) { height: 5px; }
+.win[data-skin="linear"] .x-prio b { margin-left: 5px; font-size: 12px; font-weight: 400; color: var(--muted); }

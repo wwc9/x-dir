@@ -21,6 +21,7 @@ import { CLI_ARG_GROUPS } from "../cliArgs";
 import { JOB_LABELS } from "../island";
 import { BLANK_MODES } from "../pdfOps";
 import { REN_TEMPLATES } from "../batchRename";
+import { THEME_PRESETS } from "../themePreset";
 
 /** 豁免清单：键含 CJK 但不进词典（注释里写理由，新增成员须补理由）。
  *  - Rust 端写盘硬编码中文后缀（src-tauri img/mod.rs sibling_out 等），前端
@@ -121,6 +122,12 @@ describe("i18n 英文覆盖审计（EN 模式不允许漏翻）", () => {
     const panel = [...sources].find(([p]) => p.endsWith("components/SettingsPanel.tsx"))?.[1] ?? "";
     for (const m of panel.matchAll(/\{ id: "[\w-]+", label: "((?:[^"\\]|\\.)*)", icon: /g)) {
       indirect.add(JSON.parse(`"${m[1]}"`));
+    }
+    // 主题方案名 / 说明（lib/themePreset.THEME_PRESETS 经 t(p.label) / t(curDef.desc)
+    // 间接传入；规则①看不到——2026-12-27 第二批皮肤三案入名单时补收）
+    for (const tp of THEME_PRESETS) {
+      indirect.add(tp.label);
+      indirect.add(tp.desc);
     }
     const missing = [...indirect].filter((k) => CJK.test(k) && !(k in EN));
     expect(missing).toEqual([]);

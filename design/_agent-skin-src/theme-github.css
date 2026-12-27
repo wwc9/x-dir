@@ -1,0 +1,153 @@
+/* 仓库 · GitHub / Primer 风 —— 配色 = GitHub 官方 Primer 设计 token（浅 = Light / 深 = Dark）
+   GitHub Theme 是 VS Code 安装量第一的主题（近 2000 万）；GitHub 仓库文件表本身就是最经典的文件列表界面。
+   画法：取消「卡片 + 沟槽」——整页是一张平铺的表，面板之间只有 1px 细线；文件行通栏 + 行间细线；
+        窗格头 = 仓库文件头（浅灰条 + 面包屑 / 带框地址框）；方案条带 = 仓库 Tab（选中项橙色下划线）；
+        侧栏 = Box 表（表头浅灰条）；选中 = 淡蓝底 + 左侧蓝竖条；菜单 = GitHub 下拉菜单；
+        主按钮绿色 Code ▾；标签 = 胶囊 Label；快捷键纯文字。 */
+.win[data-skin="github"] {
+  --gap: 1px; --pad: 1px;               /* 沟槽收成 1px：画布色即分隔线 */
+  --r-pane: 0px; --r-ctl: 6px; --r-menu: 6px; --r-pill: 999px; --r-chk: 4px;
+  /* Primer · Light */
+  --canvas: #ffffff; --subtle: #f6f8fa; --header: #f6f8fa;
+  --bg: #d0d7de; --status-fg: #656d76;
+  --surface: #ffffff; --surface-2: #f6f8fa; --surface-3: #eff2f5;
+  --line: #d0d7de; --hairline: #d0d7de; --line-2: #d1d9e0;
+  --fg: #24292f; --muted: #656d76; --faint: #8c959f;
+  --acc: #0969da; --acc-solid: #0969da; --acc-fg: #ffffff; --acc-2: #0969da; --acc-dim: #ddf4ff;
+  --hover: #f6f8fa; --hover-strong: #eef1f4;
+  --sel: #ddf4ff; --sel-fg: #24292f;
+  --green: #2da44e; --green-h: #2c974b; --coral: #fd8c73;
+  --ok: #1a7f37; --warn: #9a6700; --dgr: #cf222e; --dgr-dim: #ffebe9;
+  --sw-off: #d1d9e0;
+  --shadow-card: none; --shadow-pop: 0 8px 24px rgba(140, 149, 159, .2); --shadow-float: 0 8px 24px rgba(140, 149, 159, .2);
+  --tip-bg: #25292e; --tip-fg: #ffffff;
+}
+.win[data-skin="github"][data-mode="dark"] {
+  /* Primer · Dark */
+  --canvas: #0d1117; --subtle: #161b22; --header: #010409;
+  --bg: #30363d; --status-fg: #8b949e;
+  --surface: #0d1117; --surface-2: #161b22; --surface-3: #21262d;
+  --line: #30363d; --hairline: #30363d; --line-2: #484f58;
+  --fg: #e6edf3; --muted: #8b949e; --faint: #6e7681;
+  --acc: #58a6ff; --acc-solid: #1f6feb; --acc-fg: #ffffff; --acc-2: #58a6ff; --acc-dim: rgba(56, 139, 253, .15);
+  --hover: #161b22; --hover-strong: #1c2129;
+  --sel: rgba(56, 139, 253, .15); --sel-fg: #e6edf3;
+  --green: #238636; --green-h: #2ea043; --coral: #f78166;
+  --ok: #3fb950; --warn: #d29922; --dgr: #f85149; --dgr-dim: rgba(248, 81, 73, .15);
+  --sw-off: #30363d;
+  --shadow-pop: 0 8px 24px rgba(1, 4, 9, .85); --shadow-float: 0 8px 24px rgba(1, 4, 9, .85);
+  --tip-bg: #2f3742; --tip-fg: #ffffff;
+}
+
+/* ── 平铺：面板无描边无圆角，画布 = 分隔线 ── */
+.win[data-skin="github"] :is(.x-tbar, .x-sstrip, .x-card, .x-pane) { border: 0; border-radius: 0; box-shadow: none; }
+.win[data-skin="github"] :is(.x-card, .x-pane) { background: var(--canvas); }
+.win[data-skin="github"] .x-ibtn { border-radius: 6px; }
+
+/* ── 顶栏 = 页头（浅灰条）；反馈 = 带框小钮；灵动岛 = 计数胶囊 ── */
+.win[data-skin="github"] .x-tbar { background: var(--header); }
+.win[data-skin="github"] .x-brand-n { font-weight: 600; }
+.win[data-skin="github"] .x-fb { padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--fg); font-weight: 600; font-size: 12px; }
+.win[data-skin="github"] .x-fb .ic { color: var(--fg); }
+.win[data-skin="github"] .x-fb:hover { background: var(--subtle); }
+.win[data-skin="github"] .x-island { background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; box-shadow: none; font-weight: 600; }
+.win[data-skin="github"] .x-island .led.on { background: var(--ok); }
+
+/* ── 方案条带 = 仓库 Tab 行：选中项字加重 + 橙色下划线 ── */
+.win[data-skin="github"] .x-sstrip { padding: 0 10px 0 16px; }
+.win[data-skin="github"] .x-sstrip-t { font-size: 12px; color: var(--faint); margin-right: 4px; }
+.win[data-skin="github"] .x-sch { align-self: stretch; height: auto; padding: 0 12px; border-radius: 0; border-bottom: 2px solid transparent; color: var(--fg); font-size: 13px; }
+.win[data-skin="github"] .x-sch:hover { background: none; color: var(--fg); }
+.win[data-skin="github"] .x-sch.on { background: none; color: var(--fg); font-weight: 600; border-bottom-color: var(--coral); }
+.win[data-skin="github"] .x-sch-x { display: none; }
+
+/* ── 侧栏 = Box 表：表头浅灰条 + 细线；行小圆角 ── */
+.win[data-skin="github"] .x-card .x-ch { padding: 0 12px; background: var(--subtle); box-shadow: inset 0 -1px 0 var(--line); }
+.win[data-skin="github"] .x-ct { font-size: 12px; font-weight: 600; color: var(--muted); }
+.win[data-skin="github"] .x-cbody { padding: 4px 8px 8px; }
+.win[data-skin="github"] .x-fgroup { height: 26px; padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--fg); }
+.win[data-skin="github"] .x-fgc { color: var(--muted); font-weight: 400; }
+.win[data-skin="github"] .x-fitem small { font-size: 12px; }
+.win[data-skin="github"] :is(.x-fitem, .x-trow) { border-radius: 4px; }
+.win[data-skin="github"] :is(.x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--fg); box-shadow: inset 2px 0 0 var(--acc); }
+.win[data-skin="github"] .x-fitem.on small { color: var(--fg); }
+.win[data-skin="github"] .x-fitem.on > .ic { color: var(--fg); }
+.win[data-skin="github"] .x-trow.on > .ic { color: var(--fg); }
+.win[data-skin="github"] .x-trow > .ic { margin: 0 3px 0 1px; }
+
+/* ── 窗格：文件头浅灰条 + 面包屑链接色 + 带框地址框；标签 = 分支胶囊；活动窗格顶缘橙线 ── */
+.win[data-skin="github"] .x-pnav { padding: 0 12px; background: var(--subtle); box-shadow: inset 0 -1px 0 var(--line); }
+.win[data-skin="github"] .x-pane.act::after { content: none; }
+.win[data-skin="github"] .x-pane.act .x-pnav { box-shadow: inset 0 2px 0 var(--coral), inset 0 -1px 0 var(--line); }
+.win[data-skin="github"] .x-addr { margin: 0 8px; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; }
+.win[data-skin="github"] .x-crumb-i { border-radius: 0; padding: 0 2px; color: var(--acc); }
+.win[data-skin="github"] .x-crumb-i:hover { background: none; text-decoration: underline; }
+.win[data-skin="github"] .x-crumb-i.on { color: var(--fg); font-weight: 600; text-decoration: none; }
+.win[data-skin="github"] .x-crumb-s { color: var(--faint); opacity: 1; }
+.win[data-skin="github"] .x-pdiv { background: var(--line); }
+.win[data-skin="github"] .x-tabs { padding: 5px 10px; }
+.win[data-skin="github"] .x-tab { height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--fg); font-size: 12px; }
+.win[data-skin="github"] .x-tab:hover { background: var(--subtle); color: var(--fg); }
+.win[data-skin="github"] .x-tab.on { background: var(--subtle); color: var(--fg); font-weight: 600; }
+.win[data-skin="github"] .x-tab.on .x-tab-x { opacity: .7; }
+.win[data-skin="github"] .x-tabs > .x-ibtn { color: var(--muted); }
+
+/* ── 列表 = 仓库文件表：通栏行 + 行间细线；表头浅灰条；时间 / 大小灰色 ── */
+.win[data-skin="github"] .x-head { padding: 0 20px; background: var(--subtle); box-shadow: inset 0 -1px 0 var(--line); font-size: 12px; font-weight: 600; color: var(--muted); }
+.win[data-skin="github"] .x-head .ic { opacity: .8; }
+.win[data-skin="github"] .x-rows { padding: 0; }
+.win[data-skin="github"] .x-row { margin: 0; padding: 0 18px; border-radius: 0; border-block-end: 1px solid var(--line); }
+.win[data-skin="github"] .x-row:hover { background: var(--subtle); }
+.win[data-skin="github"] .x-row.sel { background: var(--sel); color: var(--fg); box-shadow: inset 2px 0 0 var(--acc); }
+.win[data-skin="github"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="github"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="github"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="github"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="github"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="github"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="github"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="github"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="github"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="github"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="github"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="github"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; color: var(--muted); }
+.win[data-skin="github"] .x-pstatus { padding: 0 12px; background: var(--subtle); box-shadow: inset 0 1px 0 var(--line); font-size: 12px; }
+.win[data-skin="github"] .x-pstatus .x-kv b { color: var(--fg); }
+.win[data-skin="github"] .x-pstatus .led.on { background: var(--ok); }
+.win[data-skin="github"] .x-status { padding: 0 12px; background: var(--subtle); box-shadow: inset 0 1px 0 var(--line); font-size: 12px; }
+.win[data-skin="github"] .x-status .led.on { background: var(--ok); }
+.win[data-skin="github"] .x-status .x-kv b { color: var(--fg); font-weight: 400; }
+
+/* ── 浮层：GitHub 下拉菜单 / 深灰提示 ── */
+.win[data-skin="github"] .x-menu { min-width: 240px; padding: 6px 0; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow-pop); }
+.win[data-skin="github"] .x-mi { height: 32px; padding: 0 24px 0 16px; border-radius: 0; }
+.win[data-skin="github"] .x-mi:hover, .win[data-skin="github"] .x-mi.is-hover { background: var(--subtle); }
+.win[data-skin="github"] .x-mi.d:hover .x-mi-n { color: var(--dgr); }
+.win[data-skin="github"] .x-mi .x-kbd-grp { margin-left: 16px; }
+.win[data-skin="github"] .x-msep { height: 1px; margin: 6px 0; border: 0; border-top: 1px solid var(--line); background: none; }
+.win[data-skin="github"] .x-msub { color: var(--muted); }
+.win[data-skin="github"] .x-kbd { height: auto; min-width: 0; padding: 0; border-radius: 0; background: none; color: var(--muted); font: 12px var(--font); }
+.win[data-skin="github"] .x-kbd + .x-kbd::before { content: "+"; }
+.win[data-skin="github"] .x-tip { height: 24px; border-radius: 6px; box-shadow: none; font-size: 12px; }
+
+/* ── 控件：Primer 按钮 / 绿色主操作 / 页签式分段 / 带框开关与复选 / 胶囊标签 ── */
+.win[data-skin="github"] .x-btn { padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--subtle); box-shadow: 0 1px 0 rgba(31, 35, 40, .04); color: var(--fg); font-size: 12px; font-weight: 600; }
+.win[data-skin="github"] .x-btn:hover { background: var(--hover-strong); border-color: var(--line-2); }
+.win[data-skin="github"] .x-btn.pri { background: var(--green); border-color: rgba(31, 35, 40, .15); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 1px 0 rgba(31, 35, 40, .1); color: #ffffff; }
+.win[data-skin="github"] .x-btn.pri:hover { background: var(--green-h); filter: none; }
+.win[data-skin="github"] .x-btn.gho { background: none; border-color: transparent; box-shadow: none; color: var(--fg); }
+.win[data-skin="github"] .x-btn.gho:hover { background: var(--subtle); border-color: transparent; }
+.win[data-skin="github"] .x-seg { padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); }
+.win[data-skin="github"] .x-seg i { border-radius: 4px; color: var(--fg); font-size: 12px; font-weight: 600; }
+.win[data-skin="github"] .x-seg i.on { background: var(--subtle); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+.win[data-skin="github"] .x-sw-t { background: var(--sw-off); border: 1px solid rgba(31, 35, 40, .15); }
+.win[data-skin="github"] .x-sw-t::after { width: 10px; height: 10px; background: #ffffff; box-shadow: 0 1px 1px rgba(0, 0, 0, .2); }
+.win[data-skin="github"] .x-sw.on .x-sw-t { background: var(--acc-solid); border-color: var(--acc-solid); }
+.win[data-skin="github"] .x-box { background: var(--canvas); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="github"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1px var(--muted); }
+.win[data-skin="github"] :is(.x-chk.on, .x-chk.mix, .x-chk.on:hover) .x-box { background: var(--acc-solid); box-shadow: inset 0 0 0 1px var(--acc-solid); }
+.win[data-skin="github"] .x-dot { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="github"] .x-rad:hover .x-dot { box-shadow: inset 0 0 0 1px var(--muted); }
+.win[data-skin="github"] .x-rad.on .x-dot::after { background: var(--acc-solid); }
+.win[data-skin="github"] .x-sl-t::before { background: var(--line-2); }
+.win[data-skin="github"] .x-sl-f { background: var(--acc-solid); }
+.win[data-skin="github"] .x-sl-th { background: #ffffff; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="github"] .x-chip { height: 22px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); font-size: 12px; font-weight: 500; color: var(--fg); }
+.win[data-skin="github"] .x-chip.on { background: var(--acc-dim); border-color: color-mix(in srgb, var(--acc) 35%, transparent); color: var(--fg); }
+.win[data-skin="github"] .x-badge { height: 20px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--subtle); font-size: 11px; font-weight: 500; }
+.win.win-strip[data-skin="github"] { background: var(--canvas); }

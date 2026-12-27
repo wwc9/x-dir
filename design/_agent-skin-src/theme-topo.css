@@ -1,0 +1,169 @@
+/* 地形图 · Topo Map（蓝图的姊妹篇）—— 配色 = Everforest（Zed 下载 11.5 万 / GitHub 4300 星），
+   色值取自 sainnhe/everforest 官方 palette.md；制图色（等高线棕 / 陶土红 / 海蓝）按地形图惯例映射。
+   画法：画布 = 地图纸 + 淡等高线；面板 = 图幅（细黑外框 + 内细线双图廓）；
+        卡片标题 = 图名框「图 01 · 收藏夹」；侧栏三卡各取一层海拔色带（林地绿 / 山黄 / 纸色）；
+        分隔 = 坐标网十字 +；选中 = 琥珀马克笔高亮带 + ▶ 路线标；
+        活动窗格 = 红色双框 + 角上一枚「你在这里」定位靶；底条 = 比例尺 + 指北针；
+        标签用 Bahnschrift 窄体拉字距；单选 / 复选 / 滑杆游标是方形的。 */
+.win[data-skin="topo"] {
+  --gap: 10px; --pad: 10px;
+  --disp: Bahnschrift, "DIN Alternate", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --r-pane: 2px; --r-ctl: 2px; --r-menu: 2px; --r-pill: 2px; --r-chk: 0px;
+  /* 浅色 = 白天地形图（Everforest Light 底） */
+  --bg: #efebd4; --status-fg: #708089; --paper: #fdf6e3;
+  --surface: #fdf6e3; --surface-2: #f4f0d9; --surface-3: #efebd4;
+  --tint-a: #f0f1d2; --tint-b: #faedcd; --tint-c: #fdf6e3;
+  --line: #5c6a72; --hairline: rgba(92, 106, 114, .28); --line-2: #829181;
+  --ink-soft: rgba(92, 106, 114, .48);
+  --ct: rgba(245, 125, 38, .13);
+  --fg: #5c6a72; --muted: #66737b; --faint: #8c978f;
+  --acc: #3a94c5; --acc-fg: #fdf6e3; --acc-2: #3a94c5; --acc-dim: rgba(58, 148, 197, .16);
+  --solid: #5c6a72; --solid-fg: #fdf6e3;
+  --route: #dfa000; --sel: rgba(223, 160, 0, .3); --sel-fg: #5c6a72;
+  --pin: #f85552;
+  --hover: rgba(92, 106, 114, .07); --hover-strong: rgba(92, 106, 114, .12);
+  --ok: #8da101; --warn: #dfa000; --dgr: #f85552; --dgr-dim: rgba(248, 85, 82, .12);
+  --sw-off: #bdc3af;
+  --shadow-card: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--ink-soft);
+  --shadow-pop: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--ink-soft), 4px 5px 0 rgba(92, 106, 114, .18);
+  --shadow-float: 2px 2px 0 rgba(92, 106, 114, .14);
+  --tip-bg: #5c6a72; --tip-fg: #fdf6e3;
+  --logo-a: #3a94c5; --logo-b: #dfa000;
+  --t-dir: #f57d26; --t-disk: #3a94c5; --t-code: #35a77c; --t-json: #df69ba; --t-md: #3a94c5; --t-txt: #829181;
+  --t-img: #35a77c; --t-zip: #f57d26; --t-exe: #df69ba; --t-sheet: #8da101; --t-doc: #3a94c5; --t-pdf: #f85552;
+  --t-cfg: #829181; --t-lock: #dfa000; --t-file: #829181;
+  counter-reset: fig;
+  /* 地图纸 + 等高线（同心环纹理，只在图幅之外露出） */
+  background-image:
+    repeating-radial-gradient(circle at 8% 12%, transparent 0 10px, var(--ct) 10px 11px),
+    repeating-radial-gradient(circle at 96% 30%, transparent 0 14px, var(--ct) 14px 15px),
+    repeating-radial-gradient(circle at 70% 104%, transparent 0 9px, var(--ct) 9px 10px),
+    repeating-radial-gradient(circle at 24% 96%, transparent 0 17px, var(--ct) 17px 18px);
+}
+.win[data-skin="topo"][data-mode="dark"] {
+  /* 深色 = 夜航图（Everforest Dark 底） */
+  --bg: #232a2e; --status-fg: #859289; --paper: #2d353b;
+  --surface: #2d353b; --surface-2: #343f44; --surface-3: #3d484d;
+  --tint-a: #425047; --tint-b: #4d4c43; --tint-c: #2d353b;
+  --line: #859289; --hairline: rgba(211, 198, 170, .14); --line-2: #7a8478;
+  --ink-soft: rgba(211, 198, 170, .3);
+  --ct: rgba(230, 152, 117, .07);
+  --fg: #d3c6aa; --muted: #a4a894; --faint: #7a8478;
+  --acc: #7fbbb3; --acc-fg: #232a2e; --acc-2: #7fbbb3; --acc-dim: rgba(127, 187, 179, .16);
+  --solid: #d3c6aa; --solid-fg: #232a2e;
+  --route: #dbbc7f; --sel: rgba(219, 188, 127, .22); --sel-fg: #d3c6aa;
+  --pin: #e67e80;
+  --hover: rgba(211, 198, 170, .06); --hover-strong: rgba(211, 198, 170, .1);
+  --ok: #a7c080; --warn: #dbbc7f; --dgr: #e67e80; --dgr-dim: rgba(230, 126, 128, .16);
+  --sw-off: #4f585e;
+  --shadow-pop: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--ink-soft), 4px 5px 0 rgba(0, 0, 0, .4);
+  --shadow-float: 2px 2px 0 rgba(0, 0, 0, .35);
+  --tip-bg: #d3c6aa; --tip-fg: #2d353b;
+  --t-dir: #e69875; --t-disk: #7fbbb3; --t-code: #83c092; --t-json: #d699b6; --t-md: #7fbbb3; --t-txt: #859289;
+  --t-img: #83c092; --t-zip: #e69875; --t-exe: #d699b6; --t-sheet: #a7c080; --t-doc: #7fbbb3; --t-pdf: #e67e80;
+  --t-cfg: #859289; --t-lock: #dbbc7f; --t-file: #859289;
+}
+
+/* ── 图幅：双图廓（外框 + 内细线）；侧栏三卡 = 三层海拔色带 ── */
+.win[data-skin="topo"] :is(.x-tbar, .x-sstrip, .x-card, .x-pane) { border: 1px solid var(--line); box-shadow: var(--shadow-card); }
+.win[data-skin="topo"] .x-fav { --surface: var(--tint-a); }
+.win[data-skin="topo"] .x-shelf { --surface: var(--tint-b); }
+.win[data-skin="topo"] .x-tree { --surface: var(--tint-c); }
+.win[data-skin="topo"] .x-pane { overflow: visible; }
+
+/* ── 图名框：卡片标题 = 「图 01 · 收藏夹」；表头 / 分组名 = 窄体拉字距 ── */
+.win[data-skin="topo"] .x-card .x-ch { padding-left: 8px; }
+.win[data-skin="topo"] .x-card .x-ct { counter-increment: fig; margin-left: 4px; padding: 0 7px; border: 1px solid var(--line); background: var(--surface); font-family: var(--disp); font-size: 11px; font-weight: 600; letter-spacing: .14em; line-height: 17px; color: var(--fg); }
+.win[data-skin="topo"] .x-card .x-ct::before { content: "图 " counter(fig, decimal-leading-zero) " "; font-weight: 400; letter-spacing: .06em; color: var(--pin); }
+.win[data-skin="topo"] :is(.x-hc, .x-fgroup) { font-family: var(--disp); font-size: 11px; letter-spacing: .12em; }
+.win[data-skin="topo"] .x-sstrip-t { font-family: var(--disp); font-size: 11px; letter-spacing: .12em; color: var(--muted); }
+.win[data-skin="topo"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; }
+.win[data-skin="topo"] .x-fitem small { font-family: var(--mono); font-size: 11px; }
+
+/* ── 坐标网十字 +：窗格导航行下缘 ── */
+.win[data-skin="topo"] .x-pnav { position: relative; border-bottom: 0; }
+.win[data-skin="topo"] .x-pnav::after {
+  content: ""; position: absolute; left: 6px; right: 6px; bottom: -4px; height: 9px; pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, var(--ink-soft) 0 9px, transparent 9px 64px) center / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 4px, var(--ink-soft) 4px 5px, transparent 5px 64px) center / 100% 9px no-repeat;
+}
+.win[data-skin="topo"] .x-pdiv { width: 0; border-left: 1px dashed var(--line-2); background: none; }
+.win[data-skin="topo"] .x-addr { background: var(--surface); border: 1px solid var(--line); border-radius: 2px; }
+.win[data-skin="topo"] .x-head { box-shadow: 0 1px 0 var(--hairline); }
+
+/* ── 活动窗格 = 红色双框 + 角上定位靶 ── */
+.win[data-skin="topo"] .x-pane.act { border-color: var(--pin); box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--pin); }
+.win[data-skin="topo"] .x-pane.act::after {
+  content: ""; position: absolute; right: -8px; top: -8px; z-index: 7; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--paper); box-shadow: 0 0 0 2px var(--pin), inset 0 0 0 3px var(--paper), inset 0 0 0 5px var(--pin); pointer-events: none;
+}
+
+/* ── 选中 = 琥珀马克笔高亮带 + ▶ 路线标 ── */
+.win[data-skin="topo"] .x-row { margin: 0 2px; border-radius: 0; }
+.win[data-skin="topo"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) {
+  border-radius: 0; color: var(--fg); font-weight: 600;
+  background: linear-gradient(transparent 4px, var(--sel) 4px, var(--sel) calc(100% - 4px), transparent calc(100% - 4px));
+}
+.win[data-skin="topo"] .x-row.sel::before { content: "▶"; position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: var(--fg); font-size: 8px; line-height: 1; }
+.win[data-skin="topo"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="topo"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="topo"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="topo"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="topo"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="topo"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="topo"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="topo"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="topo"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="topo"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="topo"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="topo"] :is(.x-fitem, .x-trow) { border-radius: 0; }
+.win[data-skin="topo"] .x-empty .ic { color: var(--line-2); }
+
+/* ── 标签 / 方案 / 灵动岛：方角细框 ── */
+.win[data-skin="topo"] .x-tab { border: 1px solid transparent; border-radius: 2px; }
+.win[data-skin="topo"] .x-tab.on { background: var(--surface-2); border-color: var(--line); color: var(--fg); }
+.win[data-skin="topo"] .x-sch { border-radius: 2px; }
+.win[data-skin="topo"] .x-sch.on { background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--acc); }
+.win[data-skin="topo"] .x-island { background: var(--surface); border: 1px solid var(--line); border-radius: 2px; box-shadow: var(--shadow-float); }
+.win[data-skin="topo"] .x-island-p { font-family: var(--mono); }
+.win[data-skin="topo"] .x-island .led.on { background: var(--pin); }
+.win[data-skin="topo"] .x-brand-n { font-family: var(--disp); letter-spacing: .04em; }
+
+/* ── 底条：比例尺（左）+ 指北针（右）；窗格底条细线 ── */
+.win[data-skin="topo"] .x-status { padding: 0 6px; }
+.win[data-skin="topo"] .x-status::before { content: ""; flex: none; width: 72px; height: 7px; margin-right: 6px; border: 1px solid var(--line); background: repeating-linear-gradient(90deg, var(--line) 0 12px, transparent 12px 24px); }
+.win[data-skin="topo"] .x-status .led.on { background: var(--pin); }
+.win[data-skin="topo"] .x-status .x-kv b { color: var(--status-fg); }
+.win[data-skin="topo"] .x-st-meta::after { content: "▲N"; margin-left: 14px; font: 700 10px var(--disp); letter-spacing: .04em; color: var(--fg); }
+.win[data-skin="topo"] .x-pstatus { border-top: 1px solid var(--hairline); padding: 0 10px; font-family: var(--disp); letter-spacing: .04em; }
+.win[data-skin="topo"] .x-pstatus .led.on { background: var(--pin); }
+
+/* ── 浮层：图例框（双图廓 + 实色偏移投影）；提示 = 制图注记 ── */
+.win[data-skin="topo"] .x-menu { min-width: 240px; padding: 5px; border: 1px solid var(--line); border-radius: 2px; box-shadow: var(--shadow-pop); }
+.win[data-skin="topo"] .x-mi { border-radius: 0; }
+.win[data-skin="topo"] .x-mi:hover, .win[data-skin="topo"] .x-mi.is-hover {
+  background: linear-gradient(transparent 3px, var(--sel) 3px, var(--sel) calc(100% - 3px), transparent calc(100% - 3px)); color: var(--fg);
+}
+.win[data-skin="topo"] .x-mi .x-kbd-grp { margin-left: 12px; }
+.win[data-skin="topo"] .x-msep { height: 0; margin: 5px 4px; border-top: 1px dashed var(--line-2); background: none; }
+.win[data-skin="topo"] .x-msub { color: var(--muted); }
+.win[data-skin="topo"] .x-kbd { border-radius: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--ink-soft); font-family: var(--mono); }
+.win[data-skin="topo"] .x-tip { border-radius: 2px; box-shadow: none; }
+
+/* ── 控件：细框钮 / 主操作实心墨 / 方形复选与单选 / 三角游标 ── */
+.win[data-skin="topo"] .x-btn { background: transparent; border: 1px solid var(--line); border-radius: 2px; }
+.win[data-skin="topo"] .x-btn:hover { background: var(--hover-strong); }
+.win[data-skin="topo"] .x-btn.pri { background: var(--solid); border-color: var(--solid); color: var(--solid-fg); }
+.win[data-skin="topo"] .x-btn.pri:hover { background: var(--solid); filter: opacity(.88); }
+.win[data-skin="topo"] .x-btn.gho { background: none; border-color: transparent; }
+.win[data-skin="topo"] .x-seg { padding: 1px; border: 1px solid var(--line); border-radius: 2px; background: transparent; }
+.win[data-skin="topo"] .x-seg i { border-radius: 1px; }
+.win[data-skin="topo"] .x-seg i.on { background: var(--solid); color: var(--solid-fg); }
+.win[data-skin="topo"] .x-box { border-radius: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.win[data-skin="topo"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1px var(--fg); }
+.win[data-skin="topo"] :is(.x-chk.on, .x-chk.mix, .x-chk.on:hover) .x-box { background: var(--solid); box-shadow: none; color: var(--solid-fg); }
+.win[data-skin="topo"] .x-dot { border-radius: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.win[data-skin="topo"] .x-rad:hover .x-dot { box-shadow: inset 0 0 0 1px var(--fg); }
+.win[data-skin="topo"] .x-rad.on .x-dot::after { border-radius: 0; background: var(--solid); }
+.win[data-skin="topo"] .x-sl-t::before { height: 1px; border-radius: 0; background: var(--line); }
+.win[data-skin="topo"] .x-sl-f { height: 5px; border-radius: 0; background: var(--acc); }
+.win[data-skin="topo"] .x-sl-th { width: 0; height: 0; margin-left: -5px; border-radius: 0; background: none; border: 5px solid transparent; border-top: 7px solid var(--solid); border-bottom: 0; box-shadow: none; }
+.win[data-skin="topo"] .x-chip { border: 1px solid var(--line); border-radius: 0; background: transparent; }
+.win[data-skin="topo"] .x-chip.on { background: var(--sel); color: var(--fg); }
+.win[data-skin="topo"] .x-badge { border: 1px dashed var(--line-2); border-radius: 0; background: transparent; color: var(--muted); }

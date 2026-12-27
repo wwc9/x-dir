@@ -93,6 +93,7 @@ import { ACCENT_PRESETS } from "../lib/accent";
 import { FontPicker } from "./FontPicker";
 import { searchSettings } from "../lib/settingsSearch";
 import { presetDef, resolveThemePreset } from "../lib/themePreset";
+import { SKIN_FIXED_FONT, SKIN_FIXED_GAP } from "../lib/skin";
 import { NpSelect } from "./NpSelect";
 import { FONT_UI, TAG_COLORS, BACKUP_KEEP } from "../stores/settings";
 import { ThemePresetCards, pickGlassBgImage } from "./ThemePresetCards";
@@ -737,7 +738,16 @@ export function SettingsPanel() {
                 同时支持中英文的字体」）：DirectWrite 枚举系统字体，清单只列
                 cjk 探针命中的中英双语字体（含简体特有字探针，日韩字体排除）；
                 经 --np-font-face-user 内联覆写 body 回退链 */}
-            <SetRow label={t("字体族")} desc={t("界面字体（系统已装、支持中文的字体，可搜索预览）；切换即时生效")}>
+            <SetRow
+              label={t("字体族")}
+              desc={
+                // 终端皮肤 = 全等宽（index.css 的 --np-font-face-skin 钩子压过用户字体族，
+                // lib/skin.SKIN_FIXED_FONT）；字体族值保留待切回其他方案生效
+                SKIN_FIXED_FONT.has(s.skin)
+                  ? t("终端风格下全界面为等宽字体，此设置切回其他方案后生效")
+                  : t("界面字体（系统已装、支持中文的字体，可搜索预览）；切换即时生效")
+              }
+            >
               <FontPicker value={s.fontFace} onChange={(v) => s.update({ fontFace: v })} />
             </SetRow>
             </SetGroup>
@@ -764,9 +774,10 @@ export function SettingsPanel() {
             <SetRow
               label={t("面板圆角")}
               desc={
-                // 蓝图皮肤面板恒为直角（工程图纸语言），滑杆值保留待切回默认风格生效
-                s.skin === "blueprint"
-                  ? t("蓝图风格下面板恒为直角，此值切回默认风格后生效")
+                // 皮肤方案下面板圆角恒定（蓝图 / 终端 / 仓库面板 = 直角，暖纸 =
+                // 14px），滑杆值保留待切回非皮肤方案生效
+                s.skin !== "default"
+                  ? t("皮肤方案下面板圆角固定，此值切回其他方案后生效")
                   : t("窗格、侧栏卡片、导航树、对话框等所有面板的统一圆角半径")
               }
             >
@@ -784,7 +795,13 @@ export function SettingsPanel() {
             </SetRow>
             <SetRow
               label={t("组件间隔")}
-              desc={t("窗格之间及各卡片组件的间隔（设为 0 时窗格贴合，分隔条热区悬跨缝隙仍可拖拽）")}
+              desc={
+                // 仓库皮肤 = 1px 细线平铺表，间隔恒定（lib/skin.SKIN_FIXED_GAP）；
+                // 滑杆值保留待切回其他方案生效
+                SKIN_FIXED_GAP.has(s.skin)
+                  ? t("仓库风格下组件间隔固定为 1px 细线，此值切回其他方案后生效")
+                  : t("窗格之间及各卡片组件的间隔（设为 0 时窗格贴合，分隔条热区悬跨缝隙仍可拖拽）")
+              }
             >
               <div className="np-set-slider">
                 <Slider

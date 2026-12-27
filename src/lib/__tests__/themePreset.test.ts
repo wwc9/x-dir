@@ -25,12 +25,15 @@ const BASE = { skin: "default", windowGlass: "off", glassBg: "aurora" } as const
 const TOKEN_HEAD = "主题方案画布配方 + 预览色板（2026-12-26 主题方案统一管理）";
 
 describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
-  it("五案顺序固定：素笺 / 极光 / 鼠尾草 / 蓝图 / 自定义图片；key 唯一、名称非空", () => {
+  it("八案顺序固定：素笺 / 极光 / 鼠尾草 / 蓝图 / 终端 / 仓库 / 暖纸 / 自定义图片；key 唯一、名称非空", () => {
     expect(THEME_PRESETS.map((p) => p.key)).toEqual([
       "plain",
       "aurora",
       "sage",
       "blueprint",
+      "terminal",
+      "repo",
+      "paper",
       "custom",
     ]);
     expect(new Set(THEME_PRESETS.map((p) => p.label)).size).toBe(THEME_PRESETS.length);
@@ -40,8 +43,11 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
     }
   });
 
-  it("派生：蓝图皮肤优先（磨砂开关值不作数）→ 磨砂关 = 素笺 → 磨砂开按图案", () => {
-    expect(resolveThemePreset({ ...BASE, skin: "blueprint", windowGlass: "on" })).toBe("blueprint");
+  it("派生：皮肤优先（磨砂开关值不作数）→ 磨砂关 = 素笺 → 磨砂开按图案", () => {
+    for (const skin of ["blueprint", "terminal", "repo", "paper"] as const) {
+      expect(resolveThemePreset({ ...BASE, skin, windowGlass: "on" })).toBe(skin);
+      expect(resolveThemePreset({ ...BASE, skin, windowGlass: "off" })).toBe(skin);
+    }
     expect(resolveThemePreset({ ...BASE, windowGlass: "on", glassBg: "sage" })).toBe("sage");
     expect(resolveThemePreset({ ...BASE, windowGlass: "on", glassBg: "custom" })).toBe("custom");
     expect(resolveThemePreset({ ...BASE, windowGlass: "on" })).toBe("aurora");
@@ -60,9 +66,12 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
     }
   });
 
-  it("素笺只关磨砂不动图案、蓝图只换皮肤不动磨砂开关值（切回即恢复）", () => {
+  it("素笺只关磨砂不动图案、皮肤方案只换皮肤不动磨砂开关值（切回即恢复）", () => {
     expect(presetPatch("plain")).toEqual({ skin: "default", windowGlass: "off" });
     expect(presetPatch("blueprint")).toEqual({ skin: "blueprint" });
+    expect(presetPatch("terminal")).toEqual({ skin: "terminal" });
+    expect(presetPatch("repo")).toEqual({ skin: "repo" });
+    expect(presetPatch("paper")).toEqual({ skin: "paper" });
     expect(presetPatch("aurora")).toEqual({ skin: "default", windowGlass: "on", glassBg: "aurora" });
     expect(presetPatch("sage")).toEqual({ skin: "default", windowGlass: "on", glassBg: "sage" });
     expect(presetPatch("custom")).toEqual({ skin: "default", windowGlass: "on", glassBg: "custom" });
@@ -74,7 +83,7 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
     for (const p of THEME_PRESETS) expect(presetDef(p.key)).toBe(p);
   });
 
-  it("毛玻璃参数跟着方案走：glass = 方案补丁落到出厂态后磨砂是否生效（素笺 / 蓝图 = 参数关闭）", () => {
+  it("毛玻璃参数跟着方案走：glass = 方案补丁落到出厂态后磨砂是否生效（素笺 / 各皮肤方案 = 参数关闭）", () => {
     for (const p of THEME_PRESETS) {
       expect(p.glass).toBe(glassEffective(p.patch.windowGlass ?? "off", p.patch.skin ?? "default"));
     }
@@ -95,6 +104,12 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
     // 自定义图片是独立方案：选图行归在该方案名下，行标题不再与方案名同名
     expect(panel).toContain('label={t("背景图片")}');
     expect(panel).not.toContain('label={t("自定义图片")}');
+    // 「面板圆角 / 组件间隔」说明按皮肤泛化（2026-12-27 第二批皮肤入名单后不再
+    // 写死蓝图）：圆角 = 一切皮肤恒定，间隔 = lib/skin.SKIN_FIXED_GAP 名单
+    expect(panel).toContain('s.skin !== "default"');
+    expect(panel).toContain("SKIN_FIXED_GAP.has(s.skin)");
+    expect(panel).toContain("SKIN_FIXED_FONT.has(s.skin)");
+    expect(panel).not.toContain('s.skin === "blueprint"');
   });
 });
 
@@ -125,6 +140,31 @@ describe("预览色板 / 画布配方单源（index.css）", () => {
     ] as const) {
       expect(blockVar(TOKEN_HEAD, ":root {", prev)).toBe(blockVar("", skinL, skin));
       expect(blockVar(TOKEN_HEAD, prevD, prev)).toBe(blockVar("", skinD, skin));
+    }
+  });
+
+  it("第二批三皮肤预览 = 各皮肤段画布 / 线 / 面色字面量（浅深各一，防漂移）", () => {
+    const cases = [
+      ["terminal", "--np-prev-terminal-bg", "--np-bg"],
+      ["terminal", "--np-prev-terminal-line", "--np-terminal-line"],
+      ["repo", "--np-prev-repo-line", "--np-bg"],
+      ["repo", "--np-prev-repo-canvas", "--np-repo-canvas"],
+      ["paper", "--np-prev-paper-bg", "--np-bg"],
+      ["paper", "--np-prev-paper-surface", "--np-paper-surface"],
+    ] as const;
+    for (const [skin, prev, tok] of cases) {
+      const skinL = `html.np-skin-${skin},\nbody.np-skin-${skin} {`;
+      const skinD = `html.np-skin-${skin}.dark,\nbody.np-skin-${skin}.dark {`;
+      expect(blockVar(TOKEN_HEAD, ":root {", prev), `${skin} 浅色 ${prev}`).toBe(
+        blockVar("", skinL, tok),
+      );
+      expect(blockVar(TOKEN_HEAD, ".dark,\nhtml.bp6-dark {", prev), `${skin} 深色 ${prev}`).toBe(
+        blockVar("", skinD, tok),
+      );
+    }
+    // 三案预览卡各自成块（data-preset 与方案 key 同名）
+    for (const skin of ["terminal", "repo", "paper"]) {
+      expect(css).toContain(`.np-theme-card[data-preset="${skin}"] {`);
     }
   });
 

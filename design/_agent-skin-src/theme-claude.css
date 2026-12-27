@@ -1,0 +1,130 @@
+/* 暖纸 · Claude / Anthropic 风 —— 配色 = Anthropic 公开品牌色（米白纸底 + 陶土橙 + 暖黑）
+   最有辨识度的 AI 产品脸，也是少见以浅色为主的 AI 产品。
+   画法：画布米白、面板暖白、14px 大圆角、1px 暖灰细线、无投影；标题走衬线（西文 Georgia，中文回落雅黑）；
+        品牌位是一枚陶土色星号 ✳；主操作是暖黑 / 暖白实心胶囊（不用蓝）；
+        陶土橙只做点缀（当前项描边、开关、图标、进度）；选中 = 比画布深一档的暖纸色（不染色）；
+        菜单 / 提示 = 暖白圆角卡 + 很淡的投影；行距比出厂松。 */
+.win[data-skin="claude"] {
+  --serif: Georgia, "Tiempos Text", "Source Han Serif SC", "Noto Serif SC", "Microsoft YaHei", serif;
+  --disp: var(--serif);
+  --r-pane: 14px; --r-ctl: 8px; --r-menu: 12px; --r-pill: 999px; --r-chk: 5px;
+  /* 暖纸（浅色） */
+  --bg: #f0eee6; --status-fg: #6b6a63;
+  --surface: #faf9f5; --surface-2: #f0eee6; --surface-3: #e8e6dc;
+  --line: #e3e1d8; --hairline: rgba(20, 20, 19, .06); --line-2: #c9c6bb;
+  --fg: #141413; --muted: #6b6a63; --faint: #93908a;
+  --acc: #c96442; --acc-fg: #ffffff; --acc-2: #d97757; --acc-dim: rgba(217, 119, 87, .14);
+  --ink: #141413; --cream: #faf9f5;
+  --hover: rgba(20, 20, 19, .04); --hover-strong: rgba(20, 20, 19, .07);
+  --sel: #e9e6dc; --sel-fg: #141413;
+  --ok: #5b7a5e; --warn: #9a6a1f; --dgr: #b5453a; --dgr-dim: rgba(181, 69, 58, .1);
+  --sw-off: #d3d0c7;
+  --shadow-card: none; --shadow-pop: 0 10px 30px rgba(20, 20, 19, .1), 0 0 0 1px rgba(20, 20, 19, .06);
+  --shadow-float: 0 2px 8px rgba(20, 20, 19, .06);
+  --tip-bg: #262624; --tip-fg: #faf9f5;
+  --logo-a: #d97757; --logo-b: #d97757;
+  /* 文件类型图标：同调的暖色低饱和组 */
+  --t-dir: #c96442; --t-disk: #8a7a66; --t-code: #6f7f6a; --t-json: #7a6a8a; --t-md: #5b6b8a; --t-txt: #8a8779;
+  --t-img: #b07a5a; --t-zip: #a8712a; --t-exe: #7a6a8a; --t-sheet: #5e7a5a; --t-doc: #5b6b8a; --t-pdf: #b5453a;
+  --t-cfg: #8a8779; --t-lock: #a8712a; --t-file: #8a8779;
+}
+.win[data-skin="claude"][data-mode="dark"] {
+  /* 暖黑（深色） */
+  --bg: #1a1915; --status-fg: #b4b2a8;
+  --surface: #262624; --surface-2: #30302e; --surface-3: #3a3a37;
+  --line: #3a3a37; --hairline: rgba(255, 255, 255, .06); --line-2: #55544f;
+  --fg: #f5f4ef; --muted: #b4b2a8; --faint: #8a887e;
+  --acc: #e0967a; --acc-fg: #1f1e1d; --acc-2: #d97757; --acc-dim: rgba(217, 119, 87, .16);
+  --ink: #f5f4ef; --cream: #141413;
+  --hover: rgba(245, 244, 239, .05); --hover-strong: rgba(245, 244, 239, .08);
+  --sel: #3a3a37; --sel-fg: #f5f4ef;
+  --ok: #8fb894; --warn: #d9a85c; --dgr: #e5735f; --dgr-dim: rgba(229, 115, 95, .14);
+  --sw-off: #454540;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, .4), 0 0 0 1px rgba(255, 255, 255, .06);
+  --shadow-float: 0 2px 8px rgba(0, 0, 0, .3);
+  --tip-bg: #3a3a37; --tip-fg: #f5f4ef;
+  --t-dir: #e0967a; --t-disk: #a89f8c; --t-code: #a3b59c; --t-json: #b8a3c4; --t-md: #9fb0cc; --t-txt: #8a887e;
+  --t-img: #d4a488; --t-zip: #d9a85c; --t-exe: #b8a3c4; --t-sheet: #a3b59c; --t-doc: #9fb0cc; --t-pdf: #e5735f;
+  --t-cfg: #8a887e; --t-lock: #d9a85c; --t-file: #8a887e;
+}
+
+.win[data-skin="claude"] { line-height: 1.5; }
+
+/* ── 品牌：陶土色星号 ✳ + 衬线字标；卡片标题 / 方案条带标题走衬线 ── */
+.win[data-skin="claude"] .x-logo { display: none; }
+.win[data-skin="claude"] .x-brand::before { content: "✳"; color: var(--acc-2); font-size: 16px; line-height: 1; }
+.win[data-skin="claude"] .x-brand-n { font-family: var(--serif); font-size: 15px; font-weight: 600; }
+.win[data-skin="claude"] :is(.x-ct, .x-sstrip-t) { font-family: var(--serif); font-size: 13.5px; font-weight: 600; letter-spacing: .01em; color: var(--fg); }
+.win[data-skin="claude"] .x-island { background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, .04); }
+.win[data-skin="claude"] .x-island .led.on { background: var(--acc-2); }
+.win[data-skin="claude"] .x-island-p { font-family: var(--mono); }
+.win[data-skin="claude"] .x-fb .ic { color: var(--acc); }
+
+/* ── 列表：行 8px 圆角；选中 = 深一档暖纸色；时间 / 大小 12px ── */
+.win[data-skin="claude"] .x-rows { padding: 2px 6px 0; }
+.win[data-skin="claude"] .x-row { margin: 0; border-radius: 8px; }
+.win[data-skin="claude"] .x-row.sel { background: var(--sel); color: var(--fg); }
+.win[data-skin="claude"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="claude"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="claude"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="claude"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="claude"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="claude"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="claude"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="claude"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="claude"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="claude"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="claude"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="claude"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; color: var(--muted); }
+.win[data-skin="claude"] .x-hc { font-size: 12px; font-weight: 500; }
+.win[data-skin="claude"] :is(.x-fitem, .x-trow) { border-radius: 8px; }
+.win[data-skin="claude"] :is(.x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--fg); }
+.win[data-skin="claude"] :is(.x-fitem.on, .x-trow.on) > .ic { color: var(--fg); }
+.win[data-skin="claude"] .x-fitem small { font-size: 12px; }
+.win[data-skin="claude"] .x-fgroup { font-size: 12px; font-weight: 500; }
+.win[data-skin="claude"] .x-empty .ic { color: var(--acc-2); opacity: .7; }
+
+/* ── 窗格：细线分隔；地址 = 暖灰胶囊框；标签 = 胶囊；活动窗格 = 陶土色细描边 ── */
+.win[data-skin="claude"] .x-pnav { border-bottom: 1px solid var(--hairline); padding: 0 10px; }
+.win[data-skin="claude"] .x-addr { background: var(--surface-2); border: 1px solid var(--line); }
+.win[data-skin="claude"] .x-crumb-i:not(.on) { color: var(--muted); }
+.win[data-skin="claude"] .x-crumb-i:hover { background: var(--hover-strong); }
+.win[data-skin="claude"] .x-crumb-s { color: var(--faint); opacity: 1; }
+.win[data-skin="claude"] .x-tabs { padding: 5px 8px; }
+.win[data-skin="claude"] .x-tab { border-radius: 999px; padding: 0 10px; font-size: 12px; }
+.win[data-skin="claude"] .x-tab.on { background: var(--surface-2); border: 1px solid var(--line); color: var(--fg); font-weight: 500; }
+.win[data-skin="claude"] .x-tab-x { opacity: .6; }
+.win[data-skin="claude"] .x-pane.act::after { box-shadow: inset 0 0 0 1.5px var(--acc-2); }
+.win[data-skin="claude"] .x-pstatus, .win[data-skin="claude"] .x-status { padding: 0 12px; font-size: 12px; }
+.win[data-skin="claude"] .x-status .led.on { background: var(--acc-2); }
+.win[data-skin="claude"] .x-pstatus .led.on { background: var(--acc-2); }
+.win[data-skin="claude"] .x-sch { border-radius: 999px; font-size: 12px; }
+.win[data-skin="claude"] .x-sch.on { background: var(--sel); color: var(--fg); font-weight: 500; }
+
+/* ── 浮层：暖白圆角卡 + 淡投影 ── */
+.win[data-skin="claude"] .x-menu { min-width: 240px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-pop); }
+.win[data-skin="claude"] .x-mi { height: 30px; padding: 0 10px; border-radius: 8px; }
+.win[data-skin="claude"] .x-mi:hover, .win[data-skin="claude"] .x-mi.is-hover { background: var(--hover-strong); }
+.win[data-skin="claude"] .x-mi .x-kbd-grp { margin-left: 12px; }
+.win[data-skin="claude"] .x-msep { height: 1px; margin: 6px 4px; background: var(--hairline); }
+.win[data-skin="claude"] .x-msub { color: var(--muted); }
+.win[data-skin="claude"] .x-kbd { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.win[data-skin="claude"] .x-tip { border-radius: 10px; border: 1px solid var(--line); box-shadow: var(--shadow-float); font-size: 12px; }
+
+/* ── 控件：暖黑 / 暖白实心胶囊主操作；陶土橙只上开关 / 复选 / 进度 ── */
+.win[data-skin="claude"] .x-btn { padding: 0 14px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
+.win[data-skin="claude"] .x-btn:hover { background: var(--hover-strong); }
+.win[data-skin="claude"] .x-btn.pri { background: var(--ink); border-color: transparent; color: var(--cream); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14); }
+.win[data-skin="claude"] .x-btn.pri:hover { background: var(--ink); filter: opacity(.88); }
+.win[data-skin="claude"] .x-btn.gho { background: none; border-color: transparent; color: var(--fg); }
+.win[data-skin="claude"] .x-seg { padding: 2px; background: var(--surface-2); }
+.win[data-skin="claude"] .x-seg i { border-radius: 999px; font-weight: 500; }
+.win[data-skin="claude"] .x-seg i.on { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+.win[data-skin="claude"] .x-sw.on .x-sw-t { background: var(--acc-2); }
+.win[data-skin="claude"] .x-sw-t::after { background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+.win[data-skin="claude"] .x-box { box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.win[data-skin="claude"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.win[data-skin="claude"] :is(.x-chk.on, .x-chk.mix, .x-chk.on:hover) .x-box { background: var(--acc-2); box-shadow: none; }
+.win[data-skin="claude"] .x-dot { box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.win[data-skin="claude"] .x-rad.on .x-dot::after { background: var(--acc-2); }
+.win[data-skin="claude"] .x-sl-t::before { background: var(--surface-3); }
+.win[data-skin="claude"] .x-sl-f { background: var(--acc-2); }
+.win[data-skin="claude"] .x-sl-th { background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
+.win[data-skin="claude"] .x-chip { border-radius: 999px; background: var(--surface-2); font-size: 12px; }
+.win[data-skin="claude"] .x-chip.on { background: var(--acc-dim); color: var(--acc); }
+.win[data-skin="claude"] .x-badge { border-radius: 999px; background: var(--surface-2); font-size: 12px; }

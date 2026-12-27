@@ -1,0 +1,206 @@
+/* 终端 TUI · Agent CLI 风（Claude Code / OpenCode 一脉）
+   配色 = Tokyo Night：深 = Tokyo Night，浅 = Tokyo Night Day；色值取自 folke/tokyonight.nvim
+   官方 extras/kitty 配置（Zed 下载 43 万 + VS Code 约 247 万安装）。
+   画法：全等宽字体；单底色 + 制表符框线（标题嵌在上框线）；窗格导航行 / 状态行反色；
+        标签 [0:components] 编号式；选中 = 反显 + 块光标 ▌；表头淡字 + 虚线；
+        菜单 = 浮窗框 + › 指针；快捷键 ctrl+c 纯文字；按钮 < 合并 PDF >、开关 [on]、复选 [x]、
+        单选 (●)、滑杆 [███░░░░░░░]。 */
+.win[data-skin="tui"] {
+  --font: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei", monospace;
+  --mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --disp: var(--font);
+  --r-pane: 0px; --r-ctl: 0px; --r-menu: 0px; --r-pill: 0px; --r-chk: 0px;
+  /* Tokyo Night Day（浅色）：单底色，浮窗 / 状态行略深一档 */
+  --bg: #e1e2e7; --status-fg: #6172b0;
+  --surface: #e1e2e7; --surface-2: #d9dbe5; --surface-3: #cfd2dd;
+  --line: #8990b3; --hairline: rgba(137, 144, 179, .5); --line-2: #6172b0;
+  --fg: #3760bf; --muted: #6172b0; --faint: #8990b3;
+  --acc: #2e7de9; --acc-fg: #e1e2e7; --acc-2: #2e7de9; --acc-dim: rgba(46, 125, 233, .14);
+  --hover: #d4d7e3; --hover-strong: #c9cdda;
+  --sel: #b7c1e3; --sel-fg: #3760bf;
+  --ok: #587539; --warn: #8c6c3e; --dgr: #f52a65; --dgr-dim: rgba(245, 42, 101, .14);
+  --sw-off: #a1a6c5;
+  --shadow-card: none; --shadow-pop: none; --shadow-float: none;
+  --tip-bg: #d9dbe5; --tip-fg: #3760bf;
+  --logo-a: #2e7de9; --logo-b: #2e7de9;
+  /* 文件类型图标同取 Day 调色板 */
+  --t-dir: #b15c00; --t-disk: #2e7de9; --t-code: #007197; --t-json: #9854f1; --t-md: #3760bf; --t-txt: #6172b0;
+  --t-img: #2e7de9; --t-zip: #a27629; --t-exe: #9854f1; --t-sheet: #587539; --t-doc: #3760bf; --t-pdf: #c64343;
+  --t-cfg: #6172b0; --t-lock: #b15c00; --t-file: #6172b0;
+}
+.win[data-skin="tui"][data-mode="dark"] {
+  /* Tokyo Night（深色） */
+  --bg: #1a1b26; --status-fg: #737aa2;
+  --surface: #1a1b26; --surface-2: #1f2335; --surface-3: #292e42;
+  --line: #3b4261; --hairline: rgba(86, 95, 137, .6); --line-2: #565f89;
+  --fg: #c0caf5; --muted: #737aa2; --faint: #565f89;
+  --acc: #7aa2f7; --acc-fg: #1a1b26; --acc-2: #7aa2f7; --acc-dim: rgba(122, 162, 247, .16);
+  --hover: #292e42; --hover-strong: #2f334d;
+  --sel: #283457; --sel-fg: #c0caf5;
+  --ok: #9ece6a; --warn: #e0af68; --dgr: #f7768e; --dgr-dim: rgba(247, 118, 142, .16);
+  --sw-off: #414868;
+  --tip-bg: #1f2335; --tip-fg: #c0caf5;
+  --logo-a: #7aa2f7; --logo-b: #7aa2f7;
+  --t-dir: #e0af68; --t-disk: #7aa2f7; --t-code: #7dcfff; --t-json: #bb9af7; --t-md: #7aa2f7; --t-txt: #737aa2;
+  --t-img: #7aa2f7; --t-zip: #ff9e64; --t-exe: #bb9af7; --t-sheet: #9ece6a; --t-doc: #7aa2f7; --t-pdf: #f7768e;
+  --t-cfg: #737aa2; --t-lock: #e0af68; --t-file: #737aa2;
+}
+
+/* ── 单底色 + 制表符框线：无圆角、无投影 ── */
+.win[data-skin="tui"] :is(.x-tbar, .x-sstrip, .x-card, .x-pane) { border-radius: 0; box-shadow: none; }
+.win[data-skin="tui"] :is(.x-card, .x-pane) { border: 1px solid var(--line); }
+.win[data-skin="tui"] .x-ibtn { border-radius: 0; }
+
+/* ── 顶栏 = 状态行；品牌 = 提示符 ❯ x-dir；灵动岛 = 反色会话块 ── */
+.win[data-skin="tui"] .x-tbar { background: var(--surface-2); border: 0; border-bottom: 1px solid var(--line); }
+.win[data-skin="tui"] .x-brand-n { text-transform: lowercase; }
+.win[data-skin="tui"] .x-brand-n::before { content: "❯ "; color: var(--ok); }
+.win[data-skin="tui"] .x-brand-v { color: var(--faint); }
+.win[data-skin="tui"] .x-island { background: var(--acc); color: var(--acc-fg); border-radius: 0; box-shadow: none; padding: 0 8px; }
+.win[data-skin="tui"] .x-island-p { color: var(--acc-fg); opacity: .75; }
+.win[data-skin="tui"] .x-island .led.on { background: var(--acc-fg); }
+.win[data-skin="tui"] .x-fb .ic { color: inherit; }
+
+/* ── 方案条带 = tmux 窗口列表：[名称]，当前项带 * ── */
+.win[data-skin="tui"] .x-sstrip { background: transparent; border: 0; }
+.win[data-skin="tui"] .x-sstrip-t { color: var(--faint); }
+.win[data-skin="tui"] .x-sch { border-radius: 0; color: var(--muted); padding: 0 3px; }
+.win[data-skin="tui"] .x-sch::before { content: "["; color: var(--faint); margin-right: 4px; }
+.win[data-skin="tui"] .x-sch::after { content: "]"; color: var(--faint); margin-left: 4px; }
+.win[data-skin="tui"] .x-sch.on { background: none; color: var(--fg); font-weight: 700; }
+.win[data-skin="tui"] .x-sch.on::after { content: "*]"; color: var(--acc); }
+.win[data-skin="tui"] .x-sch-x { display: none; }
+
+/* ── 侧栏卡片：标题嵌在上框线（┌─ 收藏夹 ─┐）；间距放宽给标题留位 ── */
+.win[data-skin="tui"] { --gap: 10px; --pad: 8px; }
+.win[data-skin="tui"] .x-card { overflow: visible; }
+.win[data-skin="tui"] .x-card .x-ch { padding-left: 2px; }
+.win[data-skin="tui"] .x-card .x-ct { transform: translateY(-14px); margin-left: 12px; padding: 0 7px; background: var(--surface); color: var(--fg); font-weight: 700; line-height: 16px; }
+.win[data-skin="tui"] .x-fgroup { color: var(--muted); font-weight: 700; letter-spacing: .04em; }
+.win[data-skin="tui"] .x-fgc { color: var(--faint); font-weight: 400; }
+.win[data-skin="tui"] .x-tw .ic { display: none; }
+.win[data-skin="tui"] .x-tw::before { content: "▸"; color: var(--faint); }
+.win[data-skin="tui"] .x-tw.open::before { content: "▾"; }
+.win[data-skin="tui"] :is(.x-fitem, .x-trow) { position: relative; border-radius: 0; }
+.win[data-skin="tui"] .x-fitem small { color: var(--faint); }
+.win[data-skin="tui"] .x-empty .ic { color: var(--faint); }
+.win[data-skin="tui"] .x-empty span { color: var(--faint); }
+
+/* ── 窗格：活动窗格 = 蓝框 + 导航行反色；地址 = ~/E:/Code/x-dir 纯文字 ── */
+.win[data-skin="tui"] .x-pane.act { border-color: var(--acc); }
+.win[data-skin="tui"] .x-pane.act::after { content: none; }
+.win[data-skin="tui"] .x-pnav { background: var(--surface-2); border-bottom: 1px solid var(--line); padding: 0 4px; }
+.win[data-skin="tui"] .x-pane.act .x-pnav { background: var(--acc); color: var(--acc-fg); border-bottom-color: var(--acc); }
+.win[data-skin="tui"] .x-pnav .x-ibtn { color: inherit; }
+.win[data-skin="tui"] .x-pnav .x-ibtn:hover { background: var(--hover-strong); }
+.win[data-skin="tui"] .x-pane.act .x-pnav .x-ibtn:hover { background: rgba(0, 0, 0, .14); }
+.win[data-skin="tui"] .x-pnav .x-ibtn:disabled { color: inherit; opacity: .38; }
+.win[data-skin="tui"] .x-pnav .x-addr { margin: 0 6px; background: transparent; border-radius: 0; box-shadow: inset 0 0 0 1px var(--line-2); color: inherit; }
+.win[data-skin="tui"] .x-pane.act .x-pnav .x-addr { box-shadow: inset 0 0 0 1px var(--acc-fg); }
+.win[data-skin="tui"] .x-addr-p { color: inherit; opacity: .6; }
+.win[data-skin="tui"] .x-crumb-i { color: inherit; opacity: .62; padding: 0 1px; border-radius: 0; font-weight: 400; }
+.win[data-skin="tui"] .x-crumb-i:hover { background: rgba(128, 128, 128, .2); color: inherit; }
+.win[data-skin="tui"] .x-crumb-i.on { color: inherit; opacity: 1; font-weight: 700; }
+.win[data-skin="tui"] .x-crumb-s { color: inherit; opacity: .45; }
+.win[data-skin="tui"] .x-crumb-s .ic { display: none; }
+.win[data-skin="tui"] .x-crumb-s::before { content: "/"; }
+.win[data-skin="tui"] .x-pdiv { background: currentColor; opacity: .3; }
+
+/* ── 标签行 = 编号窗口 [0:components] [1:x-dir*] ── */
+.win[data-skin="tui"] .x-tabs { counter-reset: win; padding: 4px 8px; gap: 16px; border-bottom: 1px dashed var(--line); }
+.win[data-skin="tui"] .x-tab { counter-increment: win; height: auto; padding: 0; gap: 2px; border-radius: 0; color: var(--muted); font-size: 12px; }
+.win[data-skin="tui"] .x-tab::before { content: counter(win) ":"; margin-right: 3px; color: var(--faint); }
+.win[data-skin="tui"] .x-tab > .ic { display: none; }
+.win[data-skin="tui"] .x-tab-x { width: auto; }
+.win[data-skin="tui"] .x-tab-x .ic { display: none; }
+.win[data-skin="tui"] .x-tab-x::after { content: "×"; }
+.win[data-skin="tui"] .x-tab.on { background: none; color: var(--fg); font-weight: 700; }
+.win[data-skin="tui"] .x-tab.on::before { color: var(--acc); }
+.win[data-skin="tui"] .x-tab.on .x-tab-x { opacity: 1; }
+.win[data-skin="tui"] .x-tab.on .x-tab-x::after { content: "*"; color: var(--acc); }
+
+/* ── 表头 = 淡字 + 虚线；行无圆角；选中 = 反显 + 块光标 ── */
+.win[data-skin="tui"] .x-head { color: var(--faint); border-bottom: 1px dashed var(--line); box-shadow: none; letter-spacing: .08em; }
+.win[data-skin="tui"] .x-head .ic { display: none; }
+.win[data-skin="tui"] .x-head .x-hc:first-of-type::after { content: "↓"; margin-left: 5px; color: var(--acc); }
+.win[data-skin="tui"] .x-rows { padding: 0; }
+.win[data-skin="tui"] .x-row { margin: 0; border-radius: 0; }
+.win[data-skin="tui"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; }
+.win[data-skin="tui"] .x-row.sel { color: var(--fg); }
+.win[data-skin="tui"] .x-row.sel::before { content: "▌"; position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: var(--acc); font-size: 15px; line-height: 1; }
+.win[data-skin="tui"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="tui"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="tui"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="tui"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="tui"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="tui"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="tui"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="tui"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="tui"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="tui"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="tui"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="tui"] :is(.x-fitem.on, .x-trow.on) { color: var(--fg); }
+.win[data-skin="tui"] :is(.x-fitem.on, .x-trow.on)::before { content: "▌"; position: absolute; left: 1px; top: 50%; transform: translateY(-50%); color: var(--acc); font-size: 13px; line-height: 1; }
+
+/* ── 状态行：窗格底条反色；窗口底条 = tmux（会话块 + 任务进度 + 时钟） ── */
+.win[data-skin="tui"] .x-pstatus { background: var(--surface-2); border-top: 1px solid var(--line); color: var(--muted); padding: 0 10px; }
+.win[data-skin="tui"] .x-pane.act .x-pstatus { background: var(--acc); color: var(--acc-fg); border-top-color: var(--acc); }
+.win[data-skin="tui"] .x-pstatus .x-kv b { color: inherit; font-weight: 700; }
+.win[data-skin="tui"] .x-pane.act .x-pstatus .led.on { background: var(--acc-fg); }
+.win[data-skin="tui"] .x-status { margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 0 10px; background: var(--surface-2); border-top: 1px solid var(--line); color: var(--muted); }
+.win[data-skin="tui"] .x-status .led.on { display: none; }
+.win[data-skin="tui"] .x-status::before { content: "[x-dir]"; align-self: center; height: 18px; line-height: 18px; padding: 0 8px; margin-right: 4px; background: var(--ok); color: var(--bg); font-weight: 700; }
+.win[data-skin="tui"] .x-status .x-kv b { color: var(--fg); font-weight: 400; }
+.win[data-skin="tui"] .x-st-meta::before { content: "⠿ 索引中 [████████░░] 80%"; margin-right: 16px; color: var(--ok); }
+
+/* ── 浮层：菜单 = 浮窗框 + › 指针；提示 = 同款小框 ── */
+.win[data-skin="tui"] .x-menu { min-width: 256px; padding: 2px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 0; box-shadow: none; }
+.win[data-skin="tui"] .x-mi { border-radius: 0; gap: 6px; }
+.win[data-skin="tui"] .x-mi::before { content: ""; flex: none; width: 1.2em; text-align: center; color: var(--acc); font-weight: 700; }
+.win[data-skin="tui"] .x-mi:hover::before, .win[data-skin="tui"] .x-mi.is-hover::before { content: "›"; }
+.win[data-skin="tui"] .x-mi:hover, .win[data-skin="tui"] .x-mi.is-hover { background: var(--sel); }
+.win[data-skin="tui"] .x-mi .x-kbd-grp { margin-left: 10px; }
+.win[data-skin="tui"] .x-msep { height: 0; margin: 3px 4px; border-top: 1px dashed var(--line-2); background: none; }
+.win[data-skin="tui"] .x-msub { color: var(--faint); }
+.win[data-skin="tui"] .x-kbd { height: auto; min-width: 0; padding: 0; border-radius: 0; background: none; color: var(--faint); text-transform: lowercase; }
+.win[data-skin="tui"] .x-kbd + .x-kbd::before { content: "+"; }
+.win[data-skin="tui"] .x-tip { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 0; box-shadow: none; color: var(--fg); font-size: 12px; }
+
+/* ── 控件：按钮 < 合并 PDF > / 主操作反色；分段 = 单选文字；开关 [on]；复选 [x]；滑杆 = 方块字符 ── */
+.win[data-skin="tui"] .x-btn { padding: 0 2px; border-radius: 0; background: none; color: var(--fg); }
+.win[data-skin="tui"] .x-btn::before { content: "< "; color: var(--acc); }
+.win[data-skin="tui"] .x-btn::after { content: " >"; color: var(--acc); }
+.win[data-skin="tui"] .x-btn:hover { background: none; color: var(--fg); }
+.win[data-skin="tui"] .x-btn.pri { padding: 0 8px; background: var(--acc); color: var(--acc-fg); font-weight: 700; }
+.win[data-skin="tui"] .x-btn.pri::before, .win[data-skin="tui"] .x-btn.pri::after { content: none; }
+.win[data-skin="tui"] .x-btn.gho { color: var(--muted); }
+.win[data-skin="tui"] .x-seg { height: auto; gap: 12px; padding: 0; background: none; }
+.win[data-skin="tui"] .x-seg i { padding: 0; border-radius: 0; color: var(--muted); }
+.win[data-skin="tui"] .x-seg i::before { content: "( ) "; color: var(--faint); }
+.win[data-skin="tui"] .x-seg i.on { background: none; color: var(--fg); font-weight: 700; }
+.win[data-skin="tui"] .x-seg i.on::before { content: "(●) "; color: var(--acc); }
+.win[data-skin="tui"] :is(.x-sw-t, .x-sw.on .x-sw-t) { position: static; width: auto; height: auto; background: none; }
+.win[data-skin="tui"] .x-sw-t::before { content: "[off]"; color: var(--muted); font-weight: 700; }
+.win[data-skin="tui"] :is(.x-sw-t, .x-sw.on .x-sw-t)::after { content: none; }
+.win[data-skin="tui"] .x-sw.on .x-sw-t::before { content: "[on ]"; color: var(--acc); }
+.win[data-skin="tui"] .x-chk { gap: 6px; }
+.win[data-skin="tui"] :is(.x-chk, .x-chk:hover) .x-box { display: inline; width: auto; height: auto; background: none; box-shadow: none; color: inherit; }
+.win[data-skin="tui"] .x-box .ic { display: none; }
+.win[data-skin="tui"] .x-chk .x-box::before { content: "[ ]"; color: var(--muted); font-weight: 700; }
+.win[data-skin="tui"] .x-chk.on .x-box::before { content: "[x]"; color: var(--acc); }
+.win[data-skin="tui"] .x-chk.mix .x-box::before { content: "[-]"; color: var(--acc); }
+.win[data-skin="tui"] .x-rad { gap: 6px; }
+.win[data-skin="tui"] .x-rad .x-dot { display: inline; width: auto; height: auto; background: none; box-shadow: none; }
+.win[data-skin="tui"] .x-rad:hover .x-dot { box-shadow: none; }
+.win[data-skin="tui"] .x-dot::before { content: "( ) "; color: var(--muted); }
+.win[data-skin="tui"] .x-rad.on .x-dot::before { content: "(●) "; color: var(--acc); }
+.win[data-skin="tui"] .x-dot::after { content: none; }
+.win[data-skin="tui"] .x-slider::before { content: "["; color: var(--faint); }
+.win[data-skin="tui"] .x-sl-t { width: 12ch; }
+.win[data-skin="tui"] .x-sl-t::before { content: "░░░░░░░░░░"; top: 50%; left: 1ch; height: auto; transform: translateY(-50%); background: none; color: var(--faint); }
+.win[data-skin="tui"] .x-sl-t::after { content: "]"; position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--faint); }
+.win[data-skin="tui"] .x-sl-f { top: 50%; left: 1ch; width: auto; height: auto; transform: translateY(-50%); background: none; }
+.win[data-skin="tui"] .x-sl-f::before { content: "███"; color: var(--acc); }
+.win[data-skin="tui"] .x-sl-th { display: none; }
+.win[data-skin="tui"] .x-chip { padding: 0; border-radius: 0; background: none; color: var(--muted); }
+.win[data-skin="tui"] .x-chip::before { content: "{"; color: var(--faint); }
+.win[data-skin="tui"] .x-chip::after { content: "}"; color: var(--faint); }
+.win[data-skin="tui"] .x-chip.on { background: none; color: var(--acc); }
+.win[data-skin="tui"] .x-badge { padding: 0; border-radius: 0; background: none; color: var(--faint); }
+.win[data-skin="tui"] .x-badge::before { content: "<"; }
+.win[data-skin="tui"] .x-badge::after { content: ">"; }

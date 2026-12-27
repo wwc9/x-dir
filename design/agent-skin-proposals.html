@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>X-Dir · 主题方案候选 · 5 套社区参考皮肤</title>
+<!-- 独立静态设计预览，不参与构建（同 design/preview.html 约定）。
+     2026-12-27 用户需求「除了黑白，其他 5 个主题，先参考那些社区的主题方案，做一个简单的预览」：
+     方向来自前一轮调研（终端 / 仓库 / 工单 / 暖纸 / 地形图），配色直接取各社区 / 官方主题的真实色值。
+     每案 = 整窗 mock（1280×760 等比缩略）+ 控件条 + 签名元素 + 色板；浅 / 深左右并列；「1:1 查看」按真实尺寸（13px 正文 / 28px 行高）看。
+     URL 参数：#card=<key>（只看一案） #only=light|dark（只看一种明暗，单列放大）
+     #zoom=<key>&mode=dark[&strip=1]（直达某案 1:1：整窗 / 控件条）。
+     本文件由 design/_agent-skin-src/build.mjs 生成；改样式请改源文件后重新生成。 -->
+<style>
+/* ════════════════════════════════════════════════════════════════
+   base.css · 整窗 mock 几何 + 出厂默认脸（素笺）
+   只管盒模型 / 尺寸 / 排布，以及「出厂默认观感」的 token 与组件规则
+   （对齐 index.css 现值：卡片白底 1px 描边 10px 圆角、选中行 = 强调色 12%
+   淡染 + 强调色文字、28px 行高、6px 沟槽、活动窗格 3px 强调色描边）。
+   颜色·描边·圆角·投影全部经 --* token；皮肤 CSS = token 覆写 + 以 .win[data-skin]
+   作用域书写的签名规则（各有一套画法词典，不挂磨砂）。
+   选择器统一以 .win 为根：主题文件用 .win[data-skin="…"]，深色加 [data-mode="dark"]。
+   ════════════════════════════════════════════════════════════════ */
+.win {
+  /* 几何 */
+  --tb-h: 40px; --ss-h: 34px; --gap: 6px; --pad: 6px; --ctl-h: 24px; --row-h: 28px;
+  --cols: 16px minmax(0, 1fr) 96px 92px 64px;
+  --cols-narrow: 16px minmax(0, 1fr) 84px 64px;
+  /* 字体 */
+  --font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --disp: var(--font);
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  /* 形状 */
+  --r-pane: 10px; --r-ctl: 6px; --r-menu: 8px; --r-pill: 999px; --r-chk: 4px;
+  /* 浅色出厂色板（中性冷灰 + 单一强调色） */
+  --bg: #e9ecf1; --status-fg: #66707e;
+  --surface: #ffffff; --surface-2: #f0f2f5; --surface-3: #e5e8ed;
+  --line: #d6dbe2; --hairline: rgba(16, 24, 40, .06); --line-2: #b9c0cb;
+  --fg: #171d26; --muted: #66707e; --faint: #9aa3b0;
+  --acc: #3574f0; --acc-fg: #ffffff; --acc-2: #3574f0; --acc-dim: rgba(53, 116, 240, .12);
+  --hover: rgba(26, 33, 41, .055); --hover-strong: rgba(26, 33, 41, .1);
+  --sel: rgba(53, 116, 240, .12); --sel-fg: #2c63cf;
+  --ok: #46a758; --warn: #c78a12; --dgr: #d1434b; --dgr-dim: rgba(209, 67, 75, .1);
+  --sw-off: #ccd3dd;
+  --shadow-card: none; --shadow-pop: 0 12px 32px rgba(20, 28, 40, .14), 0 0 0 1px var(--line);
+  --shadow-float: 0 4px 16px rgba(20, 28, 40, .16);
+  --tip-bg: #171d26; --tip-fg: #ffffff;
+  --logo-a: #2f8bff; --logo-b: #bfe6ff;
+  /* 文件类型图标色（lib/fileIcons.ts 语义色族） */
+  --t-dir: #d6a01a; --t-disk: #3574f0; --t-code: #2997b8; --t-json: #7d64d8; --t-md: #3c6fb8; --t-txt: #8a93a0;
+  --t-img: #4586f0; --t-zip: #e07817; --t-exe: #7d64d8; --t-sheet: #2e9e5b; --t-doc: #3c6fb8; --t-pdf: #d1434b;
+  --t-cfg: #8a93a0; --t-lock: #d6a01a; --t-file: #8a93a0;
+
+  position: absolute; left: 0; top: 0; width: 1280px; height: 760px; overflow: hidden; isolation: isolate;
+  transform-origin: 0 0;
+  display: flex; flex-direction: column; gap: var(--gap); padding: var(--pad);
+  font: 13px/1.45 var(--font); color: var(--fg); background-color: var(--bg);
+  user-select: none; -webkit-font-smoothing: antialiased;
+}
+.win[data-mode="dark"] {
+  --bg: #161616; --status-fg: #8f8f8f;
+  --surface: #2b2b2b; --surface-2: #3a3a3a; --surface-3: #464646;
+  --line: #454545; --hairline: rgba(255, 255, 255, .07); --line-2: #606060;
+  --fg: #d4d4d4; --muted: #8f8f8f; --faint: #6e6e6e;
+  --acc: #5c9dff; --acc-fg: #ffffff; --acc-2: #5c9dff; --acc-dim: rgba(92, 157, 255, .16);
+  --hover: rgba(255, 255, 255, .06); --hover-strong: rgba(255, 255, 255, .1);
+  --sel: rgba(92, 157, 255, .16); --sel-fg: #8dbcff;
+  --ok: #46bf72; --dgr: #ff6b6b; --dgr-dim: rgba(255, 107, 107, .12);
+  --sw-off: #4d545e;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .08);
+  --shadow-float: 0 4px 16px rgba(0, 0, 0, .4);
+  --tip-bg: #3a3a3a; --tip-fg: #f0f0f0;
+  --logo-a: #2f8bff; --logo-b: #6fc4ff;
+}
+.win button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: default; text-align: left; }
+.win i { font-style: normal; }
+.win .ic { width: 14px; height: 14px; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.win .ic.lg { width: 16px; height: 16px; } .win .ic.xs { width: 12px; height: 12px; }
+.win .led { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--line-2); }
+.win .led.on { background: var(--acc); }
+.t-dir { color: var(--t-dir); } .t-disk { color: var(--t-disk); } .t-code { color: var(--t-code); } .t-json { color: var(--t-json); }
+.t-md { color: var(--t-md); } .t-txt { color: var(--t-txt); } .t-img { color: var(--t-img); } .t-zip { color: var(--t-zip); }
+.t-exe { color: var(--t-exe); } .t-sheet { color: var(--t-sheet); } .t-doc { color: var(--t-doc); } .t-pdf { color: var(--t-pdf); }
+.t-cfg { color: var(--t-cfg); } .t-lock { color: var(--t-lock); } .t-file { color: var(--t-file); }
+
+/* ── 面板家族：顶栏 / 方案条带 / 卡片 / 窗格 ── */
+.win .x-tbar, .win .x-sstrip, .win .x-card, .win .x-pane {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-pane); box-shadow: var(--shadow-card);
+}
+
+/* ── 顶栏 ── */
+.win .x-tbar { flex: 0 0 var(--tb-h); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 0 6px 0 10px; position: relative; z-index: 6; }
+.win .x-tl { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.win .x-brand { display: flex; align-items: center; gap: 7px; }
+.win .x-logo { width: 16px; height: 16px; flex: none; display: block; }
+.win .x-brand-n { font-weight: 700; white-space: nowrap; }
+.win .x-brand-v { font-size: 11px; color: var(--muted); }
+.win .x-tbanks, .win .x-tr { display: flex; align-items: center; gap: 6px; }
+.win .x-tbank { display: flex; align-items: center; gap: 2px; }
+.win .x-ibtn { width: var(--ctl-h); height: var(--ctl-h); flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-ctl); color: var(--fg); transition: background-color .12s ease, color .12s ease; }
+.win .x-ibtn:hover, .win .x-ibtn.hov { background: var(--hover); }
+.win .x-ibtn.on { background: var(--acc-dim); color: var(--acc); }
+.win .x-ibtn:disabled { opacity: .38; }
+.win .x-island { justify-self: center; display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 12px; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: var(--shadow-float); white-space: nowrap; }
+.win .x-island-n { font-weight: 600; }
+.win .x-island-p { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.win .x-fb { display: inline-flex; align-items: center; gap: 5px; height: var(--ctl-h); padding: 0 8px; border-radius: var(--r-ctl); white-space: nowrap; }
+.win .x-fb .ic { color: var(--acc); }
+.win .x-fb:hover { background: var(--hover); }
+.win .x-wb-close { margin-right: -4px; }
+.win .x-wb-close:hover { background: var(--dgr); color: #fff; }
+.win .x-tip {
+  position: absolute; left: 236px; top: calc(100% + 6px); z-index: 30; display: inline-flex; align-items: center; gap: 10px; height: 26px; padding: 0 7px 0 10px;
+  white-space: nowrap; font-size: 11px; border-radius: var(--r-menu); background: var(--tip-bg); color: var(--tip-fg); box-shadow: var(--shadow-float);
+}
+.win .x-tip.static { position: static; }
+
+/* ── 方案条带 ── */
+.win .x-sstrip { flex: 0 0 var(--ss-h); display: flex; align-items: center; gap: 4px; padding: 0 8px 0 12px; position: relative; z-index: 4; }
+.win .x-sstrip-t { font-size: 13px; color: var(--muted); margin-right: 6px; white-space: nowrap; }
+.win .x-sch { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 10px; border-radius: var(--r-ctl); color: var(--muted); white-space: nowrap; transition: background-color .12s ease, color .12s ease; }
+.win .x-sch:hover { background: var(--hover); color: var(--fg); }
+.win .x-sch.on { background: var(--surface-2); color: var(--fg); }
+.win .x-sch-x { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; opacity: .6; }
+.win .x-geom { display: none; }
+
+/* ── 主体 ── */
+.win .x-main { flex: 1; min-height: 0; display: flex; gap: var(--gap); position: relative; z-index: 3; }
+.win .x-side { flex: 0 0 200px; display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
+.win .x-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.win .x-fav { flex: 1 1 60%; } .win .x-shelf { flex: 1 1 40%; }
+.win .x-tree { flex: 0 0 180px; }
+.win .x-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.win .x-p1 { flex: 1.5; } .win .x-p2 { flex: 1; --cols: var(--cols-narrow); }
+/* 活动窗格：3px 强调色实线描边（无底色变化、无投影，圆角粗细恒定） */
+.win .x-pane.act::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--acc); pointer-events: none; z-index: 5; }
+
+/* ── 卡片头 / 收藏 / 空态 / 树 ── */
+.win .x-ch { flex: 0 0 28px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 6px; font-size: 13px; color: var(--muted); }
+.win .x-modid { display: none; }
+.win .x-chs { flex: 1; min-width: 0; }
+.win .x-cbody { flex: 1; min-height: 0; padding: 0 6px 6px; overflow: hidden; }
+.win .x-fgroup { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px; font-size: 11px; color: var(--muted); }
+.win .x-fgc { margin-left: auto; color: var(--faint); }
+.win .x-tw { width: 12px; height: 12px; flex: none; display: grid; place-items: center; color: var(--faint); }
+.win .x-tw.open .ic { transform: rotate(90deg); }
+.win .x-fitem { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 6px; border-radius: var(--r-ctl); min-width: 0; transition: background-color .12s ease; }
+.win .x-fitem > .ic { width: 16px; height: 16px; }
+.win .x-fitem:hover { background: var(--hover); }
+.win .x-fitem.on { background: var(--sel); color: var(--sel-fg); }
+.win .x-fitem.on > .ic { color: var(--sel-fg); }
+.win .x-fi-t { min-width: 0; display: flex; flex-direction: column; }
+.win .x-fitem b { font-weight: 400; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .x-fitem small { font-size: 11px; line-height: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .x-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 12px; }
+.win .x-empty .ic { width: 20px; height: 20px; color: var(--line-2); margin-bottom: 4px; }
+.win .x-empty b { font-weight: 400; }
+.win .x-empty span { font-size: 11px; line-height: 1.5; max-width: 170px; color: var(--muted); }
+.win .x-trow { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 calc(4px + var(--d, 0) * 12px); border-radius: var(--r-ctl); white-space: nowrap; min-width: 0; transition: background-color .12s ease; }
+.win .x-trow > .ic { width: 14px; height: 14px; margin: 0 3px; }
+.win .x-trow > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.win .x-trow:hover { background: var(--hover); }
+.win .x-trow.on { background: var(--sel); color: var(--sel-fg); }
+.win .x-trow.on > .ic { color: var(--sel-fg); }
+
+/* ── 窗格导航 / 标签 / 表头 / 列表 ── */
+.win .x-pnav { flex: 0 0 34px; display: flex; align-items: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--hairline); }
+.win .x-addr { flex: 1; min-width: 0; height: var(--ctl-h); display: flex; align-items: center; gap: 2px; margin: 0 4px; padding: 0 4px 0 9px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.win .x-addr-p { margin-right: 4px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.win .x-crumb { display: flex; align-items: center; min-width: 0; }
+.win .x-crumb-i { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--r-ctl); white-space: nowrap; min-width: 0; color: var(--muted); }
+.win .x-crumb-i:not(.on) { flex: 0 10 auto; overflow: hidden; }
+.win .x-crumb-i:hover { background: var(--hover); }
+.win .x-crumb-i.on { color: var(--fg); }
+.win .x-crumb-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.win .x-crumb-s { flex: none; opacity: .6; color: var(--muted); }
+.win .x-pdiv { width: 1px; height: 14px; flex: none; margin: 0 4px; background: var(--line); }
+.win .x-tabs { flex: 0 0 30px; display: flex; align-items: center; gap: 2px; padding: 0 6px 6px; }
+.win .x-tab { display: inline-flex; align-items: center; gap: 4px; height: var(--ctl-h); padding: 0 6px 0 8px; border-radius: var(--r-ctl); color: var(--muted); font-size: 11px; white-space: nowrap; transition: background-color .12s ease, color .12s ease; }
+.win .x-tab:hover { background: var(--hover); }
+.win .x-tab.on { background: var(--surface-2); color: var(--fg); }
+.win .x-tab-x { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; opacity: 0; }
+.win .x-tab:hover .x-tab-x, .win .x-tab.on .x-tab-x { opacity: .6; }
+.win .x-head, .win .x-row { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 7px; padding: 0 8px; min-width: 0; }
+.win .x-head { flex: 0 0 26px; font-size: 11px; color: var(--muted); white-space: nowrap; box-shadow: 0 1px 0 var(--hairline); }
+.win .x-hc { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.win .x-hc.r { justify-content: flex-end; }
+.win .x-hc .ic { opacity: .6; }
+.win .x-rows { flex: 1; min-height: 0; overflow: hidden; padding: 2px 4px 0; }
+.win .x-row { height: var(--row-h); margin: 0 2px; border-radius: var(--r-ctl); border-block: 1px solid transparent; background-clip: padding-box; position: relative; min-width: 0; color: var(--fg); transition: background-color .12s ease, color .12s ease; }
+.win .x-row:hover, .win .x-row.hov { background: var(--hover); }
+.win .x-row.sel { background: var(--sel); color: var(--sel-fg); }
+.win .x-row.sel .ic { color: var(--sel-fg); }
+.win .x-row.cut { opacity: .5; }
+.win .x-row.dim { opacity: .55; }
+.win .x-rc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .x-rcn { display: flex; align-items: center; gap: 6px; }
+.win .x-rc.mtime, .win .x-rc.type { font-size: 11px; padding-right: 8px; }
+.win .x-rc.size { font-size: 11px; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.win .x-pstatus { flex: 0 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; font-size: 11px; color: var(--muted); min-width: 0; }
+.win .x-kv { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.win .x-kv b { font-weight: 400; color: var(--fg); }
+.win .x-kv .led { align-self: center; }
+
+/* ── 状态栏（画布上） ── */
+.win .x-status { flex: 0 0 28px; display: flex; align-items: center; gap: 10px; padding: 0 14px; font-size: 11px; color: var(--status-fg); position: relative; z-index: 4; }
+.win .x-st-meta { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.win .x-status .x-kv b { color: var(--status-fg); }
+.win .x-status .x-kv .x-k { opacity: .7; }
+
+/* ── 浮层：右键菜单 / 键帽 ── */
+.win .x-menu { position: absolute; z-index: 20; min-width: 212px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-menu); box-shadow: var(--shadow-pop); }
+.win .x-mi { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 10px; border-radius: var(--r-ctl); white-space: nowrap; }
+.win .x-mi:hover, .win .x-mi.is-hover { background: var(--hover); }
+.win .x-mi-n { flex: 1; min-width: 0; }
+.win .x-mi.d .x-mi-n { color: var(--dgr); }
+.win .x-mi .x-kbd-grp { margin-left: 12px; }
+.win .x-msep { height: 1px; margin: 4px 6px; background: var(--hairline); }
+.win .x-msub { display: inline-flex; color: var(--muted); }
+.win .x-kbd { display: inline-flex; align-items: center; justify-content: center; height: 18px; min-width: 20px; padding: 0 5px; border-radius: 4px; background: var(--surface-2); font: 11px var(--mono); color: var(--muted); white-space: nowrap; }
+.win .x-kbd-grp { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+
+/* ── 控件（控件条用；签名规则见各主题） ── */
+.win .x-btn { height: var(--ctl-h); display: inline-flex; align-items: center; gap: 5px; padding: 0 12px; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--fg); white-space: nowrap; font-weight: 400; }
+.win .x-btn:hover { background: var(--hover-strong); }
+.win .x-btn.pri { background: var(--acc); color: var(--acc-fg); font-weight: 600; }
+.win .x-btn.pri:hover { filter: brightness(1.08); }
+.win .x-btn.gho { background: transparent; color: var(--muted); }
+.win .x-btn.gho:hover { background: var(--hover); color: var(--fg); }
+.win .x-seg { display: inline-flex; align-items: stretch; height: var(--ctl-h); padding: 2px; border-radius: var(--r-pill); background: var(--surface-2); }
+.win .x-seg i { display: inline-flex; align-items: center; padding: 0 10px; border-radius: var(--r-pill); color: var(--muted); white-space: nowrap; transition: background-color .15s ease, color .15s ease; }
+.win .x-seg i:hover { color: var(--fg); }
+.win .x-seg i.on { background: var(--acc); color: var(--acc-fg); }
+.win .x-sw { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.win .x-sw-t { width: 30px; height: 16px; flex: none; position: relative; border-radius: var(--r-pill); background: var(--sw-off); transition: background-color .15s ease; }
+.win .x-sw-t::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: var(--r-pill); background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .22); transition: transform .18s ease; }
+.win .x-sw.on .x-sw-t { background: var(--acc); }
+.win .x-sw.on .x-sw-t::after { transform: translateX(14px); }
+.win .x-chk, .win .x-rad { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.win .x-box { width: 14px; height: 14px; flex: none; display: grid; place-items: center; border-radius: var(--r-chk); background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--acc-fg); }
+.win .x-box .ic { width: 11px; height: 11px; opacity: 0; }
+.win .x-chk:hover .x-box { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.win .x-chk.on .x-box { background: var(--acc); box-shadow: none; }
+.win .x-chk.on .x-box .ic { opacity: 1; }
+.win .x-chk.mix .x-box { background: var(--acc); box-shadow: none; }
+.win .x-chk.mix .x-box .ic { opacity: 1; }
+.win .x-dot { width: 14px; height: 14px; flex: none; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.win .x-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--acc); opacity: 0; }
+.win .x-rad:hover .x-dot { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.win .x-rad.on .x-dot::after { opacity: 1; }
+.win .x-slider { display: inline-flex; align-items: center; gap: 8px; }
+.win .x-sl-t { width: 96px; height: 16px; position: relative; display: flex; align-items: center; }
+.win .x-sl-t::before { content: ""; position: absolute; left: 0; right: 0; height: 4px; border-radius: var(--r-pill); background: var(--line); }
+.win .x-sl-f { position: absolute; left: 0; width: 40%; height: 4px; border-radius: var(--r-pill); background: var(--acc); }
+.win .x-sl-th { position: absolute; left: 40%; width: 14px; height: 14px; margin-left: -7px; border-radius: var(--r-pill); background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.win .x-sl-v { width: 20px; font-size: 11px; text-align: right; color: var(--muted); font-family: var(--mono); }
+.win .x-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.win .x-chip.on { background: var(--acc-dim); color: var(--acc); }
+.win .x-badge { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: var(--r-pill); background: var(--surface-2); font-size: 11px; color: var(--muted); white-space: nowrap; flex: none; }
+
+/* ── 控件条（窗口下方的组件签名条） ── */
+.win.win-strip {
+  width: 720px; height: 124px; flex-direction: column; justify-content: center; align-items: flex-start;
+  gap: 14px; padding: 0 16px; white-space: nowrap; background-color: var(--strip-bg, var(--bg));
+}
+.win .x-srow { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+
+/* ── 皮肤专属控件槽位（默认隐藏，各皮肤按需显示并自绘） ── */
+.win .x-prio { display: none; }
+
+
+/* ══════════ theme-tui.css · A 终端 Terminal TUI ══════════ */
+/* 终端 TUI · Agent CLI 风（Claude Code / OpenCode 一脉）
+   配色 = Tokyo Night：深 = Tokyo Night，浅 = Tokyo Night Day；色值取自 folke/tokyonight.nvim
+   官方 extras/kitty 配置（Zed 下载 43 万 + VS Code 约 247 万安装）。
+   画法：全等宽字体；单底色 + 制表符框线（标题嵌在上框线）；窗格导航行 / 状态行反色；
+        标签 [0:components] 编号式；选中 = 反显 + 块光标 ▌；表头淡字 + 虚线；
+        菜单 = 浮窗框 + › 指针；快捷键 ctrl+c 纯文字；按钮 < 合并 PDF >、开关 [on]、复选 [x]、
+        单选 (●)、滑杆 [███░░░░░░░]。 */
+.win[data-skin="tui"] {
+  --font: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei", monospace;
+  --mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --disp: var(--font);
+  --r-pane: 0px; --r-ctl: 0px; --r-menu: 0px; --r-pill: 0px; --r-chk: 0px;
+  /* Tokyo Night Day（浅色）：单底色，浮窗 / 状态行略深一档 */
+  --bg: #e1e2e7; --status-fg: #6172b0;
+  --surface: #e1e2e7; --surface-2: #d9dbe5; --surface-3: #cfd2dd;
+  --line: #8990b3; --hairline: rgba(137, 144, 179, .5); --line-2: #6172b0;
+  --fg: #3760bf; --muted: #6172b0; --faint: #8990b3;
+  --acc: #2e7de9; --acc-fg: #e1e2e7; --acc-2: #2e7de9; --acc-dim: rgba(46, 125, 233, .14);
+  --hover: #d4d7e3; --hover-strong: #c9cdda;
+  --sel: #b7c1e3; --sel-fg: #3760bf;
+  --ok: #587539; --warn: #8c6c3e; --dgr: #f52a65; --dgr-dim: rgba(245, 42, 101, .14);
+  --sw-off: #a1a6c5;
+  --shadow-card: none; --shadow-pop: none; --shadow-float: none;
+  --tip-bg: #d9dbe5; --tip-fg: #3760bf;
+  --logo-a: #2e7de9; --logo-b: #2e7de9;
+  /* 文件类型图标同取 Day 调色板 */
+  --t-dir: #b15c00; --t-disk: #2e7de9; --t-code: #007197; --t-json: #9854f1; --t-md: #3760bf; --t-txt: #6172b0;
+  --t-img: #2e7de9; --t-zip: #a27629; --t-exe: #9854f1; --t-sheet: #587539; --t-doc: #3760bf; --t-pdf: #c64343;
+  --t-cfg: #6172b0; --t-lock: #b15c00; --t-file: #6172b0;
+}
+.win[data-skin="tui"][data-mode="dark"] {
+  /* Tokyo Night（深色） */
+  --bg: #1a1b26; --status-fg: #737aa2;
+  --surface: #1a1b26; --surface-2: #1f2335; --surface-3: #292e42;
+  --line: #3b4261; --hairline: rgba(86, 95, 137, .6); --line-2: #565f89;
+  --fg: #c0caf5; --muted: #737aa2; --faint: #565f89;
+  --acc: #7aa2f7; --acc-fg: #1a1b26; --acc-2: #7aa2f7; --acc-dim: rgba(122, 162, 247, .16);
+  --hover: #292e42; --hover-strong: #2f334d;
+  --sel: #283457; --sel-fg: #c0caf5;
+  --ok: #9ece6a; --warn: #e0af68; --dgr: #f7768e; --dgr-dim: rgba(247, 118, 142, .16);
+  --sw-off: #414868;
+  --tip-bg: #1f2335; --tip-fg: #c0caf5;
+  --logo-a: #7aa2f7; --logo-b: #7aa2f7;
+  --t-dir: #e0af68; --t-disk: #7aa2f7; --t-code: #7dcfff; --t-json: #bb9af7; --t-md: #7aa2f7; --t-txt: #737aa2;
+  --t-img: #7aa2f7; --t-zip: #ff9e64; --t-exe: #bb9af7; --t-sheet: #9ece6a; --t-doc: #7aa2f7; --t-pdf: #f7768e;
+  --t-cfg: #737aa2; --t-lock: #e0af68; --t-file: #737aa2;
+}
+
+/* ── 单底色 + 制表符框线：无圆角、无投影 ── */
+.win[data-skin="tui"] :is(.x-tbar, .x-sstrip, .x-card, .x-pane) { border-radius: 0; box-shadow: none; }
+.win[data-skin="tui"] :is(.x-card, .x-pane) { border: 1px solid var(--line); }
+.win[data-skin="tui"] .x-ibtn { border-radius: 0; }
+
+/* ── 顶栏 = 状态行；品牌 = 提示符 ❯ x-dir；灵动岛 = 反色会话块 ── */
+.win[data-skin="tui"] .x-tbar { background: var(--surface-2); border: 0; border-bottom: 1px solid var(--line); }
+.win[data-skin="tui"] .x-brand-n { text-transform: lowercase; }
+.win[data-skin="tui"] .x-brand-n::before { content: "❯ "; color: var(--ok); }
+.win[data-skin="tui"] .x-brand-v { color: var(--faint); }
+.win[data-skin="tui"] .x-island { background: var(--acc); color: var(--acc-fg); border-radius: 0; box-shadow: none; padding: 0 8px; }
+.win[data-skin="tui"] .x-island-p { color: var(--acc-fg); opacity: .75; }
+.win[data-skin="tui"] .x-island .led.on { background: var(--acc-fg); }
+.win[data-skin="tui"] .x-fb .ic { color: inherit; }
+
+/* ── 方案条带 = tmux 窗口列表：[名称]，当前项带 * ── */
+.win[data-skin="tui"] .x-sstrip { background: transparent; border: 0; }
+.win[data-skin="tui"] .x-sstrip-t { color: var(--faint); }
+.win[data-skin="tui"] .x-sch { border-radius: 0; color: var(--muted); padding: 0 3px; }
+.win[data-skin="tui"] .x-sch::before { content: "["; color: var(--faint); margin-right: 4px; }
+.win[data-skin="tui"] .x-sch::after { content: "]"; color: var(--faint); margin-left: 4px; }
+.win[data-skin="tui"] .x-sch.on { background: none; color: var(--fg); font-weight: 700; }
+.win[data-skin="tui"] .x-sch.on::after { content: "*]"; color: var(--acc); }
+.win[data-skin="tui"] .x-sch-x { display: none; }
+
+/* ── 侧栏卡片：标题嵌在上框线（┌─ 收藏夹 ─┐）；间距放宽给标题留位 ── */
+.win[data-skin="tui"] { --gap: 10px; --pad: 8px; }
+.win[data-skin="tui"] .x-card { overflow: visible; }
+.win[data-skin="tui"] .x-card .x-ch { padding-left: 2px; }
+.win[data-skin="tui"] .x-card .x-ct { transform: translateY(-14px); margin-left: 12px; padding: 0 7px; background: var(--surface); color: var(--fg); font-weight: 700; line-height: 16px; }
+.win[data-skin="tui"] .x-fgroup { color: var(--muted); font-weight: 700; letter-spacing: .04em; }
+.win[data-skin="tui"] .x-fgc { color: var(--faint); font-weight: 400; }
+.win[data-skin="tui"] .x-tw .ic { display: none; }
+.win[data-skin="tui"] .x-tw::before { content: "▸"; color: var(--faint); }
+.win[data-skin="tui"] .x-tw.open::before { content: "▾"; }
+.win[data-skin="tui"] :is(.x-fitem, .x-trow) { position: relative; border-radius: 0; }
+.win[data-skin="tui"] .x-fitem small { color: var(--faint); }
+.win[data-skin="tui"] .x-empty .ic { color: var(--faint); }
+.win[data-skin="tui"] .x-empty span { color: var(--faint); }
+
+/* ── 窗格：活动窗格 = 蓝框 + 导航行反色；地址 = ~/E:/Code/x-dir 纯文字 ── */
+.win[data-skin="tui"] .x-pane.act { border-color: var(--acc); }
+.win[data-skin="tui"] .x-pane.act::after { content: none; }
+.win[data-skin="tui"] .x-pnav { background: var(--surface-2); border-bottom: 1px solid var(--line); padding: 0 4px; }
+.win[data-skin="tui"] .x-pane.act .x-pnav { background: var(--acc); color: var(--acc-fg); border-bottom-color: var(--acc); }
+.win[data-skin="tui"] .x-pnav .x-ibtn { color: inherit; }
+.win[data-skin="tui"] .x-pnav .x-ibtn:hover { background: var(--hover-strong); }
+.win[data-skin="tui"] .x-pane.act .x-pnav .x-ibtn:hover { background: rgba(0, 0, 0, .14); }
+.win[data-skin="tui"] .x-pnav .x-ibtn:disabled { color: inherit; opacity: .38; }
+.win[data-skin="tui"] .x-pnav .x-addr { margin: 0 6px; background: transparent; border-radius: 0; box-shadow: inset 0 0 0 1px var(--line-2); color: inherit; }
+.win[data-skin="tui"] .x-pane.act .x-pnav .x-addr { box-shadow: inset 0 0 0 1px var(--acc-fg); }
+.win[data-skin="tui"] .x-addr-p { color: inherit; opacity: .6; }
+.win[data-skin="tui"] .x-crumb-i { color: inherit; opacity: .62; padding: 0 1px; border-radius: 0; font-weight: 400; }
+.win[data-skin="tui"] .x-crumb-i:hover { background: rgba(128, 128, 128, .2); color: inherit; }
+.win[data-skin="tui"] .x-crumb-i.on { color: inherit; opacity: 1; font-weight: 700; }
+.win[data-skin="tui"] .x-crumb-s { color: inherit; opacity: .45; }
+.win[data-skin="tui"] .x-crumb-s .ic { display: none; }
+.win[data-skin="tui"] .x-crumb-s::before { content: "/"; }
+.win[data-skin="tui"] .x-pdiv { background: currentColor; opacity: .3; }
+
+/* ── 标签行 = 编号窗口 [0:components] [1:x-dir*] ── */
+.win[data-skin="tui"] .x-tabs { counter-reset: win; padding: 4px 8px; gap: 16px; border-bottom: 1px dashed var(--line); }
+.win[data-skin="tui"] .x-tab { counter-increment: win; height: auto; padding: 0; gap: 2px; border-radius: 0; color: var(--muted); font-size: 12px; }
+.win[data-skin="tui"] .x-tab::before { content: counter(win) ":"; margin-right: 3px; color: var(--faint); }
+.win[data-skin="tui"] .x-tab > .ic { display: none; }
+.win[data-skin="tui"] .x-tab-x { width: auto; }
+.win[data-skin="tui"] .x-tab-x .ic { display: none; }
+.win[data-skin="tui"] .x-tab-x::after { content: "×"; }
+.win[data-skin="tui"] .x-tab.on { background: none; color: var(--fg); font-weight: 700; }
+.win[data-skin="tui"] .x-tab.on::before { color: var(--acc); }
+.win[data-skin="tui"] .x-tab.on .x-tab-x { opacity: 1; }
+.win[data-skin="tui"] .x-tab.on .x-tab-x::after { content: "*"; color: var(--acc); }
+
+/* ── 表头 = 淡字 + 虚线；行无圆角；选中 = 反显 + 块光标 ── */
+.win[data-skin="tui"] .x-head { color: var(--faint); border-bottom: 1px dashed var(--line); box-shadow: none; letter-spacing: .08em; }
+.win[data-skin="tui"] .x-head .ic { display: none; }
+.win[data-skin="tui"] .x-head .x-hc:first-of-type::after { content: "↓"; margin-left: 5px; color: var(--acc); }
+.win[data-skin="tui"] .x-rows { padding: 0; }
+.win[data-skin="tui"] .x-row { margin: 0; border-radius: 0; }
+.win[data-skin="tui"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; }
+.win[data-skin="tui"] .x-row.sel { color: var(--fg); }
+.win[data-skin="tui"] .x-row.sel::before { content: "▌"; position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: var(--acc); font-size: 15px; line-height: 1; }
+.win[data-skin="tui"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="tui"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="tui"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="tui"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="tui"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="tui"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="tui"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="tui"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="tui"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="tui"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="tui"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="tui"] :is(.x-fitem.on, .x-trow.on) { color: var(--fg); }
+.win[data-skin="tui"] :is(.x-fitem.on, .x-trow.on)::before { content: "▌"; position: absolute; left: 1px; top: 50%; transform: translateY(-50%); color: var(--acc); font-size: 13px; line-height: 1; }
+
+/* ── 状态行：窗格底条反色；窗口底条 = tmux（会话块 + 任务进度 + 时钟） ── */
+.win[data-skin="tui"] .x-pstatus { background: var(--surface-2); border-top: 1px solid var(--line); color: var(--muted); padding: 0 10px; }
+.win[data-skin="tui"] .x-pane.act .x-pstatus { background: var(--acc); color: var(--acc-fg); border-top-color: var(--acc); }
+.win[data-skin="tui"] .x-pstatus .x-kv b { color: inherit; font-weight: 700; }
+.win[data-skin="tui"] .x-pane.act .x-pstatus .led.on { background: var(--acc-fg); }
+.win[data-skin="tui"] .x-status { margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 0 10px; background: var(--surface-2); border-top: 1px solid var(--line); color: var(--muted); }
+.win[data-skin="tui"] .x-status .led.on { display: none; }
+.win[data-skin="tui"] .x-status::before { content: "[x-dir]"; align-self: center; height: 18px; line-height: 18px; padding: 0 8px; margin-right: 4px; background: var(--ok); color: var(--bg); font-weight: 700; }
+.win[data-skin="tui"] .x-status .x-kv b { color: var(--fg); font-weight: 400; }
+.win[data-skin="tui"] .x-st-meta::before { content: "⠿ 索引中 [████████░░] 80%"; margin-right: 16px; color: var(--ok); }
+
+/* ── 浮层：菜单 = 浮窗框 + › 指针；提示 = 同款小框 ── */
+.win[data-skin="tui"] .x-menu { min-width: 256px; padding: 2px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 0; box-shadow: none; }
+.win[data-skin="tui"] .x-mi { border-radius: 0; gap: 6px; }
+.win[data-skin="tui"] .x-mi::before { content: ""; flex: none; width: 1.2em; text-align: center; color: var(--acc); font-weight: 700; }
+.win[data-skin="tui"] .x-mi:hover::before, .win[data-skin="tui"] .x-mi.is-hover::before { content: "›"; }
+.win[data-skin="tui"] .x-mi:hover, .win[data-skin="tui"] .x-mi.is-hover { background: var(--sel); }
+.win[data-skin="tui"] .x-mi .x-kbd-grp { margin-left: 10px; }
+.win[data-skin="tui"] .x-msep { height: 0; margin: 3px 4px; border-top: 1px dashed var(--line-2); background: none; }
+.win[data-skin="tui"] .x-msub { color: var(--faint); }
+.win[data-skin="tui"] .x-kbd { height: auto; min-width: 0; padding: 0; border-radius: 0; background: none; color: var(--faint); text-transform: lowercase; }
+.win[data-skin="tui"] .x-kbd + .x-kbd::before { content: "+"; }
+.win[data-skin="tui"] .x-tip { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 0; box-shadow: none; color: var(--fg); font-size: 12px; }
+
+/* ── 控件：按钮 < 合并 PDF > / 主操作反色；分段 = 单选文字；开关 [on]；复选 [x]；滑杆 = 方块字符 ── */
+.win[data-skin="tui"] .x-btn { padding: 0 2px; border-radius: 0; background: none; color: var(--fg); }
+.win[data-skin="tui"] .x-btn::before { content: "< "; color: var(--acc); }
+.win[data-skin="tui"] .x-btn::after { content: " >"; color: var(--acc); }
+.win[data-skin="tui"] .x-btn:hover { background: none; color: var(--fg); }
+.win[data-skin="tui"] .x-btn.pri { padding: 0 8px; background: var(--acc); color: var(--acc-fg); font-weight: 700; }
+.win[data-skin="tui"] .x-btn.pri::before, .win[data-skin="tui"] .x-btn.pri::after { content: none; }
+.win[data-skin="tui"] .x-btn.gho { color: var(--muted); }
+.win[data-skin="tui"] .x-seg { height: auto; gap: 12px; padding: 0; background: none; }
+.win[data-skin="tui"] .x-seg i { padding: 0; border-radius: 0; color: var(--muted); }
+.win[data-skin="tui"] .x-seg i::before { content: "( ) "; color: var(--faint); }
+.win[data-skin="tui"] .x-seg i.on { background: none; color: var(--fg); font-weight: 700; }
+.win[data-skin="tui"] .x-seg i.on::before { content: "(●) "; color: var(--acc); }
+.win[data-skin="tui"] :is(.x-sw-t, .x-sw.on .x-sw-t) { position: static; width: auto; height: auto; background: none; }
+.win[data-skin="tui"] .x-sw-t::before { content: "[off]"; color: var(--muted); font-weight: 700; }
+.win[data-skin="tui"] :is(.x-sw-t, .x-sw.on .x-sw-t)::after { content: none; }
+.win[data-skin="tui"] .x-sw.on .x-sw-t::before { content: "[on ]"; color: var(--acc); }
+.win[data-skin="tui"] .x-chk { gap: 6px; }
+.win[data-skin="tui"] :is(.x-chk, .x-chk:hover) .x-box { display: inline; width: auto; height: auto; background: none; box-shadow: none; color: inherit; }
+.win[data-skin="tui"] .x-box .ic { display: none; }
+.win[data-skin="tui"] .x-chk .x-box::before { content: "[ ]"; color: var(--muted); font-weight: 700; }
+.win[data-skin="tui"] .x-chk.on .x-box::before { content: "[x]"; color: var(--acc); }
+.win[data-skin="tui"] .x-chk.mix .x-box::before { content: "[-]"; color: var(--acc); }
+.win[data-skin="tui"] .x-rad { gap: 6px; }
+.win[data-skin="tui"] .x-rad .x-dot { display: inline; width: auto; height: auto; background: none; box-shadow: none; }
+.win[data-skin="tui"] .x-rad:hover .x-dot { box-shadow: none; }
+.win[data-skin="tui"] .x-dot::before { content: "( ) "; color: var(--muted); }
+.win[data-skin="tui"] .x-rad.on .x-dot::before { content: "(●) "; color: var(--acc); }
+.win[data-skin="tui"] .x-dot::after { content: none; }
+.win[data-skin="tui"] .x-slider::before { content: "["; color: var(--faint); }
+.win[data-skin="tui"] .x-sl-t { width: 12ch; }
+.win[data-skin="tui"] .x-sl-t::before { content: "░░░░░░░░░░"; top: 50%; left: 1ch; height: auto; transform: translateY(-50%); background: none; color: var(--faint); }
+.win[data-skin="tui"] .x-sl-t::after { content: "]"; position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--faint); }
+.win[data-skin="tui"] .x-sl-f { top: 50%; left: 1ch; width: auto; height: auto; transform: translateY(-50%); background: none; }
+.win[data-skin="tui"] .x-sl-f::before { content: "███"; color: var(--acc); }
+.win[data-skin="tui"] .x-sl-th { display: none; }
+.win[data-skin="tui"] .x-chip { padding: 0; border-radius: 0; background: none; color: var(--muted); }
+.win[data-skin="tui"] .x-chip::before { content: "{"; color: var(--faint); }
+.win[data-skin="tui"] .x-chip::after { content: "}"; color: var(--faint); }
+.win[data-skin="tui"] .x-chip.on { background: none; color: var(--acc); }
+.win[data-skin="tui"] .x-badge { padding: 0; border-radius: 0; background: none; color: var(--faint); }
+.win[data-skin="tui"] .x-badge::before { content: "<"; }
+.win[data-skin="tui"] .x-badge::after { content: ">"; }
+
+/* ══════════ theme-github.css · B 仓库 GitHub Primer ══════════ */
+/* 仓库 · GitHub / Primer 风 —— 配色 = GitHub 官方 Primer 设计 token（浅 = Light / 深 = Dark）
+   GitHub Theme 是 VS Code 安装量第一的主题（近 2000 万）；GitHub 仓库文件表本身就是最经典的文件列表界面。
+   画法：取消「卡片 + 沟槽」——整页是一张平铺的表，面板之间只有 1px 细线；文件行通栏 + 行间细线；
+        窗格头 = 仓库文件头（浅灰条 + 面包屑 / 带框地址框）；方案条带 = 仓库 Tab（选中项橙色下划线）；
+        侧栏 = Box 表（表头浅灰条）；选中 = 淡蓝底 + 左侧蓝竖条；菜单 = GitHub 下拉菜单；
+        主按钮绿色 Code ▾；标签 = 胶囊 Label；快捷键纯文字。 */
+.win[data-skin="github"] {
+  --gap: 1px; --pad: 1px;               /* 沟槽收成 1px：画布色即分隔线 */
+  --r-pane: 0px; --r-ctl: 6px; --r-menu: 6px; --r-pill: 999px; --r-chk: 4px;
+  /* Primer · Light */
+  --canvas: #ffffff; --subtle: #f6f8fa; --header: #f6f8fa;
+  --bg: #d0d7de; --status-fg: #656d76;
+  --surface: #ffffff; --surface-2: #f6f8fa; --surface-3: #eff2f5;
+  --line: #d0d7de; --hairline: #d0d7de; --line-2: #d1d9e0;
+  --fg: #24292f; --muted: #656d76; --faint: #8c959f;
+  --acc: #0969da; --acc-solid: #0969da; --acc-fg: #ffffff; --acc-2: #0969da; --acc-dim: #ddf4ff;
+  --hover: #f6f8fa; --hover-strong: #eef1f4;
+  --sel: #ddf4ff; --sel-fg: #24292f;
+  --green: #2da44e; --green-h: #2c974b; --coral: #fd8c73;
+  --ok: #1a7f37; --warn: #9a6700; --dgr: #cf222e; --dgr-dim: #ffebe9;
+  --sw-off: #d1d9e0;
+  --shadow-card: none; --shadow-pop: 0 8px 24px rgba(140, 149, 159, .2); --shadow-float: 0 8px 24px rgba(140, 149, 159, .2);
+  --tip-bg: #25292e; --tip-fg: #ffffff;
+}
+.win[data-skin="github"][data-mode="dark"] {
+  /* Primer · Dark */
+  --canvas: #0d1117; --subtle: #161b22; --header: #010409;
+  --bg: #30363d; --status-fg: #8b949e;
+  --surface: #0d1117; --surface-2: #161b22; --surface-3: #21262d;
+  --line: #30363d; --hairline: #30363d; --line-2: #484f58;
+  --fg: #e6edf3; --muted: #8b949e; --faint: #6e7681;
+  --acc: #58a6ff; --acc-solid: #1f6feb; --acc-fg: #ffffff; --acc-2: #58a6ff; --acc-dim: rgba(56, 139, 253, .15);
+  --hover: #161b22; --hover-strong: #1c2129;
+  --sel: rgba(56, 139, 253, .15); --sel-fg: #e6edf3;
+  --green: #238636; --green-h: #2ea043; --coral: #f78166;
+  --ok: #3fb950; --warn: #d29922; --dgr: #f85149; --dgr-dim: rgba(248, 81, 73, .15);
+  --sw-off: #30363d;
+  --shadow-pop: 0 8px 24px rgba(1, 4, 9, .85); --shadow-float: 0 8px 24px rgba(1, 4, 9, .85);
+  --tip-bg: #2f3742; --tip-fg: #ffffff;
+}
+
+/* ── 平铺：面板无描边无圆角，画布 = 分隔线 ── */
+.win[data-skin="github"] :is(.x-tbar, .x-sstrip, .x-card, .x-pane) { border: 0; border-radius: 0; box-shadow: none; }
+.win[data-skin="github"] :is(.x-card, .x-pane) { background: var(--canvas); }
+.win[data-skin="github"] .x-ibtn { border-radius: 6px; }
+
+/* ── 顶栏 = 页头（浅灰条）；反馈 = 带框小钮；灵动岛 = 计数胶囊 ── */
+.win[data-skin="github"] .x-tbar { background: var(--header); }
+.win[data-skin="github"] .x-brand-n { font-weight: 600; }
+.win[data-skin="github"] .x-fb { padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--fg); font-weight: 600; font-size: 12px; }
+.win[data-skin="github"] .x-fb .ic { color: var(--fg); }
+.win[data-skin="github"] .x-fb:hover { background: var(--subtle); }
+.win[data-skin="github"] .x-island { background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; box-shadow: none; font-weight: 600; }
+.win[data-skin="github"] .x-island .led.on { background: var(--ok); }
+
+/* ── 方案条带 = 仓库 Tab 行：选中项字加重 + 橙色下划线 ── */
+.win[data-skin="github"] .x-sstrip { padding: 0 10px 0 16px; }
+.win[data-skin="github"] .x-sstrip-t { font-size: 12px; color: var(--faint); margin-right: 4px; }
+.win[data-skin="github"] .x-sch { align-self: stretch; height: auto; padding: 0 12px; border-radius: 0; border-bottom: 2px solid transparent; color: var(--fg); font-size: 13px; }
+.win[data-skin="github"] .x-sch:hover { background: none; color: var(--fg); }
+.win[data-skin="github"] .x-sch.on { background: none; color: var(--fg); font-weight: 600; border-bottom-color: var(--coral); }
+.win[data-skin="github"] .x-sch-x { display: none; }
+
+/* ── 侧栏 = Box 表：表头浅灰条 + 细线；行小圆角 ── */
+.win[data-skin="github"] .x-card .x-ch { padding: 0 12px; background: var(--subtle); box-shadow: inset 0 -1px 0 var(--line); }
+.win[data-skin="github"] .x-ct { font-size: 12px; font-weight: 600; color: var(--muted); }
+.win[data-skin="github"] .x-cbody { padding: 4px 8px 8px; }
+.win[data-skin="github"] .x-fgroup { height: 26px; padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--fg); }
+.win[data-skin="github"] .x-fgc { color: var(--muted); font-weight: 400; }
+.win[data-skin="github"] .x-fitem small { font-size: 12px; }
+.win[data-skin="github"] :is(.x-fitem, .x-trow) { border-radius: 4px; }
+.win[data-skin="github"] :is(.x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--fg); box-shadow: inset 2px 0 0 var(--acc); }
+.win[data-skin="github"] .x-fitem.on small { color: var(--fg); }
+.win[data-skin="github"] .x-fitem.on > .ic { color: var(--fg); }
+.win[data-skin="github"] .x-trow.on > .ic { color: var(--fg); }
+.win[data-skin="github"] .x-trow > .ic { margin: 0 3px 0 1px; }
+
+/* ── 窗格：文件头浅灰条 + 面包屑链接色 + 带框地址框；标签 = 分支胶囊；活动窗格顶缘橙线 ── */
+.win[data-skin="github"] .x-pnav { padding: 0 12px; background: var(--subtle); box-shadow: inset 0 -1px 0 var(--line); }
+.win[data-skin="github"] .x-pane.act::after { content: none; }
+.win[data-skin="github"] .x-pane.act .x-pnav { box-shadow: inset 0 2px 0 var(--coral), inset 0 -1px 0 var(--line); }
+.win[data-skin="github"] .x-addr { margin: 0 8px; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; }
+.win[data-skin="github"] .x-crumb-i { border-radius: 0; padding: 0 2px; color: var(--acc); }
+.win[data-skin="github"] .x-crumb-i:hover { background: none; text-decoration: underline; }
+.win[data-skin="github"] .x-crumb-i.on { color: var(--fg); font-weight: 600; text-decoration: none; }
+.win[data-skin="github"] .x-crumb-s { color: var(--faint); opacity: 1; }
+.win[data-skin="github"] .x-pdiv { background: var(--line); }
+.win[data-skin="github"] .x-tabs { padding: 5px 10px; }
+.win[data-skin="github"] .x-tab { height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--fg); font-size: 12px; }
+.win[data-skin="github"] .x-tab:hover { background: var(--subtle); color: var(--fg); }
+.win[data-skin="github"] .x-tab.on { background: var(--subtle); color: var(--fg); font-weight: 600; }
+.win[data-skin="github"] .x-tab.on .x-tab-x { opacity: .7; }
+.win[data-skin="github"] .x-tabs > .x-ibtn { color: var(--muted); }
+
+/* ── 列表 = 仓库文件表：通栏行 + 行间细线；表头浅灰条；时间 / 大小灰色 ── */
+.win[data-skin="github"] .x-head { padding: 0 20px; background: var(--subtle); box-shadow: inset 0 -1px 0 var(--line); font-size: 12px; font-weight: 600; color: var(--muted); }
+.win[data-skin="github"] .x-head .ic { opacity: .8; }
+.win[data-skin="github"] .x-rows { padding: 0; }
+.win[data-skin="github"] .x-row { margin: 0; padding: 0 18px; border-radius: 0; border-block-end: 1px solid var(--line); }
+.win[data-skin="github"] .x-row:hover { background: var(--subtle); }
+.win[data-skin="github"] .x-row.sel { background: var(--sel); color: var(--fg); box-shadow: inset 2px 0 0 var(--acc); }
+.win[data-skin="github"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="github"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="github"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="github"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="github"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="github"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="github"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="github"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="github"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="github"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="github"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="github"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; color: var(--muted); }
+.win[data-skin="github"] .x-pstatus { padding: 0 12px; background: var(--subtle); box-shadow: inset 0 1px 0 var(--line); font-size: 12px; }
+.win[data-skin="github"] .x-pstatus .x-kv b { color: var(--fg); }
+.win[data-skin="github"] .x-pstatus .led.on { background: var(--ok); }
+.win[data-skin="github"] .x-status { padding: 0 12px; background: var(--subtle); box-shadow: inset 0 1px 0 var(--line); font-size: 12px; }
+.win[data-skin="github"] .x-status .led.on { background: var(--ok); }
+.win[data-skin="github"] .x-status .x-kv b { color: var(--fg); font-weight: 400; }
+
+/* ── 浮层：GitHub 下拉菜单 / 深灰提示 ── */
+.win[data-skin="github"] .x-menu { min-width: 240px; padding: 6px 0; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow-pop); }
+.win[data-skin="github"] .x-mi { height: 32px; padding: 0 24px 0 16px; border-radius: 0; }
+.win[data-skin="github"] .x-mi:hover, .win[data-skin="github"] .x-mi.is-hover { background: var(--subtle); }
+.win[data-skin="github"] .x-mi.d:hover .x-mi-n { color: var(--dgr); }
+.win[data-skin="github"] .x-mi .x-kbd-grp { margin-left: 16px; }
+.win[data-skin="github"] .x-msep { height: 1px; margin: 6px 0; border: 0; border-top: 1px solid var(--line); background: none; }
+.win[data-skin="github"] .x-msub { color: var(--muted); }
+.win[data-skin="github"] .x-kbd { height: auto; min-width: 0; padding: 0; border-radius: 0; background: none; color: var(--muted); font: 12px var(--font); }
+.win[data-skin="github"] .x-kbd + .x-kbd::before { content: "+"; }
+.win[data-skin="github"] .x-tip { height: 24px; border-radius: 6px; box-shadow: none; font-size: 12px; }
+
+/* ── 控件：Primer 按钮 / 绿色主操作 / 页签式分段 / 带框开关与复选 / 胶囊标签 ── */
+.win[data-skin="github"] .x-btn { padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--subtle); box-shadow: 0 1px 0 rgba(31, 35, 40, .04); color: var(--fg); font-size: 12px; font-weight: 600; }
+.win[data-skin="github"] .x-btn:hover { background: var(--hover-strong); border-color: var(--line-2); }
+.win[data-skin="github"] .x-btn.pri { background: var(--green); border-color: rgba(31, 35, 40, .15); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 1px 0 rgba(31, 35, 40, .1); color: #ffffff; }
+.win[data-skin="github"] .x-btn.pri:hover { background: var(--green-h); filter: none; }
+.win[data-skin="github"] .x-btn.gho { background: none; border-color: transparent; box-shadow: none; color: var(--fg); }
+.win[data-skin="github"] .x-btn.gho:hover { background: var(--subtle); border-color: transparent; }
+.win[data-skin="github"] .x-seg { padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); }
+.win[data-skin="github"] .x-seg i { border-radius: 4px; color: var(--fg); font-size: 12px; font-weight: 600; }
+.win[data-skin="github"] .x-seg i.on { background: var(--subtle); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+.win[data-skin="github"] .x-sw-t { background: var(--sw-off); border: 1px solid rgba(31, 35, 40, .15); }
+.win[data-skin="github"] .x-sw-t::after { width: 10px; height: 10px; background: #ffffff; box-shadow: 0 1px 1px rgba(0, 0, 0, .2); }
+.win[data-skin="github"] .x-sw.on .x-sw-t { background: var(--acc-solid); border-color: var(--acc-solid); }
+.win[data-skin="github"] .x-box { background: var(--canvas); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="github"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1px var(--muted); }
+.win[data-skin="github"] :is(.x-chk.on, .x-chk.mix, .x-chk.on:hover) .x-box { background: var(--acc-solid); box-shadow: inset 0 0 0 1px var(--acc-solid); }
+.win[data-skin="github"] .x-dot { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="github"] .x-rad:hover .x-dot { box-shadow: inset 0 0 0 1px var(--muted); }
+.win[data-skin="github"] .x-rad.on .x-dot::after { background: var(--acc-solid); }
+.win[data-skin="github"] .x-sl-t::before { background: var(--line-2); }
+.win[data-skin="github"] .x-sl-f { background: var(--acc-solid); }
+.win[data-skin="github"] .x-sl-th { background: #ffffff; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="github"] .x-chip { height: 22px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); font-size: 12px; font-weight: 500; color: var(--fg); }
+.win[data-skin="github"] .x-chip.on { background: var(--acc-dim); border-color: color-mix(in srgb, var(--acc) 35%, transparent); color: var(--fg); }
+.win[data-skin="github"] .x-badge { height: 20px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--subtle); font-size: 11px; font-weight: 500; }
+.win.win-strip[data-skin="github"] { background: var(--canvas); }
+
+/* ══════════ theme-linear.css · C 工单 Linear ══════════ */
+/* 工单 · Linear 风 —— 配色 = Linear 公开的设计 token（靛蓝 #5e6ad2 / 近黑分层 / 灰字三档）
+   「Linear style design」被当成一个设计流派；Linear 是开发与 Agent 团队最常用的工具，外观 = 认真的工程工具。
+   画法：近黑分层面板 + 1px 半透明细线；标题全是「小号大写 + 拉开字距」微标签；列表行细线分隔；
+        状态 = 小圆环（进行中黄橙 3/4 环 / 待办空心圈 / 完成实心带勾）；优先级 = 信号条 ▮▮▮▮；
+        按钮全圆角胶囊 + 主操作内高光；快捷键片常驻；侧栏顶部一层靛蓝光晕。 */
+.win[data-skin="linear"] {
+  --font: Inter, "Segoe UI Variable", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --disp: var(--font);
+  --r-pane: 8px; --r-ctl: 6px; --r-menu: 12px; --r-pill: 999px; --r-chk: 4px;
+  --glow: rgba(94, 106, 210, .13);
+  --seg-on: #ffffff; --seg-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1), 0 1px 2px rgba(0, 0, 0, .08);
+  /* Linear · Light */
+  --bg: #fbfbfb; --status-fg: #6f6e77;
+  --surface: #ffffff; --surface-2: #f7f8f8; --surface-3: #ebecef;
+  --line: rgba(0, 0, 0, .09); --hairline: rgba(0, 0, 0, .06); --line-2: rgba(0, 0, 0, .16);
+  --fg: #282a30; --muted: #6f6e77; --faint: #8a8f98;
+  --acc: #5e6ad2; --acc-fg: #ffffff; --acc-2: #6e79d6; --acc-dim: rgba(94, 106, 210, .11);
+  --hover: rgba(0, 0, 0, .035); --hover-strong: rgba(0, 0, 0, .06);
+  --sel: rgba(94, 106, 210, .14); --sel-fg: #282a30;
+  --ring: #f2c94c; --ok: #26b5ce; --warn: #f2c94c; --dgr: #eb5757; --dgr-dim: rgba(235, 87, 87, .12);
+  --sw-off: #d5d6da;
+  --shadow-card: none; --shadow-pop: 0 12px 32px rgba(0, 0, 0, .14), 0 0 0 1px rgba(0, 0, 0, .06);
+  --shadow-float: 0 4px 12px rgba(0, 0, 0, .08);
+  --tip-bg: #1c1c1f; --tip-fg: #f7f8f8;
+}
+.win[data-skin="linear"][data-mode="dark"] {
+  /* Linear · Dark */
+  --glow: rgba(94, 106, 210, .3);
+  --seg-on: #3c3f44; --seg-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1px 2px rgba(0, 0, 0, .4);
+  --bg: #08090a; --status-fg: #8a8f98;
+  --surface: #141516; --surface-2: #1c1c1f; --surface-3: #232326;
+  --line: rgba(255, 255, 255, .08); --hairline: rgba(255, 255, 255, .06); --line-2: rgba(255, 255, 255, .16);
+  --fg: #f7f8f8; --muted: #8a8f98; --faint: #62666d;
+  --acc: #5e6ad2; --acc-fg: #ffffff; --acc-2: #6e79d6; --acc-dim: rgba(94, 106, 210, .24);
+  --hover: rgba(255, 255, 255, .05); --hover-strong: rgba(255, 255, 255, .08);
+  --sel: rgba(94, 106, 210, .24); --sel-fg: #f7f8f8;
+  --sw-off: #4a4d52;
+  --shadow-card: none; --shadow-pop: 0 12px 32px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06);
+  --shadow-float: 0 4px 12px rgba(0, 0, 0, .35);
+  --tip-bg: #232326; --tip-fg: #f7f8f8;
+}
+
+/* ── 画布：侧栏上方一层靛蓝光晕（压在面板之下） ── */
+.win[data-skin="linear"]::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(55% 46% at 12% 0%, var(--glow), transparent 72%);
+}
+
+/* ── 微标签：卡片标题 / 方案条带标题 / 表头 / 分组名 = 小号大写 + 字距 ── */
+.win[data-skin="linear"] :is(.x-ct, .x-sstrip-t, .x-hc, .x-fgroup) { font-size: 11px; font-weight: 500; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.win[data-skin="linear"] .x-ch { box-shadow: inset 0 -1px 0 var(--hairline); }
+.win[data-skin="linear"] .x-head { box-shadow: 0 1px 0 var(--hairline); }
+.win[data-skin="linear"] .x-fgc { font-weight: 500; }
+.win[data-skin="linear"] .x-ct::before { content: "◉"; margin-right: 6px; font-size: 9px; color: var(--acc); }
+
+/* ── 品牌 / 工作区胶囊：进行中 = 黄橙 3/4 圆环 ── */
+.win[data-skin="linear"] .x-brand-n { font-weight: 600; letter-spacing: -.01em; }
+.win[data-skin="linear"] .x-island { background: var(--surface-2); border: 1px solid var(--line); box-shadow: none; font-weight: 500; }
+.win[data-skin="linear"] .x-island .led.on { width: 10px; height: 10px; background: none; border: 2px solid var(--ring); border-right-color: transparent; }
+.win[data-skin="linear"] .x-island-p { color: var(--muted); font-family: var(--mono); }
+.win[data-skin="linear"] .x-sch { border-radius: 999px; font-size: 12px; font-weight: 500; }
+.win[data-skin="linear"] .x-sch.on { background: var(--hover-strong); color: var(--fg); }
+
+/* ── 列表：行细线分隔、无圆角；表头微标签；选中 = 靛蓝淡染 ── */
+.win[data-skin="linear"] .x-rows { padding: 0; }
+.win[data-skin="linear"] .x-row { margin: 0; padding: 0 14px; border-radius: 0; border-block-end: 1px solid var(--hairline); }
+.win[data-skin="linear"] .x-head { padding: 0 14px; }
+.win[data-skin="linear"] .x-row.sel { background: var(--sel); color: var(--fg); }
+.win[data-skin="linear"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="linear"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="linear"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="linear"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="linear"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="linear"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="linear"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="linear"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="linear"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="linear"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="linear"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="linear"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; color: var(--muted); }
+.win[data-skin="linear"] :is(.x-fitem, .x-trow) { border-radius: 6px; }
+.win[data-skin="linear"] :is(.x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--fg); }
+.win[data-skin="linear"] .x-fitem small { font-size: 12px; color: var(--muted); }
+.win[data-skin="linear"] .x-fitem.on small { color: var(--muted); }
+.win[data-skin="linear"] .x-empty .ic { color: var(--faint); }
+
+/* ── 窗格：细线分隔；地址 = 输入框；标签 = 胶囊；活动窗格 = 靛蓝描边 ── */
+.win[data-skin="linear"] .x-pnav { padding: 0 12px; border-bottom: 1px solid var(--line); }
+.win[data-skin="linear"] .x-addr { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; }
+.win[data-skin="linear"] .x-crumb-i:not(.on) { color: var(--muted); }
+.win[data-skin="linear"] .x-crumb-i:hover { background: var(--hover-strong); }
+.win[data-skin="linear"] .x-tabs { padding: 5px 8px; }
+.win[data-skin="linear"] .x-tab { border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 500; }
+.win[data-skin="linear"] .x-tab.on { background: var(--hover-strong); color: var(--fg); }
+.win[data-skin="linear"] .x-tab-x { opacity: .6; }
+.win[data-skin="linear"] .x-pane.act::after { content: none; }
+.win[data-skin="linear"] .x-pane.act { border-color: rgba(94, 106, 210, .65); box-shadow: 0 0 0 1px rgba(94, 106, 210, .35); }
+
+/* ── 状态：待办 = 空心圈（活动窗格）/ 完成 = 实心带点（窗口底条） ── */
+.win[data-skin="linear"] .x-pstatus { padding: 0 14px; font-size: 12px; }
+.win[data-skin="linear"] .x-pstatus .led.on { width: 9px; height: 9px; background: none; border: 1.5px solid var(--muted); }
+.win[data-skin="linear"] .x-status { padding: 0 14px; font-size: 12px; }
+.win[data-skin="linear"] .x-status .led.on { width: 10px; height: 10px; background: var(--acc); background-image: radial-gradient(circle, #ffffff 0 1.6px, transparent 2.1px); }
+.win[data-skin="linear"] .x-status .x-kv b { color: var(--muted); font-weight: 400; }
+
+/* ── 浮层：命令面板（12px 圆角 / 行 6px 圆角）+ 快捷键片 ── */
+.win[data-skin="linear"] .x-menu { min-width: 240px; padding: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop); }
+.win[data-skin="linear"] .x-mi { height: 30px; padding: 0 10px; border-radius: 6px; }
+.win[data-skin="linear"] .x-mi:hover, .win[data-skin="linear"] .x-mi.is-hover { background: var(--hover-strong); }
+.win[data-skin="linear"] .x-mi .x-kbd-grp { margin-left: 12px; }
+.win[data-skin="linear"] .x-msep { height: 1px; margin: 6px 4px; background: var(--hairline); }
+.win[data-skin="linear"] .x-msub { color: var(--muted); }
+.win[data-skin="linear"] .x-kbd { height: 18px; min-width: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--hover); color: var(--muted); }
+.win[data-skin="linear"] .x-tip { border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow-float); font-size: 12px; }
+
+/* ── 控件：胶囊按钮 / 胶囊分段（选中片抬升）/ 圆角复选 / 薄轨滑杆 ── */
+.win[data-skin="linear"] .x-btn { padding: 0 14px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 500; }
+.win[data-skin="linear"] .x-btn:hover { background: var(--hover-strong); }
+.win[data-skin="linear"] .x-btn.pri { background: var(--acc); border-color: transparent; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(0, 0, 0, .2); }
+.win[data-skin="linear"] .x-btn.pri:hover { background: var(--acc-2); filter: none; }
+.win[data-skin="linear"] .x-btn.gho { background: none; border-color: transparent; color: var(--fg); }
+.win[data-skin="linear"] .x-seg { padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.win[data-skin="linear"] .x-seg i { border-radius: 999px; font-size: 12px; font-weight: 500; }
+.win[data-skin="linear"] .x-seg i.on { background: var(--seg-on); color: var(--fg); box-shadow: var(--seg-shadow); }
+.win[data-skin="linear"] .x-sw-t { border-radius: 999px; }
+.win[data-skin="linear"] .x-sw-t::after { background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+.win[data-skin="linear"] .x-box { border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="linear"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1px var(--muted); }
+.win[data-skin="linear"] :is(.x-chk.on, .x-chk.mix, .x-chk.on:hover) .x-box { background: var(--acc); box-shadow: none; }
+.win[data-skin="linear"] .x-rad.on .x-dot::after { background: var(--acc); }
+.win[data-skin="linear"] .x-sl-t::before { background: var(--line-2); }
+.win[data-skin="linear"] .x-sl-f { background: var(--acc); }
+.win[data-skin="linear"] .x-sl-th { background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.win[data-skin="linear"] .x-chip { border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12px; font-weight: 500; }
+.win[data-skin="linear"] .x-chip.on { background: var(--acc-dim); border-color: transparent; color: var(--acc); }
+.win[data-skin="linear"] .x-badge { border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 500; }
+.win[data-skin="linear"] .win-strip .x-kbd { background: var(--surface-2); }
+
+/* ── 优先级信号条（紧急 = 橙四格） ── */
+.win[data-skin="linear"] .x-prio { display: inline-flex; align-items: flex-end; gap: 2px; height: 15px; }
+.win[data-skin="linear"] .x-prio i { width: 3px; border-radius: 1px; background: #f2994a; }
+.win[data-skin="linear"] .x-prio i:nth-child(1) { height: 15px; }
+.win[data-skin="linear"] .x-prio i:nth-child(2) { height: 11px; }
+.win[data-skin="linear"] .x-prio i:nth-child(3) { height: 8px; }
+.win[data-skin="linear"] .x-prio i:nth-child(4) { height: 5px; }
+.win[data-skin="linear"] .x-prio b { margin-left: 5px; font-size: 12px; font-weight: 400; color: var(--muted); }
+
+/* ══════════ theme-claude.css · D 暖纸 Claude ══════════ */
+/* 暖纸 · Claude / Anthropic 风 —— 配色 = Anthropic 公开品牌色（米白纸底 + 陶土橙 + 暖黑）
+   最有辨识度的 AI 产品脸，也是少见以浅色为主的 AI 产品。
+   画法：画布米白、面板暖白、14px 大圆角、1px 暖灰细线、无投影；标题走衬线（西文 Georgia，中文回落雅黑）；
+        品牌位是一枚陶土色星号 ✳；主操作是暖黑 / 暖白实心胶囊（不用蓝）；
+        陶土橙只做点缀（当前项描边、开关、图标、进度）；选中 = 比画布深一档的暖纸色（不染色）；
+        菜单 / 提示 = 暖白圆角卡 + 很淡的投影；行距比出厂松。 */
+.win[data-skin="claude"] {
+  --serif: Georgia, "Tiempos Text", "Source Han Serif SC", "Noto Serif SC", "Microsoft YaHei", serif;
+  --disp: var(--serif);
+  --r-pane: 14px; --r-ctl: 8px; --r-menu: 12px; --r-pill: 999px; --r-chk: 5px;
+  /* 暖纸（浅色） */
+  --bg: #f0eee6; --status-fg: #6b6a63;
+  --surface: #faf9f5; --surface-2: #f0eee6; --surface-3: #e8e6dc;
+  --line: #e3e1d8; --hairline: rgba(20, 20, 19, .06); --line-2: #c9c6bb;
+  --fg: #141413; --muted: #6b6a63; --faint: #93908a;
+  --acc: #c96442; --acc-fg: #ffffff; --acc-2: #d97757; --acc-dim: rgba(217, 119, 87, .14);
+  --ink: #141413; --cream: #faf9f5;
+  --hover: rgba(20, 20, 19, .04); --hover-strong: rgba(20, 20, 19, .07);
+  --sel: #e9e6dc; --sel-fg: #141413;
+  --ok: #5b7a5e; --warn: #9a6a1f; --dgr: #b5453a; --dgr-dim: rgba(181, 69, 58, .1);
+  --sw-off: #d3d0c7;
+  --shadow-card: none; --shadow-pop: 0 10px 30px rgba(20, 20, 19, .1), 0 0 0 1px rgba(20, 20, 19, .06);
+  --shadow-float: 0 2px 8px rgba(20, 20, 19, .06);
+  --tip-bg: #262624; --tip-fg: #faf9f5;
+  --logo-a: #d97757; --logo-b: #d97757;
+  /* 文件类型图标：同调的暖色低饱和组 */
+  --t-dir: #c96442; --t-disk: #8a7a66; --t-code: #6f7f6a; --t-json: #7a6a8a; --t-md: #5b6b8a; --t-txt: #8a8779;
+  --t-img: #b07a5a; --t-zip: #a8712a; --t-exe: #7a6a8a; --t-sheet: #5e7a5a; --t-doc: #5b6b8a; --t-pdf: #b5453a;
+  --t-cfg: #8a8779; --t-lock: #a8712a; --t-file: #8a8779;
+}
+.win[data-skin="claude"][data-mode="dark"] {
+  /* 暖黑（深色） */
+  --bg: #1a1915; --status-fg: #b4b2a8;
+  --surface: #262624; --surface-2: #30302e; --surface-3: #3a3a37;
+  --line: #3a3a37; --hairline: rgba(255, 255, 255, .06); --line-2: #55544f;
+  --fg: #f5f4ef; --muted: #b4b2a8; --faint: #8a887e;
+  --acc: #e0967a; --acc-fg: #1f1e1d; --acc-2: #d97757; --acc-dim: rgba(217, 119, 87, .16);
+  --ink: #f5f4ef; --cream: #141413;
+  --hover: rgba(245, 244, 239, .05); --hover-strong: rgba(245, 244, 239, .08);
+  --sel: #3a3a37; --sel-fg: #f5f4ef;
+  --ok: #8fb894; --warn: #d9a85c; --dgr: #e5735f; --dgr-dim: rgba(229, 115, 95, .14);
+  --sw-off: #454540;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, .4), 0 0 0 1px rgba(255, 255, 255, .06);
+  --shadow-float: 0 2px 8px rgba(0, 0, 0, .3);
+  --tip-bg: #3a3a37; --tip-fg: #f5f4ef;
+  --t-dir: #e0967a; --t-disk: #a89f8c; --t-code: #a3b59c; --t-json: #b8a3c4; --t-md: #9fb0cc; --t-txt: #8a887e;
+  --t-img: #d4a488; --t-zip: #d9a85c; --t-exe: #b8a3c4; --t-sheet: #a3b59c; --t-doc: #9fb0cc; --t-pdf: #e5735f;
+  --t-cfg: #8a887e; --t-lock: #d9a85c; --t-file: #8a887e;
+}
+
+.win[data-skin="claude"] { line-height: 1.5; }
+
+/* ── 品牌：陶土色星号 ✳ + 衬线字标；卡片标题 / 方案条带标题走衬线 ── */
+.win[data-skin="claude"] .x-logo { display: none; }
+.win[data-skin="claude"] .x-brand::before { content: "✳"; color: var(--acc-2); font-size: 16px; line-height: 1; }
+.win[data-skin="claude"] .x-brand-n { font-family: var(--serif); font-size: 15px; font-weight: 600; }
+.win[data-skin="claude"] :is(.x-ct, .x-sstrip-t) { font-family: var(--serif); font-size: 13.5px; font-weight: 600; letter-spacing: .01em; color: var(--fg); }
+.win[data-skin="claude"] .x-island { background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, .04); }
+.win[data-skin="claude"] .x-island .led.on { background: var(--acc-2); }
+.win[data-skin="claude"] .x-island-p { font-family: var(--mono); }
+.win[data-skin="claude"] .x-fb .ic { color: var(--acc); }
+
+/* ── 列表：行 8px 圆角；选中 = 深一档暖纸色；时间 / 大小 12px ── */
+.win[data-skin="claude"] .x-rows { padding: 2px 6px 0; }
+.win[data-skin="claude"] .x-row { margin: 0; border-radius: 8px; }
+.win[data-skin="claude"] .x-row.sel { background: var(--sel); color: var(--fg); }
+.win[data-skin="claude"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="claude"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="claude"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="claude"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="claude"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="claude"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="claude"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="claude"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="claude"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="claude"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="claude"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="claude"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; color: var(--muted); }
+.win[data-skin="claude"] .x-hc { font-size: 12px; font-weight: 500; }
+.win[data-skin="claude"] :is(.x-fitem, .x-trow) { border-radius: 8px; }
+.win[data-skin="claude"] :is(.x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--fg); }
+.win[data-skin="claude"] :is(.x-fitem.on, .x-trow.on) > .ic { color: var(--fg); }
+.win[data-skin="claude"] .x-fitem small { font-size: 12px; }
+.win[data-skin="claude"] .x-fgroup { font-size: 12px; font-weight: 500; }
+.win[data-skin="claude"] .x-empty .ic { color: var(--acc-2); opacity: .7; }
+
+/* ── 窗格：细线分隔；地址 = 暖灰胶囊框；标签 = 胶囊；活动窗格 = 陶土色细描边 ── */
+.win[data-skin="claude"] .x-pnav { border-bottom: 1px solid var(--hairline); padding: 0 10px; }
+.win[data-skin="claude"] .x-addr { background: var(--surface-2); border: 1px solid var(--line); }
+.win[data-skin="claude"] .x-crumb-i:not(.on) { color: var(--muted); }
+.win[data-skin="claude"] .x-crumb-i:hover { background: var(--hover-strong); }
+.win[data-skin="claude"] .x-crumb-s { color: var(--faint); opacity: 1; }
+.win[data-skin="claude"] .x-tabs { padding: 5px 8px; }
+.win[data-skin="claude"] .x-tab { border-radius: 999px; padding: 0 10px; font-size: 12px; }
+.win[data-skin="claude"] .x-tab.on { background: var(--surface-2); border: 1px solid var(--line); color: var(--fg); font-weight: 500; }
+.win[data-skin="claude"] .x-tab-x { opacity: .6; }
+.win[data-skin="claude"] .x-pane.act::after { box-shadow: inset 0 0 0 1.5px var(--acc-2); }
+.win[data-skin="claude"] .x-pstatus, .win[data-skin="claude"] .x-status { padding: 0 12px; font-size: 12px; }
+.win[data-skin="claude"] .x-status .led.on { background: var(--acc-2); }
+.win[data-skin="claude"] .x-pstatus .led.on { background: var(--acc-2); }
+.win[data-skin="claude"] .x-sch { border-radius: 999px; font-size: 12px; }
+.win[data-skin="claude"] .x-sch.on { background: var(--sel); color: var(--fg); font-weight: 500; }
+
+/* ── 浮层：暖白圆角卡 + 淡投影 ── */
+.win[data-skin="claude"] .x-menu { min-width: 240px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-pop); }
+.win[data-skin="claude"] .x-mi { height: 30px; padding: 0 10px; border-radius: 8px; }
+.win[data-skin="claude"] .x-mi:hover, .win[data-skin="claude"] .x-mi.is-hover { background: var(--hover-strong); }
+.win[data-skin="claude"] .x-mi .x-kbd-grp { margin-left: 12px; }
+.win[data-skin="claude"] .x-msep { height: 1px; margin: 6px 4px; background: var(--hairline); }
+.win[data-skin="claude"] .x-msub { color: var(--muted); }
+.win[data-skin="claude"] .x-kbd { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.win[data-skin="claude"] .x-tip { border-radius: 10px; border: 1px solid var(--line); box-shadow: var(--shadow-float); font-size: 12px; }
+
+/* ── 控件：暖黑 / 暖白实心胶囊主操作；陶土橙只上开关 / 复选 / 进度 ── */
+.win[data-skin="claude"] .x-btn { padding: 0 14px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
+.win[data-skin="claude"] .x-btn:hover { background: var(--hover-strong); }
+.win[data-skin="claude"] .x-btn.pri { background: var(--ink); border-color: transparent; color: var(--cream); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14); }
+.win[data-skin="claude"] .x-btn.pri:hover { background: var(--ink); filter: opacity(.88); }
+.win[data-skin="claude"] .x-btn.gho { background: none; border-color: transparent; color: var(--fg); }
+.win[data-skin="claude"] .x-seg { padding: 2px; background: var(--surface-2); }
+.win[data-skin="claude"] .x-seg i { border-radius: 999px; font-weight: 500; }
+.win[data-skin="claude"] .x-seg i.on { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+.win[data-skin="claude"] .x-sw.on .x-sw-t { background: var(--acc-2); }
+.win[data-skin="claude"] .x-sw-t::after { background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+.win[data-skin="claude"] .x-box { box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.win[data-skin="claude"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.win[data-skin="claude"] :is(.x-chk.on, .x-chk.mix, .x-chk.on:hover) .x-box { background: var(--acc-2); box-shadow: none; }
+.win[data-skin="claude"] .x-dot { box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.win[data-skin="claude"] .x-rad.on .x-dot::after { background: var(--acc-2); }
+.win[data-skin="claude"] .x-sl-t::before { background: var(--surface-3); }
+.win[data-skin="claude"] .x-sl-f { background: var(--acc-2); }
+.win[data-skin="claude"] .x-sl-th { background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
+.win[data-skin="claude"] .x-chip { border-radius: 999px; background: var(--surface-2); font-size: 12px; }
+.win[data-skin="claude"] .x-chip.on { background: var(--acc-dim); color: var(--acc); }
+.win[data-skin="claude"] .x-badge { border-radius: 999px; background: var(--surface-2); font-size: 12px; }
+
+/* ══════════ theme-topo.css · E 地形图 Topo Map ══════════ */
+/* 地形图 · Topo Map（蓝图的姊妹篇）—— 配色 = Everforest（Zed 下载 11.5 万 / GitHub 4300 星），
+   色值取自 sainnhe/everforest 官方 palette.md；制图色（等高线棕 / 陶土红 / 海蓝）按地形图惯例映射。
+   画法：画布 = 地图纸 + 淡等高线；面板 = 图幅（细黑外框 + 内细线双图廓）；
+        卡片标题 = 图名框「图 01 · 收藏夹」；侧栏三卡各取一层海拔色带（林地绿 / 山黄 / 纸色）；
+        分隔 = 坐标网十字 +；选中 = 琥珀马克笔高亮带 + ▶ 路线标；
+        活动窗格 = 红色双框 + 角上一枚「你在这里」定位靶；底条 = 比例尺 + 指北针；
+        标签用 Bahnschrift 窄体拉字距；单选 / 复选 / 滑杆游标是方形的。 */
+.win[data-skin="topo"] {
+  --gap: 10px; --pad: 10px;
+  --disp: Bahnschrift, "DIN Alternate", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --r-pane: 2px; --r-ctl: 2px; --r-menu: 2px; --r-pill: 2px; --r-chk: 0px;
+  /* 浅色 = 白天地形图（Everforest Light 底） */
+  --bg: #efebd4; --status-fg: #708089; --paper: #fdf6e3;
+  --surface: #fdf6e3; --surface-2: #f4f0d9; --surface-3: #efebd4;
+  --tint-a: #f0f1d2; --tint-b: #faedcd; --tint-c: #fdf6e3;
+  --line: #5c6a72; --hairline: rgba(92, 106, 114, .28); --line-2: #829181;
+  --ink-soft: rgba(92, 106, 114, .48);
+  --ct: rgba(245, 125, 38, .13);
+  --fg: #5c6a72; --muted: #66737b; --faint: #8c978f;
+  --acc: #3a94c5; --acc-fg: #fdf6e3; --acc-2: #3a94c5; --acc-dim: rgba(58, 148, 197, .16);
+  --solid: #5c6a72; --solid-fg: #fdf6e3;
+  --route: #dfa000; --sel: rgba(223, 160, 0, .3); --sel-fg: #5c6a72;
+  --pin: #f85552;
+  --hover: rgba(92, 106, 114, .07); --hover-strong: rgba(92, 106, 114, .12);
+  --ok: #8da101; --warn: #dfa000; --dgr: #f85552; --dgr-dim: rgba(248, 85, 82, .12);
+  --sw-off: #bdc3af;
+  --shadow-card: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--ink-soft);
+  --shadow-pop: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--ink-soft), 4px 5px 0 rgba(92, 106, 114, .18);
+  --shadow-float: 2px 2px 0 rgba(92, 106, 114, .14);
+  --tip-bg: #5c6a72; --tip-fg: #fdf6e3;
+  --logo-a: #3a94c5; --logo-b: #dfa000;
+  --t-dir: #f57d26; --t-disk: #3a94c5; --t-code: #35a77c; --t-json: #df69ba; --t-md: #3a94c5; --t-txt: #829181;
+  --t-img: #35a77c; --t-zip: #f57d26; --t-exe: #df69ba; --t-sheet: #8da101; --t-doc: #3a94c5; --t-pdf: #f85552;
+  --t-cfg: #829181; --t-lock: #dfa000; --t-file: #829181;
+  counter-reset: fig;
+  /* 地图纸 + 等高线（同心环纹理，只在图幅之外露出） */
+  background-image:
+    repeating-radial-gradient(circle at 8% 12%, transparent 0 10px, var(--ct) 10px 11px),
+    repeating-radial-gradient(circle at 96% 30%, transparent 0 14px, var(--ct) 14px 15px),
+    repeating-radial-gradient(circle at 70% 104%, transparent 0 9px, var(--ct) 9px 10px),
+    repeating-radial-gradient(circle at 24% 96%, transparent 0 17px, var(--ct) 17px 18px);
+}
+.win[data-skin="topo"][data-mode="dark"] {
+  /* 深色 = 夜航图（Everforest Dark 底） */
+  --bg: #232a2e; --status-fg: #859289; --paper: #2d353b;
+  --surface: #2d353b; --surface-2: #343f44; --surface-3: #3d484d;
+  --tint-a: #425047; --tint-b: #4d4c43; --tint-c: #2d353b;
+  --line: #859289; --hairline: rgba(211, 198, 170, .14); --line-2: #7a8478;
+  --ink-soft: rgba(211, 198, 170, .3);
+  --ct: rgba(230, 152, 117, .07);
+  --fg: #d3c6aa; --muted: #a4a894; --faint: #7a8478;
+  --acc: #7fbbb3; --acc-fg: #232a2e; --acc-2: #7fbbb3; --acc-dim: rgba(127, 187, 179, .16);
+  --solid: #d3c6aa; --solid-fg: #232a2e;
+  --route: #dbbc7f; --sel: rgba(219, 188, 127, .22); --sel-fg: #d3c6aa;
+  --pin: #e67e80;
+  --hover: rgba(211, 198, 170, .06); --hover-strong: rgba(211, 198, 170, .1);
+  --ok: #a7c080; --warn: #dbbc7f; --dgr: #e67e80; --dgr-dim: rgba(230, 126, 128, .16);
+  --sw-off: #4f585e;
+  --shadow-pop: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--ink-soft), 4px 5px 0 rgba(0, 0, 0, .4);
+  --shadow-float: 2px 2px 0 rgba(0, 0, 0, .35);
+  --tip-bg: #d3c6aa; --tip-fg: #2d353b;
+  --t-dir: #e69875; --t-disk: #7fbbb3; --t-code: #83c092; --t-json: #d699b6; --t-md: #7fbbb3; --t-txt: #859289;
+  --t-img: #83c092; --t-zip: #e69875; --t-exe: #d699b6; --t-sheet: #a7c080; --t-doc: #7fbbb3; --t-pdf: #e67e80;
+  --t-cfg: #859289; --t-lock: #dbbc7f; --t-file: #859289;
+}
+
+/* ── 图幅：双图廓（外框 + 内细线）；侧栏三卡 = 三层海拔色带 ── */
+.win[data-skin="topo"] :is(.x-tbar, .x-sstrip, .x-card, .x-pane) { border: 1px solid var(--line); box-shadow: var(--shadow-card); }
+.win[data-skin="topo"] .x-fav { --surface: var(--tint-a); }
+.win[data-skin="topo"] .x-shelf { --surface: var(--tint-b); }
+.win[data-skin="topo"] .x-tree { --surface: var(--tint-c); }
+.win[data-skin="topo"] .x-pane { overflow: visible; }
+
+/* ── 图名框：卡片标题 = 「图 01 · 收藏夹」；表头 / 分组名 = 窄体拉字距 ── */
+.win[data-skin="topo"] .x-card .x-ch { padding-left: 8px; }
+.win[data-skin="topo"] .x-card .x-ct { counter-increment: fig; margin-left: 4px; padding: 0 7px; border: 1px solid var(--line); background: var(--surface); font-family: var(--disp); font-size: 11px; font-weight: 600; letter-spacing: .14em; line-height: 17px; color: var(--fg); }
+.win[data-skin="topo"] .x-card .x-ct::before { content: "图 " counter(fig, decimal-leading-zero) " "; font-weight: 400; letter-spacing: .06em; color: var(--pin); }
+.win[data-skin="topo"] :is(.x-hc, .x-fgroup) { font-family: var(--disp); font-size: 11px; letter-spacing: .12em; }
+.win[data-skin="topo"] .x-sstrip-t { font-family: var(--disp); font-size: 11px; letter-spacing: .12em; color: var(--muted); }
+.win[data-skin="topo"] :is(.x-rc.mtime, .x-rc.type, .x-rc.size) { font-size: 12px; }
+.win[data-skin="topo"] .x-fitem small { font-family: var(--mono); font-size: 11px; }
+
+/* ── 坐标网十字 +：窗格导航行下缘 ── */
+.win[data-skin="topo"] .x-pnav { position: relative; border-bottom: 0; }
+.win[data-skin="topo"] .x-pnav::after {
+  content: ""; position: absolute; left: 6px; right: 6px; bottom: -4px; height: 9px; pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, var(--ink-soft) 0 9px, transparent 9px 64px) center / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 4px, var(--ink-soft) 4px 5px, transparent 5px 64px) center / 100% 9px no-repeat;
+}
+.win[data-skin="topo"] .x-pdiv { width: 0; border-left: 1px dashed var(--line-2); background: none; }
+.win[data-skin="topo"] .x-addr { background: var(--surface); border: 1px solid var(--line); border-radius: 2px; }
+.win[data-skin="topo"] .x-head { box-shadow: 0 1px 0 var(--hairline); }
+
+/* ── 活动窗格 = 红色双框 + 角上定位靶 ── */
+.win[data-skin="topo"] .x-pane.act { border-color: var(--pin); box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--pin); }
+.win[data-skin="topo"] .x-pane.act::after {
+  content: ""; position: absolute; right: -8px; top: -8px; z-index: 7; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--paper); box-shadow: 0 0 0 2px var(--pin), inset 0 0 0 3px var(--paper), inset 0 0 0 5px var(--pin); pointer-events: none;
+}
+
+/* ── 选中 = 琥珀马克笔高亮带 + ▶ 路线标 ── */
+.win[data-skin="topo"] .x-row { margin: 0 2px; border-radius: 0; }
+.win[data-skin="topo"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) {
+  border-radius: 0; color: var(--fg); font-weight: 600;
+  background: linear-gradient(transparent 4px, var(--sel) 4px, var(--sel) calc(100% - 4px), transparent calc(100% - 4px));
+}
+.win[data-skin="topo"] .x-row.sel::before { content: "▶"; position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: var(--fg); font-size: 8px; line-height: 1; }
+.win[data-skin="topo"] .x-row.sel .t-dir { color: var(--t-dir); } .win[data-skin="topo"] .x-row.sel .t-disk { color: var(--t-disk); }
+.win[data-skin="topo"] .x-row.sel .t-code { color: var(--t-code); } .win[data-skin="topo"] .x-row.sel .t-json { color: var(--t-json); }
+.win[data-skin="topo"] .x-row.sel :is(.t-md, .t-doc) { color: var(--t-md); } .win[data-skin="topo"] .x-row.sel .t-txt { color: var(--t-txt); }
+.win[data-skin="topo"] .x-row.sel .t-img { color: var(--t-img); } .win[data-skin="topo"] .x-row.sel .t-zip { color: var(--t-zip); }
+.win[data-skin="topo"] .x-row.sel .t-sheet { color: var(--t-sheet); } .win[data-skin="topo"] .x-row.sel .t-pdf { color: var(--t-pdf); }
+.win[data-skin="topo"] .x-row.sel .t-lock { color: var(--t-lock); }
+.win[data-skin="topo"] :is(.x-fitem, .x-trow) { border-radius: 0; }
+.win[data-skin="topo"] .x-empty .ic { color: var(--line-2); }
+
+/* ── 标签 / 方案 / 灵动岛：方角细框 ── */
+.win[data-skin="topo"] .x-tab { border: 1px solid transparent; border-radius: 2px; }
+.win[data-skin="topo"] .x-tab.on { background: var(--surface-2); border-color: var(--line); color: var(--fg); }
+.win[data-skin="topo"] .x-sch { border-radius: 2px; }
+.win[data-skin="topo"] .x-sch.on { background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--acc); }
+.win[data-skin="topo"] .x-island { background: var(--surface); border: 1px solid var(--line); border-radius: 2px; box-shadow: var(--shadow-float); }
+.win[data-skin="topo"] .x-island-p { font-family: var(--mono); }
+.win[data-skin="topo"] .x-island .led.on { background: var(--pin); }
+.win[data-skin="topo"] .x-brand-n { font-family: var(--disp); letter-spacing: .04em; }
+
+/* ── 底条：比例尺（左）+ 指北针（右）；窗格底条细线 ── */
+.win[data-skin="topo"] .x-status { padding: 0 6px; }
+.win[data-skin="topo"] .x-status::before { content: ""; flex: none; width: 72px; height: 7px; margin-right: 6px; border: 1px solid var(--line); background: repeating-linear-gradient(90deg, var(--line) 0 12px, transparent 12px 24px); }
+.win[data-skin="topo"] .x-status .led.on { background: var(--pin); }
+.win[data-skin="topo"] .x-status .x-kv b { color: var(--status-fg); }
+.win[data-skin="topo"] .x-st-meta::after { content: "▲N"; margin-left: 14px; font: 700 10px var(--disp); letter-spacing: .04em; color: var(--fg); }
+.win[data-skin="topo"] .x-pstatus { border-top: 1px solid var(--hairline); padding: 0 10px; font-family: var(--disp); letter-spacing: .04em; }
+.win[data-skin="topo"] .x-pstatus .led.on { background: var(--pin); }
+
+/* ── 浮层：图例框（双图廓 + 实色偏移投影）；提示 = 制图注记 ── */
+.win[data-skin="topo"] .x-menu { min-width: 240px; padding: 5px; border: 1px solid var(--line); border-radius: 2px; box-shadow: var(--shadow-pop); }
+.win[data-skin="topo"] .x-mi { border-radius: 0; }
+.win[data-skin="topo"] .x-mi:hover, .win[data-skin="topo"] .x-mi.is-hover {
+  background: linear-gradient(transparent 3px, var(--sel) 3px, var(--sel) calc(100% - 3px), transparent calc(100% - 3px)); color: var(--fg);
+}
+.win[data-skin="topo"] .x-mi .x-kbd-grp { margin-left: 12px; }
+.win[data-skin="topo"] .x-msep { height: 0; margin: 5px 4px; border-top: 1px dashed var(--line-2); background: none; }
+.win[data-skin="topo"] .x-msub { color: var(--muted); }
+.win[data-skin="topo"] .x-kbd { border-radius: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--ink-soft); font-family: var(--mono); }
+.win[data-skin="topo"] .x-tip { border-radius: 2px; box-shadow: none; }
+
+/* ── 控件：细框钮 / 主操作实心墨 / 方形复选与单选 / 三角游标 ── */
+.win[data-skin="topo"] .x-btn { background: transparent; border: 1px solid var(--line); border-radius: 2px; }
+.win[data-skin="topo"] .x-btn:hover { background: var(--hover-strong); }
+.win[data-skin="topo"] .x-btn.pri { background: var(--solid); border-color: var(--solid); color: var(--solid-fg); }
+.win[data-skin="topo"] .x-btn.pri:hover { background: var(--solid); filter: opacity(.88); }
+.win[data-skin="topo"] .x-btn.gho { background: none; border-color: transparent; }
+.win[data-skin="topo"] .x-seg { padding: 1px; border: 1px solid var(--line); border-radius: 2px; background: transparent; }
+.win[data-skin="topo"] .x-seg i { border-radius: 1px; }
+.win[data-skin="topo"] .x-seg i.on { background: var(--solid); color: var(--solid-fg); }
+.win[data-skin="topo"] .x-box { border-radius: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.win[data-skin="topo"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1px var(--fg); }
+.win[data-skin="topo"] :is(.x-chk.on, .x-chk.mix, .x-chk.on:hover) .x-box { background: var(--solid); box-shadow: none; color: var(--solid-fg); }
+.win[data-skin="topo"] .x-dot { border-radius: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.win[data-skin="topo"] .x-rad:hover .x-dot { box-shadow: inset 0 0 0 1px var(--fg); }
+.win[data-skin="topo"] .x-rad.on .x-dot::after { border-radius: 0; background: var(--solid); }
+.win[data-skin="topo"] .x-sl-t::before { height: 1px; border-radius: 0; background: var(--line); }
+.win[data-skin="topo"] .x-sl-f { height: 5px; border-radius: 0; background: var(--acc); }
+.win[data-skin="topo"] .x-sl-th { width: 0; height: 0; margin-left: -5px; border-radius: 0; background: none; border: 5px solid transparent; border-top: 7px solid var(--solid); border-bottom: 0; box-shadow: none; }
+.win[data-skin="topo"] .x-chip { border: 1px solid var(--line); border-radius: 0; background: transparent; }
+.win[data-skin="topo"] .x-chip.on { background: var(--sel); color: var(--fg); }
+.win[data-skin="topo"] .x-badge { border: 1px dashed var(--line-2); border-radius: 0; background: transparent; color: var(--muted); }
+
+
+/* gallery.css · 画廊页铬（预览工具，不属于任何主题） */
+:root { --g-bg: #f3f2ef; --g-fg: #1b1d22; --g-muted: #686d75; --g-line: #dcdad4; --g-card: #ffffff; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 14px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; background: var(--g-bg); color: var(--g-fg); padding: 28px 20px 60px; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button { font: inherit; cursor: pointer; }
+code { font-family: Consolas, "Cascadia Code", monospace; }
+
+.g-wrap { max-width: 1460px; margin: 0 auto; }
+.g-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; margin-bottom: 22px; }
+.g-head h1 { font-size: 22px; line-height: 1.3; }
+.g-head p { font-size: 13px; color: var(--g-muted); margin-top: 6px; max-width: 980px; }
+.g-head p b { color: var(--g-fg); font-weight: 600; }
+.g-legend { display: flex; flex-wrap: wrap; gap: 8px; }
+.g-legend a { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--g-line); background: var(--g-card); color: var(--g-muted); white-space: nowrap; text-decoration: none; transition: border-color .15s ease, color .15s ease; }
+.g-legend a b { color: var(--g-fg); margin-right: 4px; }
+.g-legend a:hover { border-color: #9aa3b0; color: var(--g-fg); }
+
+.g-grid { display: flex; flex-direction: column; gap: 26px; }
+.g-card { background: var(--g-card); border: 1px solid var(--g-line); border-radius: 14px; padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 0; scroll-margin-top: 16px; }
+.g-card-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.g-no { width: 26px; height: 26px; flex: none; border-radius: 50%; background: #1b1d22; color: #fff; font: 700 12px/26px "Cascadia Code", Consolas, monospace; text-align: center; }
+.g-card-h h2 { font-size: 18px; line-height: 1.2; }
+.g-en { font-size: 12px; color: var(--g-muted); letter-spacing: .08em; }
+.g-tag { font-size: 11px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--g-line); color: var(--g-muted); background: var(--g-bg); }
+.g-aud { font-size: 13px; color: var(--g-muted); margin-top: 4px; }
+.g-aud b { color: var(--g-fg); font-weight: 600; margin-right: 8px; }
+
+/* 浅 / 深并列：每列 = 标题行 + 整窗 mock + 控件条 */
+.g-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+html.g-only .g-duo { grid-template-columns: minmax(0, 1fr); }
+.g-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.g-cap { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 24px; font-size: 12px; color: var(--g-muted); }
+.g-cap b { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--g-fg); }
+.g-cap b::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); }
+.g-col[data-mode="dark"] .g-cap b::before { background: #1b1d22; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+.g-zoom-btn { height: 24px; padding: 0 10px; border: 1px solid var(--g-line); border-radius: 999px; background: #fff; font-size: 12px; color: var(--g-fg); }
+.g-zoom-btn:hover { border-color: #9aa3b0; background: var(--g-bg); }
+.g-stage { position: relative; width: 100%; aspect-ratio: 1280 / 760; overflow: hidden; border-radius: 10px; background: #d8d8d8; box-shadow: 0 0 0 1px rgba(20, 24, 32, .08), 0 10px 26px rgba(20, 24, 32, .08); }
+.g-strip { position: relative; width: 100%; aspect-ratio: 720 / 124; overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 1px rgba(20, 24, 32, .1); cursor: zoom-in; }
+.g-mini { position: absolute; right: 6px; bottom: 5px; z-index: 4; font-size: 11px; line-height: 16px; padding: 0 7px; border-radius: 999px; background: rgba(20, 22, 28, .42); color: #fff; pointer-events: none; }
+
+.g-meta { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 6px 28px; margin-top: 12px; align-items: start; }
+.g-pitch { font-size: 13px; line-height: 1.75; color: #3b3f46; }
+.g-pitch b { color: var(--g-fg); font-weight: 600; }
+.g-signs { display: grid; grid-template-columns: 1fr; gap: 3px; font-size: 12px; color: var(--g-muted); line-height: 1.6; }
+.g-signs b { display: inline-block; min-width: 3.2em; color: var(--g-fg); font-weight: 600; }
+.g-pal { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.g-sw { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--g-muted); }
+.g-sw i { width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.g-sw code { font-size: 11px; opacity: .7; }
+
+@media (max-width: 1180px) {
+  .g-duo, .g-meta { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 1:1 查看（真实尺寸浮层） */
+.g-zoom { position: fixed; inset: 0; z-index: 100; display: none; background: #0f1013; }
+.g-zoom.show { display: flex; flex-direction: column; }
+.g-zoom-bar { flex: none; height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 20px; color: #d8dbe0; font-size: 13px; }
+.g-zoom-bar b { font-weight: 600; }
+.g-seg { display: inline-flex; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; padding: 3px; flex: none; }
+.g-seg button { height: 24px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: #b8bcc4; font-size: 12px; }
+.g-seg button.on { background: #fff; color: #111; }
+.g-zoom-hint { color: #8a8f98; font-size: 12px; }
+.g-zoom-x { margin-left: auto; height: 28px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 999px; background: none; color: #e8eaf0; font-size: 12px; }
+.g-zoom-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.g-zoom-slot { position: relative; }
+.g-zoom-slot .win { box-shadow: 0 30px 80px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .08); }
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol><symbol id="i-file-code" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/></symbol><symbol id="i-braces" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></symbol><symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol><symbol id="i-archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol><symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></symbol><symbol id="i-table-2" viewBox="0 0 24 24"><path d="M3 9h18"/><path d="M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol><symbol id="i-file-cog" viewBox="0 0 24 24"><path d="M15 8a1 1 0 0 1-1-1V2a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8z"/><path d="M20 8v12a2 2 0 0 1-2 2h-4.182"/><path d="m3.305 19.53.923-.382"/><path d="M4 10.592V4a2 2 0 0 1 2-2h8"/><path d="m4.228 16.852-.924-.383"/><path d="m5.852 15.228-.383-.923"/><path d="m5.852 20.772-.383.924"/><path d="m8.148 15.228.383-.923"/><path d="m8.53 21.696-.382-.924"/><path d="m9.773 16.852.922-.383"/><path d="m9.773 19.148.922.383"/><circle cx="7" cy="18" r="3"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></symbol><symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol><symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol><symbol id="i-rotate-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol><symbol id="i-list-filter" viewBox="0 0 24 24"><path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/></symbol><symbol id="i-panel-right" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol><symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol><symbol id="i-layout-panel-left" viewBox="0 0 24 24"><rect width="7" height="18" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/></symbol><symbol id="i-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></symbol><symbol id="i-clipboard-list" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></symbol><symbol id="i-calendar-days" viewBox="0 0 24 24"><path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M8 13h.01"/><path d="M12 13h.01"/><path d="M16 13h.01"/><path d="M8 17h.01"/><path d="M12 17h.01"/><path d="M16 17h.01"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 2v13"/><path d="m16 6-4-4-4 4"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol><symbol id="i-arrow-up-down" viewBox="0 0 24 24"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></symbol><symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol><symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol><symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-drv" viewBox="0 0 24 24"><rect x="2" y="6.5" width="20" height="11" rx="2.5" fill="currentColor" stroke="none"/><path d="M6 12h4.5" stroke="var(--bg)" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="18" cy="12" r="1.2" fill="var(--bg)" stroke="none"/></symbol></defs></svg>
+<div class="g-wrap">
+  <header class="g-head">
+    <div>
+      <h1>主题方案候选 · 5 套社区参考皮肤</h1>
+      <p>从 Agent / 开发工具的社区主题里选出的五个方向：<b>终端</b>（Tokyo Night）、<b>仓库</b>（GitHub Primer）、<b>工单</b>（Linear）、<b>暖纸</b>（Claude）、<b>地形图</b>（Everforest）。
+      每套借一套完整的设计语言，配色直接取官方色值；只切 CSS、不挂磨砂；每套浅 / 深左右并列。点「1:1 查看」看真实尺寸。</p>
+    </div>
+    <nav class="g-legend"><a href="#t-tui"><b>A</b>终端 · Agent CLI</a><a href="#t-github"><b>B</b>仓库 · 开发者</a><a href="#t-linear"><b>C</b>工单 · 项目团队</a><a href="#t-claude"><b>D</b>暖纸 · 写作者</a><a href="#t-topo"><b>E</b>地形图 · 蓝图姊妹篇</a></nav>
+  </header>
+  <main class="g-grid">
+  <section class="g-card" id="t-tui" data-theme="tui">
+    <header class="g-card-h">
+      <span class="g-no">A</span><h2>终端</h2><span class="g-en">Terminal TUI</span>
+      <span class="g-tag">配色 = Tokyo Night</span>
+    </header>
+    <p class="g-aud"><b>适合</b>开发者、Agent 重度使用者、习惯命令行的人</p>
+    <div class="g-duo">
+    <div class="g-col" data-mode="light">
+      <div class="g-cap"><b>浅色</b><button class="g-zoom-btn" data-zoom="tui" data-mode="light" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="light"></div>
+      <div class="g-strip" data-mode="light"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div>
+    <div class="g-col" data-mode="dark">
+      <div class="g-cap"><b>深色</b><button class="g-zoom-btn" data-zoom="tui" data-mode="dark" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="dark"></div>
+      <div class="g-strip" data-mode="dark"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div></div>
+    <div class="g-meta">
+      <p class="g-pitch">Agent CLI（Claude Code / OpenCode / Codex CLI）的界面本身就是终端。这套把窗口做成一块<b>终端屏幕</b>：全等宽字体，面板用制表符画框、标题嵌在上框线里，窗格导航行和状态行<b>反色</b>，标签是 <b>[0:components] [1:x-dir*]</b> 编号式，选中行反显并带一个 <b>▌块光标</b>；快捷键写成 ctrl+c 纯文字，开关是 [on]、复选是 [x]、滑杆是 [███░░░░░░░]。配色直接取 <b>Tokyo Night</b> 官方色值（浅色 = Tokyo Night Day）。</p>
+      <ul class="g-signs"><li><b>配色</b>Tokyo Night / Tokyo Night Day（官方色值）</li><li><b>字体</b>全等宽（Cascadia Mono），数字对齐</li><li><b>面板</b>制表符框线，标题嵌在上框线</li><li><b>状态</b>窗格导航行 / 状态行反色，底条带任务进度</li><li><b>选中</b>反显 + 块光标 ▌</li><li><b>控件</b>< 按钮 >、[on]、[x]、(●)、[███░░]</li></ul>
+      <div class="g-pal"><span class="g-sw"><i style="background:#1a1b26"></i>夜<code>#1a1b26</code></span><span class="g-sw"><i style="background:#1f2335"></i>浮窗<code>#1f2335</code></span><span class="g-sw"><i style="background:#c0caf5"></i>文字<code>#c0caf5</code></span><span class="g-sw"><i style="background:#7aa2f7"></i>蓝<code>#7aa2f7</code></span><span class="g-sw"><i style="background:#7dcfff"></i>青<code>#7dcfff</code></span><span class="g-sw"><i style="background:#9ece6a"></i>绿<code>#9ece6a</code></span></div>
+    </div>
+  </section>
+  <section class="g-card" id="t-github" data-theme="github">
+    <header class="g-card-h">
+      <span class="g-no">B</span><h2>仓库</h2><span class="g-en">GitHub Primer</span>
+      <span class="g-tag">配色 = GitHub Primer</span>
+    </header>
+    <p class="g-aud"><b>适合</b>开发者、天天开 GitHub 的人、需要和 Agent 协作提 PR 的人</p>
+    <div class="g-duo">
+    <div class="g-col" data-mode="light">
+      <div class="g-cap"><b>浅色</b><button class="g-zoom-btn" data-zoom="github" data-mode="light" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="light"></div>
+      <div class="g-strip" data-mode="light"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div>
+    <div class="g-col" data-mode="dark">
+      <div class="g-cap"><b>深色</b><button class="g-zoom-btn" data-zoom="github" data-mode="dark" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="dark"></div>
+      <div class="g-strip" data-mode="dark"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div></div>
+    <div class="g-meta">
+      <p class="g-pitch">GitHub Theme 是 VS Code 安装量第一的主题，GitHub 仓库首页那张文件表也是最有辨识度的文件列表。这套把「卡片 + 沟槽」整段取消——<b>整页是一张平铺的表</b>，面板之间只剩 1px 细线；文件行通栏、行间细线，窗格头是浅灰条加面包屑链接和带框地址框，方案条带是仓库 Tab（选中项<b>橙色下划线</b>），选中行淡蓝底 + 左侧蓝竖条，右键菜单是 GitHub 下拉菜单，主按钮是那颗绿色 <b>Code ▾</b>。</p>
+      <ul class="g-signs"><li><b>配色</b>GitHub Primer Light / Dark 官方 token</li><li><b>结构</b>平铺表，取消卡片与沟槽</li><li><b>行</b>通栏 + 行间 1px 细线，时间 / 大小灰字</li><li><b>Tab</b>选中项橙色下划线（#fd8c73）</li><li><b>选中</b>淡蓝底 + 左侧蓝竖条</li><li><b>主操作</b>绿色 Code ▾ 按钮</li></ul>
+      <div class="g-pal"><span class="g-sw"><i style="background:#ffffff"></i>浅<code>#ffffff</code></span><span class="g-sw"><i style="background:#f6f8fa"></i>浅灰<code>#f6f8fa</code></span><span class="g-sw"><i style="background:#d0d7de"></i>线<code>#d0d7de</code></span><span class="g-sw"><i style="background:#0d1117"></i>深<code>#0d1117</code></span><span class="g-sw"><i style="background:#58a6ff"></i>蓝<code>#58a6ff</code></span><span class="g-sw"><i style="background:#238636"></i>绿<code>#238636</code></span><span class="g-sw"><i style="background:#fd8c73"></i>橙<code>#fd8c73</code></span></div>
+    </div>
+  </section>
+  <section class="g-card" id="t-linear" data-theme="linear">
+    <header class="g-card-h">
+      <span class="g-no">C</span><h2>工单</h2><span class="g-en">Linear</span>
+      <span class="g-tag">配色 = Linear</span>
+    </header>
+    <p class="g-aud"><b>适合</b>产品 / 项目 / 团队负责人，喜欢「认真工具」气质的人</p>
+    <div class="g-duo">
+    <div class="g-col" data-mode="light">
+      <div class="g-cap"><b>浅色</b><button class="g-zoom-btn" data-zoom="linear" data-mode="light" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="light"></div>
+      <div class="g-strip" data-mode="light"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div>
+    <div class="g-col" data-mode="dark">
+      <div class="g-cap"><b>深色</b><button class="g-zoom-btn" data-zoom="linear" data-mode="dark" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="dark"></div>
+      <div class="g-strip" data-mode="dark"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div></div>
+    <div class="g-meta">
+      <p class="g-pitch">「Linear style design」已经被当成一个设计流派——近黑分层、1px 半透明细线、靛蓝强调，等于「认真做的工程工具」。这套把界面里的大字标题全换成<b>小号大写 + 拉开字距的微标签</b>（PROJECTS / 18 ITEMS），列表行用细线分隔；状态是<b>小圆环</b>（进行中 = 黄橙 3/4 环、待办 = 空心圈、完成 = 实心带勾），另加一组<b>优先级信号条 ▮▮▮▮</b>；按钮全是胶囊，主操作带内高光；侧栏上方压一层靛蓝光晕。</p>
+      <ul class="g-signs"><li><b>配色</b>Linear（靛蓝 #5e6ad2 / 近黑分层）</li><li><b>标签</b>小号大写 + 字距的微标签</li><li><b>状态</b>小圆环：进行中 / 待办 / 完成</li><li><b>优先级</b>信号条 ▮▮▮▮</li><li><b>按钮</b>全圆角胶囊 + 内高光</li><li><b>画布</b>侧栏上方一层靛蓝光晕</li></ul>
+      <div class="g-pal"><span class="g-sw"><i style="background:#08090a"></i>画布<code>#08090a</code></span><span class="g-sw"><i style="background:#141516"></i>面板<code>#141516</code></span><span class="g-sw"><i style="background:#1c1c1f"></i>抬升<code>#1c1c1f</code></span><span class="g-sw"><i style="background:#5e6ad2"></i>靛蓝<code>#5e6ad2</code></span><span class="g-sw"><i style="background:#8a8f98"></i>灰字<code>#8a8f98</code></span><span class="g-sw"><i style="background:#f2c94c"></i>黄<code>#f2c94c</code></span></div>
+    </div>
+  </section>
+  <section class="g-card" id="t-claude" data-theme="claude">
+    <header class="g-card-h">
+      <span class="g-no">D</span><h2>暖纸</h2><span class="g-en">Claude</span>
+      <span class="g-tag">配色 = Anthropic 品牌色</span>
+    </header>
+    <p class="g-aud"><b>适合</b>写作者、非技术用户、嫌蓝灰界面太冷的人</p>
+    <div class="g-duo">
+    <div class="g-col" data-mode="light">
+      <div class="g-cap"><b>浅色</b><button class="g-zoom-btn" data-zoom="claude" data-mode="light" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="light"></div>
+      <div class="g-strip" data-mode="light"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div>
+    <div class="g-col" data-mode="dark">
+      <div class="g-cap"><b>深色</b><button class="g-zoom-btn" data-zoom="claude" data-mode="dark" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="dark"></div>
+      <div class="g-strip" data-mode="dark"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div></div>
+    <div class="g-meta">
+      <p class="g-pitch">最有辨识度的 AI 产品脸：米白纸底、暖白卡片、<b>陶土橙</b>，也是少见以浅色为主的 AI 产品。画布米白 <b>#f0eee6</b>，面板暖白 + 14px 大圆角 + 1px 暖灰细线，标题走衬线，品牌位是一枚陶土色星号 <b>✳</b>；主操作是暖黑（深色下暖白）实心胶囊，不用蓝；陶土橙只做点缀——活动窗格细描边、开关、进度；选中是比画布深一档的暖纸色，不染色；行距比出厂松。</p>
+      <ul class="g-signs"><li><b>配色</b>Anthropic 品牌色（米白 / 陶土橙 / 暖黑）</li><li><b>形状</b>14px 大圆角，无投影</li><li><b>字体</b>标题衬线（西文 Georgia）</li><li><b>主操作</b>暖黑 / 暖白实心胶囊，不用蓝</li><li><b>强调</b>陶土橙只做点缀</li><li><b>选中</b>深一档暖纸色</li></ul>
+      <div class="g-pal"><span class="g-sw"><i style="background:#f0eee6"></i>米白<code>#f0eee6</code></span><span class="g-sw"><i style="background:#faf9f5"></i>暖白<code>#faf9f5</code></span><span class="g-sw"><i style="background:#141413"></i>暖黑<code>#141413</code></span><span class="g-sw"><i style="background:#d97757"></i>陶土<code>#d97757</code></span><span class="g-sw"><i style="background:#262624"></i>夜<code>#262624</code></span><span class="g-sw"><i style="background:#f5f4ef"></i>暖白字<code>#f5f4ef</code></span></div>
+    </div>
+  </section>
+  <section class="g-card" id="t-topo" data-theme="topo">
+    <header class="g-card-h">
+      <span class="g-no">E</span><h2>地形图</h2><span class="g-en">Topo Map</span>
+      <span class="g-tag">配色 = Everforest</span>
+    </header>
+    <p class="g-aud"><b>适合</b>喜欢蓝图、想要同族但不同情绪的人；工程 / 地图爱好者</p>
+    <div class="g-duo">
+    <div class="g-col" data-mode="light">
+      <div class="g-cap"><b>浅色</b><button class="g-zoom-btn" data-zoom="topo" data-mode="light" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="light"></div>
+      <div class="g-strip" data-mode="light"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div>
+    <div class="g-col" data-mode="dark">
+      <div class="g-cap"><b>深色</b><button class="g-zoom-btn" data-zoom="topo" data-mode="dark" type="button">1:1 查看</button></div>
+      <div class="g-stage" data-mode="dark"></div>
+      <div class="g-strip" data-mode="dark"><span class="g-mini">控件条 · 点击 1:1</span></div>
+    </div></div>
+    <div class="g-meta">
+      <p class="g-pitch">和蓝图同属工程制图家族，但情绪不同：蓝图在制图室，地形图在野外。画布是地图纸色铺<b>淡等高线</b>，面板是<b>图幅</b>（细黑外框 + 内细线双图廓），卡片标题是<b>图名框</b>「图 01 · 收藏夹」，侧栏三卡各取一层<b>海拔色带</b>；分隔线是坐标网十字 <b>+</b>，选中是<b>琥珀马克笔</b>高亮带加 ▶ 路线标，活动窗格红色双框、角上一枚「你在这里」定位靶，底条有<b>比例尺和指北针</b>。配色取 <b>Everforest</b> 官方色值。</p>
+      <ul class="g-signs"><li><b>配色</b>Everforest Light / Dark（官方色值）</li><li><b>画布</b>地图纸 + 淡等高线</li><li><b>面板</b>图幅双图廓；侧栏三层海拔色带</li><li><b>标题</b>图名框「图 01 · 收藏夹」</li><li><b>选中</b>琥珀马克笔高亮带 + ▶</li><li><b>活动</b>红色双框 + 定位靶</li></ul>
+      <div class="g-pal"><span class="g-sw"><i style="background:#fdf6e3"></i>纸<code>#fdf6e3</code></span><span class="g-sw"><i style="background:#5c6a72"></i>墨<code>#5c6a72</code></span><span class="g-sw"><i style="background:#f0f1d2"></i>林地<code>#f0f1d2</code></span><span class="g-sw"><i style="background:#dfa000"></i>琥珀<code>#dfa000</code></span><span class="g-sw"><i style="background:#f85552"></i>红<code>#f85552</code></span><span class="g-sw"><i style="background:#3a94c5"></i>海蓝<code>#3a94c5</code></span><span class="g-sw"><i style="background:#2d353b"></i>夜<code>#2d353b</code></span></div>
+    </div>
+  </section>
+  </main>
+</div>
+<div class="g-zoom" id="g-zoom" aria-hidden="true">
+  <div class="g-zoom-bar">
+    <b id="g-zoom-name"></b>
+    <div class="g-seg" role="group" aria-label="明暗">
+      <button type="button" data-mode="light">浅色</button>
+      <button type="button" data-mode="dark">深色</button>
+    </div>
+    <span class="g-zoom-hint">真实尺寸 · 点击空白或按 Esc 关闭</span>
+    <button type="button" class="g-zoom-x" id="g-zoom-close">关闭 ✕</button>
+  </div>
+  <div class="g-zoom-body"><div class="g-zoom-slot" id="g-zoom-slot"></div></div>
+</div>
+<script>
+/* mock.js — 画廊页脚本：按主题卡填充整窗 mock 与控件条（浅 / 深各一份）、等比缩放、1:1 查看
+   整窗 mock 用与真实应用同构的 x-* 类名，静态无交互引擎；行数据由本脚本渲染。 */
+(() => {
+  const ic = (n, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const kbd = (k) => `<span class="x-kbd-grp">${k.split('+').map((x) => `<span class="x-kbd">${x}</span>`).join('')}</span>`;
+  const ib = (n, dis = false, extra = '') => `<button class="x-ibtn${extra ? ' ' + extra : ''}"${dis ? ' disabled' : ''}>${ic(n)}</button>`;
+  // 文件类型 → [lucide 图标, 颜色类, 类型名]
+  const KIND = {
+    dir: ['folder', 't-dir', '文件夹'], code: ['file-code', 't-code', '源代码'], json: ['braces', 't-json', 'JSON 文件'],
+    md: ['file-text', 't-md', 'Markdown 文档'], txt: ['file-text', 't-txt', '文本文档'], img: ['image', 't-img', '图像文件'],
+    zip: ['archive', 't-zip', '压缩文件'], sheet: ['table-2', 't-sheet', 'Excel 工作表'], doc: ['file-text', 't-doc', 'Word 文档'],
+    pdf: ['file-text', 't-pdf', 'PDF 文档'], csv: ['table-2', 't-sheet', 'CSV 文件'], lock: ['lock', 't-lock', '锁文件'],
+  };
+  const icon = (k) => { const [n, c] = KIND[k]; return ic(n, c); };
+
+  /* ── 假数据（真实项目目录口径）── */
+  const P1 = [
+    ['src', 'dir', '今天 14:31', '', 'sel'], ['src-tauri', 'dir', '今天 14:12', '', 'sel'],
+    ['design', 'dir', '昨天 18:40', ''], ['docs', 'dir', '12-25 10:02', '', 'hov'], ['tools', 'dir', '12-24 16:20', ''],
+    ['node_modules', 'dir', '12-20 09:12', ''], ['.github', 'dir', '12-18 20:00', '', 'dim'],
+    ['AGENTS.md', 'md', '今天 14:52', '8.2 KB', 'sel'], ['REQUIREMENTS.md', 'md', '今天 13:40', '40.3 KB', ''],
+    ['PROMO.md', 'md', '12-26 09:05', '18.5 KB', ''], ['package.json', 'json', '12-26 08:30', '1.8 KB', 'cut'],
+    ['package-lock.json', 'json', '12-26 08:30', '470.8 KB', 'cut'], ['Cargo.lock', 'lock', '12-25 17:48', '66.8 KB', ''],
+    ['tsconfig.json', 'json', '12-19 11:20', '620 B', ''], ['update.json', 'json', '12-26 07:00', '412 B', ''],
+    ['latest.json', 'json', '12-26 07:00', '405 B', ''], ['README.md', 'md', '12-22 15:10', '15.0 KB', ''],
+    ['_mainstate.png', 'img', '今天 14:50', '471.0 KB', ''],
+  ];
+  const P2 = [
+    ['2025 底稿', 'dir', '12-26 10:12', ''], ['2024 底稿', 'dir', '12-20 09:30', ''], ['报表', 'dir', '12-18 15:40', ''],
+    ['凭证影像', 'dir', '12-12 11:05', ''], ['25 年审计底稿.xlsx', 'sheet', '今天 11:26', '2.4 MB', ''],
+    ['年度审计报告.pdf', 'pdf', '今天 10:48', '1.8 MB', ''], ['合同扫描件.zip', 'zip', '12-24 16:02', '48.6 MB', ''],
+    ['现金流量表.xlsx', 'sheet', '12-23 09:15', '864 KB', ''], ['工作底稿.docx', 'doc', '12-22 17:30', '156 KB', ''],
+    ['询证函模板.docx', 'doc', '12-15 10:00', '98 KB', ''], ['发票影像_0412.jpg', 'img', '12-14 13:20', '3.1 MB', ''],
+    ['往来明细.csv', 'csv', '12-13 08:50', '112 KB', ''], ['审计笔记.md', 'md', '12-12 08:40', '24 KB', ''],
+  ];
+  // narrow = 窄窗格口径（容器 < 480 收掉「类型」列，同真实应用列宽分档）
+  const rows = (list, narrow) => list.map(([n, k, m, s, f = '']) => `<div class="x-row ${f}">${icon(k)}<span class="x-rc x-rcn">${n}${f === 'dim' ? '<span class="x-badge">隐藏</span>' : ''}</span><span class="x-rc mtime">${m}</span>${narrow ? '' : `<span class="x-rc type">${KIND[k][2]}</span>`}<span class="x-rc size">${s}</span></div>`).join('');
+
+  const pane = ({ act, tabs, crumb, list, tail = '', narrow = false, cls }) => `
+    <section class="x-pane ${cls}${act ? ' act' : ''}">
+      <div class="x-pnav">${ib('chevron-left')}${ib('chevron-right', true)}${ib('chevron-up')}${ib('rotate-cw')}
+        <div class="x-addr"><span class="x-addr-p">›</span><span class="x-crumb">${crumb.map(([n, k], i) => `<span class="x-crumb-i${i === crumb.length - 1 ? ' on' : ''}">${ic(k === 'pc' ? 'monitor' : k === 'disk' ? 'drv' : 'folder')}<span class="x-crumb-t">${n}</span></span>${i < crumb.length - 1 ? `<span class="x-crumb-s">${ic('chevron-right', 'xs')}</span>` : ''}`).join('')}</span></div>
+        <span class="x-pdiv"></span>${ib('list-filter')}${ib('search')}${ib('panel-right')}${ib('x')}
+      </div>
+      <div class="x-tabs">${tabs.map((t, i) => `<button class="x-tab${i === tabs.length - 1 ? ' on' : ''}" type="button">${ic('folder')}${t}<span class="x-tab-x">${ic('x', 'xs')}</span></button>`).join('')}${ib('plus')}</div>
+      <div class="x-head"><i></i><span class="x-hc">名称${ic('arrow-up-down', 'xs')}</span><span class="x-hc">修改时间</span>${narrow ? '' : '<span class="x-hc">类型</span>'}<span class="x-hc r">大小</span></div>
+      <div class="x-rows">${rows(list, narrow)}</div>
+      <div class="x-pstatus"><span class="x-kv"><span class="x-k">项目</span><b>${list.length}</b></span>${act ? '<span class="x-kv"><span class="led on"></span>活动窗格</span>' : '<span class="x-kv"><span class="x-k">可用</span><b>659 GB</b></span>'}</div>
+      ${tail}
+    </section>`;
+
+  // 右键菜单（真实口径：菜单项无图标），静态摆在右窗格上，用来展示浮层配色
+  const CTX = `
+    <div class="x-menu" style="left:78px;top:238px">
+      <div class="x-mi"><span class="x-mi-n">在新标签页打开</span></div>
+      <div class="x-mi"><span class="x-mi-n">复制路径</span>${kbd('Ctrl+Shift+C')}</div>
+      <div class="x-mi"><span class="x-mi-n">添加到暂存区</span>${kbd('Ctrl+Shift+S')}</div>
+      <div class="x-msep"></div>
+      <div class="x-mi"><span class="x-mi-n">剪切</span>${kbd('Ctrl+X')}</div>
+      <div class="x-mi is-hover"><span class="x-mi-n">复制</span>${kbd('Ctrl+C')}</div>
+      <div class="x-msep"></div>
+      <div class="x-mi"><span class="x-mi-n">功能库</span><span class="x-msub">${ic('chevron-right', 'xs')}</span></div>
+      <div class="x-mi"><span class="x-mi-n">批量重命名</span>${kbd('Ctrl+M')}</div>
+      <div class="x-mi d"><span class="x-mi-n">删除到回收站</span>${kbd('Del')}</div>
+      <div class="x-msep"></div>
+      <div class="x-mi"><span class="x-mi-n">属性</span>${kbd('Alt+Enter')}</div>
+    </div>`;
+
+  // [名称, 深度, 展开, 类型, 选中]
+  const TREE = [
+    ['此电脑', 0, 1, 'pc'], ['系统 (C:)', 1, 0, 'disk'], ['软件 (D:)', 1, 0, 'disk'], ['文件 (E:)', 1, 1, 'disk'],
+    ['AI', 2, 0, 'dir'], ['Business', 2, 1, 'dir'], ['审计', 3, 0, 'dir', 'on'], ['报表', 4, 0, 'dir'],
+    ['Code', 2, 1, 'dir'], ['x-dir', 3, 1, 'dir'], ['src', 4, 1, 'dir'], ['components', 5, 0, 'dir'],
+    ['lib', 5, 0, 'dir'], ['src-tauri', 4, 0, 'dir'], ['design', 4, 0, 'dir'], ['docs', 4, 0, 'dir'],
+    ['Life', 2, 0, 'dir'], ['Study', 2, 0, 'dir'], ['Tools', 2, 0, 'dir'], ['Users', 2, 0, 'dir'], ['Job', 2, 0, 'dir'],
+  ];
+  const treeRows = TREE.map(([n, d, open, t, on]) => `<div class="x-trow${on ? ' on' : ''}" style="--d:${d}"><span class="x-tw${open ? ' open' : ''}">${open ? ic('chevron-right', 'xs') : ''}</span>${t === 'pc' ? ic('monitor', 't-disk') : t === 'disk' ? ic('drv', 't-disk') : ic('folder', 't-dir')}<span>${n}</span></div>`).join('');
+
+  const FAV = [
+    ['工作', [['x-dir', 'E:\\Code\\x-dir', 1], ['auditcube', 'E:\\Code\\auditcube'], ['wwcai', 'E:\\Code\\wwcai']]],
+    ['项目资料', [['25 年审计底稿.xlsx', 'E:\\Business\\审计', 0, 'sheet'], ['往来明细.csv', 'E:\\Business\\审计', 0, 'csv']]],
+    ['常用', [['截图', 'E:\\Life\\截图'], ['下载', 'E:\\Life\\下载']]],
+  ];
+  const favHtml = FAV.map(([g, items]) => `<div class="x-fgroup"><span class="x-tw open">${ic('chevron-right', 'xs')}</span>${g}<span class="x-fgc">${items.length}</span></div>${items.map(([n, p, on, k]) => `<div class="x-fitem${on ? ' on' : ''}">${k ? icon(k) : ic('folder', 't-dir')}<div class="x-fi-t"><b>${n}</b><small>${p}</small></div></div>`).join('')}`).join('');
+
+  const LOGO = (id) => `<svg class="x-logo" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--logo-a)"/><stop offset="1" stop-color="var(--logo-b)"/></linearGradient></defs><g fill="url(#${id})"><rect x="2" y="2" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="16" y="2" width="6" height="6" rx="1"/><rect x="2" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/><rect x="16" y="9" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/></g></svg>`;
+
+  let uid = 0;
+  const winHtml = () => `
+    <header class="x-tbar">
+      <div class="x-tl">
+        <div class="x-brand">${LOGO('lg-' + (++uid))}<b class="x-brand-n">X-Dir</b><span class="x-brand-v">v0.9.6</span></div>
+        <div class="x-tbanks">
+          <div class="x-tbank">${ib('history')}${ib('layout-panel-left')}${ib('panel-left')}</div>
+          <div class="x-tbank">${ib('search')}${ib('camera')}${ib('clipboard-list')}</div>
+          <div class="x-tbank">${ib('calendar-days')}${ib('pin')}${ib('share')}</div>
+        </div>
+      </div>
+      <div class="x-island"><span class="led on"></span>${ic('folder')}<span class="x-island-n">x-dir</span><span class="x-island-p">18</span></div>
+      <div class="x-tr">
+        <div class="x-tbank">${ib('settings')}${ib('info')}</div>
+        <button class="x-fb" type="button">${ic('send')}反馈</button>
+        <div class="x-tbank x-wbtns">${ib('minus')}${ib('square')}${ib('x', false, 'x-wb-close')}</div>
+      </div>
+    </header>
+    <div class="x-sstrip"><span class="x-sstrip-t">布局方案</span><button class="x-sch on" type="button">双栏工作台<span class="x-sch-x">${ic('x', 'xs')}</span></button><button class="x-sch" type="button">默认方案</button><button class="x-sch" type="button">四窗格 · 审计</button>${ib('plus')}</div>
+    <div class="x-main">
+      <aside class="x-side">
+        <section class="x-card x-fav"><div class="x-ch"><span class="x-ct">收藏夹</span><span class="x-chs"></span>${ib('search')}${ib('layers')}</div><div class="x-cbody">${favHtml}</div></section>
+        <section class="x-card x-shelf"><div class="x-ch"><span class="x-ct">暂存区</span><span class="x-chs"></span>${ib('plus')}${ib('copy')}${ib('trash-2')}</div><div class="x-cbody"><div class="x-empty">${ic('inbox', 'lg')}<b>暂存区还是空的</b><span>把文件或文件夹拖到这里，跨窗格暂存</span></div></div></section>
+      </aside>
+      <section class="x-card x-tree"><div class="x-ch"><span class="x-ct">导航树</span><span class="x-chs"></span>${ib('rotate-cw')}${ib('panel-left')}</div><div class="x-cbody x-tbody">${treeRows}</div></section>
+      ${pane({ act: true, tabs: ['components', 'x-dir'], crumb: [['文件 (E:)', 'disk'], ['Code', 'dir'], ['x-dir', 'dir']], list: P1, cls: 'x-p1' })}
+      ${pane({ tabs: ['审计'], crumb: [['文件 (E:)', 'disk'], ['Business', 'dir'], ['审计', 'dir']], list: P2, tail: CTX, narrow: true, cls: 'x-p2' })}
+    </div>
+    <footer class="x-status"><span class="led on"></span><span>已选 3 个项目</span><span class="x-st-meta"><span class="x-kv"><span class="x-k">项目</span><b>18</b></span><span class="x-kv"><span class="x-k">可用</span><b>659 GB</b></span><span class="x-kv"><b>NTFS</b></span><span class="x-kv"><b>14:52:08</b></span></span></footer>`;
+
+  // 控件条：按钮 / 分段 / 开关 / 复选 / 单选 / 滑杆 / chip / 徽标 / 键帽（720×124 逻辑尺寸）
+  const stripHtml = () => `
+    <div class="x-srow">
+      <button class="x-btn pri" type="button">合并 PDF</button>
+      <button class="x-btn gho" type="button">新建文件夹</button>
+      ${ib('refresh-cw')}
+      <div class="x-seg"><i class="on">复制</i><i>移动</i></div>
+      <span class="x-sw on"><i class="x-sw-t"></i>窗口圆角</span>
+      <span class="x-tip static">拖动调整列宽 · 双击恢复默认</span>
+    </div>
+    <div class="x-srow">
+      <span class="x-chk on"><i class="x-box">${ic('check')}</i>隐藏文件</span>
+      <span class="x-chk mix"><i class="x-box">${ic('minus')}</i>全选</span>
+      <span class="x-rad on"><i class="x-dot"></i>按名称</span>
+      <span class="x-prio" aria-label="优先级：紧急"><i></i><i></i><i></i><i></i><b>紧急</b></span>
+      <div class="x-slider"><div class="x-sl-t"><i class="x-sl-f"></i><i class="x-sl-th"></i></div><span class="x-sl-v">10</span></div>
+      <span class="x-chip on">PDF 工具</span>
+      <span class="x-badge">隐藏</span>
+      <span class="x-kbd-grp"><span class="x-kbd">Ctrl</span><span class="x-kbd">K</span></span>
+    </div>`;
+
+  /* ── 填充（每案 × 浅 / 深各一份整窗 + 控件条）── */
+  const KEYS = ['tui', 'github', 'linear', 'claude', 'topo'];
+  const W_WIN = 1280, H_WIN = 760, W_STRIP = 720, H_STRIP = 124;
+  for (const key of KEYS) {
+    const card = document.getElementById('t-' + key);
+    for (const mode of ['light', 'dark']) {
+      const col = card.querySelector(`.g-col[data-mode="${mode}"]`);
+      for (const [sel, html, strip] of [['.g-stage', winHtml(), false], ['.g-strip', stripHtml(), true]]) {
+        const win = document.createElement('div');
+        win.className = 'win' + (strip ? ' win-strip' : '');
+        win.dataset.skin = key; win.dataset.mode = mode;
+        win.innerHTML = html;
+        col.querySelector(sel).appendChild(win);
+      }
+    }
+  }
+
+  /* ── 等比缩放（holder 宽 ÷ 逻辑宽）── */
+  const zoom = document.getElementById('g-zoom'), slot = document.getElementById('g-zoom-slot');
+  const zbody = zoom.querySelector('.g-zoom-body');
+  const sizeOf = (h) => (h.classList.contains('g-strip') ? [W_STRIP, H_STRIP] : [W_WIN, H_WIN]);
+  let home = null, cur = null, zd = [W_WIN, H_WIN];
+  function fit(holder) {
+    const win = holder.querySelector('.win'); if (!win) return;
+    win.style.transform = `scale(${holder.clientWidth / sizeOf(holder)[0]})`;
+  }
+  function fitZoom() {
+    if (!cur || !zbody.clientWidth) return;
+    const s = Math.min(1, (zbody.clientWidth - 48) / zd[0], (zbody.clientHeight - 24) / zd[1]);
+    cur.style.transform = `scale(${s})`;
+    slot.style.width = zd[0] * s + 'px'; slot.style.height = zd[1] * s + 'px';
+  }
+  const holders = document.querySelectorAll('.g-stage, .g-strip');
+  const ro = new ResizeObserver((ents) => { for (const e of ents) fit(e.target); });
+  for (const h of holders) ro.observe(h);
+  new ResizeObserver(fitZoom).observe(zbody);
+  // resize / load 兜底：无头截图等不走渲染帧的环境里 ResizeObserver 可能不再触发
+  const refitAll = () => { for (const h of holders) fit(h); };
+  addEventListener('resize', refitAll); addEventListener('load', refitAll);
+
+  /* ── 1:1 查看（整窗；strip = 控件条）── */
+  const MODE_NAME = { light: '浅色', dark: '深色' };
+  function zoomName() {
+    document.getElementById('g-zoom-name').textContent =
+      home.closest('.g-card').querySelector('h2').textContent + ' · ' + (zd[0] === W_STRIP ? '控件条' : '整窗') + ' · ' + MODE_NAME[cur.dataset.mode];
+    for (const b of zoom.querySelectorAll('.g-seg button')) b.classList.toggle('on', b.dataset.mode === cur.dataset.mode);
+  }
+  function openZoom(key, mode, strip = false) {
+    if (cur) closeZoom();
+    zd = strip ? [W_STRIP, H_STRIP] : [W_WIN, H_WIN];
+    home = document.querySelector(`#t-${key} .g-col[data-mode="${mode}"] ${strip ? '.g-strip' : '.g-stage'}`);
+    cur = home.querySelector('.win');
+    slot.appendChild(cur); zoomName();
+    zoom.classList.add('show'); zoom.setAttribute('aria-hidden', 'false');
+    fitZoom(); document.body.style.overflow = 'hidden';
+  }
+  function closeZoom() {
+    if (!cur) return;
+    home.appendChild(cur); fit(home); cur = null;
+    zoom.classList.remove('show'); zoom.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+  document.getElementById('g-zoom-close').addEventListener('click', closeZoom);
+  zbody.addEventListener('click', (ev) => { if (ev.target === ev.currentTarget) closeZoom(); });
+  addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeZoom(); });
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-zoom]');
+    if (b) { openZoom(b.dataset.zoom, b.dataset.mode, b.dataset.strip === '1'); return; }
+    const s = ev.target.closest('.g-card .g-strip');
+    if (s) { const col = s.closest('.g-col'); openZoom(col.closest('.g-card').id.slice(2), col.dataset.mode, true); return; }
+    const seg = ev.target.closest('.g-zoom .g-seg button');
+    if (seg && cur) { const k = cur.dataset.skin, st = zd[0] === W_STRIP; openZoom(k, seg.dataset.mode, st); }
+  });
+
+  /* ── 直达：#card=<key>（只看一案） #only=light|dark（只看一种明暗，单列放大）
+        #zoom=<key>&mode=dark[&strip=1]（直接 1:1） ── */
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const only = hash.get('only');
+  if (only === 'light' || only === 'dark') {
+    document.documentElement.classList.add('g-only');
+    for (const c of document.querySelectorAll('.g-col')) c.style.display = c.dataset.mode === only ? '' : 'none';
+  }
+  if (hash.get('card')) {
+    for (const c of document.querySelectorAll('.g-card')) c.style.display = c.id === 't-' + hash.get('card') ? '' : 'none';
+  }
+  const zoomMode = hash.get('mode') === 'dark' || only === 'dark' ? 'dark' : 'light';
+  if (hash.get('zoom') && KEYS.includes(hash.get('zoom'))) openZoom(hash.get('zoom'), zoomMode, hash.get('strip') === '1');
+})();
+
+</script>
+</body>
+</html>

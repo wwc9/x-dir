@@ -1,18 +1,20 @@
 // 主题方案（2026-12-26 用户需求「对主题进行统一管理，不用磨玻璃和界面风格作为
 // 一个单独切换项目，直接提供现成的主题方案…每个主题提供预览」）：把「界面风格
 // 皮肤」「窗口毛玻璃」「背景图案」三个独立设置项收编为一份现成方案名单——
-// 素笺（不开磨砂的出厂外观）/ 极光 / 鼠尾草 / 蓝图 / 自定义图片。
+// 素笺（不开磨砂的出厂外观）/ 极光 / 鼠尾草 / 蓝图 / 终端 / 仓库 / 暖纸 /
+// 自定义图片（2026-12-27 用户比选「终端、仓库、暖纸。先做这 3 套」，三套皮肤
+// 一案一皮肤，与蓝图同机制）。
 // 毛玻璃参数跟着方案走（同日用户定案「毛玻璃参数跟着主题方案走吧，没有用到
 // 毛玻璃效果的，就是参数关闭就行，自定义图片方案也拆分为一个独立主题方案」）：
 // 用磨砂的方案各自带一套参数（lib/glassTune 每案独立记忆，外观页在方案卡
-// 正下方展开），glass = false 的方案（素笺 / 蓝图）= 参数关闭、没有参数块。
+// 正下方展开），glass = false 的方案（素笺 / 各皮肤方案）= 参数关闭、没有参数块。
 // 方案不另存字段：由上述三个设置**派生**（resolveThemePreset），性能预设、
 // 配置导入、顶栏快捷面板照旧写同一份设置，方案高亮恒与实际一致、无同步问题；
 // 点选方案 = 原子写入该方案的设置补丁（presetPatch）。
 import type { GlassBg } from "./ipc";
 import { resolveSkin, type Skin } from "./skin";
 
-export type ThemePreset = "plain" | "aurora" | "sage" | "blueprint" | "custom";
+export type ThemePreset = "plain" | "aurora" | "sage" | Exclude<Skin, "default"> | "custom";
 
 export interface ThemePresetDef {
   key: ThemePreset;
@@ -59,6 +61,28 @@ export const THEME_PRESETS: ThemePresetDef[] = [
     patch: { skin: "blueprint" },
   },
   {
+    key: "terminal",
+    label: "终端",
+    desc: "终端 TUI 风：全等宽字体 + 制表符框线，活动窗格导航行反色、标签编号式（Tokyo Night 配色）",
+    // 以下三套皮肤与蓝图同机制：只换皮肤，磨砂开关值 / 图案不动（互斥见 lib/skin）
+    glass: false,
+    patch: { skin: "terminal" },
+  },
+  {
+    key: "repo",
+    label: "仓库",
+    desc: "仓库平铺表风：取消卡片与沟槽，面板间只剩 1px 细线，选中 = 淡蓝底 + 蓝竖条（GitHub Primer 配色）",
+    glass: false,
+    patch: { skin: "repo" },
+  },
+  {
+    key: "paper",
+    label: "暖纸",
+    desc: "暖纸风：米白纸底 + 14px 大圆角 + 衬线标题，陶土橙只做点缀（Anthropic 配色）",
+    glass: false,
+    patch: { skin: "paper" },
+  },
+  {
     key: "custom",
     label: "自定义图片",
     desc: "磨砂玻璃 + 本机图片作画布",
@@ -67,14 +91,16 @@ export const THEME_PRESETS: ThemePresetDef[] = [
   },
 ];
 
-/** 由当前设置派生命中的方案：蓝图皮肤优先（磨砂在皮肤下暂停，开关值不作数）→
- *  磨砂关 = 素笺 → 磨砂开按图案（custom / sage；aurora 与历史脏值回落极光） */
+/** 由当前设置派生命中的方案：皮肤优先（蓝图 / 终端 / 仓库 / 暖纸——磨砂在皮肤下
+ *  暂停，开关值不作数）→ 磨砂关 = 素笺 → 磨砂开按图案（custom / sage；aurora 与
+ *  历史脏值回落极光） */
 export function resolveThemePreset(s: {
   skin: unknown;
   windowGlass: unknown;
   glassBg: unknown;
 }): ThemePreset {
-  if (resolveSkin(s.skin) === "blueprint") return "blueprint";
+  const skin = resolveSkin(s.skin);
+  if (skin !== "default") return skin;
   if (s.windowGlass !== "on") return "plain";
   return s.glassBg === "sage" || s.glassBg === "custom" ? s.glassBg : "aurora";
 }
