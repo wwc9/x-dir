@@ -14552,7 +14552,7 @@ body.np-skin-blueprint .np-ctx-pop .bp6-menu {
    母题「终端屏幕」：整个界面是一块 TUI——单底色 + 制表符框线（卡片标题嵌在
    上框线里）、活动窗格的导航行 / 状态行反色、标签是 [0:components] 编号式、
    选中行反显 + 左缘块光标、表头淡字 + 虚线；控件全部文字化：< 按钮 >、
-   开关 [on ] / [off]、复选 [x] / [ ] / [-]、单选与分段 (●) / ( )、
+   开关 [on ] / [off]、复选 [x] / [ ] / [-]、单选 (●) / ( )，分段 = 反色块选中、
    菜单 = 浮窗框 + › 指针 + 虚线分隔、快捷键片纯文字。
    取色 = Tokyo Night 官方色值（folke/tokyonight.nvim extras/kitty）：深色 =
    Tokyo Night，浅色 = Tokyo Night Day（正文即官方的偏蓝前景）。
@@ -15092,9 +15092,13 @@ body.np-skin-terminal .bp6-dark .bp6-button.bp6-intent-primary:hover {
   background: color-mix(in srgb, var(--np-accent) 86%, var(--np-fg));
   color: var(--np-accent-fg);
 }
-/* 分段 = 单选文字 (●) 选项（滑块层退役） */
+/* 分段 = 反色块选中（滑块层退役）：未选 = muted 文字，选中 = 强调色实块 + accent-fg 粗体。
+   首版用单选文字「( ) 浅色」：记号占 4 个等宽字符（31px）+ 12px 间距，三选项分段要
+   220px，而「显示与外观」快捷面板（固定 272px）这一行扣掉图标与标签只剩 176px——
+   标签被挤成 0 宽、文字压在首选项上（2026-12-27 用户反馈「太宽了」）。改用皮肤
+   既有的「反色 = 激活」画法（同方案条带 [名称*] / 活动窗格）后回到 ~150px */
 body.np-skin-terminal .np-seg {
-  gap: 12px;
+  gap: 6px;
   padding: 0;
   background: transparent;
   box-shadow: none;
@@ -15103,26 +15107,24 @@ body.np-skin-terminal .np-seg-thumb {
   display: none;
 }
 body.np-skin-terminal .bp6-button-group.np-seg .bp6-button {
-  padding: 0;
+  padding: 0 5px;
   border-radius: 0;
+  /* 未选项 = 纯文字：清掉全局中性钮的 surface-2 底（出厂与槽体同色不显，撤槽后成灰块） */
+  background: transparent;
   color: var(--np-muted);
 }
-body.np-skin-terminal .bp6-button-group.np-seg .bp6-button::before {
-  content: "( ) ";
-  color: var(--np-terminal-faint);
-}
 body.np-skin-terminal .bp6-button-group.np-seg .bp6-button:hover {
-  background: none;
+  background: var(--np-hover);
   color: var(--np-fg);
 }
-body.np-skin-terminal .bp6-button-group.np-seg .bp6-button.bp6-active::before {
-  content: "(●) ";
-  color: var(--np-accent);
-}
-body.np-skin-terminal .bp6-button-group.np-seg .bp6-button.bp6-active.bp6-active,
-body.np-skin-terminal .bp6-button-group.np-seg .bp6-button.bp6-active.bp6-active:hover {
-  color: var(--np-fg);
+body.np-skin-terminal .bp6-button-group.np-seg .bp6-button.bp6-active.bp6-active {
+  background: var(--np-accent);
+  color: var(--np-accent-fg);
   font-weight: 700;
+}
+body.np-skin-terminal .bp6-button-group.np-seg .bp6-button.bp6-active.bp6-active:hover {
+  background: color-mix(in srgb, var(--np-accent) 86%, var(--np-fg));
+  color: var(--np-accent-fg);
 }
 
 /* ═══ 开关 [on ] / [off]、复选 [x] / [ ] / [-]、单选 (●) / ( ) —— 指示器退化为文字 ═══
