@@ -999,7 +999,7 @@ mod tests {
             dir: SortDir::Desc,
         };
         let r = search_all(
-            &[r1.clone()],
+            std::slice::from_ref(&r1),
             &q,
             TypeFilter::All,
             100,
@@ -1014,7 +1014,7 @@ mod tests {
             dir: SortDir::Asc,
         };
         let r = search_all(
-            &[r1.clone()],
+            std::slice::from_ref(&r1),
             &q,
             TypeFilter::All,
             100,

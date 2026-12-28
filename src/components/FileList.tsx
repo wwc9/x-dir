@@ -938,8 +938,9 @@ export function FileList({
           setError(e);
           setLoaded(true);
         });
-      // 云同步根（OneDrive 等）并行拉取：失败 = 空清单（未装客户端常态），
-      // 不拖垮盘符行的 loaded 门闸
+      // 云同步根（OneDrive 等）并行拉取：失败不回写空（2026-12-28 状态列
+      // 消失修复，与 drives store 同口径——保留旧值/初值 null 等下一次成功
+      // 重拉），不拖垮盘符行的 loaded 门闸
       api
         .getCloudRoots()
         .then((cs) => {
@@ -949,7 +950,6 @@ export function FileList({
         })
         .catch(() => {
           if (loadGenRef.current !== gen) return;
-          setClouds([]);
         });
       // 快速访问（2026-12-18）并行拉取：Win7/8 等无此命名空间环境 = 空清单
       api

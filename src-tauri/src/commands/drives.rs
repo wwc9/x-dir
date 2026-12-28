@@ -323,7 +323,7 @@ unsafe fn quick_access_items() -> Option<Vec<QuickAccessInfo>> {
 /// 路径同步单元，2026-12-10 用户反馈「这种自选的同步文件夹要能够返回文件
 /// 夹上一级」）——磁盘上的普通目录，前端 cloudRootSelf 跳过「上一级 = 此
 /// 电脑」的类磁盘语义走物理父目录；OneDrive 根与坚果云云桥根恒 false
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudRootInfo {
     pub name: String,
@@ -538,6 +538,57 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
 }
 
 pub fn cloud_roots() -> Vec<CloudRootInfo> {
+    let fresh = cloud_roots_uncached();
+    let mut grace = CLOUD_ROOTS_GRACE_SLOT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    grace.merge(fresh, std::time::Instant::now())
+}
+
+/// 云根空读取宽限窗（2026-12-28 用户反馈「OneDrive 状态列刚打开能显示、
+/// 过一会儿就没了」）：同步根所在盘短暂不可见的窗口（休眠唤醒后卷重挂载、
+/// USB 重枚举、BitLocker 解锁窗——WM_DEVICECHANGE 恒先于卷可挂载到达，
+/// drives-changed 触发的前端重拉恰好落在窗口内）里 is_dir 收录门槛全数
+/// 落空，一次空清单经前端 drives store 写入即把整条状态列门控（cloudDir）
+/// 死到下一次设备事件——设备事件不再来（用户不插拔任何东西）就死到重启。
+/// 非空读取随时刷新缓存与时间戳；空读取在宽限窗内回落最近一次非空清单，
+/// 到期后如实下发空并弃缓存（真卸载/拔盘终态不被无限掩盖）。宽限 = 10
+/// 分钟：挂载竞态窗口秒级～分钟级，10 分钟足够宽；真卸载后此电脑页云根
+/// 行最迟 10 分钟收口可接受
+const CLOUD_ROOTS_GRACE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// 进程级最近一次非空云根清单（cloud_roots 全消费方共享：get_cloud_roots
+/// 命令 / 此电脑页 / 全盘搜索覆盖断言）
+static CLOUD_ROOTS_GRACE_SLOT: std::sync::Mutex<RootsGrace> =
+    std::sync::Mutex::new(RootsGrace { slot: None });
+
+/// 宽限缓存状态机（独立结构配测试，Instant 可注入）：
+/// - fresh 非空 = 世界正常：更新缓存与时间戳并如实返回
+/// - fresh 空 + 缓存未到期 = 疑似短暂不可见窗口：回落最近一次非空清单
+/// - fresh 空 + 缓存到期/无缓存 = 如实返回空并弃缓存
+struct RootsGrace {
+    slot: Option<(std::time::Instant, Vec<CloudRootInfo>)>,
+}
+
+impl RootsGrace {
+    fn merge(&mut self, fresh: Vec<CloudRootInfo>, now: std::time::Instant) -> Vec<CloudRootInfo> {
+        if !fresh.is_empty() {
+            self.slot = Some((now, fresh.clone()));
+            return fresh;
+        }
+        if let Some((at, last)) = &self.slot
+            && now.duration_since(*at) < CLOUD_ROOTS_GRACE
+        {
+            // &Vec 上 .clone() 经 Clone for &T 落回引用自身，显式克隆内层 Vec
+            return Vec::clone(last);
+        }
+        self.slot = None;
+        Vec::new()
+    }
+}
+
+/// 现查（注册表账号枚举 + is_dir 收录门槛 + 去重），无宽限
+fn cloud_roots_uncached() -> Vec<CloudRootInfo> {
     let mut out: Vec<CloudRootInfo> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     // provider 不入 IPC 结构（CloudRootInfo = name/path/custom）；内部归属
@@ -1377,6 +1428,52 @@ mod tests {
             ),
             "OneDrive - Swire Coca-Cola Limited - CM"
         );
+    }
+
+    /// 宽限缓存状态机（2026-12-28 状态列消失修复）：非空随时入账、窗内空
+    /// 回落最近非空、到期空如实下发并弃缓存
+    #[test]
+    fn roots_grace_keeps_last_good_on_transient_empty() {
+        let root = CloudRootInfo {
+            name: "OneDrive".into(),
+            path: "C:\\Users\\u\\OneDrive".into(),
+            custom: false,
+        };
+        let t0 = std::time::Instant::now();
+        let mut g = RootsGrace { slot: None };
+
+        // 无缓存 + 空读取 = 如实空（未装客户端常态）
+        assert!(g.merge(Vec::new(), t0).is_empty());
+        assert!(g.slot.is_none());
+
+        // 非空读取入账并刷新时间戳
+        let got = g.merge(vec![root.clone()], t0);
+        assert_eq!(got.len(), 1);
+        assert_eq!(g.slot.as_ref().unwrap().1.len(), 1);
+
+        // 窗内空读取（卷短暂不可见窗口）：回落最近非空，缓存与时间戳不动
+        // （时间戳不动 = 间歇抖动不无限续期，到期仍如实收口）
+        let got = g.merge(Vec::new(), t0 + std::time::Duration::from_secs(30));
+        assert_eq!(got.len(), 1);
+        assert_eq!(g.slot.as_ref().unwrap().0, t0);
+
+        // 到期空读取：如实空 + 弃缓存（真卸载/拔盘终态）
+        let got = g.merge(
+            Vec::new(),
+            t0 + CLOUD_ROOTS_GRACE + std::time::Duration::from_secs(1),
+        );
+        assert!(got.is_empty());
+        assert!(g.slot.is_none());
+
+        // 弃缓存后再空读取仍空，直到非空重新入账
+        assert!(
+            g.merge(
+                Vec::new(),
+                t0 + CLOUD_ROOTS_GRACE + std::time::Duration::from_secs(2)
+            )
+            .is_empty()
+        );
+        assert_eq!(g.merge(vec![root], t0).len(), 1);
     }
 
     #[test]

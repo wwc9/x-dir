@@ -914,8 +914,11 @@ mod tests {
         }
         .unwrap();
         let t0 = std::time::Instant::now();
-        let results =
-            super::imp::stream_locks(&[path.clone()], 0, &mut |_: usize, _: &FileLocks| {});
+        let results = super::imp::stream_locks(
+            std::slice::from_ref(&path),
+            0,
+            &mut |_: usize, _: &FileLocks| {},
+        );
         let first = t0.elapsed();
         eprintln!("stream first elapsed: {first:?}");
         assert_eq!(results.len(), 1);
@@ -937,8 +940,11 @@ mod tests {
         let mut round = 1usize;
         while (round < 6) && (last_truncated || last >= first) {
             let t1 = std::time::Instant::now();
-            let results2 =
-                super::imp::stream_locks(&[path.clone()], 0, &mut |_: usize, _: &FileLocks| {});
+            let results2 = super::imp::stream_locks(
+                std::slice::from_ref(&path),
+                0,
+                &mut |_: usize, _: &FileLocks| {},
+            );
             last = t1.elapsed();
             last_truncated = results2[0].truncated;
             eprintln!("stream round {round} elapsed: {last:?} truncated={last_truncated}");

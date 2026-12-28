@@ -26,10 +26,15 @@ export const useDrives = create<DrivesStore>()((set, get) => ({
   refresh() {
     Promise.all([
       api.getDrives(),
-      // 云根读取失败不拖垮盘符清单（未装 OneDrive = 空清单常态）
-      api.getCloudRoots().catch(() => [] as CloudRootInfo[]),
+      // 云根 IPC 失败回落 null 而非 []（2026-12-28 状态列消失修复）：空清单
+      // 回写曾把已生效的云根门控整条清死到下一次设备事件（窗格状态列/云角标
+      // 同帧消失的复盘根因），失败 = 保留旧值等下一次重拉；空清单本体（后端
+      // 10 分钟宽限到期后的真卸载/拔盘终态）仍如实回写
+      api.getCloudRoots().catch(() => null as CloudRootInfo[] | null),
     ])
-      .then(([drives, clouds]) => set({ drives, clouds, ready: true }))
+      .then(([drives, clouds]) =>
+        set(clouds === null ? { drives, ready: true } : { drives, clouds, ready: true }),
+      )
       .catch(() => undefined);
   },
 
