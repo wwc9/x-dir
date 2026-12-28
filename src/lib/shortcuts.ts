@@ -301,7 +301,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { id: "search-clipboard", keys: ["Ctrl+C / Ctrl+X"], label: "窗格内搜索框：复制 / 剪切列表选中文件（输入框无选中文本时）", scope: "component" },
       { id: "filter-close", keys: ["Esc"], label: "视图过滤框：退出过滤（列表还原）", scope: "component" },
       { id: "rename-commit", keys: ["Enter / Esc"], label: "就地重命名：提交 / 取消", scope: "component" },
-      { id: "gsearch-navigate", keys: ["↑ / ↓ / Enter"], label: "全盘搜索：移动选择 / 打开", scope: "component" },
+      { id: "gsearch-navigate", keys: ["↑ / ↓ / PgUp / PgDn / Home / End / Enter"], label: "全盘搜索：移动选择 / 翻页 / 打开（搜索框与结果过滤框同效）", scope: "component" },
       { id: "gsearch-clipboard", keys: ["Ctrl+C / Ctrl+X"], label: "全盘搜索：复制 / 剪切选中结果文件到剪贴板（未勾选 = 焦点行；窗格内 Ctrl+V 粘贴）", scope: "component" },
       { id: "gsearch-close", keys: ["Esc"], label: "关闭全盘搜索", scope: "component" },
       { id: "dialog-esc", keys: ["Esc"], label: "对话框：关闭（= 取消）", scope: "component" },

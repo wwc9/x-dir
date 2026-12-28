@@ -23,7 +23,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::fs::entry::FileEntry;
 use crate::fs::matcher::{Query, TypeFilter};
 use crate::fs::search::GlobalSearchResult;
-use crate::fs::sort::natural_cmp;
+use crate::fs::sort::{SortKey, SortSpec, cmp_entries, natural_cmp};
 
 /// 状态回执的新鲜窗口：卷级 lastSync 超过该时长视为过期（回退遍历）
 const FRESH_WINDOW: Duration = Duration::from_secs(5 * 60);
@@ -219,6 +219,66 @@ fn file_version(path: &std::path::Path) -> Option<[u16; 4]> {
 
 /// 全盘搜索的索引通道。
 /// 返回：Ok(Some) = 索引服务；Ok(None) = 设计上不适用（开关未开/纯路径词/纯体积时间词），
+/// 全盘索引通道命中的最小形态（排序补元数据用的注入型测试也基于它）
+struct Hit {
+    path: String,
+    name: String,
+    is_dir: bool,
+}
+
+/// 命中集 → 结果条目。默认（sort 无 / 按名称类键）：沿用「文件夹优先 + 名称序」
+/// 的产出序逐条补元数据，凑满 max_results 即止（护栏内最坏 2 万次取属性）；
+/// **size / mtime 排序（2026-12-28 第三批，用户定案「都做」）改为对全部命中补齐
+/// 元数据后按请求序全量排序再截断**——否则前端只对「名称序前 N 条」再排，
+/// 「按大小降序」的第一名并不是全库最大。取属性代价与既有属性过滤词路径同阶
+/// （都封顶在 OVER_COLLECT 命中窗内），索引通道毫秒级扫描后多花一次属性遍历。
+/// 返回 (entries, truncated_meta)：truncated_meta 仅默认分支产生（凑满即止仍有
+/// 未消费命中）；排序分支已消费全部命中，截断语义由 overflow（命中超护栏）
+/// 承担。`fetch` = 元数据取数（生产 = GetFileAttributesExW，测试注入）。
+fn fill_entries(
+    all: &[Hit],
+    max_results: usize,
+    sort: Option<SortSpec>,
+    query: &Query,
+    fetch: impl Fn(&str) -> Option<FileEntry>,
+) -> (Vec<FileEntry>, bool) {
+    let meta_sorted = sort.is_some_and(|s| matches!(s.key, SortKey::Size | SortKey::Mtime));
+    if meta_sorted {
+        let sort = sort.unwrap();
+        let mut es: Vec<FileEntry> = Vec::with_capacity(all.len());
+        for h in all {
+            let Some(e) = fetch(&h.path) else {
+                continue; // 路径过期（文件已删）
+            };
+            if !query.attr_allows_meta(&e) {
+                continue;
+            }
+            es.push(e);
+        }
+        es.sort_by(|a, b| cmp_entries(a, b, &sort));
+        es.truncate(max_results);
+        return (es, false);
+    }
+    let mut entries: Vec<FileEntry> = Vec::new();
+    let mut truncated_meta = false;
+    for (pos, h) in all.iter().enumerate() {
+        let Some(e) = fetch(&h.path) else {
+            continue;
+        };
+        if !query.attr_allows_meta(&e) {
+            continue;
+        }
+        entries.push(e);
+        if entries.len() >= max_results {
+            // 同 scoped_search_view：封顶后仍有未消费命中必须如实上报截断，
+            // 不得静默丢行（与遍历通道 / scoped 两处同语义）
+            truncated_meta = pos + 1 < all.len();
+            break;
+        }
+    }
+    (entries, truncated_meta)
+}
+
 /// 静默回退；Err(原因) = 降级回退（守护未运行/索引过期/文件加载失败），原因透传给前端展示。
 /// `roots` = 请求的扫描根（None = 全部已索引盘）。
 /// 名称词与扩展名词都跑在小写名表上（扩展名 = u16 尾缀）；体积/时间词在命中集
@@ -228,6 +288,7 @@ pub fn try_search_indexed(
     tf: TypeFilter,
     max_results: usize,
     roots: Option<&[String]>,
+    sort: Option<SortSpec>,
 ) -> Result<Option<GlobalSearchResult>, String> {
     let start = Instant::now();
     if !index_enabled() || (query.name_terms().is_empty() && !query.has_ext_terms()) {
@@ -278,11 +339,6 @@ pub fn try_search_indexed(
 
     // 并行扫描 + 路径词过滤 + 排序 + 元数据补全（体积/时间词在此判定）
     let cancel = AtomicBool::new(false);
-    struct Hit {
-        path: String,
-        name: String,
-        is_dir: bool,
-    }
     let mut all: Vec<Hit> = Vec::new();
     let mut overflow = false;
     for view in &views {
@@ -303,30 +359,15 @@ pub fn try_search_indexed(
             });
         }
     }
-    // 排序键与遍历结果一致（文件夹恒在前 + 名称自然序），排序后按序补元数据——
-    // 体积/时间过滤词在此逐条判定，凑满 max_results 即止（护栏内最坏 2 万次取属性）
+    // 产出序与遍历结果一致（文件夹恒在前 + 名称自然序）；size/mtime 请求序由
+    // fill_entries 全量排序承担（见该函数注释，2026-12-28 第三批）
     all.sort_by(|a, b| {
         b.is_dir
             .cmp(&a.is_dir)
             .then_with(|| natural_cmp(&a.name, &b.name))
     });
-    let mut entries: Vec<FileEntry> = Vec::new();
-    let mut truncated_meta = false;
-    for (pos, h) in all.iter().enumerate() {
-        let Some(e) = meta::file_entry_from_path(&h.path) else {
-            continue;
-        };
-        if !query.attr_allows_meta(&e) {
-            continue;
-        }
-        entries.push(e);
-        if entries.len() >= max_results {
-            // 同 scoped_search_view：封顶后仍有未消费命中必须如实上报截断，
-            // 不得静默丢行（与遍历通道 / scoped 两处同语义）
-            truncated_meta = pos + 1 < all.len();
-            break;
-        }
-    }
+    let (entries, truncated_meta) =
+        fill_entries(&all, max_results, sort, query, meta::file_entry_from_path);
     let elapsed_ms = start.elapsed().as_millis() as u64;
     Ok(Some(GlobalSearchResult {
         entries,
@@ -624,12 +665,130 @@ mod tests {
         let _ = index_enabled();
     }
 
+    fn hit(name: &str) -> Hit {
+        Hit {
+            path: format!("C:\\t\\{name}"),
+            name: name.to_string(),
+            is_dir: false,
+        }
+    }
+
+    fn fe(name: &str, is_dir: bool, size: u64, mtime: u64) -> FileEntry {
+        use crate::fs::entry::FileAttrs;
+        FileEntry {
+            path: format!("C:\\t\\{name}"),
+            name: name.to_string(),
+            is_dir,
+            size,
+            mtime_ms: mtime,
+            ctime_ms: 0,
+            attrs: FileAttrs {
+                hidden: false,
+                system: false,
+                readonly: false,
+                cloud_state: None,
+                occupied: None,
+                shared: false,
+            },
+            py: None,
+        }
+    }
+
+    /// size/mtime 请求序 = 全量命中排序后截断（2026-12-28 第三批）：取数闭包注入，
+    /// 不需要真索引/真文件。旧口径（名称序前 N 条再由前端排）下 max=3 会拿到
+    /// 名称序前 3 条 a/b10/b2；现在必须拿到 size 最大的 top3
+    #[test]
+    fn fill_entries_meta_sort_orders_whole_hit_set() {
+        let all = vec![
+            hit("a.txt"),
+            hit("b10.txt"),
+            hit("b2.txt"),
+            hit("z.txt"),
+            hit("d.txt"),
+        ];
+        let sizes: std::collections::HashMap<&str, u64> = [
+            ("a.txt", 500),
+            ("b10.txt", 100),
+            ("b2.txt", 900),
+            ("z.txt", 300),
+            ("d.txt", 700),
+        ]
+        .into_iter()
+        .collect();
+        let fetch = |p: &str| {
+            let name = p.rsplit('\\').next().unwrap_or(p);
+            sizes.get(name).map(|&s| fe(name, false, s, 1000))
+        };
+        let q = Query::parse("");
+        let sort = SortSpec {
+            key: SortKey::Size,
+            dir: crate::fs::sort::SortDir::Desc,
+        };
+        let (es, truncated_meta) = fill_entries(&all, 3, Some(sort), &q, fetch);
+        let names: Vec<&str> = es.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["b2.txt", "d.txt", "a.txt"],
+            "全量按 size 降序取 top3"
+        );
+        assert!(
+            !truncated_meta,
+            "排序分支已消费全部命中，截断由 overflow 承担"
+        );
+
+        // mtime 同口径：最新在前
+        let mtimes: std::collections::HashMap<&str, u64> = [
+            ("a.txt", 5),
+            ("b10.txt", 90),
+            ("b2.txt", 1),
+            ("z.txt", 50),
+            ("d.txt", 7),
+        ]
+        .into_iter()
+        .collect();
+        let fetch = |p: &str| {
+            let name = p.rsplit('\\').next().unwrap_or(p);
+            mtimes.get(name).map(|&m| fe(name, false, 1, m))
+        };
+        let sort = SortSpec {
+            key: SortKey::Mtime,
+            dir: crate::fs::sort::SortDir::Desc,
+        };
+        let (es, _) = fill_entries(&all, 100, Some(sort), &q, fetch);
+        let names: Vec<&str> = es.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["b10.txt", "z.txt", "d.txt", "a.txt", "b2.txt"]);
+    }
+
+    /// 默认（无 sort / 名称类键）分支语义不变：产出序逐条补元、凑满即止并如实
+    /// 上报 truncated_meta
+    #[test]
+    fn fill_entries_default_stops_at_max_and_reports_truncation() {
+        let all = vec![hit("a.txt"), hit("b.txt"), hit("c.txt"), hit("d.txt")];
+        let fetch = |p: &str| {
+            let name = p.rsplit('\\').next().unwrap_or(p);
+            Some(fe(name, false, 1, 1000))
+        };
+        let q = Query::parse("");
+        let (es, truncated_meta) = fill_entries(&all, 2, None, &q, fetch);
+        let names: Vec<&str> = es.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["a.txt", "b.txt"]);
+        assert!(truncated_meta, "凑满后仍有未消费命中必须上报");
+        // 恰好用满不误报
+        let (es, truncated_meta) = fill_entries(&all, 4, None, &q, fetch);
+        assert_eq!(es.len(), 4);
+        assert!(!truncated_meta);
+        // fetch 失败（路径过期）的条目被跳过，不占 max 名额
+        let fetch = |p: &str| (p.ends_with("b.txt")).then(|| fe("b.txt", false, 1, 1));
+        let (es, _) = fill_entries(&all, 2, None, &q, fetch);
+        assert_eq!(es.len(), 1);
+    }
+
     #[test]
     fn engine_not_ready_without_daemon() {
         // 守护未运行时索引通道不可用（CI/开发机常态）：必须回退遍历且给出原因
         let q = Query::parse("报表");
         // Ok(Some)（索引服务）只允许在守护存活时出现；其余分支都是合法回退
-        if let Ok(Some(r)) = try_search_indexed(&q, TypeFilter::All, 100, None) {
+        if let Ok(Some(r)) = try_search_indexed(&q, TypeFilter::All, 100, None, None) {
             assert!(daemon_alive());
             assert_eq!(r.engine, "index");
         }

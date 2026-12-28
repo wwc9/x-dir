@@ -14,6 +14,7 @@ use crate::fs::search::{
     cancel_search as cancel_slot, register_search, search_all as search_all_impl, search_tree,
     suggest_children, unregister_search,
 };
+use crate::fs::sort::SortSpec;
 
 /// 流式批次事件载荷（前端按 reqId 累积渲染）
 #[derive(Serialize, Clone)]
@@ -100,6 +101,10 @@ pub async fn search_dir(
 
 /// 全盘文件名搜索：NTFS 索引可用时走索引通道（毫秒级），否则固定盘并行遍历兜底。
 /// roots 省略 = 全部固定盘；typeFilter = all|files|dirs。
+/// `sort`（2026-12-28 第三批）= size/mtime 请求的「全库真排序」：索引通道对全部
+/// 命中补元数据后按请求序排序再截断（否则前端只对名称序前 N 条再排，最大/最新
+/// 不一定是全库的）；name/path/type 不下发（名称在索引内、类型由名称派生，
+/// 前端对已加载批次排序即为全序）。遍历通道同参对收齐批次按请求序排序。
 #[tauri::command]
 pub async fn search_all(
     app: tauri::AppHandle,
@@ -108,6 +113,7 @@ pub async fn search_all(
     roots: Option<Vec<String>>,
     type_filter: Option<String>,
     req_id: Option<u64>,
+    sort: Option<SortSpec>,
 ) -> Result<GlobalSearchResult, AppError> {
     let parsed = Query::parse(query.trim());
     if parsed.is_empty() {
@@ -130,7 +136,7 @@ pub async fn search_all(
     let idx_query = parsed.clone();
     let idx_roots = roots.clone();
     let indexed = tauri::async_runtime::spawn_blocking(move || {
-        crate::index::try_search_indexed(&idx_query, tf, max, idx_roots.as_deref())
+        crate::index::try_search_indexed(&idx_query, tf, max, idx_roots.as_deref(), sort)
     })
     .await
     .unwrap_or_else(|_| Err("索引查询任务失败".into()));
@@ -155,7 +161,7 @@ pub async fn search_all(
     let mut out = tauri::async_runtime::spawn_blocking(move || {
         let scan_roots = roots.unwrap_or_else(super::drives::fixed_drive_roots);
         let sink = std::sync::Mutex::new(BatchSink::new(&emitter));
-        search_all_impl(&scan_roots, &parsed, tf, max, &cancel_in, Some(&sink))
+        search_all_impl(&scan_roots, &parsed, tf, max, &cancel_in, Some(&sink), sort)
     })
     .await
     .map_err(|e| AppError::new("E_UNKNOWN", e.to_string()));

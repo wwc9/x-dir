@@ -4,8 +4,10 @@ import type { FileEntry } from "../ipc";
 import {
   DEFAULT_RESULT_SORT,
   EMPTY_STREAM,
+  GS_MAX_OPTIONS,
   anchorIndexOf,
   applyBatch,
+  backendSortOf,
   composeTypeFilterQuery,
   focusIndexOf,
   GSEARCH_TYPE_PRESETS,
@@ -19,6 +21,8 @@ import {
   pinyinHighlightRange,
   pushSearchHistory,
   rangeOf,
+  sanitizeGsMax,
+  sanitizeGsType,
   sanitizeResultSort,
   sortResults,
 } from "../searchStream";
@@ -102,6 +106,34 @@ describe("isTraversalTruncated", () => {
     expect(isTraversalTruncated({ engine: "index", truncated: true })).toBe(false);
     expect(isTraversalTruncated(null)).toBe(false);
     expect(isTraversalTruncated(undefined)).toBe(false);
+  });
+});
+
+describe("后端真排序与持久化守卫（2026-12-28 第三批）", () => {
+  it("backendSortOf：size/mtime 下发请求序，name/path/type 返回 null（客户端即全序）", () => {
+    expect(backendSortOf({ key: "size", dir: "desc" })).toEqual({ key: "size", dir: "desc" });
+    expect(backendSortOf({ key: "mtime", dir: "asc" })).toEqual({ key: "mtime", dir: "asc" });
+    expect(backendSortOf({ key: "name", dir: "asc" })).toBeNull();
+    expect(backendSortOf({ key: "path", dir: "desc" })).toBeNull();
+    expect(backendSortOf({ key: "type", dir: "asc" })).toBeNull();
+  });
+  it("sanitizeGsMax：合法档原样，非法回落 500", () => {
+    expect(sanitizeGsMax(2000)).toBe(2000);
+    expect(sanitizeGsMax(5000)).toBe(5000);
+    for (const bad of [undefined, null, 0, 999, 10000, "2000", NaN]) {
+      expect(sanitizeGsMax(bad)).toBe(500);
+    }
+    expect(GS_MAX_OPTIONS).toEqual([500, 2000, 5000]);
+  });
+  it("sanitizeGsType：SEARCH_TYPE_OPTIONS 里的键原样，其余回落 all", () => {
+    expect(sanitizeGsType("docs")).toBe("docs");
+    expect(sanitizeGsType("files")).toBe("files");
+    for (const bad of [undefined, null, "", "nope", 3]) {
+      expect(sanitizeGsType(bad)).toBe("all");
+    }
+    // 键集与选项表一致（单一来源）
+    const keys = ["all", "files", "dirs", ...GSEARCH_TYPE_PRESETS.filter((p) => p.exts).map((p) => p.key)];
+    for (const k of keys) expect(sanitizeGsType(k)).toBe(k);
   });
 });
 

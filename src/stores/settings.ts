@@ -37,7 +37,7 @@ import {
   sanitizeColWidths,
   sanitizeGsColWidths,
 } from "../lib/columns";
-import { sanitizeResultSort } from "../lib/searchStream";
+import { sanitizeGsMax, sanitizeGsType, sanitizeResultSort } from "../lib/searchStream";
 import { sanitizeDialogPrefs } from "../lib/dialogPrefs";
 import { fileNameOf } from "../lib/path";
 import { shelfAdd, shelfRemove, shelfRemoveMany } from "../lib/shelf";
@@ -157,6 +157,8 @@ function toPlain(s: SettingsStore): SettingsSavePayload {  return {
     colWidths: s.colWidths,
     gsearchColWidths: s.gsearchColWidths,
     gsearchSort: s.gsearchSort,
+    gsearchMax: s.gsearchMax,
+    gsearchType: s.gsearchType,
     gsearchPreview: s.gsearchPreview,
     gsearchPreviewWidth: s.gsearchPreviewWidth,
     pvDockWidth: s.pvDockWidth,
@@ -614,6 +616,8 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     merged.colWidths = sanitizeColWidths(merged.colWidths);
     merged.gsearchColWidths = sanitizeGsColWidths(merged.gsearchColWidths);
     merged.gsearchSort = sanitizeResultSort(merged.gsearchSort);
+    merged.gsearchMax = sanitizeGsMax(merged.gsearchMax);
+    merged.gsearchType = sanitizeGsType(merged.gsearchType);
     merged.gsearchPreviewWidth = clampGsPreviewW(merged.gsearchPreviewWidth);
     merged.pvDockWidth = clampPvDockW(merged.pvDockWidth);
     // 边栏上下分割比例：脏数据/越界回落默认（布局方案卡占比，钳 0.2–0.8）

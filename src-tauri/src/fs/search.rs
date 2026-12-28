@@ -542,6 +542,9 @@ struct WorkQueue {
 
 /// 并行遍历所有根：worker 从共享队列领目录、把子目录压回队列；
 /// 结果满 / 遍历满 / 超时 / 槽位被取消 任一条件触发全局停止。
+/// `sort` = 前端请求的排序（2026-12-28 第三批）：遍历通道对收齐的批次按请求序
+/// 排序（None = 名称升序，旧语义）；遍历本身仍按先到先得截断，请求序只作用于
+/// 已收批次——「全库真排序」由索引通道 fill_entries 承担，本通道保持截断回执。
 pub fn search_all(
     roots: &[String],
     query: &Query,
@@ -549,6 +552,7 @@ pub fn search_all(
     max_results: usize,
     cancel: &AtomicBool,
     sink: Option<&Mutex<BatchSink<'_>>>,
+    sort: Option<SortSpec>,
 ) -> GlobalSearchResult {
     let start = Instant::now();
     let out = Mutex::new(Vec::<FileEntry>::new());
@@ -669,10 +673,10 @@ pub fn search_all(
     // 并行 worker 的 stop 检查与入列间存在 TOCTOU：封顶后仍可能多收几条
     // （高负载下偶现），收尾按 max_results 统一钳制（2026-10-18）
     entries.truncate(max_results);
-    let sort = SortSpec {
+    let sort = sort.unwrap_or(SortSpec {
         key: SortKey::Name,
         dir: SortDir::Asc,
-    };
+    });
     entries.sort_by(|a, b| cmp_entries(a, b, &sort));
     GlobalSearchResult {
         entries,
@@ -977,6 +981,55 @@ mod tests {
         assert_eq!(emitted_total.load(Ordering::Relaxed), 600);
     }
 
+    /// 遍历通道按请求序排序收齐批次（2026-12-28 第三批）：sort 参数生效，
+    /// None 保持名称升序旧语义
+    #[test]
+    fn search_all_sorts_by_requested_key() {
+        let r1 = tempdir("gsort");
+        let mk = |name: &str, n: usize| {
+            std::fs::write(std::path::Path::new(&r1).join(name), vec![b'x'; n]).unwrap();
+        };
+        mk("a1.txt", 500);
+        mk("b2.txt", 100);
+        mk("c3.txt", 900);
+        let cancel = no_cancel();
+        let q = Query::parse("");
+        let size_desc = SortSpec {
+            key: SortKey::Size,
+            dir: SortDir::Desc,
+        };
+        let r = search_all(
+            &[r1.clone()],
+            &q,
+            TypeFilter::All,
+            100,
+            &cancel,
+            None,
+            Some(size_desc),
+        );
+        let names: Vec<&str> = r.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["c3.txt", "a1.txt", "b2.txt"], "按 size 降序");
+        let size_asc = SortSpec {
+            key: SortKey::Size,
+            dir: SortDir::Asc,
+        };
+        let r = search_all(
+            &[r1.clone()],
+            &q,
+            TypeFilter::All,
+            100,
+            &cancel,
+            None,
+            Some(size_asc),
+        );
+        let names: Vec<&str> = r.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["b2.txt", "a1.txt", "c3.txt"], "按 size 升序");
+        // None = 旧语义：名称自然序
+        let r = search_all(&[r1], &q, TypeFilter::All, 100, &cancel, None, None);
+        let names: Vec<&str> = r.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["a1.txt", "b2.txt", "c3.txt"]);
+    }
+
     #[test]
     fn search_all_walks_roots_in_parallel_and_caps() {
         let r1 = tempdir("g1");
@@ -995,6 +1048,7 @@ mod tests {
             100,
             &cancel,
             None,
+            None,
         );
         assert_eq!(r.entries.len(), 1);
         assert!(r.entries[0].name.contains("预算"));
@@ -1011,6 +1065,7 @@ mod tests {
             2,
             &cancel,
             None,
+            None,
         );
         assert_eq!(capped.entries.len(), 2);
         assert!(capped.truncated);
@@ -1023,6 +1078,7 @@ mod tests {
             TypeFilter::Dirs,
             100,
             &cancel,
+            None,
             None,
         );
         assert!(dirs.entries.iter().all(|e| e.is_dir));
@@ -1038,6 +1094,7 @@ mod tests {
             TypeFilter::All,
             100,
             &slot,
+            None,
             None,
         );
         unregister_search(9902, &slot);
@@ -1213,6 +1270,7 @@ mod tests {
                 TypeFilter::All,
                 100,
                 &cancel,
+                None,
                 None,
             );
             assert!(

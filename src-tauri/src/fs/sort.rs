@@ -3,6 +3,7 @@
 use serde::Deserialize;
 use serde::Serialize;
 use std::cmp::Ordering;
+use std::sync::OnceLock;
 
 use super::entry::FileEntry;
 
@@ -40,6 +41,372 @@ pub fn ext_of(name: &str) -> &str {
         Some(i) if i + 1 < name.len() => &name[i + 1..],
         _ => "",
     }
+}
+
+/* ── 类型排序键（2026-12-28 第三批，用户定案与全盘搜索统一）──────────
+窗格「类型」列的排序键 = 列里显示的类型名：几十个扩展名同属「图片文件」，
+按扩展名排会把同一类型打散夹在别的类型之间。扩展名 → 分组类型名表与前端
+`src/lib/fileIcons.ts` 的 TYPE_GROUPS **同源手工镜像**（两处注释互相指向：
+新增扩展名/分组 = 两侧同改，漏改一侧的表现 = 同一扩展名在窗格列表与全盘
+搜索按不同组归组）。组名比较 = 西文组名恒在中文组名前（资源管理器口径）
++ 中文组名拼音序（StrCmpLogicalW 中文系统）；组内扩展名、再名称。未知
+扩展名 = 扩展名自身作组（显示「{ext} 文件」同组语义，「报告.初稿」按
+.初稿 成组与 Explorer 一致）。BY_NAME_TYPES（Dockerfile 等无扩展名全名
+映射）不参与排序：无扩展名条目落空键组（组内名称序），显示名不受影响。 */
+static TYPE_GROUPS: &[(&str, &str)] = &[
+    ("pdf", "PDF 文档"),
+    ("doc", "Word 文档"),
+    ("docx", "Word 文档"),
+    ("docm", "Word 文档"),
+    ("dot", "Word 文档"),
+    ("dotx", "Word 文档"),
+    ("dotm", "Word 文档"),
+    ("odt", "Word 文档"),
+    ("ott", "Word 文档"),
+    ("fodt", "Word 文档"),
+    ("rtf", "Word 文档"),
+    ("pages", "Word 文档"),
+    ("wps", "Word 文档"),
+    ("wpd", "Word 文档"),
+    ("abw", "Word 文档"),
+    ("msg", "Word 文档"),
+    ("ppt", "演示文稿"),
+    ("pptx", "演示文稿"),
+    ("pptm", "演示文稿"),
+    ("pot", "演示文稿"),
+    ("potx", "演示文稿"),
+    ("potm", "演示文稿"),
+    ("pps", "演示文稿"),
+    ("ppsx", "演示文稿"),
+    ("ppsm", "演示文稿"),
+    ("odp", "演示文稿"),
+    ("fodp", "演示文稿"),
+    ("otp", "演示文稿"),
+    ("thmx", "演示文稿"),
+    ("xls", "Excel 表格"),
+    ("xlsx", "Excel 表格"),
+    ("xlsm", "Excel 表格"),
+    ("xlsb", "Excel 表格"),
+    ("xlt", "Excel 表格"),
+    ("xltx", "Excel 表格"),
+    ("xltm", "Excel 表格"),
+    ("xlam", "Excel 表格"),
+    ("ods", "Excel 表格"),
+    ("fods", "Excel 表格"),
+    ("ots", "Excel 表格"),
+    ("numbers", "Excel 表格"),
+    ("et", "Excel 表格"),
+    ("csv", "CSV 表格"),
+    ("tsv", "CSV 表格"),
+    ("dbf", "数据库表"),
+    ("db", "数据库文件"),
+    ("sqlite", "数据库文件"),
+    ("sqlite3", "数据库文件"),
+    ("db3", "数据库文件"),
+    ("s3db", "数据库文件"),
+    ("mdb", "数据库文件"),
+    ("accdb", "数据库文件"),
+    ("mdf", "数据库文件"),
+    ("png", "图片文件"),
+    ("jpg", "图片文件"),
+    ("jpeg", "图片文件"),
+    ("jfif", "图片文件"),
+    ("jif", "图片文件"),
+    ("gif", "图片文件"),
+    ("webp", "图片文件"),
+    ("bmp", "图片文件"),
+    ("dib", "图片文件"),
+    ("svg", "图片文件"),
+    ("svgz", "图片文件"),
+    ("ico", "图片文件"),
+    ("icns", "图片文件"),
+    ("cur", "图片文件"),
+    ("tif", "图片文件"),
+    ("tiff", "图片文件"),
+    ("heic", "图片文件"),
+    ("heif", "图片文件"),
+    ("hif", "图片文件"),
+    ("avif", "图片文件"),
+    ("jp2", "图片文件"),
+    ("jpx", "图片文件"),
+    ("j2k", "图片文件"),
+    ("jxl", "图片文件"),
+    ("pnm", "图片文件"),
+    ("ppm", "图片文件"),
+    ("pgm", "图片文件"),
+    ("pbm", "图片文件"),
+    ("pfm", "图片文件"),
+    ("tga", "图片文件"),
+    ("pcx", "图片文件"),
+    ("exr", "图片文件"),
+    ("hdr", "图片文件"),
+    ("dng", "相机 RAW"),
+    ("cr2", "相机 RAW"),
+    ("cr3", "相机 RAW"),
+    ("nef", "相机 RAW"),
+    ("arw", "相机 RAW"),
+    ("orf", "相机 RAW"),
+    ("rw2", "相机 RAW"),
+    ("raf", "相机 RAW"),
+    ("srw", "相机 RAW"),
+    ("pef", "相机 RAW"),
+    ("psd", "设计源文件"),
+    ("psb", "设计源文件"),
+    ("ai", "设计源文件"),
+    ("eps", "设计源文件"),
+    ("sketch", "设计源文件"),
+    ("fig", "设计源文件"),
+    ("xcf", "设计源文件"),
+    ("cdr", "设计源文件"),
+    ("drawio", "设计源文件"),
+    ("obj", "3D 模型"),
+    ("stl", "3D 模型"),
+    ("3ds", "3D 模型"),
+    ("fbx", "3D 模型"),
+    ("dae", "3D 模型"),
+    ("blend", "3D 模型"),
+    ("blend1", "3D 模型"),
+    ("glb", "3D 模型"),
+    ("gltf", "3D 模型"),
+    ("usdz", "3D 模型"),
+    ("ply", "3D 模型"),
+    ("abc", "3D 模型"),
+    ("mp3", "音频文件"),
+    ("wav", "音频文件"),
+    ("flac", "音频文件"),
+    ("m4a", "音频文件"),
+    ("aac", "音频文件"),
+    ("ogg", "音频文件"),
+    ("oga", "音频文件"),
+    ("opus", "音频文件"),
+    ("wma", "音频文件"),
+    ("aiff", "音频文件"),
+    ("aif", "音频文件"),
+    ("alac", "音频文件"),
+    ("ape", "音频文件"),
+    ("mka", "音频文件"),
+    ("wv", "音频文件"),
+    ("dsf", "音频文件"),
+    ("mod", "音频文件"),
+    ("xm", "音频文件"),
+    ("it", "音频文件"),
+    ("s3m", "音频文件"),
+    ("mid", "MIDI 音频"),
+    ("midi", "MIDI 音频"),
+    ("m3u", "播放列表"),
+    ("m3u8", "播放列表"),
+    ("pls", "播放列表"),
+    ("asx", "播放列表"),
+    ("xspf", "播放列表"),
+    ("wpl", "播放列表"),
+    ("mp4", "视频文件"),
+    ("m4v", "视频文件"),
+    ("mkv", "视频文件"),
+    ("avi", "视频文件"),
+    ("mov", "视频文件"),
+    ("wmv", "视频文件"),
+    ("flv", "视频文件"),
+    ("webm", "视频文件"),
+    ("mpg", "视频文件"),
+    ("mpeg", "视频文件"),
+    ("mpe", "视频文件"),
+    ("m2v", "视频文件"),
+    ("vob", "视频文件"),
+    ("ogv", "视频文件"),
+    ("3gp", "视频文件"),
+    ("3g2", "视频文件"),
+    ("asf", "视频文件"),
+    ("rm", "视频文件"),
+    ("rmvb", "视频文件"),
+    ("f4v", "视频文件"),
+    ("divx", "视频文件"),
+    ("m2ts", "视频文件"),
+    ("srt", "字幕文件"),
+    ("ass", "字幕文件"),
+    ("ssa", "字幕文件"),
+    ("sub", "字幕文件"),
+    ("vtt", "字幕文件"),
+    ("sbv", "字幕文件"),
+    ("zip", "压缩包"),
+    ("zipx", "压缩包"),
+    ("rar", "压缩包"),
+    ("7z", "压缩包"),
+    ("tar", "压缩包"),
+    ("gz", "压缩包"),
+    ("bz2", "压缩包"),
+    ("xz", "压缩包"),
+    ("zst", "压缩包"),
+    ("lz4", "压缩包"),
+    ("lzma", "压缩包"),
+    ("tgz", "压缩包"),
+    ("tbz2", "压缩包"),
+    ("txz", "压缩包"),
+    ("cab", "压缩包"),
+    ("lzh", "压缩包"),
+    ("arj", "压缩包"),
+    ("iso", "光盘镜像"),
+    ("img", "光盘镜像"),
+    ("bin", "光盘镜像"),
+    ("cue", "光盘镜像"),
+    ("mds", "光盘镜像"),
+    ("nrg", "光盘镜像"),
+    ("dmg", "光盘镜像"),
+    ("vhd", "虚拟磁盘"),
+    ("vhdx", "虚拟磁盘"),
+    ("vdi", "虚拟磁盘"),
+    ("vmdk", "虚拟磁盘"),
+    ("qcow2", "虚拟磁盘"),
+    ("wim", "虚拟磁盘"),
+    ("esd", "虚拟磁盘"),
+    ("swm", "虚拟磁盘"),
+    ("torrent", "种子文件"),
+    ("exe", "应用程序"),
+    ("com", "应用程序"),
+    ("pif", "应用程序"),
+    ("scr", "应用程序"),
+    ("lnk", "快捷方式"),
+    ("msi", "安装程序"),
+    ("msp", "安装程序"),
+    ("mst", "安装程序"),
+    ("apk", "安装程序"),
+    ("ipa", "安装程序"),
+    ("appx", "安装程序"),
+    ("msix", "安装程序"),
+    ("appxbundle", "安装程序"),
+    ("msixbundle", "安装程序"),
+    ("deb", "安装程序"),
+    ("rpm", "安装程序"),
+    ("pkg", "安装程序"),
+    ("jar", "Java 包"),
+    ("war", "Java 包"),
+    ("ear", "Java 包"),
+    ("dll", "系统组件"),
+    ("sys", "系统组件"),
+    ("drv", "系统组件"),
+    ("ocx", "系统组件"),
+    ("cpl", "系统组件"),
+    ("mui", "系统组件"),
+    ("reg", "系统组件"),
+    ("inf", "系统组件"),
+    ("bat", "脚本文件"),
+    ("cmd", "脚本文件"),
+    ("ps1", "脚本文件"),
+    ("psm1", "脚本文件"),
+    ("ttf", "字体文件"),
+    ("otf", "字体文件"),
+    ("ttc", "字体文件"),
+    ("woff", "字体文件"),
+    ("woff2", "字体文件"),
+    ("eot", "字体文件"),
+    ("fon", "字体文件"),
+    ("cer", "证书文件"),
+    ("crt", "证书文件"),
+    ("pem", "证书文件"),
+    ("key", "证书文件"),
+    ("p12", "证书文件"),
+    ("pfx", "证书文件"),
+    ("p7b", "证书文件"),
+    ("csr", "证书文件"),
+    ("jks", "证书文件"),
+    ("bak", "备份文件"),
+    ("backup", "备份文件"),
+    ("old", "备份文件"),
+    ("sav", "备份文件"),
+    ("version", "备份文件"),
+    ("tmp", "临时文件"),
+    ("txt", "文本文件"),
+    ("nfo", "文本文件"),
+    ("rst", "文本文件"),
+    ("adoc", "文本文件"),
+    ("org", "文本文件"),
+    ("man", "文本文件"),
+    ("authors", "文本文件"),
+    ("notice", "文本文件"),
+    ("install", "文本文件"),
+    ("news", "文本文件"),
+    ("todo", "文本文件"),
+    ("md", "Markdown 文档"),
+    ("markdown", "Markdown 文档"),
+    ("mdx", "Markdown 文档"),
+    ("log", "日志文件"),
+    ("bib", "日志文件"),
+    ("changelog", "日志文件"),
+    ("tex", "LaTeX 文档"),
+    ("eml", "邮件文件"),
+    ("license", "许可证文件"),
+    ("copying", "许可证文件"),
+];
+
+/// 表的 ASCII 折叠二分索引（OnceLock 建表一次；排序比较器热路径零分配，
+/// 2026-11-01 纪律）
+fn type_group_map() -> &'static Vec<(String, &'static str)> {
+    static MAP: OnceLock<Vec<(String, &'static str)>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        let mut v: Vec<(String, &'static str)> = TYPE_GROUPS
+            .iter()
+            .map(|(e, l)| ((*e).to_ascii_lowercase(), *l))
+            .collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
+    })
+}
+
+/// ASCII 大小写折叠比较（扩展名/回退键专用，免 to_lowercase 的比较器分配）
+fn cmp_ext_lower(a: &str, b: &str) -> Ordering {
+    let mut ia = a.bytes();
+    let mut ib = b.bytes();
+    loop {
+        match (ia.next(), ib.next()) {
+            (Some(x), Some(y)) => {
+                let o = x.to_ascii_lowercase().cmp(&y.to_ascii_lowercase());
+                if o != Ordering::Equal {
+                    return o;
+                }
+            }
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+        }
+    }
+}
+
+/// 扩展名（ASCII 大小写折叠）查分组类型名；未知扩展名 None
+fn type_group_of_ext(ext: &str) -> Option<&'static str> {
+    type_group_map()
+        .binary_search_by(|(e, _)| cmp_ext_lower(e, ext))
+        .ok()
+        .map(|i| type_group_map()[i].1)
+}
+
+/// 类型排序键：文件夹 = 空（dirs-first 已分离，组内名称序）；已知扩展名 =
+/// 分组类型名；未知 = 扩展名切片借用（零分配）
+fn type_group(name: &str, is_dir: bool) -> &str {
+    if is_dir {
+        return "";
+    }
+    let ext = ext_of(name);
+    type_group_of_ext(ext).unwrap_or(ext)
+}
+
+/// 分组键比较：西文段恒在中文段前（资源管理器口径，2026-12-28 全盘搜索同款），
+/// 组名经 natural_cmp（中文系统 = 拼音序）；空键（文件夹）恒最先
+fn cmp_type_group(a: &str, b: &str) -> Ordering {
+    match (a.is_empty(), b.is_empty()) {
+        (true, true) => return Ordering::Equal,
+        (true, false) => return Ordering::Less,
+        (false, true) => return Ordering::Greater,
+        (false, false) => {}
+    }
+    let aa = a.as_bytes()[0].is_ascii();
+    let ab = b.as_bytes()[0].is_ascii();
+    if aa != ab {
+        return if aa {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
+    }
+    natural_cmp(a, b)
 }
 
 /// 名字编码为 UTF-16+NUL 写入栈缓冲，返回含 NUL 的前缀切片；名字超出
@@ -111,15 +478,17 @@ pub fn cmp_entries(a: &FileEntry, b: &FileEntry, sort: &SortSpec) -> Ordering {
             .mtime_ms
             .cmp(&b.mtime_ms)
             .then_with(|| natural_cmp(&a.name, &b.name)),
-        // 文件夹的类型恒按「文件夹」分组（Explorer 口径）：ext_of 会把
-        // 「2.收子公司附件」的点后段当扩展名，组内多点位文件夹彼此散开
-        // （2026-11-28 二轮审查）；文件侧「报告.初稿」按 .初稿 分组与
-        // Explorer 一致不动
+        // 类型列排序键 = 显示类型名（2026-12-28 第三批，用户定案与全盘搜索
+        // 统一，取代 2026-11-28 的纯扩展名分组——「图片文件」等组按扩展名排
+        // 会被打散夹进别的类型）：已知扩展名按分组类型名归组（西文组名恒在
+        // 中文组名前 + 中文组名拼音序，资源管理器口径），组内扩展名、再名称；
+        // 未知扩展名按扩展名自身作组（显示「{ext} 文件」同组语义，「报告.初稿」
+        // 按 .初稿 成组与 Explorer 一致）。文件夹 = 空键（dirs-first 已分离，
+        // 组内名称序；ext_of 会把「2.收子公司附件」的点后段当扩展名，空键避免
+        // 多点位文件夹在组内散开——2026-11-28 二轮审查结论保留）
         SortKey::Type => {
-            let ea = if a.is_dir { "" } else { ext_of(&a.name) };
-            let eb = if b.is_dir { "" } else { ext_of(&b.name) };
-            ea.to_lowercase()
-                .cmp(&eb.to_lowercase())
+            cmp_type_group(type_group(&a.name, a.is_dir), type_group(&b.name, b.is_dir))
+                .then_with(|| cmp_ext_lower(ext_of(&a.name), ext_of(&b.name)))
                 .then_with(|| natural_cmp(&a.name, &b.name))
         }
     };
@@ -368,6 +737,54 @@ mod tests {
         assert_eq!(natural_cmp("a2", "a10"), Ordering::Less);
         assert_eq!(natural_cmp("A", "a"), Ordering::Equal);
         assert_eq!(natural_cmp("b", "a10"), Ordering::Greater);
+    }
+
+    /// 类型列按显示类型名归组（2026-12-28 第三批）：同组相邻、组内扩展名序、
+    /// 异组不插入、未知扩展名自成组。只断言分组拓扑（相邻/不插入），不断言
+    /// 中文组名之间的跨组先后——StrCmpLogicalW 的组名序随系统 locale，测试
+    /// 保持 locale 无关
+    #[test]
+    fn type_sort_groups_by_display_type_name() {
+        let entries = [
+            e("z.png", false, 1),  // 图片文件
+            e("a.jpg", false, 1),  // 图片文件（同组，组内 ext 序 jpg < png）
+            e("m.mp3", false, 1),  // 音频文件（异组）
+            e("t.txt", false, 1),  // 文本文件（异组）
+            e("q.xyzq", false, 1), // 未知扩展名 → 组 = xyzq
+            e("r.abcq", false, 1), // 未知扩展名 → 组 = abcq
+            e("dir", true, 0),
+        ];
+        let page = build_page(&entries, &asc(SortKey::Type), &[], None, None, true, 0, 100);
+        let names: Vec<&str> = page.entries.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names[0], "dir", "文件夹恒在前");
+        let ipng = names.iter().position(|&n| n == "z.png").unwrap();
+        let ijpg = names.iter().position(|&n| n == "a.jpg").unwrap();
+        assert_eq!(ijpg.abs_diff(ipng), 1, "同组相邻: {names:?}");
+        assert!(ijpg < ipng, "组内扩展名序 jpg < png: {names:?}");
+        let ixyz = names.iter().position(|&n| n == "q.xyzq").unwrap();
+        assert!(
+            ixyz < ijpg || ixyz > ipng,
+            "异组（未知扩展名组）不得插进同组中间: {names:?}"
+        );
+    }
+
+    /// 镜像表抽查（与 src/lib/fileIcons.ts TYPE_GROUPS 同源）：大小写折叠命中、
+    /// 未知回落 None、表内扩展名无重复（JS 对象字面量靠后键覆盖前键消重，
+    /// Rust 表必须显式无重复才语义等价）
+    #[test]
+    fn type_group_table_lookup() {
+        assert_eq!(type_group_of_ext("png"), Some("图片文件"));
+        assert_eq!(type_group_of_ext("PNG"), Some("图片文件"));
+        assert_eq!(type_group_of_ext("DocX"), Some("Word 文档"));
+        assert_eq!(type_group_of_ext(""), None);
+        assert_eq!(type_group_of_ext("unknownext"), None);
+        assert_eq!(type_group("报告.初稿", false), "初稿");
+        assert_eq!(type_group("文件夹", true), "");
+        let mut exts: Vec<&str> = TYPE_GROUPS.iter().map(|(e, _)| *e).collect();
+        exts.sort();
+        let n = exts.len();
+        exts.dedup();
+        assert_eq!(exts.len(), n, "TYPE_GROUPS 存在重复扩展名");
     }
 
     #[test]

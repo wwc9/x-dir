@@ -1208,7 +1208,8 @@ export const EN: Record<string, string> = {
   "窗格内搜索框：关闭搜索": "Pane search box: close search",
   "视图过滤框：退出过滤（列表还原）": "View filter box: exit filter (list restores)",
   "就地重命名：提交 / 取消": "Rename in place: commit / cancel",
-  "全盘搜索：移动选择 / 打开": "Global Search: move selection / open",
+  "全盘搜索：移动选择 / 翻页 / 打开（搜索框与结果过滤框同效）":
+    "Global Search: move / page / open (same from search box and result filter)",
   "关闭全盘搜索": "Close Global Search",
   "对话框：关闭（= 取消）": "Dialogs: close (= cancel)",
   "界面缩放（与浏览器习惯一致）": "UI zoom (same habits as browsers)",

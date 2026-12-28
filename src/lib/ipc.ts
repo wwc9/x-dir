@@ -713,6 +713,10 @@ export interface Settings {
   /** 全盘搜索结果排序（列头点击写入；整页关闭即卸载组件，寄存设置跨会话记忆，
    *  键集 name/path/size/mtime/type 由 lib/searchStream ResultSort 定义） */
   gsearchSort: ResultSort;
+  /** 全盘搜索结果数量上限档（500/2000/5000，2026-12-28 第三批持久化） */
+  gsearchMax: number;
+  /** 全盘搜索类型选择（SEARCH_TYPE_OPTIONS 键：all/files/dirs/常用类型预设） */
+  gsearchType: string;
   /** 全盘搜索内嵌预览面板（Spotlight 式右栏）开关，默认开启 */
   gsearchPreview: boolean;
   /** 全盘搜索预览面板宽（px，分隔条可拖，钳制 280–640） */
@@ -1057,6 +1061,8 @@ export const DEFAULT_SETTINGS: Settings = {
   colWidths: { name: 240, mtime: 130, type: 110, size: 80, loc: 160 },
   gsearchColWidths: { name: 168, loc: 134, size: 72, type: 72, mtime: 132 },
   gsearchSort: { key: "name", dir: "asc" },
+  gsearchMax: 500,
+  gsearchType: "all",
   gsearchPreview: true,
   gsearchPreviewWidth: 400,
   gsearchHotkey: "Ctrl+Alt+F",
@@ -1489,6 +1495,9 @@ export const api = {
     roots?: string[];
     typeFilter?: SearchTypeFilter;
     reqId?: number;
+    /** size/mtime = 后端真排序（索引通道对全部命中补元数据后按请求序排序再
+     *  截断，2026-12-28 第三批）；name/path/type 不下发（客户端排序即全序） */
+    sort?: Sort;
   }) =>
     cmd<GlobalSearchResult>("search_all", {
       query: o.query,
@@ -1496,6 +1505,7 @@ export const api = {
       roots: o.roots,
       typeFilter: o.typeFilter,
       reqId: o.reqId,
+      sort: o.sort,
     }),
   /** 取消指定槽位（reqId）正在进行的搜索 */
   cancelSearch: (reqId: number) => cmd<void>("cancel_search", { reqId }),

@@ -79,6 +79,23 @@ export function sanitizeResultSort(raw: unknown): ResultSort {
   return { key: key as ResultSortKey, dir: dir === "desc" ? "desc" : "asc" };
 }
 
+// ── 后端真排序（2026-12-28 第三批）────────────────────────────────
+
+export interface BackendSort {
+  key: "size" | "mtime";
+  dir: SortDir;
+}
+
+/** size/mtime = 需要后端真排序的键：索引通道对全部命中补元数据后按请求序排序
+ *  再截断（否则前端只对「名称序前 N 条」再排，最大/最新不一定是全库的）。
+ *  name/path/type 不下发——名称与类型派生的数据都在已加载批次内，客户端排序
+ *  即为全序，避免无谓重查询 */
+export function backendSortOf(sort: ResultSort): BackendSort | null {
+  return sort.key === "size" || sort.key === "mtime"
+    ? { key: sort.key, dir: sort.dir }
+    : null;
+}
+
 /** 非数字段的比较器 = Intl.Collator("zh", accent)（模块级缓存，热路径零构造）：
  *  中文按拼音（对齐 StrCmpLogicalW 中文系统）；accent 档 = 大小写不敏感但区分
  *  变音符。实测 5000 条混排名称整体排序 5.5ms，比旧手写码点比较（10.8ms）快 */
@@ -417,4 +434,19 @@ export function composeTypeFilterQuery(query: string, presetKey: string): string
   const q = query.trim();
   const preset = GSEARCH_TYPE_PRESETS.find((p) => p.key === presetKey);
   return preset && preset.exts ? `${q} ext:${preset.exts}` : q;
+}
+
+// ── 上限档 / 类型选择的持久化守卫（2026-12-28 第三批）──────────────
+
+/** 结果数量上限档（settings.gsearchMax 合法档） */
+export const GS_MAX_OPTIONS = [500, 2000, 5000];
+
+/** settings 载入守卫：非法档回落 500 */
+export function sanitizeGsMax(v: unknown): number {
+  return (GS_MAX_OPTIONS as readonly number[]).includes(v as number) ? (v as number) : 500;
+}
+
+/** settings 载入守卫：类型键不在 SEARCH_TYPE_OPTIONS → 回落 all */
+export function sanitizeGsType(v: unknown): string {
+  return SEARCH_TYPE_OPTIONS.some((o) => o.value === v) ? (v as string) : "all";
 }
