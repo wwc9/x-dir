@@ -68,6 +68,13 @@ function toggleIndexMode(enabled: boolean, onToggle: (v: boolean) => void, onOk?
   }
 }
 
+/** 开启索引的共用入口（2026-12-28 导出）：全盘搜索页的遍历截断补全按钮复用
+ *  同一条 UAC 链路（开关落偏好 → enableIndexMode → 失败回滚 toast）；indexReady
+ *  翻转后搜索 effect 自动重发，索引通道毫秒级出全量结果 */
+export function enableIndexFlow() {
+  toggleIndexMode(true, (v) => useSettings.getState().update({ nameIndex: { enabled: v } }));
+}
+
 const PHASE_LABEL: Record<IndexPhase, string> = {
   off: "索引模式",
   starting: "启动中…",

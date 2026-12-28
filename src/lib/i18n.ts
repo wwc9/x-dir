@@ -1352,6 +1352,10 @@ export const EN: Record<string, string> = {
   " · {name} · {size} · 修改于 {time}": " · {name} · {size} · modified {time}",
   " · 已截断": " · truncated",
   " · 排序仅作用于已加载结果": " · sorted within loaded results only",
+  "已达单次扫描上限，部分目录未及扫描——结果可能不全":
+    "Scan cap reached — some folders were not scanned; results may be incomplete",
+  "遍历已达扫描上限，结果可能不全；索引模式可全库毫秒级搜索":
+    "Traversal hit its scan cap — results may be incomplete; index mode searches the whole library in milliseconds",
   " · 已暂停": " · paused",
   " · 已选 {n} 项": " · {n} selected",
   " · 当前目录": " · current folder",

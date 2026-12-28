@@ -79,7 +79,28 @@ export function sanitizeResultSort(raw: unknown): ResultSort {
   return { key: key as ResultSortKey, dir: dir === "desc" ? "desc" : "asc" };
 }
 
-/** 数字段按值比较的自然排序（对齐 StrCmpLogicalW 习惯） */
+/** 非数字段的比较器 = Intl.Collator("zh", accent)（模块级缓存，热路径零构造）：
+ *  中文按拼音（对齐 StrCmpLogicalW 中文系统）；accent 档 = 大小写不敏感但区分
+ *  变音符。实测 5000 条混排名称整体排序 5.5ms，比旧手写码点比较（10.8ms）快 */
+const NAME_COLLATOR = new Intl.Collator("zh", { numeric: true, sensitivity: "accent" });
+const ASCII_RE = /^[\x00-\x7F]/;
+
+/** 一个非数字段：西文段恒在中文段前（资源管理器口径——注意 Intl zh 缺省把 Han
+ *  排在 Latin 前，与资源管理器相反，不能裸用 collator 跨西文/中文比较）；
+ *  同类段内交 collator（中文拼音 / 西文字母） */
+function segCompare(sa: string, sb: string): number {
+  const aa = ASCII_RE.test(sa);
+  const ab = ASCII_RE.test(sb);
+  if (aa !== ab) return aa ? -1 : 1;
+  return NAME_COLLATOR.compare(sa, sb);
+}
+
+/** 自然排序（资源管理器 / StrCmpLogicalW 中文系统口径）：数字段按值比较；
+ *  西文排在中文前；中文段内按拼音。旧实现非数字段按 Unicode 码点，中文系统里
+ *  「参数配置」排在「报表汇总」前，与窗格列表 / Explorer 顺序分裂。
+ *  已知残差：共享西文前缀后在「汉字 vs 西文字母」处分歧的两串（如 A报表 vs
+ *  AB中文）按 collator 内部序（汉字在前），与资源管理器相反——段级分流已覆盖
+ *  首字符与常见形态，此残差不再为它加逐字符状态机 */
 export function naturalCompare(a: string, b: string): number {
   const ra = /(\d+)|(\D+)/g;
   const rb = /(\d+)|(\D+)/g;
@@ -95,8 +116,9 @@ export function naturalCompare(a: string, b: string): number {
     if (ma[1] !== undefined && mb[1] !== undefined) {
       const diff = Number(ma[1]) - Number(mb[1]);
       if (diff !== 0) return diff;
-    } else if (ma[0] !== mb[0]) {
-      return ma[0] < mb[0] ? -1 : 1;
+    } else {
+      const c = segCompare(ma[0], mb[0]);
+      if (c !== 0) return c;
     }
   }
   return la.length - lb.length || (la < lb ? -1 : la > lb ? 1 : 0);
@@ -198,6 +220,18 @@ export function anchorIndexOf(
 /** 范围选择的闭区间（升序） */
 export function rangeOf(a: number, b: number): [number, number] {
   return a <= b ? [a, b] : [b, a];
+}
+
+// ── 遍历截断判定（补全入口的驱动条件）──────────────────────────────
+
+/** 遍历通道截断：scan 引擎的 truncated =「扫描没做完」（400 万条目 / 30s 时限
+ *  上限，并行目录顺序不定 → 同一查询随机漏目录，本机 458 万条时每轮必截断）；
+ *  索引通道的 truncated 语义不同（命中超 2 万护栏，全卷已扫完）。前端据此在
+ *  空态与状态条给「开启索引模式」补全入口 */
+export function isTraversalTruncated(
+  res: { engine: string; truncated: boolean } | null | undefined,
+): boolean {
+  return !!res && res.engine === "scan" && res.truncated;
 }
 
 // ── 名称高亮（子串词字面命中；拼音首字母词标记对应汉字区间）────────

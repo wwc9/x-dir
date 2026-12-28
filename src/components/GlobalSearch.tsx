@@ -47,6 +47,7 @@ import {
   anchorIndexOf,
   composeTypeFilterQuery,
   focusIndexOf,
+  isTraversalTruncated,
   nextGlobalSearchReq,
   nextSort,
   pathIndexOf,
@@ -75,7 +76,7 @@ import { confirmDialog, useUi, type MenuItem } from "../stores/ui";
 import { AppIcon, ic } from "./AppIcon";
 import { ColGrip, type ColResizeCtl } from "./ColGrip";
 import { FadeInIcon } from "./FileList";
-import { IndexModeBar, IndexModeNote, useIndexStatus } from "./IndexMode";
+import { enableIndexFlow, IndexModeBar, IndexModeNote, useIndexStatus } from "./IndexMode";
 import { NpSelect } from "./NpSelect";
 import { PreviewBody } from "./preview/PreviewBody";
 
@@ -661,6 +662,11 @@ export function GlobalSearchPage() {
     res?.truncated === true &&
     entries.length > 0 &&
     (sort.key !== "name" || sort.dir !== "asc");
+  // 遍历截断（没扫完就停了，同词随机漏目录）+ 索引未生效 = 可操作的补全入口；
+  // 索引就绪时引擎本就是 index，不会落到这里
+  const traversalTruncated = !loading && isTraversalTruncated(res);
+  const truncatedEmpty =
+    traversalTruncated && entries.length === 0 && !rowFilter.trim();
   const statusText = loading
     ? stream.scanned > 0
       ? t("正在扫描… 已扫描 {n} 项", { n: stream.scanned.toLocaleString() })
@@ -895,10 +901,24 @@ export function GlobalSearchPage() {
                   <span>
                     {loading
                       ? t("正在扫描磁盘…")
-                      : query.trim()
-                        ? t("没有匹配的结果")
-                        : t("输入关键词开始搜索（文件名 / 通配符 / 拼音首字母）")}
+                      : truncatedEmpty
+                        ? t("已达单次扫描上限，部分目录未及扫描——结果可能不全")
+                        : query.trim()
+                          ? t("没有匹配的结果")
+                          : t("输入关键词开始搜索（文件名 / 通配符 / 拼音首字母）")}
                   </span>
+                  {/* 遍历截断打空的查询（文件其实存在，只是没扫到那个目录）：
+                      直接给补全入口，不再误导用户「没有匹配」 */}
+                  {truncatedEmpty && !indexReady && (
+                    <Button
+                      size="small"
+                      intent="primary"
+                      data-tip={t("遍历已达扫描上限，结果可能不全；索引模式可全库毫秒级搜索")}
+                      onClick={enableIndexFlow}
+                    >
+                      {t("开启索引模式")}
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div
@@ -1023,6 +1043,18 @@ export function GlobalSearchPage() {
             {statusText}
             {statusSuffix}
           </span>
+          {/* 遍历截断且索引未生效：状态条右端直接给补全入口（页头说明条可被
+              关闭，这里的入口跟着「已截断」回执在场，所见即可修） */}
+          {traversalTruncated && entries.length > 0 && !indexReady && (
+            <Button
+              size="small"
+              intent="primary"
+              data-tip={t("遍历已达扫描上限，结果可能不全；索引模式可全库毫秒级搜索")}
+              onClick={enableIndexFlow}
+            >
+              {t("开启索引模式")}
+            </Button>
+          )}
         </div>
     </section>
   );

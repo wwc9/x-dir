@@ -10,6 +10,7 @@ import {
   focusIndexOf,
   GSEARCH_TYPE_PRESETS,
   highlightParts,
+  isTraversalTruncated,
   naturalCompare,
   nextGlobalSearchReq,
   nextPaneSearchReq,
@@ -80,6 +81,27 @@ describe("naturalCompare", () => {
   it("多段数字", () => {
     expect(naturalCompare("v1.2", "v1.10")).toBeLessThan(0);
     expect(naturalCompare("2026-1-2", "2026-1-10")).toBeLessThan(0);
+  });
+  it("中文按拼音序（对齐窗格 StrCmpLogicalW 中文系统；旧码点序「参数」排在「报表」前）", () => {
+    expect(naturalCompare("安装包", "报表汇总")).toBeLessThan(0);
+    expect(naturalCompare("报表汇总", "安装包")).toBeGreaterThan(0);
+    expect(naturalCompare("图片文件", "文本文件")).toBeLessThan(0); // tu < wen
+    expect(naturalCompare("配置", "拼图")).toBeLessThan(0); // pei < pin
+  });
+  it("西文段恒在中文段前（资源管理器口径；Intl zh 裸用会把汉字排在拉丁前）", () => {
+    expect(naturalCompare("abc.txt", "安装包.txt")).toBeLessThan(0);
+    expect(naturalCompare("PDF 文档", "图片文件")).toBeLessThan(0);
+    expect(naturalCompare("v1.2版", "v1.2b")).toBeGreaterThan(0); // 段级分流：b 在 版 前
+  });
+});
+
+describe("isTraversalTruncated", () => {
+  it("仅遍历引擎的截断算「没扫完」；索引截断 / 未截断 / 空结果都不算", () => {
+    expect(isTraversalTruncated({ engine: "scan", truncated: true })).toBe(true);
+    expect(isTraversalTruncated({ engine: "scan", truncated: false })).toBe(false);
+    expect(isTraversalTruncated({ engine: "index", truncated: true })).toBe(false);
+    expect(isTraversalTruncated(null)).toBe(false);
+    expect(isTraversalTruncated(undefined)).toBe(false);
   });
 });
 
