@@ -1351,6 +1351,7 @@ export const EN: Record<string, string> = {
   " · {name} · 文件夹": " · {name} · Folder",
   " · {name} · {size} · 修改于 {time}": " · {name} · {size} · modified {time}",
   " · 已截断": " · truncated",
+  " · 排序仅作用于已加载结果": " · sorted within loaded results only",
   " · 已暂停": " · paused",
   " · 已选 {n} 项": " · {n} selected",
   " · 当前目录": " · current folder",

@@ -2,6 +2,7 @@
 // 全部为纯函数（铁律：交互逻辑进 lib/ 并配单测），组件层只做状态持有。
 
 import type { FileEntry, SearchBatchEvent } from "./ipc";
+import { extOf, typeName } from "./fileIcons";
 
 // ── reqId 分配（每次搜索唯一；发起新搜索前显式 cancel 旧 reqId）────
 
@@ -41,9 +42,42 @@ export function applyBatch(state: StreamState, batch: SearchBatchEvent, activeRe
 
 // ── 结果排序（客户端再排序；与 Rust 端一致的自然序语义）──────────
 
-export type ResultSortKey = "name" | "path" | "mtime" | "size";
+export type ResultSortKey = "name" | "path" | "mtime" | "size" | "type";
 
 export type SortDir = "asc" | "desc";
+
+export interface ResultSort {
+  key: ResultSortKey;
+  dir: SortDir;
+}
+
+const RESULT_SORT_KEYS: readonly ResultSortKey[] = ["name", "path", "mtime", "size", "type"];
+
+/** 默认排序态（settings.gsearchSort 的缺省值与脏档回落） */
+export const DEFAULT_RESULT_SORT: ResultSort = { key: "name", dir: "asc" };
+
+/** 切到新列时的起步方向：名称 / 类型 / 位置 = 升序；修改时间 = 最新在前、
+ *  大小 = 最大在前——这两列的用户意图几乎恒为倒序（Explorer 点「修改日期」
+ *  首次即最新在前同款），首次点击直达，省一次反转 */
+export function defaultSortDir(key: ResultSortKey): SortDir {
+  return key === "mtime" || key === "size" ? "desc" : "asc";
+}
+
+/** 列头点击后的排序态：同列反向，异列切到该列的起步方向 */
+export function nextSort(cur: ResultSort, key: ResultSortKey): ResultSort {
+  if (cur.key === key) return { key, dir: cur.dir === "asc" ? "desc" : "asc" };
+  return { key, dir: defaultSortDir(key) };
+}
+
+/** settings.json 载入守卫：非对象 / 键或方向非法 → 整档回落默认 */
+export function sanitizeResultSort(raw: unknown): ResultSort {
+  if (typeof raw !== "object" || raw === null) return { ...DEFAULT_RESULT_SORT };
+  const { key, dir } = raw as { key?: unknown; dir?: unknown };
+  if (typeof key !== "string" || !(RESULT_SORT_KEYS as readonly string[]).includes(key)) {
+    return { ...DEFAULT_RESULT_SORT };
+  }
+  return { key: key as ResultSortKey, dir: dir === "desc" ? "desc" : "asc" };
+}
 
 /** 数字段按值比较的自然排序（对齐 StrCmpLogicalW 习惯） */
 export function naturalCompare(a: string, b: string): number {
@@ -68,27 +102,102 @@ export function naturalCompare(a: string, b: string): number {
   return la.length - lb.length || (la < lb ? -1 : la > lb ? 1 : 0);
 }
 
-/** 结果排序：文件夹恒在前（与列表语义一致），再按所选键与方向 */
+/** 类型列文本的缺省算法（渲染端未注入翻译函数时的回落）：中文源键 + 大写扩展名，
+ *  与 GlobalSearch 行内渲染同式 */
+function defaultTypeLabel(e: FileEntry): string {
+  return typeName(e.name, e.isDir).replace("{ext}", extOf(e.name).toUpperCase());
+}
+
+/** 结果排序：文件夹恒在前（与列表语义一致），再按所选键与方向。
+ *  大小 / 时间平局追加名称兜底（与窗格 Rust 比较器同口径），全部列的末位以
+ *  路径收口——总序确定，同名同大小的条目不再依赖两套引擎各异的产出序。
+ *  `typeLabel` = 类型列显示文本（渲染端经 t() 翻译的那一串）：类型排序的键
+ *  就是用户看到的字——`TYPE_NAMES` 把几十个扩展名归为同一类型名（png / jpg /
+ *  heic… 全是「图片文件」），按扩展名排会把同一类型打散夹在别的类型之间；
+ *  同名类型内再按扩展名、名称细分 */
 export function sortResults(
   entries: FileEntry[],
   key: ResultSortKey,
   dir: SortDir = "asc",
+  typeLabel?: (e: FileEntry) => string,
 ): FileEntry[] {
   const sign = dir === "desc" ? -1 : 1;
-  const sorted = [...entries];
-  sorted.sort((a, b) => {
-    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-    const ord =
-      key === "mtime"
-        ? a.mtimeMs - b.mtimeMs
-        : key === "size"
-          ? a.size - b.size
-          : key === "path"
-            ? naturalCompare(a.path, b.path)
-            : naturalCompare(a.name, b.name);
-    return ord * sign;
+  // 排序键预计算（decorate-sort）：类型名经翻译函数逐条算得，塞进比较器 =
+  // N·logN 次词典查找与模板替换
+  const byType = key === "type";
+  const label = byType ? (typeLabel ?? defaultTypeLabel) : null;
+  const keyed = entries.map((e) => ({
+    e,
+    type: label ? label(e) : "",
+    ext: byType && !e.isDir ? extOf(e.name).toLowerCase() : "",
+  }));
+  keyed.sort((a, b) => {
+    if (a.e.isDir !== b.e.isDir) return a.e.isDir ? -1 : 1;
+    if (key === "path") return naturalCompare(a.e.path, b.e.path) * sign;
+    let ord: number;
+    switch (key) {
+      case "mtime":
+        ord = a.e.mtimeMs - b.e.mtimeMs || naturalCompare(a.e.name, b.e.name);
+        break;
+      case "size":
+        ord = a.e.size - b.e.size || naturalCompare(a.e.name, b.e.name);
+        break;
+      case "type":
+        ord =
+          naturalCompare(a.type, b.type) ||
+          naturalCompare(a.ext, b.ext) ||
+          naturalCompare(a.e.name, b.e.name);
+        break;
+      default:
+        ord = naturalCompare(a.e.name, b.e.name);
+    }
+    return (ord || naturalCompare(a.e.path, b.e.path)) * sign;
   });
-  return sorted;
+  return keyed.map((k) => k.e);
+}
+
+// ── 焦点行 / Shift 锚点按路径解析 ─────────────────────────────────
+// 结果列表会重排（点列头）与收窄（二次过滤），行下标随之失效；焦点与锚点按
+// 路径存、渲染时解析成下标，才能保证「焦点行仍是同一个文件」（2026-12-28：
+// 旧版按下标存，点列头重排后高亮与预览漂到别的文件上、Shift 范围选从错位
+// 的锚点起算）。
+
+/** 路径 → 当前行下标 */
+export function pathIndexOf(entries: readonly FileEntry[]): Map<string, number> {
+  const m = new Map<string, number>();
+  entries.forEach((e, i) => m.set(e.path, i));
+  return m;
+}
+
+/** 焦点行下标：显式焦点文件仍在列表 = 其下标；不在（被过滤隐藏 / 被新结果
+ *  替换）= -1 无焦点行——Enter 不落到别的文件上；从未显式选中（null）= 默认首行 */
+export function focusIndexOf(
+  focusPath: string | null,
+  pathIndex: ReadonlyMap<string, number>,
+  count: number,
+): number {
+  if (focusPath === null) return count > 0 ? 0 : -1;
+  return pathIndex.get(focusPath) ?? -1;
+}
+
+/** Shift 范围选择的锚点下标：锚点文件不在列表时回落焦点行，焦点行也无时回落
+ *  目标行自身（范围退化为单行，不产生负下标切片） */
+export function anchorIndexOf(
+  anchorPath: string | null,
+  focus: number,
+  target: number,
+  pathIndex: ReadonlyMap<string, number>,
+): number {
+  if (anchorPath !== null) {
+    const i = pathIndex.get(anchorPath);
+    if (i !== undefined) return i;
+  }
+  return focus >= 0 ? focus : target;
+}
+
+/** 范围选择的闭区间（升序） */
+export function rangeOf(a: number, b: number): [number, number] {
+  return a <= b ? [a, b] : [b, a];
 }
 
 // ── 名称高亮（子串词字面命中；拼音首字母词标记对应汉字区间）────────

@@ -4,6 +4,7 @@ import type { SheetRowMode } from "./sheetGrid";
 import type { GlassTune } from "./glassTune";
 import { GLASS_TUNE_PRESETS } from "./glassTune";
 import type { Skin } from "./skin";
+import type { ResultSort } from "./searchStream";
 import { invoke } from "@tauri-apps/api/core";
 
 export const THIS_PC = "::{ThisPC}";
@@ -709,6 +710,9 @@ export interface Settings {
   colWidths: { name: number; mtime: number; type: number; size: number; loc: number };
   /** 全盘搜索结果列宽（独立于文件列表：弹窗宽固定，两侧比例偏好互不干扰） */
   gsearchColWidths: { name: number; loc: number; size: number; type: number; mtime: number };
+  /** 全盘搜索结果排序（列头点击写入；整页关闭即卸载组件，寄存设置跨会话记忆，
+   *  键集 name/path/size/mtime/type 由 lib/searchStream ResultSort 定义） */
+  gsearchSort: ResultSort;
   /** 全盘搜索内嵌预览面板（Spotlight 式右栏）开关，默认开启 */
   gsearchPreview: boolean;
   /** 全盘搜索预览面板宽（px，分隔条可拖，钳制 280–640） */
@@ -1052,6 +1056,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sideSplitRatio: 0.5,
   colWidths: { name: 240, mtime: 130, type: 110, size: 80, loc: 160 },
   gsearchColWidths: { name: 168, loc: 134, size: 72, type: 72, mtime: 132 },
+  gsearchSort: { key: "name", dir: "asc" },
   gsearchPreview: true,
   gsearchPreviewWidth: 400,
   gsearchHotkey: "Ctrl+Alt+F",

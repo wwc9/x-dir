@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Button, InputGroup, PopoverNext } from "@blueprintjs/core";
@@ -44,14 +44,18 @@ import { enqueueDelete, transfer } from "../lib/operations";
 import {
   EMPTY_STREAM,
   applyBatch,
+  anchorIndexOf,
   composeTypeFilterQuery,
+  focusIndexOf,
+  nextGlobalSearchReq,
+  nextSort,
+  pathIndexOf,
+  pushSearchHistory,
+  rangeOf,
   SEARCH_TYPE_OPTIONS,
   highlightParts,
-  nextGlobalSearchReq,
-  pushSearchHistory,
   sortResults,
   type ResultSortKey,
-  type SortDir,
   type StreamState,
 } from "../lib/searchStream";
 import { useClipboard } from "../stores/clipboard";
@@ -159,21 +163,25 @@ export function GlobalSearchPage() {
       .getState()
       .setGsearch(loading ? stream.entries.length : null);
   }, [loading, stream.entries.length]);
-  const [sel, setSel] = useState(0);
-  const [sortKey, setSortKey] = useState<ResultSortKey>("name");
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
-  /** 多选集（按路径存，排序/二次过滤下稳定）；sel = 焦点行（预览跟随 + 锚点） */
+  /** 焦点行 / Shift 锚点按路径存（2026-12-28）：排序、二次过滤会改变行下标，按路径
+   *  存才能保证焦点行仍是同一个文件——旧版按下标存，点列头重排后高亮与预览漂到
+   *  别的文件上、Shift 范围选从错位的锚点起算。selPath = null = 未显式选中（默认首行） */
+  const [selPath, setSelPath] = useState<string | null>(null);
+  /** 排序态寄存 settings（整页关闭即卸载组件，纯组件态每次打开都回落名称升序） */
+  const sort = useSettings((s) => s.gsearchSort);
+  /** 多选集（按路径存，排序/过滤下稳定）；焦点行 = selPath 解析出的行（预览跟随 + 锚点） */
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const anchorRef = useRef(0);
+  const anchorPathRef = useRef<string | null>(null);
   /** 类型单一选择器（2026-10-16 六次定案，原 类型 seg + 常用类型 二合一如 Everything
    *  Filters 菜单）：all/files/dirs 直发 typeFilter；常用类型键组合成 ext: 词 */
   const [typeSel, setTypeSel] = useState<string>("all");
   const [maxResults, setMaxResults] = useState(500);
   /** 结果二次过滤（纯客户端）：结果集大时按名称/拼音首字母就地收窄，不再发起搜索 */
   const [rowFilter, setRowFilter] = useState("");
-  /** 预览面板展示的下标：仅单击/键盘选中后跟随（悬浮不高亮选中、不触发预览），
-   *  160ms 防抖合并按住方向键的连续取数 */
-  const [pvIndex, setPvIndex] = useState<number | null>(null);
+  /** 预览面板展示的文件（按路径存，排序 / 过滤后仍是同一个文件；null = 未选中）：
+   *  仅单击/键盘选中后跟随（悬浮不高亮选中、不触发预览），与焦点行的差别只在
+   *  右键——右键改焦点不出预览；160ms 防抖合并按住方向键的连续取数 */
+  const [pvPath, setPvPath] = useState<string | null>(null);
   const [pvEntry, setPvEntry] = useState<FileEntry | null>(null);
   const history = useSettings((s) => s.recentSearches);
   const realIcons = useSettings((s) => s.realIcons);
@@ -209,10 +217,10 @@ export function GlobalSearchPage() {
     setStream(EMPTY_STREAM);
     setRes(null);
     setLoading(false);
-    setSel(0);
+    setSelPath(null);
     setRowFilter("");
     setChecked(new Set());
-    anchorRef.current = 0;
+    anchorPathRef.current = null;
     // 横向残留归零：列表 scrollLeft 复位会触发 scroll 事件同步表头；
     // 已在原点时事件不触发，表头 transform 需手动还原
     if (scrollRef.current) scrollRef.current.scrollLeft = 0;
@@ -261,7 +269,9 @@ export function GlobalSearchPage() {
       setStream(EMPTY_STREAM);
       setRes(null);
       setLoading(false);
-      setPvIndex(null);
+      setPvPath(null);
+      setSelPath(null);
+      anchorPathRef.current = null;
       setChecked(new Set());
       return;
     }
@@ -276,7 +286,11 @@ export function GlobalSearchPage() {
       // 上轮终态必须同时清掉：liveEntries 优先取 res，不清会把上一轮的
       // 结果整套展示在本轮扫描期间（流式批次全部被遮蔽，列表与状态栏自相矛盾）
       setRes(null);
-      setPvIndex(null); // 新一轮搜索：预览回到"未选中"，等用户单击
+      // 新一轮搜索：预览回到"未选中"等用户单击；焦点回默认首行、Shift 锚点一并
+      // 复位（旧版锚点跨搜索残留，范围选会从上一轮结果的下标起算）
+      setPvPath(null);
+      setSelPath(null);
+      anchorPathRef.current = null;
       setChecked(new Set());
       api
         .searchAll({
@@ -290,7 +304,6 @@ export function GlobalSearchPage() {
         .then((r) => {
           if (stale || activeReq.current !== reqId) return;
           setRes(r);
-          setSel(0);
           setLoading(false);
           bumpTool("gsearch"); // 工具统计：一次有效搜索计一次
           if (query.trim()) {
@@ -313,25 +326,36 @@ export function GlobalSearchPage() {
   }, [query, open, maxResults, typeSel, indexReady]);
 
   const liveEntries = res?.entries ?? stream.entries;
+  /** 类型列文本 = 行内渲染与类型排序共用的同一函数（排序键即用户看到的字）；
+   *  t 随语言切换换新 → 类型序按新语言重排 */
+  const typeLabel = useCallback(
+    (e: FileEntry) => t(typeName(e.name, e.isDir), { ext: extOf(e.name).toUpperCase() }),
+    [t],
+  );
   const entries = useMemo(() => {
-    const sorted = sortResults(liveEntries, sortKey, sortDir);
+    const sorted = sortResults(liveEntries, sort.key, sort.dir, typeLabel);
     const q = rowFilter.trim().toLowerCase();
     if (!q) return sorted;
     return sorted.filter(
       (e) => e.name.toLowerCase().includes(q) || (e.py?.includes(q) ?? false),
     );
-  }, [liveEntries, sortKey, sortDir, rowFilter]);
+  }, [liveEntries, sort.key, sort.dir, rowFilter, typeLabel]);
+  // 焦点行 / 预览按路径解析成当前下标：重排后仍是同一个文件，被过滤隐藏 = -1
+  const pathIndex = useMemo(() => pathIndexOf(entries), [entries]);
+  const sel = focusIndexOf(selPath, pathIndex, entries.length);
+  const pvTarget = pvPath === null ? null : (entries[pathIndex.get(pvPath) ?? -1] ?? null);
 
-  // 预览条目防抖跟随显式选中（pvIndex）；无选中即清空
+  // 预览条目防抖跟随显式选中；无选中或选中文件已被过滤隐藏即清空。依赖取解析
+  // 出的条目而非 entries：遍历扫描的流式批次 ~100ms 一批，以 entries 为依赖会
+  // 不断重置 160ms 防抖，扫描中途点选的行要等扫描结束才出预览
   useEffect(() => {
-    if (pvIndex === null) {
+    if (pvTarget === null) {
       setPvEntry(null);
       return;
     }
-    const e = entries[pvIndex] ?? null;
-    const t = window.setTimeout(() => setPvEntry(e), 160);
-    return () => window.clearTimeout(t);
-  }, [pvIndex, entries]);
+    const timer = window.setTimeout(() => setPvEntry(pvTarget), 160);
+    return () => window.clearTimeout(timer);
+  }, [pvTarget]);
 
   const virtualizer = useVirtualizer({
     count: entries.length,
@@ -476,18 +500,18 @@ export function GlobalSearchPage() {
     ];
   }
 
-  /** 行点击选择模型：普通 = 单选清多选；Ctrl = 翻选；Shift = 锚点范围 */
+  /** 行点击选择模型：普通 = 单选清多选；Ctrl = 翻选；Shift = 锚点范围。
+   *  焦点与锚点记路径（重排 / 过滤后仍是同一个文件） */
   function focusRow(idx: number, ev: ReactMouseEvent) {
     const clamped = Math.min(idx, entries.length - 1);
+    const p = entries[clamped]?.path;
+    if (p === undefined) return;
     if (ev.shiftKey) {
-      const a = Math.min(anchorRef.current, clamped);
-      const b = Math.max(anchorRef.current, clamped);
+      const [a, b] = rangeOf(anchorIndexOf(anchorPathRef.current, sel, clamped, pathIndex), clamped);
       setChecked(new Set(entries.slice(a, b + 1).map((x) => x.path)));
     } else if (ev.ctrlKey || ev.metaKey) {
       setChecked((prev) => {
         const next = new Set(prev);
-        const p = entries[clamped]?.path;
-        if (p === undefined) return prev;
         if (next.has(p)) {
           next.delete(p);
         } else {
@@ -498,9 +522,9 @@ export function GlobalSearchPage() {
     } else {
       setChecked(new Set());
     }
-    anchorRef.current = clamped;
-    setSel(clamped);
-    setPvIndex(clamped);
+    anchorPathRef.current = p;
+    setSelPath(p);
+    setPvPath(p);
   }
 
   const onInputKey = (ev: React.KeyboardEvent<HTMLInputElement>) => {
@@ -508,8 +532,9 @@ export function GlobalSearchPage() {
       if (ev.key === "Escape") close();
       return;
     }
-    // 二次过滤可能收窄结果集：越界选中按末项处理
-    const focus = Math.min(sel, entries.length - 1);
+    // 焦点文件被二次过滤隐藏时 sel = -1：Ctrl+C / Enter 不落到别的文件上，
+    // 方向键从首行重新建立焦点（旧版把越界下标钳到末项 = 操作了别的文件）
+    const focus = sel;
     // Ctrl+C / Ctrl+X：复制 / 剪切结果文件到剪贴板（2026-12-24 用户需求「全盘
     // 搜索结果不能直接复制文件到剪贴板吗」）。本页模态守卫停用全局键盘路由
     // （keyboard.ts ui.globalSearch 早退），文件复制必须在此就地处理；行 mousedown
@@ -548,7 +573,7 @@ export function GlobalSearchPage() {
       ev.preventDefault();
       ev.stopPropagation();
       setChecked(new Set());
-      anchorRef.current = focus;
+      anchorPathRef.current = entries[focus]?.path ?? null;
       return;
     }
     if (ev.key === "Escape") {
@@ -563,15 +588,14 @@ export function GlobalSearchPage() {
       const n = Math.max(0, Math.min(entries.length - 1, focus + step));
       if (ev.shiftKey) {
         // Shift+方向键：自锚点扩展范围选
-        const a = Math.min(anchorRef.current, n);
-        const b = Math.max(anchorRef.current, n);
+        const [a, b] = rangeOf(anchorIndexOf(anchorPathRef.current, focus, n, pathIndex), n);
         setChecked(new Set(entries.slice(a, b + 1).map((x) => x.path)));
       } else {
         setChecked(new Set());
-        anchorRef.current = n;
+        anchorPathRef.current = entries[n].path;
       }
-      setSel(n);
-      setPvIndex(n);
+      setSelPath(entries[n].path);
+      setPvPath(entries[n].path);
       virtualizer.scrollToIndex(n, { align: "auto" });
     } else if (ev.key === "Enter") {
       const cur = entries[focus];
@@ -586,21 +610,20 @@ export function GlobalSearchPage() {
     }
   };
 
-  /** 列头排序：同列点击反向，异列回升序 */
+  /** 列头排序：同列点击反向，异列切到该列起步方向（名称 / 类型 / 位置升序，修改
+   *  时间最新在前、大小最大在前）；排序态寄存 settings，跨会话记忆 */
   function toggleSort(key: ResultSortKey) {
-    if (sortKey === key) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(key);
-      setSortDir("asc");
-    }
+    useSettings.getState().update({
+      gsearchSort: nextSort(useSettings.getState().gsearchSort, key),
+    });
   }
 
-  /** 列头单元格：可点排序的带箭头指示，不可点的纯文本 */
-  function headLabel(key: ResultSortKey | null, text: string) {
+  /** 列头单元格：五列全可排，当前列带方向箭头。按钮 mousedown 阻止默认 = 不抢
+   *  焦点（与行同款保焦点设计）：点完列头输入框仍持焦，接着改关键词 / 敲方向键
+   *  直接生效——旧版真按钮吃掉焦点，点列头后敲键全落空，得再点回搜索框 */
+  function headLabel(key: ResultSortKey, text: string) {
     text = t(text);
-    if (key === null) return <>{text}</>;
-    const active = sortKey === key;
+    const active = sort.key === key;
     return (
       <button
         className={`np-gsearch-sort${active ? " is-active" : ""}`}
@@ -608,15 +631,16 @@ export function GlobalSearchPage() {
           t("按 {x} 排序{tail}", {
             x: text,
             tail: active
-              ? t("（{d}，点击反向）", { d: sortDir === "asc" ? t("升序") : t("降序") })
+              ? t("（{d}，点击反向）", { d: sort.dir === "asc" ? t("升序") : t("降序") })
               : "",
           })
         }
+        onMouseDown={(ev) => ev.preventDefault()}
         onClick={toggleSort.bind(null, key)}
       >
         {text}
         {active && (
-          <AppIcon icon={sortDir === "asc" ? ChevronUp : ChevronDown} size={DENSITY.iconXs} />
+          <AppIcon icon={sort.dir === "asc" ? ChevronUp : ChevronDown} size={DENSITY.iconXs} />
         )}
       </button>
     );
@@ -630,12 +654,19 @@ export function GlobalSearchPage() {
       : n >= 10000
         ? `${Math.round(n / 10000)} 万`
         : `${n}`;
+  // 结果被截断时排序只在已加载的这一批里进行（Rust 端按名称序取满上限即止）：
+  // 非默认排序下如实提示，免得把「前 N 项里的最大」误读成「全盘最大」（零结果
+  // 无从排序，不提示）
+  const sortCaveat =
+    res?.truncated === true &&
+    entries.length > 0 &&
+    (sort.key !== "name" || sort.dir !== "asc");
   const statusText = loading
     ? stream.scanned > 0
       ? t("正在扫描… 已扫描 {n} 项", { n: stream.scanned.toLocaleString() })
       : t("正在扫描磁盘…")
     : res
-      ? `${res.engine === "index" ? t("索引") : t("遍历")} · ${t("{n} 项结果", { n: entries.length.toLocaleString() })}${rowFilter.trim() ? t("（过滤自 {n}）", { n: res.entries.length.toLocaleString() }) : ""} · ${res.engine === "index" ? t("全库 {n} 条", { n: wan(res.scanned) }) : t("已扫描 {n} 项", { n: res.scanned.toLocaleString() })} · ${res.elapsedMs} ms${res.truncated ? t(" · 已截断") : ""}${res.fallbackReason ? t(" · 索引不可用：{r}", { r: res.fallbackReason }) : ""}`
+      ? `${res.engine === "index" ? t("索引") : t("遍历")} · ${t("{n} 项结果", { n: entries.length.toLocaleString() })}${rowFilter.trim() ? t("（过滤自 {n}）", { n: res.entries.length.toLocaleString() }) : ""} · ${res.engine === "index" ? t("全库 {n} 条", { n: wan(res.scanned) }) : t("已扫描 {n} 项", { n: res.scanned.toLocaleString() })} · ${res.elapsedMs} ms${res.truncated ? t(" · 已截断") : ""}${sortCaveat ? t(" · 排序仅作用于已加载结果") : ""}${res.fallbackReason ? t(" · 索引不可用：{r}", { r: res.fallbackReason }) : ""}`
       : t("Enter 打开 · Ctrl+Enter 定位 · Shift 多选 · Ctrl+A 全选");
   const statusSuffix = checked.size > 1 ? t(" · 已选 {n} 项", { n: checked.size }) : "";
 
@@ -817,7 +848,7 @@ export function GlobalSearchPage() {
           >
             {/* 表头：clip 裁掉横向超出卡片的部分，ref + onScroll 平移同步（与行同滚不
                 漂移）；对齐算术同 .np-head（padding4+margin2+padding8=14，右缘补滚动条槽）。
-                列头点击排序（名称/位置/大小/时间；类型不可排），箭头 = 当前方向 */}
+                五列全可排（名称/位置/大小/类型/修改时间），箭头 = 当前方向 */}
             <div className="np-head-clip">
               <div className="np-gsearch-head" ref={headRef} style={{ minWidth: innerMinW }}>
                 <span className="np-gsearch-hc np-col-name">
@@ -832,7 +863,10 @@ export function GlobalSearchPage() {
                   {headLabel("size", "大小")}
                   <ColGrip col="size" ctl={gsColCtl} />
                 </span>
-                <span className="np-gsearch-hc np-col-type">{t("类型")}</span>
+                <span className="np-gsearch-hc np-col-type">
+                  {headLabel("type", "类型")}
+                  <ColGrip col="type" ctl={gsColCtl} />
+                </span>
                 {gsMtimeVisible(panelW) && (
                   <span className="np-gsearch-hc np-col-mtime">
                     {headLabel("mtime", "修改时间")}
@@ -894,8 +928,8 @@ export function GlobalSearchPage() {
                           // 右键未选行 = 先改为单选该行，再出菜单（Windows 惯例）
                           if (!checked.has(e.path) && row.index !== sel) {
                             setChecked(new Set());
-                            anchorRef.current = row.index;
-                            setSel(row.index);
+                            anchorPathRef.current = e.path;
+                            setSelPath(e.path);
                           }
                           useUi.getState().openMenu(rowMenu(e), ev.clientX, ev.clientY);
                         }}
@@ -922,9 +956,7 @@ export function GlobalSearchPage() {
                         </span>
                         <span className="np-cell-muted np-col-size">{e.isDir ? (showFolderSize ? "—" : "") : formatSize(e)}</span>
                         <span className="np-cell-muted np-col-type np-ellipsis">
-                          {t(typeName(e.name, e.isDir), {
-                            ext: extOf(e.name).toUpperCase(),
-                          })}
+                          {typeLabel(e)}
                         </span>
                         {gsMtimeVisible(panelW) && (
                           <span className="np-cell-muted np-col-mtime">
