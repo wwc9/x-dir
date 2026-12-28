@@ -1,0 +1,156 @@
+/* 草莓贴纸 · Strawberry Sticker —— 草莓牛奶色系 × 手账贴纸画法
+   词典：卡片 = 纸白贴纸（2px 墨线描边 + 右下 4px 糖果粉硬投影）；侧栏三张卡顶贴一条半透明和纸胶带；
+        卡片标题 / 条带标题 = 荧光笔划线（略歪的粉底条）；标签 / 方案 chip = 贴纸（悬停 = 白贴纸，
+        当前 = 糖果粉贴纸 + 墨线 + 墨色硬投影 + 歪 2°）；图标钮 = 圆角方贴纸；地址栏 / 灵动岛 = 白标签贴纸；
+        文件行：悬停 = 虚线边，选中 = 粉贴纸（玫瑰描边 + 硬投影 + 加粗）；表头 / 导航行 / 状态条 = 虚线裁切线；
+        活动窗格 = 玫瑰描边 + 玫瑰硬投影；指示灯 = 爱心；空态 = 圆贴纸；
+        菜单 = 大贴纸（墨线 + 5px 硬投影），分隔 = 虚线；键帽 / chip = 小贴纸；提示 = 墨底贴纸；
+        按钮 = 贴纸（主操作糖果粉 + 墨色硬投影，按下右下陷 1px）；分段 = 无槽贴纸组；
+        开关 = 墨线白轨白钮；复选 / 单选 = 墨线框 + 糖果粉底 + 深莓记号；滑杆 = 墨线方拇指；进度条 = 斜纹。
+   深色 = 莓果夜贴纸（浅粉线 + 暗玫瑰硬投影）。品牌标不触碰（真实九宫格渐变原样）。 */
+.win[data-skin="sticker"] {
+  --gap: 8px; --pad: 8px;
+  --r-pane: 12px; --r-ctl: 8px; --r-menu: 12px; --r-chk: 5px;
+  --bg: #fde8ef; --status-fg: #8a5568;
+  --surface: #fffdfb; --surface-2: #fff3f6; --surface-3: #ffdbe7;
+  --line: #f3c9d8; --hairline: rgba(190, 60, 110, .10); --line-2: #d49aab;
+  --fg: #3b1a28; --muted: #855266; --faint: #b08295;
+  --acc: #bb2358; --acc-fg: #431027; --acc-2: #ff7aa8;
+  --acc-solid: #e8407a; --acc-solid-fg: #ffffff;
+  --acc-dim: rgba(255, 122, 168, .28);
+  --sel: #ffe1ea; --sel-fg: #7a1f42;
+  --hover: rgba(190, 60, 110, .06); --hover-strong: rgba(190, 60, 110, .1);
+  --ok: #2b8a3e; --warn: #96650a; --dgr: #e03131; --dgr-dim: rgba(224, 49, 49, .1);
+  --sw-off: #f3c9d6;
+  --ink: #431027;                   /* 墨线：描边 / 强调硬投影 / 提示底 */
+  --hard: #ff7aa8;                  /* 卡片硬投影 */
+  --hard-soft: rgba(255, 122, 168, .55); /* 小件硬投影 */
+  --tape: rgba(255, 122, 168, .5);  /* 和纸胶带 */
+  --dot: rgba(187, 35, 88, .17);    /* 手账点阵 */
+  --tip-bg: #431027; --tip-fg: #fff1f5;
+  --t-dir: #d94685; --t-disk: #3b82d6; --t-code: #0c8599; --t-json: #7950f2; --t-md: #2f6fba; --t-txt: #7a6470;
+  --t-img: #db2777; --t-zip: #c2580a; --t-exe: #087f5b; --t-sheet: #2b8a3e; --t-doc: #2f6fba; --t-pdf: #e03131;
+  --t-cfg: #7a6470; --t-lock: #9a6a05; --t-file: #7a6470;
+  background-image: radial-gradient(circle 1.3px at 50% 50%, var(--dot) 0 1.2px, transparent 1.7px);
+  background-size: 18px 18px;
+}
+.win[data-skin="sticker"][data-mode="dark"] {
+  --bg: #1f151b; --status-fg: #c9a3b4;
+  --surface: #2e1f28; --surface-2: #3b2a34; --surface-3: #4d3643;
+  --line: #52394a; --hairline: rgba(255, 220, 235, .08); --line-2: #8f6b7d;
+  --fg: #fbe9f0; --muted: #c49fae; --faint: #a68596;
+  --acc: #ff8fb3; --acc-fg: #3b0a1e; --acc-2: #ff8fb3;
+  --acc-solid: #ff8fb3; --acc-solid-fg: #3b0a1e;
+  --acc-dim: rgba(255, 143, 179, .22);
+  --sel: #4f2a3b; --sel-fg: #ffd6e3;
+  --hover: rgba(255, 220, 235, .06); --hover-strong: rgba(255, 220, 235, .1);
+  --ok: #7fd19a; --warn: #f2c063; --dgr: #ff8a93; --dgr-dim: rgba(255, 138, 147, .14);
+  --sw-off: #5c4452;
+  --ink: #f4c4d5; --hard: #a9305c; --hard-soft: rgba(169, 48, 92, .95); --tape: rgba(255, 143, 179, .3); --dot: rgba(255, 255, 255, .07);
+  --tip-bg: #f4c4d5; --tip-fg: #3b0a1e;
+  --t-dir: #ff9ec0; --t-disk: #7fb0ff; --t-code: #5cc8dd; --t-json: #b99bf0; --t-md: #86b0f0; --t-txt: #b3a0ad;
+  --t-img: #ff9ec0; --t-zip: #f0a04a; --t-exe: #7cd699; --t-sheet: #7cd699; --t-doc: #86b0f0; --t-pdf: #ff8a93;
+  --t-cfg: #b3a0ad; --t-lock: #e6c25a; --t-file: #b3a0ad;
+}
+
+/* ── 面板 = 纸白贴纸：墨线描边 + 糖果粉硬投影 ── */
+.win[data-skin="sticker"] :is(.x-tbar, .x-sstrip, .x-card, .x-pane) { border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--hard); }
+
+/* ── 侧栏卡：顶贴一条和纸胶带（卡片放开裁切，胶带压过顶边墨线） ── */
+.win[data-skin="sticker"] .x-main :is(.x-side > .x-card, .x-card.x-tree) { overflow: visible; }
+.win[data-skin="sticker"] .x-main :is(.x-side > .x-card, .x-card.x-tree)::before {
+  content: ""; position: absolute; left: 50%; top: -7px; width: 74px; height: 16px; margin-left: -37px; z-index: 3; pointer-events: none;
+  transform: rotate(-3deg); background: repeating-linear-gradient(135deg, var(--tape) 0 7px, rgba(255, 255, 255, .5) 7px 14px);
+  box-shadow: 0 1px 2px rgba(66, 16, 39, .12);
+}
+
+/* ── 标题 = 荧光笔划线 ── */
+.win[data-skin="sticker"] :is(.x-ct, .x-sstrip-t) { position: relative; z-index: 0; color: var(--fg); font-weight: 800; letter-spacing: .01em; }
+.win[data-skin="sticker"] :is(.x-ct, .x-sstrip-t)::before {
+  content: ""; position: absolute; left: -2px; right: -3px; top: 4px; bottom: 1px; z-index: -1;
+  transform: rotate(-1.2deg); border-radius: 2px; background: var(--acc-dim);
+}
+
+/* ── 爱心：状态栏 / 灵动岛 / 窗格状态条的指示灯 ── */
+.win[data-skin="sticker"] :is(.x-status, .x-island, .x-pstatus) .led.on {
+  width: 12px; height: 11px; border-radius: 0; background: var(--acc-solid);
+  clip-path: path("M6 11C6 11 1 7.7 1 4.2C1 2.2 2.5 1 4 1C5 1 5.6 1.6 6 2.3C6.4 1.6 7 1 8 1C9.5 1 11 2.2 11 4.2C11 7.7 6 11 6 11Z");
+}
+.win[data-skin="sticker"] .x-empty .ic {
+  width: 38px; height: 38px; padding: 10px; color: var(--acc-fg); background: var(--acc-2); border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--ink), 3px 3px 0 var(--ink);
+}
+
+/* ── 图标钮 / 反馈钮 / 窗口钮：圆角方贴纸 ── */
+.win[data-skin="sticker"] .x-ibtn { border-radius: 7px; }
+.win[data-skin="sticker"] .x-ibtn:hover { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink), 2px 2px 0 var(--hard-soft); }
+.win[data-skin="sticker"] .x-ibtn.on { background: var(--acc-2); color: var(--acc-fg); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win[data-skin="sticker"] .x-wb-close:hover { background: var(--dgr); color: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win[data-skin="sticker"] .x-fb:hover { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink), 2px 2px 0 var(--hard-soft); }
+.win[data-skin="sticker"] .x-island { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink), 2.5px 2.5px 0 var(--hard); font-weight: 800; }
+.win[data-skin="sticker"] .x-island-n { font-weight: 800; }
+
+/* ── 标签 / 方案 chip = 贴纸：悬停白贴纸，当前 = 糖果粉贴纸 + 墨色硬投影 + 歪 2° ── */
+.win[data-skin="sticker"] :is(.x-tab, .x-sch) { padding: 0 9px; border-radius: 8px; border: 1.5px solid transparent; color: var(--muted); font-weight: 700; }
+.win[data-skin="sticker"] :is(.x-tab, .x-sch):hover { background: var(--surface); border-color: var(--ink); color: var(--fg); box-shadow: 2px 2px 0 var(--hard-soft); }
+.win[data-skin="sticker"] :is(.x-tab.on, .x-sch.on) { background: var(--acc-2); border-color: var(--ink); color: var(--acc-fg); box-shadow: 2px 2px 0 var(--ink); transform: rotate(-2deg); }
+.win[data-skin="sticker"] :is(.x-tab.on, .x-sch.on) .ic { color: var(--acc-fg); }
+
+/* ── 窗格：白标签地址栏；导航行 / 表头 / 状态条 = 虚线裁切线；活动窗格 = 玫瑰描边 + 玫瑰硬投影 ── */
+.win[data-skin="sticker"] .x-addr { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink), 2px 2px 0 var(--hard-soft); border-radius: 8px; }
+.win[data-skin="sticker"] .x-crumb-s { opacity: 1; color: var(--faint); }
+.win[data-skin="sticker"] .x-pdiv { background: var(--line-2); height: 12px; }
+.win[data-skin="sticker"] .x-pnav { border-bottom: 1.5px dashed var(--line-2); }
+.win[data-skin="sticker"] .x-head { box-shadow: none; border-bottom: 1.5px dashed var(--line-2); }
+.win[data-skin="sticker"] .x-hc { color: var(--fg); font-weight: 700; }
+.win[data-skin="sticker"] .x-hc .ic { opacity: .8; }
+.win[data-skin="sticker"] .x-pstatus { border-top: 1.5px dashed var(--line-2); }
+.win[data-skin="sticker"] .x-pane.act { border-color: var(--acc-solid); box-shadow: 4px 4px 0 var(--acc-solid); }
+.win[data-skin="sticker"] .x-pane.act::after { content: none; }
+
+/* ── 列表：悬停 = 虚线边，选中 = 粉贴纸（玫瑰描边 + 硬投影 + 加粗），类型图标保语义色 ── */
+.win[data-skin="sticker"] .x-row { border-radius: 7px; border: 1.5px solid transparent; }
+.win[data-skin="sticker"] .x-row:hover, .win[data-skin="sticker"] .x-row.hov { background: var(--surface-2); border-color: var(--line-2); border-style: dashed; }
+.win[data-skin="sticker"] .x-row.sel { background: var(--sel); border-color: var(--acc-solid); color: var(--sel-fg); font-weight: 700; box-shadow: 2px 2px 0 var(--hard-soft); }
+.win[data-skin="sticker"] :is(.x-fitem, .x-trow) { border-radius: 7px; }
+.win[data-skin="sticker"] :is(.x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--sel-fg); box-shadow: inset 0 0 0 1.5px var(--acc-solid), 2px 2px 0 var(--hard-soft); }
+.win[data-skin="sticker"] :is(.x-fitem.on, .x-trow.on) b { font-weight: 700; }
+.win[data-skin="sticker"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) .ic { color: var(--tc, var(--sel-fg)); }
+.win[data-skin="sticker"] .x-badge { background: var(--surface); border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 700; }
+
+/* ── 浮层：大贴纸菜单 + 虚线分隔 + 小贴纸键帽；提示 = 墨底贴纸 ── */
+.win[data-skin="sticker"] .x-menu { padding: 6px; border: 2px solid var(--ink); border-radius: 12px; box-shadow: 5px 5px 0 var(--hard); }
+.win[data-skin="sticker"] .x-mi { border-radius: 7px; }
+.win[data-skin="sticker"] .x-mi:hover, .win[data-skin="sticker"] .x-mi.is-hover { background: var(--sel); box-shadow: inset 0 0 0 1.5px var(--acc-solid); }
+.win[data-skin="sticker"] .x-msep { height: 2px; margin: 5px 8px; background: repeating-linear-gradient(90deg, var(--line-2) 0 4px, transparent 4px 8px); }
+.win[data-skin="sticker"] .x-kbd { background: var(--surface); color: var(--fg); font-weight: 700; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--ink), 1.5px 1.5px 0 var(--hard-soft); }
+.win[data-skin="sticker"] .x-tip { background: var(--tip-bg); color: var(--tip-fg); border-radius: 7px; box-shadow: 2px 2px 0 var(--hard); }
+
+/* ── 控件：贴纸按钮（按下右下陷 1px）/ 无槽贴纸分段 / 墨线开关 / 墨线复选单选 / 墨线滑杆 / 斜纹进度条 ── */
+.win[data-skin="sticker"] .x-btn { padding: 0 12px; border-radius: 9px; background: var(--surface); color: var(--fg); font-weight: 700; box-shadow: inset 0 0 0 2px var(--ink), 3px 3px 0 var(--hard); }
+.win[data-skin="sticker"] .x-btn:hover { background: var(--surface); transform: translate(1px, 1px); box-shadow: inset 0 0 0 2px var(--ink), 2px 2px 0 var(--hard); }
+.win[data-skin="sticker"] .x-btn.gho { background: transparent; box-shadow: none; }
+.win[data-skin="sticker"] .x-btn.gho:hover { transform: none; box-shadow: none; }
+.win[data-skin="sticker"] .x-btn.pri { background: var(--acc-2); color: var(--acc-fg); box-shadow: inset 0 0 0 2px var(--ink), 3px 3px 0 var(--ink); }
+.win[data-skin="sticker"] .x-btn.pri:hover { background: var(--acc-2); filter: none; box-shadow: inset 0 0 0 2px var(--ink), 2px 2px 0 var(--ink); }
+.win[data-skin="sticker"] .x-seg { padding: 0; gap: 5px; background: transparent; }
+.win[data-skin="sticker"] .x-seg i { padding: 0 10px; border-radius: 8px; border: 1.5px solid transparent; color: var(--muted); font-weight: 700; }
+.win[data-skin="sticker"] .x-seg i:hover { background: var(--surface); border-color: var(--ink); box-shadow: 2px 2px 0 var(--hard-soft); }
+.win[data-skin="sticker"] .x-seg i.on { background: var(--acc-2); border-color: var(--ink); color: var(--acc-fg); box-shadow: 2px 2px 0 var(--ink); }
+.win[data-skin="sticker"] .x-sw-t { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win[data-skin="sticker"] .x-sw-t::after { top: 3px; left: 3px; width: 10px; height: 10px; background: var(--line-2); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win[data-skin="sticker"] .x-sw.on .x-sw-t { background: var(--acc-2); }
+.win[data-skin="sticker"] .x-sw.on .x-sw-t::after { background: var(--surface); }
+.win[data-skin="sticker"] .x-box { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win[data-skin="sticker"] .x-chk:hover .x-box { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win[data-skin="sticker"] :is(.x-chk.on, .x-chk.mix) .x-box { background: var(--acc-2); color: var(--acc-fg); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win[data-skin="sticker"] .x-dot { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win[data-skin="sticker"] .x-rad.on .x-dot::after { background: var(--acc-solid); }
+.win[data-skin="sticker"] .x-sl-t::before { height: 4px; border-radius: 2px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="sticker"] .x-sl-f { border-radius: 2px; background: var(--acc-solid); }
+.win[data-skin="sticker"] .x-sl-th { width: 16px; height: 16px; margin-left: -8px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink), 2px 2px 0 var(--hard-soft); }
+.win[data-skin="sticker"] .x-chip { background: var(--surface); color: var(--muted); font-weight: 700; border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--ink), 1.5px 1.5px 0 var(--hard-soft); }
+.win[data-skin="sticker"] .x-chip.on { background: var(--acc-2); color: var(--acc-fg); }
+.win[data-skin="sticker"] :is(.x-input, .x-select) { background: var(--surface); border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--ink), 2px 2px 0 var(--hard-soft); }
+.win[data-skin="sticker"] .x-progress { height: 10px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win[data-skin="sticker"] .x-progress i { border-radius: 0; background: repeating-linear-gradient(135deg, var(--acc-2) 0 8px, var(--acc-solid) 8px 16px); }

@@ -1,0 +1,108 @@
+/* 蜜桃格纹 · Peach Gingham —— 蜜桃格纹画布 + 奶油卡 + 焦糖橙
+   画法：画布 = 蜜桃白底上的双色格纹（ picnic gingham ），沟槽里露出细细的格线；
+        面板 = 12px 圆角奶油卡 + 细焦糖线 + 暖橙柔投影；卡片标题行 = 奶油色通栏 + 发丝线（饼干夹心）；
+        「奶油饼干」控件语言 = 8px 圆角 + 1px 焦糖描边（按钮 / 标签 / 地址栏 / 灵动岛），
+        当前项（标签 / 方案）= 蜜桃淡染 + 焦糖描边 + 焦糖字；选中行 = 蜜桃圆角条 + 焦糖字（类型图标保语义色）；
+        主操作 / 分段选中 = 蜜桃糖果实底 + 深褐字；开关 / 复选 / 单选 / 滑杆 = 焦糖实底 + 白记号（复选 4px 方圆）；
+        指示灯 = 焦糖圆点 + 淡环；卡片标题前一枚带小凹口的蜜桃点；菜单分隔 = 虚线缝线；
+        活动窗格 = 内缩 2px 的焦糖细线（饼干压印）。深色 = 焦糖夜（暖褐底 + 亮橙）。品牌标不触碰。 */
+.win[data-skin="peach"] {
+  --gap: 8px; --pad: 8px;
+  --r-pane: 12px; --r-ctl: 8px; --r-menu: 12px; --r-chk: 4px;
+  --bg: #fff1e7; --status-fg: #845845;
+  --surface: #fffdf9; --surface-2: #fff0e3; --surface-3: #ffe0c8;
+  --line: #f5dcc8; --hairline: rgba(170, 90, 40, .10); --line-2: #d2a686;
+  --fg: #3d2317; --muted: #845845; --faint: #b5886f;
+  --acc: #c2410c; --acc-fg: #4a2200; --acc-2: #ffa94d;
+  --acc-solid: #e8590c; --acc-solid-fg: #ffffff;
+  --acc-dim: rgba(255, 169, 77, .34);
+  --sel: #ffe8d8; --sel-fg: #9c3a0a;
+  --hover: rgba(170, 90, 40, .06); --hover-strong: rgba(170, 90, 40, .1);
+  --ok: #2b8a3e; --warn: #96650a; --dgr: #e03131; --dgr-dim: rgba(224, 49, 49, .1);
+  --sw-off: #efd0b8;
+  --shadow-card: 0 2px 8px rgba(220, 120, 60, .10);
+  --shadow-pop: 0 14px 36px rgba(160, 80, 30, .22), 0 0 0 1px var(--line);
+  --shadow-float: 0 4px 14px rgba(220, 120, 60, .16);
+  --tip-bg: #4a2200; --tip-fg: #fff3e8;
+  --t-dir: #cf6620; --t-disk: #3b82d6; --t-code: #0c8599; --t-json: #7950f2; --t-md: #2f6fba; --t-txt: #7c665a;
+  --t-img: #db2777; --t-zip: #c2560a; --t-exe: #7048e8; --t-sheet: #2b8a3e; --t-doc: #2f6fba; --t-pdf: #e03131;
+  --t-cfg: #7c665a; --t-lock: #9a6a05; --t-file: #7c665a;
+  /* 格纹：横竖两道半透明蜜桃条交叠（交叠处更深 = gingham） */
+  --gingham: rgba(255, 150, 110, .22);
+  background-image:
+    repeating-linear-gradient(0deg, var(--gingham) 0 12px, transparent 12px 24px),
+    repeating-linear-gradient(90deg, var(--gingham) 0 12px, transparent 12px 24px);
+}
+.win[data-skin="peach"][data-mode="dark"] {
+  --bg: #1c1510; --status-fg: #c4a892;
+  --surface: #281f18; --surface-2: #35291f; --surface-3: #46362a;
+  --line: #4a3a2d; --hairline: rgba(255, 235, 215, .08); --line-2: #8a705c;
+  --fg: #fbeee2; --muted: #c4a892; --faint: #a08671;
+  --acc: #ffa06a; --acc-fg: #3a1a00; --acc-2: #ffa94d;
+  --acc-solid: #ffa94d; --acc-solid-fg: #3a1a00;
+  --acc-dim: rgba(255, 169, 77, .2);
+  --sel: #4a2e1c; --sel-fg: #ffe3cc;
+  --hover: rgba(255, 235, 215, .06); --hover-strong: rgba(255, 235, 215, .1);
+  --ok: #7fd19a; --warn: #f2c063; --dgr: #ff8a93; --dgr-dim: rgba(255, 138, 147, .14);
+  --sw-off: #5a4636;
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, .35);
+  --shadow-pop: 0 14px 36px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .06);
+  --shadow-float: 0 4px 14px rgba(0, 0, 0, .45);
+  --tip-bg: #5a4636; --tip-fg: #fff3e8;
+  --t-dir: #ffb070; --t-disk: #7fb0ff; --t-code: #5cc8dd; --t-json: #b99bf0; --t-md: #86b0f0; --t-txt: #c0ab9b;
+  --t-img: #ff9ec0; --t-zip: #f0a04a; --t-exe: #b99bf0; --t-sheet: #7cd699; --t-doc: #86b0f0; --t-pdf: #ff8a93;
+  --t-cfg: #c0ab9b; --t-lock: #e6c25a; --t-file: #c0ab9b;
+  --gingham: rgba(255, 150, 110, .06);
+}
+
+/* ── 卡片标题行 = 奶油通栏 + 发丝线；标题正文色加重，标题前一枚带小凹口的蜜桃点 ── */
+.win[data-skin="peach"] .x-ch { background: var(--surface-2); border-bottom: 1px solid var(--hairline); padding-left: 8px; }
+.win[data-skin="peach"] .x-ct { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); font-weight: 600; }
+.win[data-skin="peach"] .x-ct::before {
+  content: ""; width: 10px; height: 10px; flex: none; border-radius: 50%;
+  background: radial-gradient(circle at 50% -18%, var(--surface-2) 24%, transparent 26%), var(--acc-2);
+}
+.win[data-skin="peach"] .x-sstrip { background: var(--surface-2); }
+.win[data-skin="peach"] .x-empty .ic { color: var(--acc-2); }
+
+/* ── 指示灯：焦糖圆点 + 淡环 ── */
+.win[data-skin="peach"] :is(.x-status, .x-island, .x-pstatus) .led.on { background: var(--acc-solid); box-shadow: 0 0 0 2px var(--acc-dim); }
+
+/* ── 列表：行 8px 圆角；选中 = 蜜桃条 + 焦糖字，类型图标保语义色 ── */
+.win[data-skin="peach"] .x-row { border-radius: 8px; }
+.win[data-skin="peach"] :is(.x-fitem, .x-trow) { border-radius: 6px; }
+.win[data-skin="peach"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--sel-fg); }
+.win[data-skin="peach"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) .ic { color: var(--tc, var(--sel-fg)); }
+
+/* ── 窗格：奶油饼干——地址栏 / 标签 / 方案 / 灵动岛 = 8px 圆角 + 焦糖描边；活动窗格 = 压印细线 ── */
+.win[data-skin="peach"] .x-addr { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--r-ctl); }
+.win[data-skin="peach"] .x-crumb-s { opacity: 1; color: var(--faint); }
+.win[data-skin="peach"] .x-pdiv { background: var(--line); }
+.win[data-skin="peach"] :is(.x-tab, .x-sch) { border-radius: 8px; padding-left: 10px; padding-right: 10px; box-shadow: inset 0 0 0 1px transparent; }
+.win[data-skin="peach"] :is(.x-tab.on, .x-sch.on) { background: var(--acc-dim); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 1px var(--acc-2); }
+.win[data-skin="peach"] :is(.x-tab.on, .x-sch.on) .ic { color: var(--acc); }
+.win[data-skin="peach"] .x-pane.act::after { box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 4px var(--acc-solid); }
+.win[data-skin="peach"] .x-island { background: var(--surface); border: 1px solid var(--line-2); }
+
+/* ── 浮层：奶油圆卡 + 焦糖光晕投影；菜单行 8px 圆角，分隔 = 虚线缝线 ── */
+.win[data-skin="peach"] .x-menu { padding: 6px; }
+.win[data-skin="peach"] .x-mi { height: 30px; border-radius: 8px; padding: 0 10px; }
+.win[data-skin="peach"] .x-mi:hover, .win[data-skin="peach"] .x-mi.is-hover { background: var(--hover-strong); }
+.win[data-skin="peach"] .x-msep { margin: 6px 10px; background: repeating-linear-gradient(90deg, var(--line-2) 0 3px, transparent 3px 6px); }
+
+/* ── 控件：奶油饼干——默认钮 = 奶油底 + 焦糖描边；蜜桃糖果实底 + 深褐字 = 主操作 / 分段选中；
+        焦糖实底 + 白记号 = 开关 / 复选（4px 方圆）/ 单选 / 滑杆 ── */
+.win[data-skin="peach"] .x-btn { border-radius: 8px; padding: 0 14px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="peach"] .x-btn:hover { background: var(--surface-3); }
+.win[data-skin="peach"] .x-btn.gho { box-shadow: none; }
+.win[data-skin="peach"] .x-btn.pri { background: var(--acc-2); color: var(--acc-fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--acc-solid); }
+.win[data-skin="peach"] .x-btn.pri:hover { background: var(--acc-2); filter: brightness(1.04); }
+.win[data-skin="peach"] .x-seg i.on { background: var(--acc-2); color: var(--acc-fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--acc-solid); }
+.win[data-skin="peach"] .x-sw.on .x-sw-t { background: var(--acc-solid); }
+.win[data-skin="peach"] :is(.x-chk.on, .x-chk.mix) .x-box, .win[data-skin="peach"] .x-chk:hover .x-box { background: var(--acc-solid); box-shadow: none; color: var(--acc-solid-fg); }
+.win[data-skin="peach"] .x-rad.on .x-dot::after { background: var(--acc-solid); }
+.win[data-skin="peach"] .x-sl-t::before { background: var(--surface-3); }
+.win[data-skin="peach"] .x-sl-f { background: var(--acc-solid); }
+.win[data-skin="peach"] .x-chip { border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="peach"] .x-chip.on { background: var(--acc-dim); color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc-2); }
+.win[data-skin="peach"] .x-tip { border-radius: 8px; }

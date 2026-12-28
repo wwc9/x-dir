@@ -1,5 +1,5 @@
 // 界面风格皮肤纯函数行为锁定（lib/skin.ts，2026-12-26 蓝图皮肤；2026-12-27
-// 第二批三套「终端 / 仓库 / 暖纸」入名单）
+// 第二批三套「终端 / 仓库 / 暖纸」入名单；2026-12-28 可爱主题「草莓贴纸」入名单）
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
   it("default 恒在首位；名单值可解析，非串 / 未知值一律回落 default", () => {
     expect(SKINS[0]?.key).toBe("default");
     expect(resolveSkin("default")).toBe("default");
-    for (const k of ["blueprint", "terminal", "repo", "paper"]) {
+    for (const k of ["blueprint", "terminal", "repo", "paper", "sticker"]) {
       expect(resolveSkin(k)).toBe(k);
     }
     expect(resolveSkin("nebula")).toBe("default");
@@ -55,7 +55,7 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
 
   it("毛玻璃与皮肤互斥：仅默认风格下按设置生效，off 恒关", () => {
     expect(glassEffective("on", "default")).toBe(true);
-    for (const skin of ["blueprint", "terminal", "repo", "paper"] as const) {
+    for (const skin of ["blueprint", "terminal", "repo", "paper", "sticker"] as const) {
       expect(glassEffective("on", skin)).toBe(false);
       expect(glassEffective("off", skin)).toBe(false);
     }
@@ -93,20 +93,22 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
     const bpEnd = css.indexOf("界面风格皮肤 · 第二批三套");
     const blueprintStart = css.indexOf("html.np-skin-blueprint,\nbody.np-skin-blueprint {");
     expect(bpEnd).toBeGreaterThan(blueprintStart);
-    // 三段各自的签名规则区（token 块之后到文件末尾 / 下一段头）不得再出现 #rrggbb / rgb 字面色
-    const heads = ["terminal", "repo", "paper"].map((k) => {
+    // 第二批三套 + 草莓贴纸各自的签名规则区（token 块之后到文件末尾 / 下一段头）
+    // 不得再出现 #rrggbb / rgb 字面色
+    const batch = ["terminal", "repo", "paper", "sticker"];
+    const heads = batch.map((k) => {
       const i = css.indexOf(`html.np-skin-${k},\nbody.np-skin-${k} {`);
       expect(i, `缺少 np-skin-${k} 双锚点块`).toBeGreaterThan(-1);
       return i;
     });
     for (let s = 0; s < heads.length; s++) {
-      const from = css.indexOf("}", css.indexOf(`html.np-skin-${["terminal", "repo", "paper"][s]}.dark,`));
+      const from = css.indexOf("}", css.indexOf(`html.np-skin-${batch[s]}.dark,`));
       const to = s + 1 < heads.length ? heads[s + 1] : css.length;
       const sig = css.slice(from, to);
       // 剥掉注释后检查（注释里允许写色值说明）
       const code = sig.replace(/\/\*[\s\S]*?\*\//g, "");
-      expect(code.match(/#[0-9a-fA-F]{3,8}\b/g), `np-skin-${["terminal", "repo", "paper"][s]} 签名规则区出现字面色`).toBeNull();
-      expect(code.match(/\brgba?\(/g), `np-skin-${["terminal", "repo", "paper"][s]} 签名规则区出现 rgb() 字面色`).toBeNull();
+      expect(code.match(/#[0-9a-fA-F]{3,8}\b/g), `np-skin-${batch[s]} 签名规则区出现字面色`).toBeNull();
+      expect(code.match(/\brgba?\(/g), `np-skin-${batch[s]} 签名规则区出现 rgb() 字面色`).toBeNull();
     }
   });
 

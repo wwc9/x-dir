@@ -551,6 +551,12 @@ html.nofx-anim .np-ctx .bp6-menu {
   --np-prev-paper-surface: #faf9f5;
   --np-prev-paper-line: #e3e1d8;
   --np-prev-paper-sel: #e9e6dc;
+  --np-prev-sticker-bg: #fde8ef;
+  --np-prev-sticker-paper: #fffdfb;
+  --np-prev-sticker-ink: #431027;
+  --np-prev-sticker-line: #d49aab;
+  --np-prev-sticker-candy: #ff7aa8;
+  --np-prev-sticker-dot: rgba(187, 35, 88, 0.17);
   /* 预览卡几何（皮肤内圆角归零不波及：预览的是各方案自己的样子） */
   --np-theme-prev-h: 64px;
   --np-radius-prev: 6px;
@@ -602,6 +608,12 @@ html.bp6-dark {
   --np-prev-paper-surface: #262624;
   --np-prev-paper-line: #3a3a37;
   --np-prev-paper-sel: #3a3a37;
+  --np-prev-sticker-bg: #1f151b;
+  --np-prev-sticker-paper: #2e1f28;
+  --np-prev-sticker-ink: #f4c4d5;
+  --np-prev-sticker-line: #8f6b7d;
+  --np-prev-sticker-candy: #ff8fb3;
+  --np-prev-sticker-dot: rgba(255, 255, 255, 0.07);
 }
 
 /* ═══ 窗口毛玻璃 glasswin（§4.10，2026-11-17 定案 = Big Sur 渐变底 + 霜玻璃卡片家族）：
@@ -14080,6 +14092,21 @@ html.nofx-anim .np-cal-log {
   --tp-line: var(--np-prev-paper-line);
   --tp-sel: var(--np-prev-paper-sel);
 }
+/* 草莓贴纸：草莓牛奶点阵画布 + 墨线描边纸白卡（硬糖投影）+ 糖果粉选中行 */
+.np-theme-card[data-preset="sticker"] {
+  --tp-card-radius: 4px;
+  --tp-canvas-color: var(--np-prev-sticker-bg);
+  --tp-canvas-img: radial-gradient(var(--np-prev-sticker-dot) 0.6px, transparent 1px);
+  --tp-canvas-size: 5px 5px;
+  --tp-card: var(--np-prev-sticker-paper);
+  --tp-edge: var(--np-prev-sticker-ink);
+  --tp-line: var(--np-prev-sticker-line);
+  --tp-sel: var(--np-prev-sticker-candy);
+  --tp-sel-edge: var(--np-prev-sticker-ink);
+}
+.np-theme-card[data-preset="sticker"] :is(.np-tp-bar, .np-tp-pane) {
+  box-shadow: inset 0 0 0 1px var(--np-prev-sticker-ink), 2px 2px 0 var(--np-prev-sticker-candy);
+}
 
 /* ════════════════════════════════════════════════════════════════
    界面风格皮肤 · 蓝图 Blueprint（2026-12-26 用户比选定案 = 科技主题第二批
@@ -16646,4 +16673,850 @@ body.np-skin-paper .np-clip-srcitem.is-on {
   background: var(--np-sel);
   color: var(--np-fg);
   font-weight: 600;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   界面风格皮肤 · 草莓贴纸 Sticker（2026-12-28 用户两轮比选定案：
+   design/kawaii-skin-proposals-v2.html「草莓贴纸」；同批比选稿 = 草莓甜点 /
+   草莓蕾丝 / 草莓 POP，预览页生成器与四份源样式留档 design/_kawaii-skin-src/）
+   母题「手账贴纸」：界面是一本摊开的草莓牛奶手账——卡片 = 贴纸（墨线描边 +
+   硬糖色硬投影，无模糊）；侧栏卡片顶边压一条和纸胶带；卡片标题 = 荧光笔划过；
+   标签 / 布局方案 chip = 微微歪 2° 的贴纸；文件行选中 = 玫瑰描边粉贴纸，悬停 =
+   虚线裁切框；表头 / 导航行 / 状态条 = 虚线裁切线；活动窗格 = 玫瑰贴纸；菜单 =
+   大贴纸（粗墨框 + 大硬投影、虚线分隔）；提示 = 墨色贴纸；键帽 = 小贴纸；按钮 =
+   纸白贴纸（主按钮 = 糖果粉贴纸），按下 = 贴纸被按下去（右下平移 1px、投影缩短）。
+   落地硬约束（踩坑通则）：
+   ① 不改任何元素的盒尺寸——描边一律 inset box-shadow / 既有边框染墨（项目无全局
+      box-sizing 重置：border 加宽会撑大卡片，文件行行高由虚拟滚动 JS 测量）；
+   ② --np-accent = 玫瑰（强调文字 + 小实心块，压白字 6.0:1），糖果粉
+      --np-stk-candy 只在显式签名规则里用（压白字仅 2.4:1，一律配深莓字）；
+   ③ --np-border 保持柔粉线不做墨线（设置页输入框等 color-mix 消费者会变深底），
+      墨线只经 --np-pop-ring / --np-glass-ring 与显式描边进入；
+   ④ 品牌标不触碰（九宫格渐变原样）。深色 = 夜莓（深莓紫底 + 亮粉墨线）。 ═══ */
+html.np-skin-sticker,
+body.np-skin-sticker {
+  /* —— 皮肤私有 token（裸色值只允许出现在本块与下方深色块）—— */
+  --np-stk-paper: #fffdfb; /* 纸白贴纸面 */
+  --np-stk-paper-2: #fff3f6; /* 浅粉纸 */
+  --np-stk-paper-3: #ffdbe7; /* 粉纸（滑杆槽 / 次级底） */
+  --np-stk-line: #f3c9d8; /* 柔粉细线（= --np-border） */
+  --np-stk-line-2: #d49aab; /* 裁切虚线 / 悬停虚线框 */
+  --np-stk-hairline: rgba(190, 60, 110, 0.1);
+  --np-stk-ink: #431027; /* 墨线：贴纸描边 / 浮层外框 / 提示底 */
+  --np-stk-rose: #bb2358; /* 玫瑰：强调文字 / 聚焦描边 */
+  --np-stk-rose-solid: #e8407a; /* 玫瑰实心：活动窗格 / 焦点环 / 选中描边 */
+  --np-stk-candy: #ff7aa8; /* 糖果粉：贴纸填充（配深莓字） */
+  --np-stk-candy-fg: #431027;
+  --np-stk-white: #ffffff;
+  --np-stk-hard: #ff7aa8; /* 硬投影色 */
+  --np-stk-hard-soft: rgba(255, 122, 168, 0.55);
+  --np-stk-tape: rgba(255, 122, 168, 0.5); /* 和纸胶带条纹 */
+  --np-stk-tape-2: rgba(255, 255, 255, 0.5);
+  --np-stk-tape-shadow: rgba(66, 16, 39, 0.12);
+  --np-stk-dot: rgba(187, 35, 88, 0.17); /* 画布点阵 */
+  --np-stk-marker: rgba(255, 122, 168, 0.28); /* 荧光笔 */
+  --np-stk-hover: rgba(190, 60, 110, 0.06);
+  --np-stk-hover-strong: rgba(190, 60, 110, 0.1);
+  --np-stk-sel: #ffe1ea;
+  --np-stk-sel-fg: #7a1f42;
+  --np-stk-tip-bg: #431027;
+  --np-stk-tip-fg: #fff1f5;
+  --np-stk-tip-sub: rgba(255, 241, 245, 0.8);
+  --np-stk-tip-kbd-bg: #fffdfb;
+  --np-stk-tip-kbd-fg: #431027;
+  --np-stk-shadow-pop: 5px 5px 0 var(--np-stk-hard);
+  --np-stk-shadow-card: 4px 4px 0 var(--np-stk-hard);
+  --np-stk-shadow-float: 2px 2px 0 var(--np-stk-hard-soft);
+  --np-stk-shadow-float-up: 2px -2px 0 var(--np-stk-hard-soft);
+  --np-stk-dash: repeating-linear-gradient(
+    90deg,
+    var(--np-stk-line-2) 0 4px,
+    transparent 4px 8px
+  );
+
+  /* —— 画布 / 面色 / 线 —— */
+  --np-bg: #fde8ef;
+  --np-surface: var(--np-stk-paper);
+  --np-surface-2: var(--np-stk-paper-2);
+  --np-border: var(--np-stk-line);
+  --np-pop-ring: var(--np-stk-ink);
+  --np-hairline: var(--np-stk-hairline);
+  --np-fg: #3b1a28;
+  --np-muted: #855266;
+  --np-switch-track-off: #f3c9d6;
+  --np-switch-track-off-hover: #ecb3c6;
+  /* 强调 = 玫瑰；用户强调色预设暂停 */
+  --np-accent: var(--np-stk-rose);
+  --np-accent-fg: var(--np-stk-white);
+  --np-accent-border: var(--np-stk-rose-solid);
+  --np-hover: var(--np-stk-hover);
+  --np-stripe: var(--np-stk-hover);
+  --np-sel: var(--np-stk-sel);
+  --np-danger: #e03131;
+  --np-danger-fg: var(--np-stk-white);
+  --np-success: #2b8a3e;
+  --np-success-fg: var(--np-stk-white);
+  --np-cat-replace: var(--np-stk-rose);
+  /* 霜玻璃四枚退化为纸白实底（glasswin 不挂根类，仅右键菜单家族直引） */
+  --np-glass: var(--np-stk-paper);
+  --np-glass-ring: var(--np-stk-ink);
+  --np-glass-hover: var(--np-stk-hover-strong);
+  --np-glass-shadow: var(--np-stk-shadow-pop);
+  --np-overlay: rgba(59, 26, 40, 0.38);
+  --np-shadow: var(--np-stk-shadow-pop);
+  --np-shadow-float: var(--np-stk-shadow-float);
+  --np-shadow-float-up: var(--np-stk-shadow-float-up);
+  --np-ring: 0 0 0 2px var(--np-stk-rose-solid);
+  --np-scrollbar: rgba(187, 35, 88, 0.24);
+  --np-scrollbar-hover: rgba(187, 35, 88, 0.42);
+
+  /* —— 形状：面板 12px、控件 8px、浮层 12px、标签胶囊 —— */
+  --np-radius: 8px;
+  --np-radius-lg: 12px;
+  --np-radius-pane: 12px;
+  --np-radius-pill: 999px;
+
+  /* —— 文件类型图标 = 草莓手账色组（与 fileIcons 语义一一对应）—— */
+  --np-icon-folder: #d94685;
+  --np-icon-lock: #9a6a05;
+  --np-icon-drive: #3b82d6;
+  --np-icon-code: #0c8599;
+  --np-icon-image: #db2777;
+  --np-icon-audio: #c2580a;
+  --np-icon-video: #c2580a;
+  --np-icon-text: #7a6470;
+  --np-icon-pdf: #e03131;
+  --np-icon-table: #2b8a3e;
+  --np-icon-archive: #c2580a;
+  --np-icon-exe: #087f5b;
+  --np-icon-doc: #2f6fba;
+  --np-icon-slide: #d94685;
+  --np-icon-font: #7950f2;
+  --np-icon-generic: #7a6470;
+
+  /* 画布 = 草莓牛奶点阵纸 */
+  background-image: radial-gradient(
+    circle 1.3px at 50% 50%,
+    var(--np-stk-dot) 0 1.2px,
+    transparent 1.7px
+  );
+  background-size: 18px 18px;
+}
+html.np-skin-sticker.dark,
+body.np-skin-sticker.dark {
+  /* 夜莓（深色） */
+  --np-stk-paper: #2e1f28;
+  --np-stk-paper-2: #3b2a34;
+  --np-stk-paper-3: #4d3643;
+  --np-stk-line: #52394a;
+  --np-stk-line-2: #8f6b7d;
+  --np-stk-hairline: rgba(255, 220, 235, 0.08);
+  --np-stk-ink: #f4c4d5;
+  --np-stk-rose: #ff8fb3;
+  --np-stk-rose-solid: #ff8fb3;
+  --np-stk-candy: #ff8fb3;
+  --np-stk-candy-fg: #3b0a1e;
+  --np-stk-hard: #a9305c;
+  --np-stk-hard-soft: rgba(169, 48, 92, 0.95);
+  --np-stk-tape: rgba(255, 143, 179, 0.3);
+  --np-stk-tape-2: rgba(255, 255, 255, 0.12);
+  --np-stk-tape-shadow: rgba(0, 0, 0, 0.3);
+  --np-stk-dot: rgba(255, 255, 255, 0.07);
+  --np-stk-marker: rgba(255, 143, 179, 0.22);
+  --np-stk-hover: rgba(255, 220, 235, 0.06);
+  --np-stk-hover-strong: rgba(255, 220, 235, 0.1);
+  --np-stk-sel: #4f2a3b;
+  --np-stk-sel-fg: #ffd6e3;
+  --np-stk-tip-bg: #f4c4d5;
+  --np-stk-tip-fg: #3b0a1e;
+  --np-stk-tip-sub: rgba(59, 10, 30, 0.75);
+  --np-stk-tip-kbd-bg: #2e1f28;
+  --np-stk-tip-kbd-fg: #f4c4d5;
+  --np-stk-shadow-card: 4px 4px 0 var(--np-stk-hard);
+
+  --np-bg: #1f151b;
+  --np-pop-ring: var(--np-stk-ink);
+  --np-fg: #fbe9f0;
+  --np-muted: #c49fae;
+  --np-switch-track-off: #5c4452;
+  --np-switch-track-off-hover: #6d5262;
+  --np-accent-fg: #3b0a1e;
+  --np-danger: #ff8a93;
+  --np-danger-fg: #3b0a1e;
+  --np-success: #7fd19a;
+  --np-success-fg: #3b0a1e;
+  --np-overlay: rgba(20, 8, 14, 0.55);
+  --np-scrollbar: rgba(255, 220, 235, 0.22);
+  --np-scrollbar-hover: rgba(255, 220, 235, 0.4);
+
+  --np-icon-folder: #ff9ec0;
+  --np-icon-lock: #e6c25a;
+  --np-icon-drive: #7fb0ff;
+  --np-icon-code: #5cc8dd;
+  --np-icon-image: #ff9ec0;
+  --np-icon-audio: #f0a04a;
+  --np-icon-video: #f0a04a;
+  --np-icon-text: #b3a0ad;
+  --np-icon-pdf: #ff8a93;
+  --np-icon-table: #7cd699;
+  --np-icon-archive: #f0a04a;
+  --np-icon-exe: #7cd699;
+  --np-icon-doc: #86b0f0;
+  --np-icon-slide: #ff9ec0;
+  --np-icon-font: #b99bf0;
+  --np-icon-generic: #b3a0ad;
+}
+
+/* ── 卡片 = 贴纸：既有 1px 边框染墨 + 内补 1px = 2px 墨线，外压 4px 硬糖投影
+   （盒尺寸不变；整页卡 .np-menupage 出厂无边框 = 内补 2px） ── */
+body.np-skin-sticker :is(.np-titlebar, .np-pane, .np-side-card, .np-navtree, .np-shelf, .np-schemestrip, .np-gsearchpage) {
+  border-color: var(--np-stk-ink);
+  box-shadow: inset 0 0 0 1px var(--np-stk-ink), var(--np-stk-shadow-card);
+}
+body.np-skin-sticker .np-menupage {
+  box-shadow: inset 0 0 0 2px var(--np-stk-ink), var(--np-stk-shadow-card);
+}
+/* 侧栏卡片：顶边压一条和纸胶带（卡片放开裁切，胶带探出上缘 7px） */
+body.np-skin-sticker :is(.np-side-card, .np-navtree, .np-shelf) {
+  position: relative;
+  overflow: visible;
+}
+body.np-skin-sticker :is(.np-side-card, .np-navtree, .np-shelf)::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -7px;
+  z-index: 3;
+  width: 74px;
+  height: 16px;
+  margin-left: -37px;
+  pointer-events: none;
+  transform: rotate(-3deg);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--np-stk-tape) 0 7px,
+    var(--np-stk-tape-2) 7px 14px
+  );
+  box-shadow: 0 1px 2px var(--np-stk-tape-shadow);
+}
+/* 卡片标题 = 荧光笔划过（标题落点不动：高亮层垫在文字之下） */
+body.np-skin-sticker :is(.np-side-h > span:first-child, .np-schemestrip-cap) {
+  position: relative;
+  z-index: 0;
+  color: var(--np-fg);
+  font-weight: 700;
+}
+body.np-skin-sticker :is(.np-side-h > span:first-child, .np-schemestrip-cap)::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -3px;
+  top: 4px;
+  bottom: 1px;
+  z-index: -1;
+  transform: rotate(-1.2deg);
+  border-radius: 2px;
+  background: var(--np-stk-marker);
+}
+/* 卡片标题行小钮 / 方案条钮 / Blueprint minimal 钮 = 悬停浮起纸白小贴纸 */
+body.np-skin-sticker :is(.np-side-add, .np-schemestrip-btn, .np-schemestrip-arrow) {
+  border-radius: 7px;
+}
+body.np-skin-sticker :is(.np-side-add, .np-schemestrip-btn, .np-schemestrip-arrow):hover,
+body.np-skin-sticker .bp6-button.bp6-minimal:not(:disabled):not(.np-select):hover,
+body.np-skin-sticker .bp6-dialog-close-button:not(:disabled):hover {
+  background: var(--np-stk-paper);
+  color: var(--np-fg);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), var(--np-stk-shadow-float);
+}
+/* 窗口控制钮：悬停 = 纸白小贴纸，关闭钮 = 红贴纸 */
+body.np-skin-sticker .np-winbtn:hover {
+  background: var(--np-stk-paper);
+  color: var(--np-fg);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .np-winbtn-close:hover {
+  background: var(--np-danger);
+  color: var(--np-danger-fg);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+/* 灵动岛 = 纸白贴纸胶囊 */
+body.np-skin-sticker .np-island {
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), 2.5px 2.5px 0 var(--np-stk-hard);
+  font-weight: 700;
+}
+body.np-skin-sticker .np-island.is-open:hover,
+body.np-skin-sticker .np-island.is-open.is-clickable:hover,
+body.np-skin-sticker .np-island.is-closing:hover,
+body.np-skin-sticker .np-island.is-closing.is-clickable:hover {
+  background: var(--np-stk-paper-2);
+}
+/* 空态圆章 = 糖果粉圆贴纸 */
+body.np-skin-sticker .np-shelf-empty-badge {
+  background: var(--np-stk-candy);
+  color: var(--np-stk-candy-fg);
+  box-shadow: inset 0 0 0 2px var(--np-stk-ink), 3px 3px 0 var(--np-stk-ink);
+}
+
+/* ── 列表：行圆角；悬停 = 浅粉纸 + 虚线裁切框，选中 = 玫瑰描边粉贴纸 + 加粗；
+   表头 = 加粗 + 底部虚线裁切线；状态条 = 顶部虚线裁切线 ── */
+body.np-skin-sticker .np-row {
+  border-radius: 7px;
+}
+body.np-skin-sticker .np-row:hover {
+  background-color: var(--np-stk-paper-2);
+  outline: 1.5px dashed var(--np-stk-line-2);
+  outline-offset: -1.5px;
+}
+body.np-skin-sticker .np-row.is-sel,
+body.np-skin-sticker .np-row.is-sel:hover {
+  background-color: var(--np-stk-sel);
+  color: var(--np-stk-sel-fg);
+  font-weight: 600;
+  outline: 1.5px solid var(--np-stk-rose-solid);
+  outline-offset: -1.5px;
+}
+body.np-skin-sticker .np-row.is-sel .np-cell-muted {
+  color: var(--np-stk-sel-fg);
+  opacity: 1;
+}
+body.np-skin-sticker .np-row.is-drop {
+  outline: 1.5px dashed var(--np-stk-rose-solid);
+  outline-offset: -1.5px;
+}
+body.np-skin-sticker :is(.np-tree-row, .np-fav-item, .np-shelf-row) {
+  border-radius: 7px;
+}
+body.np-skin-sticker .np-tree-row.on,
+body.np-skin-sticker .np-fav-item.is-sel,
+body.np-skin-sticker .np-fav-item.is-sel:hover,
+body.np-skin-sticker .np-shelf-row.is-sel,
+body.np-skin-sticker .np-shelf-row.is-sel:hover {
+  background-color: var(--np-stk-sel);
+  color: var(--np-stk-sel-fg);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose-solid);
+}
+body.np-skin-sticker .np-head {
+  position: relative;
+  color: var(--np-fg);
+  font-weight: 600;
+}
+body.np-skin-sticker .np-head::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 16px;
+  bottom: 0;
+  height: 1.5px;
+  background: var(--np-stk-dash);
+}
+body.np-skin-sticker .np-pstatus {
+  background: var(--np-stk-dash) 0 0 / 100% 1.5px no-repeat;
+}
+
+/* ── 窗格：活动窗格 = 玫瑰贴纸；导航行 = 底部虚线；地址栏 / 面包屑 = 纸白贴纸；
+   标签 = 贴纸，当前标签歪 2°（标签行上下各留 2 / 3px 给倾斜与投影） ── */
+body.np-skin-sticker .np-pane.np-pane-active {
+  border-color: var(--np-stk-rose-solid);
+  box-shadow: inset 0 0 0 1px var(--np-stk-rose-solid), 4px 4px 0 var(--np-stk-rose-solid);
+}
+body.np-skin-sticker .np-nav,
+body.np-skin-sticker .np-pane-active .np-nav {
+  background: transparent;
+  border-bottom: 1px dashed var(--np-stk-line-2);
+}
+body.np-skin-sticker .np-nav .np-addr .bp6-input,
+body.np-skin-sticker .np-pane-active .np-nav .np-addr .bp6-input {
+  background: var(--np-stk-paper);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .np-pane-active .np-nav .np-addr .bp6-input:focus {
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .np-addr-crumbs,
+body.np-skin-sticker .np-pane-active .np-nav .np-addr-crumbs {
+  background: var(--np-stk-paper);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .np-crumb:hover {
+  background: var(--np-stk-marker);
+  color: var(--np-fg);
+}
+body.np-skin-sticker .np-crumb-tail {
+  color: var(--np-muted);
+}
+body.np-skin-sticker .np-tabbar {
+  padding: 2px 8px 3px;
+}
+body.np-skin-sticker .np-tab {
+  flex: none;
+  min-width: 0;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+body.np-skin-sticker .np-tab:hover {
+  background: var(--np-stk-paper);
+  color: var(--np-fg);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .np-tab-on,
+body.np-skin-sticker .np-tab-on:hover,
+body.np-skin-sticker .np-pane-active .np-tab-on,
+body.np-skin-sticker .np-pane-active .np-tab-on:hover {
+  background: var(--np-stk-candy);
+  color: var(--np-stk-candy-fg);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), 2px 2px 0 var(--np-stk-ink);
+  transform: rotate(-2deg);
+}
+/* 当前标签关闭钮出厂 0.6 透明度，糖果粉上仅 2.95:1 → 不透明 */
+body.np-skin-sticker .np-tab-on .np-tab-close {
+  opacity: 1;
+}
+/* 方案条带：chip = 贴纸，当前 chip 歪 2° */
+body.np-skin-sticker .np-scheme-chip {
+  border-radius: 8px;
+  color: var(--np-muted);
+}
+body.np-skin-sticker .np-scheme-chip:hover {
+  background: var(--np-stk-paper);
+  border-color: var(--np-stk-ink);
+  color: var(--np-fg);
+}
+body.np-skin-sticker .np-scheme-chip.on {
+  background: var(--np-stk-candy);
+  border-color: var(--np-stk-ink);
+  color: var(--np-stk-candy-fg);
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--np-stk-ink);
+  transform: rotate(-2deg);
+}
+/* chip 缩略图标出厂恒 accent，落在糖果粉上仅 2.5:1（深色同色不可辨）→ 深莓 */
+body.np-skin-sticker .np-scheme-chip.on .np-side-thumb {
+  color: var(--np-stk-candy-fg);
+}
+
+/* ═══ 按钮：默认 = 纸白贴纸，主按钮 = 糖果粉贴纸，危险 = 红贴纸；悬停 = 浅粉纸，
+   按下 = 贴纸被按下去（右下平移 1px、投影缩短；关动效 / 减少动效偏好下不平移） ═══ */
+body.np-skin-sticker .bp6-button:not([class*="bp6-intent-"]):not(.bp6-minimal):not(:where(.np-seg .bp6-button, .bp6-dialog-close-button)) {
+  border-radius: 9px;
+  background-color: var(--np-stk-paper);
+  color: var(--np-fg);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), 3px 3px 0 var(--np-stk-hard);
+}
+body.np-skin-sticker .bp6-button:not([class*="bp6-intent-"]):not(.bp6-minimal):not(:where(.np-seg .bp6-button, .bp6-dialog-close-button)):hover {
+  background-color: var(--np-stk-paper-2);
+}
+body.np-skin-sticker .bp6-button.bp6-intent-primary,
+body.np-skin-sticker .bp6-dark .bp6-button.bp6-intent-primary,
+body.np-skin-sticker .bp6-button.bp6-intent-primary:hover,
+body.np-skin-sticker .bp6-dark .bp6-button.bp6-intent-primary:hover {
+  border-radius: 9px;
+  background: var(--np-stk-candy);
+  color: var(--np-stk-candy-fg);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--np-stk-ink), 3px 3px 0 var(--np-stk-ink);
+}
+body.np-skin-sticker .bp6-button.bp6-intent-danger,
+body.np-skin-sticker .bp6-dark .bp6-button.bp6-intent-danger,
+body.np-skin-sticker .bp6-button.bp6-intent-danger:hover,
+body.np-skin-sticker .bp6-dark .bp6-button.bp6-intent-danger:hover {
+  border-radius: 9px;
+  background: var(--np-danger);
+  color: var(--np-danger-fg);
+  box-shadow: inset 0 0 0 2px var(--np-stk-ink), 3px 3px 0 var(--np-stk-ink);
+}
+:where(html:not(.nofx-anim)) body.np-skin-sticker .bp6-button:not(:disabled):not(.bp6-minimal):active {
+  transform: translate(1px, 1px);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), 2px 2px 0 var(--np-stk-hard);
+}
+@media (prefers-reduced-motion: reduce) {
+  body.np-skin-sticker .bp6-button:not(:disabled):active {
+    transform: none;
+  }
+}
+/* 下拉触发钮（minimal）：静置 = 纸白贴纸，展开 = 玫瑰描边 */
+body.np-skin-sticker .bp6-button.np-select:not(.is-open) {
+  background: var(--np-stk-paper);
+  color: var(--np-fg);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), 1.5px 1.5px 0 var(--np-stk-hard-soft);
+}
+body.np-skin-sticker .bp6-button.np-select.is-open {
+  background-color: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose), var(--np-stk-shadow-float);
+}
+/* 分段 = 无槽贴纸 chip：选中片 = 糖果粉贴纸（滑块层隐藏，不动 Seg 组件 DOM） */
+body.np-skin-sticker .np-seg {
+  background: transparent;
+  box-shadow: none;
+}
+body.np-skin-sticker .np-seg-thumb {
+  opacity: 0;
+}
+body.np-skin-sticker .bp6-button-group.np-seg .bp6-button {
+  border-radius: 8px;
+  background: transparent;
+  color: var(--np-muted);
+  font-weight: 600;
+}
+body.np-skin-sticker .np-seg .bp6-button:hover {
+  background: var(--np-stk-paper);
+  color: var(--np-fg);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .bp6-button-group.np-seg .bp6-button.bp6-active.bp6-active,
+body.np-skin-sticker .bp6-button-group.np-seg .bp6-button.bp6-active.bp6-active:hover {
+  background: var(--np-stk-candy);
+  color: var(--np-stk-candy-fg);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), 2px 2px 0 var(--np-stk-ink);
+}
+
+/* ═══ 复选 / 单选 / 开关 / 滑杆：墨线描边，实心 = 糖果粉 + 深莓记号 ═══ */
+body.np-skin-sticker .bp6-control:is(.bp6-checkbox, .bp6-radio) .bp6-control-indicator,
+body.np-skin-sticker .bp6-control:is(.bp6-checkbox, .bp6-radio):hover .bp6-control-indicator {
+  background-color: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+body.np-skin-sticker .bp6-control:is(.bp6-checkbox, .bp6-radio) input:checked ~ .bp6-control-indicator,
+body.np-skin-sticker .bp6-control:is(.bp6-checkbox, .bp6-radio):hover input:checked ~ .bp6-control-indicator,
+body.np-skin-sticker .bp6-control:is(.bp6-checkbox, .bp6-radio) input:indeterminate ~ .bp6-control-indicator,
+body.np-skin-sticker .bp6-control:is(.bp6-checkbox, .bp6-radio):hover input:indeterminate ~ .bp6-control-indicator {
+  background-color: var(--np-stk-candy);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+/* 禁用态：Blueprint 深色禁用规则特异性 (0,6,2) 会把选中底抢回蓝灰半透明——贴纸下
+   实心贴纸整体降透明；bp6-dark 实际同时挂在 html 与 body（stores/settings.applyTheme），
+   选择器以 :is(html, body) 兼容两种挂法 */
+body.np-skin-sticker .bp6-control:is(.bp6-checkbox, .bp6-radio, .bp6-switch) input:disabled ~ .bp6-control-indicator {
+  opacity: 0.45;
+}
+:is(html, body).np-skin-sticker.bp6-dark .bp6-control:is(.bp6-checkbox, .bp6-radio, .bp6-switch) input:disabled:checked ~ .bp6-control-indicator,
+:is(html, body).np-skin-sticker.bp6-dark .bp6-control:is(.bp6-checkbox, .bp6-radio) input:disabled:indeterminate ~ .bp6-control-indicator {
+  background: var(--np-stk-candy);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+body.np-skin-sticker .bp6-control.bp6-checkbox .bp6-control-indicator {
+  border-radius: 5px;
+}
+/* 记号换色：Blueprint 的勾 / 横杠 / 单选点是写死的白色 SVG 与径向渐变，不随
+   token——同一枚图形改走 mask（SVG / 径向渐变取 alpha），颜色由 background 的
+   token 供给（糖果粉压白记号仅 2.4:1，换深莓 6.4:1） */
+body.np-skin-sticker .bp6-control.bp6-checkbox input:checked ~ .bp6-control-indicator::before,
+body.np-skin-sticker .bp6-control.bp6-checkbox:hover input:checked ~ .bp6-control-indicator::before {
+  background-color: var(--np-stk-candy-fg);
+  background-image: none;
+  -webkit-mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath d='M12 5c-.28 0-.53.11-.71.29L7 9.59l-2.29-2.3a1.003 1.003 0 0 0-1.42 1.42l3 3c.18.18.43.29.71.29s.53-.11.71-.29l5-5A1.003 1.003 0 0 0 12 5'/%3e%3c/svg%3e")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath d='M12 5c-.28 0-.53.11-.71.29L7 9.59l-2.29-2.3a1.003 1.003 0 0 0-1.42 1.42l3 3c.18.18.43.29.71.29s.53-.11.71-.29l5-5A1.003 1.003 0 0 0 12 5'/%3e%3c/svg%3e")
+    center / contain no-repeat;
+}
+body.np-skin-sticker .bp6-control.bp6-checkbox input:indeterminate ~ .bp6-control-indicator::before,
+body.np-skin-sticker .bp6-control.bp6-checkbox:hover input:indeterminate ~ .bp6-control-indicator::before {
+  background-color: var(--np-stk-candy-fg);
+  background-image: none;
+  -webkit-mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath d='M11 7H5c-.55 0-1 .45-1 1s.45 1 1 1h6c.55 0 1-.45 1-1s-.45-1-1-1'/%3e%3c/svg%3e")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath d='M11 7H5c-.55 0-1 .45-1 1s.45 1 1 1h6c.55 0 1-.45 1-1s-.45-1-1-1'/%3e%3c/svg%3e")
+    center / contain no-repeat;
+}
+body.np-skin-sticker .bp6-control.bp6-radio input:checked ~ .bp6-control-indicator::before,
+body.np-skin-sticker .bp6-control.bp6-radio:hover input:checked ~ .bp6-control-indicator::before {
+  background-color: var(--np-stk-candy-fg);
+  background-image: none;
+  -webkit-mask: radial-gradient(circle farthest-corner, currentColor 0 28%, transparent 32%);
+  mask: radial-gradient(circle farthest-corner, currentColor 0 28%, transparent 32%);
+}
+body.np-skin-sticker .bp6-control.bp6-switch input:not(:checked) ~ .bp6-control-indicator,
+body.np-skin-sticker .bp6-control.bp6-switch:hover input:not(:checked) ~ .bp6-control-indicator {
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+body.np-skin-sticker .bp6-control.bp6-switch input:checked ~ .bp6-control-indicator,
+body.np-skin-sticker .bp6-control.bp6-switch:hover input:checked ~ .bp6-control-indicator {
+  background: var(--np-stk-candy);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+body.np-skin-sticker .bp6-control.bp6-switch .bp6-control-indicator::before,
+body.np-skin-sticker .bp6-control.bp6-switch:hover .bp6-control-indicator::before,
+body.np-skin-sticker .bp6-control.bp6-switch input:not(:checked) ~ .bp6-control-indicator::before,
+body.np-skin-sticker .bp6-control.bp6-switch:hover input:not(:checked) ~ .bp6-control-indicator::before {
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+body.np-skin-sticker .bp6-control.bp6-switch input:not(:checked) ~ .bp6-control-indicator::before,
+body.np-skin-sticker .bp6-control.bp6-switch:hover input:not(:checked) ~ .bp6-control-indicator::before {
+  background: var(--np-stk-line-2);
+}
+body.np-skin-sticker .np-set-slider .bp6-slider-track {
+  background: var(--np-stk-paper-3);
+  box-shadow: inset 0 0 0 1px var(--np-stk-line-2);
+}
+body.np-skin-sticker .np-set-slider .bp6-slider-progress.bp6-intent-primary {
+  background: var(--np-stk-rose-solid);
+}
+body.np-skin-sticker .np-set-slider .bp6-slider-handle,
+body.np-skin-sticker .np-set-slider .bp6-slider-handle:hover,
+body.np-skin-sticker .np-set-slider .bp6-slider-handle.bp6-active {
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 2px var(--np-stk-ink), 2px 2px 0 var(--np-stk-hard-soft);
+}
+/* 暂存区拖出语义小分段 = 纸白小贴纸 */
+body.np-skin-sticker .np-shelf-modeseg {
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+
+/* ═══ 输入 / 浮层：输入框 = 纸白贴纸（聚焦 = 玫瑰描边）；菜单 / 下拉 / 对话框 =
+   墨线大贴纸 + 硬投影；分隔 = 虚线；提示 = 墨色贴纸；键帽 = 小贴纸 ═══ */
+body.np-skin-sticker .bp6-input {
+  background: var(--np-stk-paper);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .bp6-input.bp6-input:focus,
+body.np-skin-sticker .np-set-area .bp6-input.bp6-input:focus,
+body.np-skin-sticker .np-set-area .np-set-quickadd-input:focus,
+body.np-skin-sticker .np-set-rules .bp6-input.bp6-input:focus {
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .np-set-area .bp6-input,
+body.np-skin-sticker .np-set-area .np-set-quickadd-input,
+body.np-skin-sticker .np-set-rules .bp6-input {
+  background: var(--np-stk-paper);
+}
+body.np-skin-sticker .bp6-menu {
+  padding: 6px;
+  box-shadow: 0 0 0 2px var(--np-stk-ink), var(--np-stk-shadow-pop);
+}
+/* 普通菜单（下拉 / 历史 / 顶栏弹出，非右键霜菜单）：当前项出厂 = Blueprint 自家蓝
+   （#215db0 系，不吃 token），贴纸下 = 玫瑰字 + 玫瑰淡染；悬停 = 浅粉纸 */
+body.np-skin-sticker .bp6-menu-item:hover:not(.bp6-disabled):not([class*="bp6-intent-"]) {
+  background-color: var(--np-stk-paper-2);
+  color: inherit;
+}
+body.np-skin-sticker .bp6-menu-item.bp6-active:not([class*="bp6-intent-"]),
+:is(html, body).np-skin-sticker.bp6-dark .bp6-menu-item.bp6-active:not([class*="bp6-intent-"]) {
+  background-color: var(--np-stk-hover-strong);
+  color: var(--np-stk-rose);
+}
+/* 右键菜单（np-ctx 定位容器直挂菜单；np-ctx-pop 子菜单 Popover 外壳出厂无影，
+   描边只画在菜单本体——外壳再加环会叠成 4px） */
+body.np-skin-sticker .np-ctx .bp6-menu,
+body.np-skin-sticker .np-ctx-pop .bp6-menu {
+  padding: 6px;
+  background: var(--np-stk-paper);
+  backdrop-filter: none;
+  border: 1px solid var(--np-stk-ink);
+  box-shadow: inset 0 0 0 1px var(--np-stk-ink), var(--np-stk-shadow-pop);
+}
+body.np-skin-sticker .np-ctx .bp6-menu-item,
+body.np-skin-sticker .np-ctx-pop .bp6-menu-item {
+  height: 30px;
+  padding: 0 10px 0 13px;
+  border-radius: 7px;
+}
+body.np-skin-sticker .np-ctx .bp6-menu-item::before,
+body.np-skin-sticker .np-ctx-pop .bp6-menu-item::before,
+body.np-skin-sticker .np-ctx .bp6-menu-item:hover:not(.bp6-disabled)::before,
+body.np-skin-sticker .np-ctx-pop .bp6-menu-item:hover:not(.bp6-disabled)::before {
+  content: none;
+}
+body.np-skin-sticker .np-ctx .bp6-menu-item:hover:not(.bp6-disabled),
+body.np-skin-sticker .np-ctx-pop .bp6-menu-item:hover:not(.bp6-disabled) {
+  background: var(--np-stk-sel);
+  color: var(--np-stk-sel-fg);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose-solid);
+}
+body.np-skin-sticker .bp6-menu-item.bp6-intent-danger {
+  color: var(--np-danger);
+}
+body.np-skin-sticker .np-ctx .bp6-menu-item.bp6-intent-danger:hover:not(.bp6-disabled),
+body.np-skin-sticker .np-ctx-pop .bp6-menu-item.bp6-intent-danger:hover:not(.bp6-disabled) {
+  background: color-mix(in srgb, var(--np-danger) 14%, var(--np-stk-paper));
+  color: var(--np-danger);
+  box-shadow: inset 0 0 0 1.5px var(--np-danger);
+}
+body.np-skin-sticker .bp6-menu-divider,
+body.np-skin-sticker .np-ctx .bp6-menu-divider,
+body.np-skin-sticker .np-ctx-pop .bp6-menu-divider {
+  margin: 6px 4px;
+  border-top: 1px dashed var(--np-stk-line-2);
+}
+body.np-skin-sticker .bp6-popover:not(.np-ctx-pop),
+body.np-skin-sticker .bp6-dark .bp6-popover:not(.np-ctx-pop) {
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px var(--np-stk-ink), var(--np-stk-shadow-pop);
+}
+body.np-skin-sticker .bp6-dialog,
+body.np-skin-sticker .bp6-dark .bp6-dialog {
+  box-shadow: 0 0 0 2px var(--np-stk-ink), 6px 6px 0 var(--np-stk-hard);
+}
+body.np-skin-sticker .bp6-dialog-header-title {
+  font-weight: 700;
+}
+body.np-skin-sticker .bp6-dialog-close-button {
+  color: var(--np-muted);
+}
+body.np-skin-sticker .bp6-dialog-footer {
+  border-top: 1px dashed var(--np-stk-line-2);
+}
+body.np-skin-sticker .np-tip {
+  background: var(--np-stk-tip-bg);
+  color: var(--np-stk-tip-fg);
+  border-radius: 7px;
+  box-shadow: 2px 2px 0 var(--np-stk-hard);
+}
+body.np-skin-sticker .np-tip-sub {
+  color: var(--np-stk-tip-sub);
+}
+body.np-skin-sticker .np-tip kbd {
+  background: var(--np-stk-tip-kbd-bg);
+  color: var(--np-stk-tip-kbd-fg);
+  border-color: transparent;
+}
+body.np-skin-sticker .np-kbd {
+  border-radius: 5px;
+  border-color: transparent;
+  background: var(--np-stk-paper);
+  color: var(--np-fg);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), 1.5px 1.5px 0 var(--np-stk-hard-soft);
+}
+
+/* ── 设置页：分组卡 = 虚线裁切框，行分隔 = 虚线；当前分类 = 糖果粉贴纸；
+   当前主题方案卡 = 玫瑰描边 ── */
+body.np-skin-sticker .np-set-area {
+  outline: 1.5px dashed var(--np-stk-line-2);
+  outline-offset: -1.5px;
+}
+body.np-skin-sticker .np-set-row {
+  border-bottom: 1px dashed var(--np-stk-line-2);
+}
+body.np-skin-sticker .np-settings-nav-item {
+  border-radius: 7px;
+}
+body.np-skin-sticker .np-settings-nav-item.is-on {
+  background: var(--np-stk-candy);
+  color: var(--np-stk-candy-fg);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), 2px 2px 0 var(--np-stk-ink);
+}
+body.np-skin-sticker .np-theme-card.is-on {
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose-solid);
+}
+
+/* ═══ 剪贴板历史浮窗（独立 WebView，clipboard.html）= 一张贴纸 ═══
+   外框 = 2px 墨线 + 4px 硬糖投影、12px 圆角；顶栏 = 底部虚线，logo = 糖果粉
+   圆贴纸，计数 / 搜索框 = 纸白小贴纸；过滤档 = 贴纸 chip（选中 = 糖果粉）；
+   条目 = 纸白便签卡，选中 = 玫瑰描边粉贴纸；页脚键帽 = 小贴纸 */
+body.np-skin-sticker .np-clip {
+  border-radius: var(--np-radius-pane);
+  box-shadow: 0 0 0 2px var(--np-stk-ink), 4px 4px 0 var(--np-stk-hard);
+}
+body.np-skin-sticker .np-cliptb {
+  border-bottom: 1px dashed var(--np-stk-line-2);
+}
+body.np-skin-sticker .np-cliptb-logo {
+  border-radius: 7px;
+  background: var(--np-stk-candy);
+  color: var(--np-stk-candy-fg);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+body.np-skin-sticker .np-cliptb-title {
+  font-weight: 700;
+}
+body.np-skin-sticker .np-cliptb-count {
+  border-radius: 5px;
+  background: var(--np-stk-paper);
+  color: var(--np-muted);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink);
+}
+body.np-skin-sticker .np-cliptb .np-clip-searchbar {
+  border-radius: 8px;
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .np-cliptb .np-clip-searchbar:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .np-clip-seg button {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--np-muted);
+  font-weight: 600;
+}
+body.np-skin-sticker .np-clip-seg button:hover {
+  background: var(--np-stk-paper);
+  border-color: var(--np-stk-ink);
+  color: var(--np-fg);
+}
+body.np-skin-sticker .np-clip-seg button.is-on {
+  background: var(--np-stk-candy);
+  border-color: var(--np-stk-ink);
+  color: var(--np-stk-candy-fg);
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--np-stk-ink);
+}
+body.np-skin-sticker .np-clip-card {
+  border-radius: 8px;
+  background-color: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1px var(--np-stk-line);
+}
+body.np-skin-sticker .np-clip-card:hover {
+  background-color: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), var(--np-stk-shadow-float);
+}
+body.np-skin-sticker .np-clip-row.is-sel .np-clip-card {
+  background-color: var(--np-stk-sel);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose-solid), 2px 2px 0 var(--np-stk-hard-soft);
+  color: var(--np-stk-sel-fg);
+}
+body.np-skin-sticker .np-clip-row.is-pick .np-clip-card {
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose-solid);
+}
+body.np-skin-sticker .np-clip-row.is-sel :is(.np-clip-src, .np-clip-meta) {
+  color: var(--np-stk-sel-fg);
+  opacity: 1;
+}
+body.np-skin-sticker .np-clip-src {
+  opacity: 1;
+}
+body.np-skin-sticker .np-clip-actions button {
+  border-radius: 7px;
+}
+body.np-skin-sticker .np-clip-foot {
+  border-top: 1px dashed var(--np-stk-line-2);
+  padding-top: var(--np-gap);
+}
+body.np-skin-sticker .np-clip-keys .np-kbd {
+  border-radius: 5px;
+  border-color: transparent;
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-ink), 1.5px 1.5px 0 var(--np-stk-hard-soft);
+}
+body.np-skin-sticker .np-clip-srcmenu {
+  padding: 6px;
+  border: 1px solid var(--np-stk-ink);
+  border-radius: 12px;
+  background: var(--np-stk-paper);
+  box-shadow: inset 0 0 0 1px var(--np-stk-ink), var(--np-stk-shadow-pop);
+}
+body.np-skin-sticker .np-clip-srcitem {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+body.np-skin-sticker .np-clip-srcitem.is-on {
+  background: var(--np-stk-sel);
+  color: var(--np-stk-sel-fg);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1.5px var(--np-stk-rose-solid);
 }

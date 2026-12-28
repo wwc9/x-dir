@@ -1,0 +1,163 @@
+/* 草莓蕾丝 · Strawberry Lace —— 草莓牛奶色系 × 蕾丝缎带画法
+   词典：画布 = 蕾丝点阵（白色网眼 + 玫瑰小孔错位）；
+        卡片 = 奶白底 + 双线画框（发丝外线 + 3px 奶白 + 玫瑰内线）+ 柔投影；
+        侧栏卡片标题 = 缎带横幅（深玫瑰底 / 白字 / 两端燕尾缺口 / 衬线字），左上角压一枚蝴蝶结；
+        标签 / 方案 chip = 礼物缎带签（左端 V 形缺口），当前项 = 糖果粉缎带；图标钮 = 圆钮 + 细线环；
+        地址栏 / 灵动岛 = 双层戒环椭圆；面包屑 = 衬线字；
+        文件行：悬停 = 腮红，选中 = 浅樱底 + 玫瑰细线；表头 = 衬线字 + 点线；导航行 / 状态条 = 点线；
+        活动窗格 = 玫瑰双线框；指示灯 = 戒环珠；空态 = 玫瑰圆章；
+        菜单 = 双线画框 + 点线分隔；键帽 / chip = 细线环胶囊；提示 = 莓紫胶囊；
+        按钮 = 细线环胶囊 / 玫瑰实心主按钮；分段 = 白底细线槽 + 玫瑰实心选中；
+        开关 = 细线环 + 珍珠钮；复选 / 单选 = 圆形双层戒环（选中 = 玫瑰双环 + 玫瑰记号）；
+        滑杆 = 点线轨道 + 珍珠拇指；输入框 / 下拉 = 双层戒环胶囊；进度条 = 玫瑰。
+   深色 = 夜蕾丝（深梅紫底 + 亮粉缎带）。品牌标不触碰（真实九宫格渐变原样）。 */
+.win[data-skin="lace"] {
+  --gap: 8px; --pad: 8px;
+  --r-pane: 12px; --r-ctl: 8px; --r-menu: 14px; --r-chk: 50%;
+  --bg: #fde8ef; --status-fg: #8a5568;
+  --surface: #fffafc; --surface-2: #fdf0f5; --surface-3: #f9dfe9;
+  --line: #f3cddb; --hairline: rgba(190, 60, 110, .10); --line-2: #c98ea6;
+  --fg: #3b1a28; --muted: #855266; --faint: #b08295;
+  --acc: #b81f56; --acc-fg: #431027; --acc-2: #ff7aa8;
+  --acc-solid: #e8407a; --acc-solid-fg: #ffffff;
+  --acc-dim: rgba(255, 122, 168, .28);
+  --sel: #ffe3ec; --sel-fg: #7a1f42;
+  --hover: rgba(190, 60, 110, .06); --hover-strong: rgba(190, 60, 110, .1);
+  --ok: #2b8a3e; --warn: #96650a; --dgr: #e03131; --dgr-dim: rgba(224, 49, 49, .1);
+  --sw-off: #ecd0dc;
+  --ribbon: #b81f56; --ribbon-fg: #ffffff;   /* 缎带横幅 */
+  --bow: #ff7aa8; --knot: #e8407a;           /* 蝴蝶结 */
+  --serif: Georgia, "KaiTi", "STKaiti", "Microsoft YaHei", serif;
+  --soft: 0 6px 18px rgba(160, 40, 90, .10);
+  --eyelet: rgba(255, 255, 255, .95); --eyelet-2: rgba(187, 35, 88, .16);
+  --tip-bg: #3b1a28; --tip-fg: #fff1f5;
+  --t-dir: #d94685; --t-disk: #3b82d6; --t-code: #0c8599; --t-json: #7950f2; --t-md: #2f6fba; --t-txt: #7a6470;
+  --t-img: #db2777; --t-zip: #c2580a; --t-exe: #087f5b; --t-sheet: #2b8a3e; --t-doc: #2f6fba; --t-pdf: #e03131;
+  --t-cfg: #7a6470; --t-lock: #9a6a05; --t-file: #7a6470;
+  background-image:
+    radial-gradient(circle 1.5px at 50% 50%, var(--eyelet) 0 1.4px, transparent 1.9px),
+    radial-gradient(circle 1.1px at 50% 50%, var(--eyelet-2) 0 1px, transparent 1.5px);
+  background-size: 18px 18px, 18px 18px; background-position: 0 0, 9px 9px;
+}
+.win[data-skin="lace"][data-mode="dark"] {
+  --bg: #201521; --status-fg: #c9a3b8;
+  --surface: #2d1f2e; --surface-2: #3b2a3c; --surface-3: #4e384f;
+  --line: #523a52; --hairline: rgba(255, 225, 240, .08); --line-2: #967594;
+  --fg: #fbe9f2; --muted: #c9a3b8; --faint: #a6859e;
+  --acc: #ff9ec2; --acc-fg: #3b0a1e; --acc-2: #ff8fb3;
+  --acc-solid: #ff8fb3; --acc-solid-fg: #3b0a1e;
+  --acc-dim: rgba(255, 143, 179, .2);
+  --sel: #522c44; --sel-fg: #ffdbe8;
+  --hover: rgba(255, 225, 240, .06); --hover-strong: rgba(255, 225, 240, .1);
+  --ok: #7fd19a; --warn: #f2c063; --dgr: #ff8a93; --dgr-dim: rgba(255, 138, 147, .14);
+  --sw-off: #5c4452;
+  --ribbon: #ff8fb3; --ribbon-fg: #3b0a1e;
+  --bow: #ff8fb3; --knot: #ffd0e0;
+  --soft: 0 6px 18px rgba(0, 0, 0, .45);
+  --eyelet: rgba(255, 255, 255, .10); --eyelet-2: rgba(255, 143, 179, .10);
+  --tip-bg: #4e384f; --tip-fg: #ffe9f0;
+  --t-dir: #ff9ec0; --t-disk: #7fb0ff; --t-code: #5cc8dd; --t-json: #b99bf0; --t-md: #86b0f0; --t-txt: #b3a0ad;
+  --t-img: #ff9ec0; --t-zip: #f0a04a; --t-exe: #7cd699; --t-sheet: #7cd699; --t-doc: #86b0f0; --t-pdf: #ff8a93;
+  --t-cfg: #b3a0ad; --t-lock: #e6c25a; --t-file: #b3a0ad;
+}
+
+/* ── 面板 = 双线画框：发丝外线 + 3px 奶白 + 玫瑰内线 ── */
+.win[data-skin="lace"] :is(.x-tbar, .x-sstrip, .x-card, .x-pane) { border: 1px solid var(--line); box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--line-2), var(--soft); }
+
+/* ── 侧栏卡：左上角一枚蝴蝶结（卡片放开裁切） ── */
+.win[data-skin="lace"] .x-main :is(.x-side > .x-card, .x-card.x-tree) { overflow: visible; }
+.win[data-skin="lace"] .x-main :is(.x-side > .x-card, .x-card.x-tree)::before {
+  content: ""; position: absolute; left: -10px; top: -8px; width: 30px; height: 15px; z-index: 3; pointer-events: none;
+  background:
+    radial-gradient(circle 3.2px at 50% 50%, var(--knot) 0 97%, transparent),
+    radial-gradient(ellipse 8.5px 5.5px at 27% 50%, var(--bow) 0 86%, var(--knot) 90% 97%, transparent),
+    radial-gradient(ellipse 8.5px 5.5px at 73% 50%, var(--bow) 0 86%, var(--knot) 90% 97%, transparent);
+  filter: drop-shadow(0 1px 1px rgba(66, 16, 39, .25));
+}
+
+/* ── 卡片标题 = 缎带横幅（两端燕尾缺口，衬线字） ── */
+.win[data-skin="lace"] .x-ct {
+  display: inline-flex; align-items: center; height: 20px; margin-left: 9px; padding: 0 11px;
+  color: var(--ribbon-fg); background: var(--ribbon); font-family: var(--serif); font-weight: 700; letter-spacing: .06em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%, 5px 50%);
+}
+.win[data-skin="lace"] .x-sstrip-t { font-family: var(--serif); color: var(--muted); letter-spacing: .04em; }
+
+/* ── 戒环珠：状态栏 / 灵动岛 / 窗格状态条的指示灯 ── */
+.win[data-skin="lace"] :is(.x-status, .x-island, .x-pstatus) .led.on { width: 8px; height: 8px; background: var(--acc-2); box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2.5px var(--acc-2); }
+.win[data-skin="lace"] .x-empty .ic {
+  width: 36px; height: 36px; padding: 9px; color: var(--acc); border-radius: 50%; background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--acc-2), 0 4px 12px rgba(160, 40, 90, .14);
+}
+
+/* ── 图标钮 = 圆钮 + 细线环；反馈钮同；灵动岛 = 双层戒环椭圆 ── */
+.win[data-skin="lace"] .x-ibtn { border-radius: 50%; }
+.win[data-skin="lace"] .x-ibtn:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="lace"] .x-ibtn.on { background: var(--sel); color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc-2); }
+.win[data-skin="lace"] .x-fb:hover { background: var(--surface); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="lace"] .x-island { background: var(--surface); box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--line-2), 0 0 0 1px var(--line), 0 5px 14px rgba(160, 40, 90, .14); }
+.win[data-skin="lace"] .x-island-n { font-family: var(--serif); font-weight: 700; letter-spacing: .04em; }
+
+/* ── 标签 / 方案 chip = 礼物缎带签（左端 V 形缺口），当前项 = 糖果粉缎带 ── */
+.win[data-skin="lace"] :is(.x-tab, .x-sch) { padding: 0 10px 0 14px; border-radius: 4px; color: var(--muted); }
+.win[data-skin="lace"] :is(.x-tab, .x-sch):hover { background: var(--hover-strong); }
+.win[data-skin="lace"] :is(.x-tab.on, .x-sch.on) { background: var(--acc-2); color: var(--acc-fg); font-weight: 700; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 6px 50%); }
+.win[data-skin="lace"] :is(.x-tab.on, .x-sch.on) .ic { color: var(--acc-fg); }
+
+/* ── 窗格：双层戒环地址栏；衬线面包屑；导航行 / 表头 / 状态条 = 点线；活动窗格 = 玫瑰双线框 ── */
+.win[data-skin="lace"] .x-addr { background: var(--surface); box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--line-2); }
+.win[data-skin="lace"] .x-crumb-s { opacity: 1; color: var(--faint); }
+.win[data-skin="lace"] .x-crumb-i { font-family: var(--serif); border-radius: 999px; }
+.win[data-skin="lace"] .x-pdiv { width: 1px; height: 12px; background: var(--line-2); }
+.win[data-skin="lace"] .x-pnav { border-bottom: 1px dotted var(--line-2); }
+.win[data-skin="lace"] .x-head { box-shadow: none; border-bottom: 1px dotted var(--line-2); }
+.win[data-skin="lace"] .x-hc { font-family: var(--serif); color: var(--muted); letter-spacing: .03em; }
+.win[data-skin="lace"] .x-pstatus { border-top: 1px dotted var(--line-2); }
+.win[data-skin="lace"] .x-pane.act { border-color: var(--acc-2); box-shadow: inset 0 0 0 1px var(--acc-2), inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--acc-2), 0 8px 22px rgba(187, 35, 88, .16); }
+.win[data-skin="lace"] .x-pane.act::after { content: none; }
+
+/* ── 列表：悬停 = 腮红，选中 = 浅樱底 + 玫瑰细线，类型图标保语义色 ── */
+.win[data-skin="lace"] .x-row { border-radius: 6px; }
+.win[data-skin="lace"] .x-row.sel { background: var(--sel); box-shadow: inset 0 0 0 1px var(--acc-2); color: var(--sel-fg); }
+.win[data-skin="lace"] :is(.x-fitem, .x-trow) { border-radius: 8px; }
+.win[data-skin="lace"] :is(.x-fitem.on, .x-trow.on) { background: var(--sel); box-shadow: inset 0 0 0 1px var(--acc-2); color: var(--sel-fg); }
+.win[data-skin="lace"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) .ic { color: var(--tc, var(--sel-fg)); }
+.win[data-skin="lace"] .x-badge { background: var(--surface); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-2); }
+
+/* ── 浮层：双线画框菜单，悬停 = 浅樱 + 玫瑰细线，分隔 = 蕾丝点线，键帽 = 细线环胶囊 ── */
+.win[data-skin="lace"] .x-menu { padding: 7px; border-radius: 14px; box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--line-2), 0 0 0 1px var(--line), 0 14px 34px rgba(160, 40, 90, .2); }
+.win[data-skin="lace"] .x-mi { height: 30px; border-radius: 6px; }
+.win[data-skin="lace"] .x-mi:hover, .win[data-skin="lace"] .x-mi.is-hover { background: var(--sel); box-shadow: inset 0 0 0 1px var(--acc-2); color: var(--sel-fg); }
+.win[data-skin="lace"] .x-msep { height: 2px; margin: 6px 8px; background: repeating-linear-gradient(90deg, var(--line-2) 0 1.5px, transparent 1.5px 4px); }
+.win[data-skin="lace"] .x-kbd { background: var(--surface); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="lace"] .x-tip { background: var(--tip-bg); color: var(--tip-fg); border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+
+/* ── 控件：细线环胶囊按钮 / 玫瑰实心主按钮 / 白底细线槽分段 / 细线环开关 + 珍珠钮 / 圆形双层戒环复选单选 / 点线滑杆 ── */
+.win[data-skin="lace"] .x-btn { padding: 0 14px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="lace"] .x-btn:hover { background: var(--surface-2); }
+.win[data-skin="lace"] .x-btn.gho { background: transparent; box-shadow: none; }
+.win[data-skin="lace"] .x-btn.gho:hover { box-shadow: none; }
+.win[data-skin="lace"] .x-btn.pri { background: var(--acc); color: var(--acc-solid-fg); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
+.win[data-skin="lace"] .x-btn.pri:hover { background: var(--acc-solid); filter: none; }
+.win[data-skin="lace"] .x-seg { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="lace"] .x-seg i.on { background: var(--acc); color: var(--acc-solid-fg); font-weight: 700; }
+.win[data-skin="lace"] .x-sw-t { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="lace"] .x-sw-t::after { background: var(--acc-2); box-shadow: inset 0 0 0 2px var(--surface); }
+.win[data-skin="lace"] .x-sw.on .x-sw-t { background: var(--acc-solid); }
+.win[data-skin="lace"] .x-sw.on .x-sw-t::after { background: var(--surface); box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--acc-2); }
+.win[data-skin="lace"] .x-box { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--line-2); }
+.win[data-skin="lace"] .x-chk:hover .x-box { background: var(--surface); box-shadow: inset 0 0 0 1px var(--acc-solid), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--acc-solid); }
+.win[data-skin="lace"] :is(.x-chk.on, .x-chk.mix) .x-box { background: var(--surface); color: var(--acc-solid); box-shadow: inset 0 0 0 1px var(--acc-solid), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--acc-solid); }
+.win[data-skin="lace"] :is(.x-chk.on, .x-chk.mix) .x-box .ic { width: 9px; height: 9px; }
+.win[data-skin="lace"] .x-dot { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--line-2); }
+.win[data-skin="lace"] .x-rad:hover .x-dot { background: var(--surface); box-shadow: inset 0 0 0 1px var(--acc-solid), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--acc-solid); }
+.win[data-skin="lace"] .x-rad.on .x-dot { background: var(--surface); box-shadow: inset 0 0 0 1px var(--acc-solid), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--acc-solid); }
+.win[data-skin="lace"] .x-rad.on .x-dot::after { background: var(--acc-solid); }
+.win[data-skin="lace"] .x-sl-t::before { height: 2px; background: repeating-linear-gradient(90deg, var(--line-2) 0 2px, transparent 2px 5px); }
+.win[data-skin="lace"] .x-sl-f { height: 2px; background: var(--acc); }
+.win[data-skin="lace"] .x-sl-th { width: 16px; height: 16px; margin-left: -8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--acc-2), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--acc-2), 0 1px 3px rgba(66, 16, 39, .2); }
+.win[data-skin="lace"] .x-chip { background: var(--surface); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="lace"] .x-chip.on { background: var(--sel); color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc-2); }
+.win[data-skin="lace"] :is(.x-input, .x-select) { background: var(--surface); border-radius: 999px; box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--line-2); }
+.win[data-skin="lace"] .x-progress { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); }
+.win[data-skin="lace"] .x-progress i { background: var(--acc); }

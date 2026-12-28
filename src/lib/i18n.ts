@@ -1653,6 +1653,7 @@ export const EN: Record<string, string> = {
   "终端 TUI 风：全等宽字体 + 制表符框线，活动窗格导航行反色、标签编号式（Tokyo Night 配色）": "Terminal TUI: all-monospace type with box-drawing frames, inverse nav bar on the active pane, numbered tabs (Tokyo Night palette)",
   "仓库平铺表风：取消卡片与沟槽，面板间只剩 1px 细线，选中 = 淡蓝底 + 蓝竖条（GitHub Primer 配色）": "Repo file-table: no cards or gutters, just 1px hairlines between panels; selection = pale blue with a blue bar (GitHub Primer palette)",
   "暖纸风：米白纸底 + 14px 大圆角 + 衬线标题，陶土橙只做点缀（Anthropic 配色）": "Warm paper: cream canvas, 14px rounded corners, serif headings, clay orange as the only accent (Anthropic palette)",
+  "手账贴纸风：草莓牛奶底 + 墨线描边卡片 + 硬糖投影，和纸胶带与荧光笔标题（浅色草莓粉 / 深色夜莓）": "Scrapbook stickers: strawberry-milk canvas, ink-outlined cards with hard candy drop shadows, washi tape and highlighter titles (strawberry pink in light / night berry in dark)",
   "磨砂玻璃 + 本机图片作画布": "Frosted glass over a picture from this PC",
   // 自定义图片方案名下的选图行（毛玻璃参数块跟随主题方案，2026-12-26）
   "背景图片": "Background image",
@@ -1660,7 +1661,8 @@ export const EN: Record<string, string> = {
   "蓝图": "Blueprint",
   "仓库": "Repo",
   "暖纸": "Paper",
-  "皮肤方案下面板圆角固定，此值切回其他方案后生效": "Panel corners are fixed by Blueprint / Terminal / Repo / Paper; this value applies again after switching to another scheme",
+  "草莓贴纸": "Sticker",
+  "皮肤方案下面板圆角固定，此值切回其他方案后生效": "Panel corners are fixed by Blueprint / Terminal / Repo / Paper / Sticker; this value applies again after switching to another scheme",
   "仓库风格下组件间隔固定为 1px 细线，此值切回其他方案后生效": "Spacing is fixed to 1px hairlines under the Repo style; this value applies again after switching to another scheme",
   "终端风格下全界面为等宽字体，此设置切回其他方案后生效": "The Terminal style uses a monospace font everywhere; this setting applies again after switching to another scheme",
   "字体与缩放": "Font & zoom",

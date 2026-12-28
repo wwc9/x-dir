@@ -1,0 +1,115 @@
+/* 薰衣草 · Lavender —— 薰衣草渐变天空（星芒）+ 白卡 + 紫罗兰
+   画法：画布 = 薰衣草 → 丁香 → 淡粉的对角渐变天空，铺柔光星芒；
+        面板 = 14px 圆角白卡 + 细丁香线 + 淡紫柔投影；活动窗格 = 紫罗兰光晕（外侧 4px 淡紫环）；
+        当前项（标签 / 方案）= 丁香淡染 + 紫罗兰字；选中行 = 丁香圆角条 + 靛紫字（类型图标保语义色）；
+        主操作 / 分段选中 = 丁香糖果实底 + 靛紫字；开关 / 复选 / 单选 / 滑杆 = 紫罗兰实底 + 白记号；
+        指示灯 = 四角星芒；卡片标题前一枚小星芒；空态图标 = 丁香；控件圆润（10px）不全胶囊。
+   深色 = 星夜（靛蓝 → 暗紫的夜空 + 星芒）。品牌标不触碰（真实九宫格渐变原样）。 */
+.win[data-skin="lavender"] {
+  --gap: 8px; --pad: 8px;
+  --r-pane: 14px; --r-ctl: 10px; --r-menu: 14px; --r-chk: 5px;
+  --bg: #efe8fb; --status-fg: #6a5e8c;
+  --surface: #ffffff; --surface-2: #f5f0fd; --surface-3: #ebe3f8;
+  --line: #e2d7f6; --hairline: rgba(90, 60, 150, .09); --line-2: #b3a0d8;
+  --fg: #2a2140; --muted: #6a5e8c; --faint: #9688bd;
+  --acc: #7048e8; --acc-fg: #2b1666; --acc-2: #b197fc;
+  --acc-solid: #7a4ff0; --acc-solid-fg: #ffffff;
+  --acc-dim: rgba(176, 151, 252, .34);
+  --sel: #f0e8fe; --sel-fg: #4b2aa8;
+  --hover: rgba(90, 60, 150, .06); --hover-strong: rgba(90, 60, 150, .1);
+  --ok: #2b8a3e; --warn: #96650a; --dgr: #e03131; --dgr-dim: rgba(224, 49, 49, .1);
+  --sw-off: #d9cdf2;
+  --shadow-card: 0 2px 12px rgba(112, 72, 232, .10);
+  --shadow-pop: 0 14px 40px rgba(80, 50, 160, .24), 0 0 0 1px var(--line);
+  --shadow-float: 0 4px 16px rgba(112, 72, 232, .18);
+  --tip-bg: #2b2160; --tip-fg: #f1ebff;
+  --t-dir: #8250df; --t-disk: #3b82d6; --t-code: #0c8599; --t-json: #7048e8; --t-md: #2f6fba; --t-txt: #72658a;
+  --t-img: #db2777; --t-zip: #d9660f; --t-exe: #087f5b; --t-sheet: #2b8a3e; --t-doc: #2f6fba; --t-pdf: #e03131;
+  --t-cfg: #72658a; --t-lock: #9a6a05; --t-file: #72658a;
+  /* 渐变天空 + 柔光星芒（横竖两道柔光椭圆 + 圆心），大星 72px 一颗、小星 44px 一颗错位铺 */
+  --sky: linear-gradient(160deg, #e2d5fb 0%, #ecdffd 46%, #fbe6f4 100%);
+  --star: rgba(255, 255, 255, .95);
+  background-image:
+    radial-gradient(ellipse 44% 5% at 50% 50%, var(--star) 42%, transparent 78%),
+    radial-gradient(ellipse 5% 44% at 50% 50%, var(--star) 42%, transparent 78%),
+    radial-gradient(ellipse 40% 5% at 50% 50%, var(--star) 42%, transparent 78%),
+    radial-gradient(ellipse 5% 40% at 50% 50%, var(--star) 42%, transparent 78%),
+    radial-gradient(circle 6% at 50% 50%, var(--star) 60%, transparent 100%),
+    radial-gradient(circle 4% at 50% 50%, var(--star) 60%, transparent 100%),
+    var(--sky);
+  background-size: 72px 72px, 72px 72px, 44px 44px, 44px 44px, 72px 72px, 44px 44px, auto;
+  background-position: 17px 13px, 17px 13px, 31px 5px, 31px 5px, 17px 13px, 31px 5px, 0 0;
+}
+.win[data-skin="lavender"][data-mode="dark"] {
+  --bg: #151226; --status-fg: #b3a9d6;
+  --surface: #211d36; --surface-2: #2d2847; --surface-3: #3b3459;
+  --line: #3c3560; --hairline: rgba(235, 225, 255, .08); --line-2: #6f66a0;
+  --fg: #efeafd; --muted: #b3a9d6; --faint: #8d84b8;
+  --acc: #c4b5fd; --acc-fg: #241357; --acc-2: #b197fc;
+  --acc-solid: #b197fc; --acc-solid-fg: #241357;
+  --acc-dim: rgba(193, 177, 253, .2);
+  --sel: #3a2d66; --sel-fg: #e9dcff;
+  --hover: rgba(235, 225, 255, .06); --hover-strong: rgba(235, 225, 255, .1);
+  --ok: #7fd19a; --warn: #f2c063; --dgr: #ff8a93; --dgr-dim: rgba(255, 138, 147, .14);
+  --sw-off: #4a4370;
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, .35);
+  --shadow-pop: 0 14px 40px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .06);
+  --shadow-float: 0 4px 16px rgba(0, 0, 0, .45);
+  --tip-bg: #3c3560; --tip-fg: #f1ebff;
+  --t-dir: #c4b5fd; --t-disk: #7fb0ff; --t-code: #5cc8dd; --t-json: #b99bf0; --t-md: #86b0f0; --t-txt: #b0a6cc;
+  --t-img: #ff9ec0; --t-zip: #f0a04a; --t-exe: #7cd699; --t-sheet: #7cd699; --t-doc: #86b0f0; --t-pdf: #ff8a93;
+  --t-cfg: #b0a6cc; --t-lock: #e6c25a; --t-file: #b0a6cc;
+  --sky: linear-gradient(160deg, #141126 0%, #1d1540 52%, #341a4f 100%);
+  --star: rgba(255, 255, 255, .34);
+}
+
+/* ── 星芒：状态栏 / 灵动岛 / 窗格状态条的指示灯 ── */
+.win[data-skin="lavender"] :is(.x-status, .x-island, .x-pstatus) .led.on {
+  width: 12px; height: 12px; border-radius: 0; background: var(--acc-2);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+
+/* ── 卡片标题：正文色加重 + 标题前一枚小星芒 ── */
+.win[data-skin="lavender"] .x-ct { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); font-weight: 600; }
+.win[data-skin="lavender"] .x-ct::before {
+  content: ""; width: 10px; height: 10px; flex: none; background: var(--acc-2);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.win[data-skin="lavender"] .x-empty .ic { color: var(--acc-2); }
+
+/* ── 列表：行 10px 圆角；选中 = 丁香条 + 靛紫字，类型图标保语义色 ── */
+.win[data-skin="lavender"] .x-row { border-radius: 10px; }
+.win[data-skin="lavender"] :is(.x-fitem, .x-trow) { border-radius: 8px; }
+.win[data-skin="lavender"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--sel-fg); }
+.win[data-skin="lavender"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) .ic { color: var(--tc, var(--sel-fg)); }
+
+/* ── 窗格：标签 / 方案 = 胶囊，当前项 = 丁香淡染 + 紫罗兰字；活动窗格 = 紫罗兰光晕 ── */
+.win[data-skin="lavender"] .x-addr { background: var(--surface-2); border: 1px solid var(--line); }
+.win[data-skin="lavender"] .x-crumb-s { opacity: 1; color: var(--faint); }
+.win[data-skin="lavender"] .x-pdiv { background: var(--line); }
+.win[data-skin="lavender"] :is(.x-tab, .x-sch) { border-radius: 999px; padding-left: 10px; padding-right: 10px; }
+.win[data-skin="lavender"] :is(.x-tab.on, .x-sch.on) { background: var(--acc-dim); color: var(--acc); font-weight: 600; }
+.win[data-skin="lavender"] :is(.x-tab.on, .x-sch.on) .ic { color: var(--acc); }
+.win[data-skin="lavender"] .x-pane.act { box-shadow: var(--shadow-card), 0 0 0 4px var(--acc-dim), 0 0 28px var(--acc-dim); }
+.win[data-skin="lavender"] .x-pane.act::after { box-shadow: inset 0 0 0 2px var(--acc-2); }
+.win[data-skin="lavender"] .x-island { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-float); }
+
+/* ── 浮层：白圆卡 + 紫罗兰光晕投影 ── */
+.win[data-skin="lavender"] .x-menu { padding: 6px; }
+.win[data-skin="lavender"] .x-mi { height: 30px; border-radius: 9px; padding: 0 10px; }
+.win[data-skin="lavender"] .x-mi:hover, .win[data-skin="lavender"] .x-mi.is-hover { background: var(--hover-strong); }
+.win[data-skin="lavender"] .x-msep { margin: 6px 10px; background: var(--line); }
+
+/* ── 控件：圆润 10px；丁香糖果实底 + 靛紫字 = 主操作 / 分段选中；紫罗兰实底 + 白记号 = 开关 / 复选 / 单选 / 滑杆 ── */
+.win[data-skin="lavender"] .x-btn { border-radius: 10px; padding: 0 14px; }
+.win[data-skin="lavender"] .x-btn.pri { background: var(--acc-2); color: var(--acc-fg); font-weight: 600; }
+.win[data-skin="lavender"] .x-btn.pri:hover { background: var(--acc-2); filter: brightness(1.04); }
+.win[data-skin="lavender"] .x-seg i.on { background: var(--acc-2); color: var(--acc-fg); font-weight: 600; }
+.win[data-skin="lavender"] .x-sw.on .x-sw-t { background: var(--acc-solid); }
+.win[data-skin="lavender"] :is(.x-chk.on, .x-chk.mix) .x-box, .win[data-skin="lavender"] .x-chk:hover .x-box { background: var(--acc-solid); box-shadow: none; color: var(--acc-solid-fg); }
+.win[data-skin="lavender"] .x-rad.on .x-dot::after { background: var(--acc-solid); }
+.win[data-skin="lavender"] .x-sl-t::before { background: var(--surface-3); }
+.win[data-skin="lavender"] .x-sl-f { background: var(--acc-solid); }
+.win[data-skin="lavender"] .x-chip { border-radius: 999px; }
+.win[data-skin="lavender"] .x-chip.on { background: var(--acc-dim); color: var(--acc); }
+.win[data-skin="lavender"] .x-tip { border-radius: 10px; }

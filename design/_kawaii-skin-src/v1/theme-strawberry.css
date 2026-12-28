@@ -1,0 +1,103 @@
+/* 草莓牛奶 · Strawberry Milk —— 奶粉画布（白波点）+ 纯白圆卡 + 玫瑰莓红
+   画法：奶粉底铺白色波点；面板 = 16px 大圆角纯白卡 + 细粉线 + 淡粉柔投影；
+        胶囊 = 一切控件（按钮 / 标签 / 方案 / 地址栏 / 菜单项 / 键帽 / 提示）；
+        当前项（标签 / 方案）= 粉淡染 + 莓红字；选中行 = 粉圆角条 + 深莓字（类型图标保语义色）；
+        主操作 / 分段选中 = 糖果粉实底 + 深莓字；开关 / 复选 / 单选 / 滑杆 = 莓红实底 + 白记号；
+        指示灯 = 小爱心；卡片标题前一枚小爱心；空态图标 = 糖果粉；活动窗格 = 3px 糖果粉描边。
+   深色 = 莓果之夜（深莓棕底 + 亮粉）。品牌标不触碰（真实九宫格渐变原样）。 */
+.win[data-skin="strawberry"] {
+  --gap: 8px; --pad: 8px;
+  --r-pane: 16px; --r-ctl: 8px; --r-menu: 16px; --r-chk: 5px;
+  --bg: #fde8ef; --status-fg: #8a5568;
+  --surface: #ffffff; --surface-2: #fff0f5; --surface-3: #ffdbe7;
+  --line: #f8d3df; --hairline: rgba(190, 60, 110, .10); --line-2: #d9a5b8;
+  --fg: #3b1a28; --muted: #855266; --faint: #b08295;
+  --acc: #bb2358; --acc-fg: #431027; --acc-2: #ff7aa8;
+  --acc-solid: #e8407a; --acc-solid-fg: #ffffff;
+  --acc-dim: rgba(255, 122, 168, .26);
+  --sel: #ffe1ea; --sel-fg: #7a1f42;
+  --hover: rgba(190, 60, 110, .06); --hover-strong: rgba(190, 60, 110, .1);
+  --ok: #2b8a3e; --warn: #96650a; --dgr: #e03131; --dgr-dim: rgba(224, 49, 49, .1);
+  --sw-off: #f3c9d6;
+  --shadow-card: 0 2px 10px rgba(214, 51, 108, .10);
+  --shadow-pop: 0 14px 36px rgba(160, 40, 90, .22), 0 0 0 1px var(--line);
+  --shadow-float: 0 4px 14px rgba(214, 51, 108, .16);
+  --tip-bg: #431027; --tip-fg: #ffe9f0;
+  --t-dir: #d94685; --t-disk: #3b82d6; --t-code: #0c8599; --t-json: #7950f2; --t-md: #2f6fba; --t-txt: #7a6470;
+  --t-img: #db2777; --t-zip: #c2580a; --t-exe: #7048e8; --t-sheet: #2b8a3e; --t-doc: #2f6fba; --t-pdf: #e03131;
+  --t-cfg: #7a6470; --t-lock: #9a6a05; --t-file: #7a6470;
+  /* 白色波点（奶粉上的糖珠） */
+  --dot: rgba(255, 255, 255, .9);
+  background-image: radial-gradient(circle 2.4px at 50% 50%, var(--dot) 0 2.2px, transparent 2.7px);
+  background-size: 22px 22px; background-position: 5px 7px;
+}
+.win[data-skin="strawberry"][data-mode="dark"] {
+  --bg: #1f151b; --status-fg: #c9a3b4;
+  --surface: #2b1e26; --surface-2: #382832; --surface-3: #4a3441;
+  --line: #4a3443; --hairline: rgba(255, 220, 235, .08); --line-2: #7d5f6e;
+  --fg: #fbe9f0; --muted: #c49fae; --faint: #9c7c8c;
+  --acc: #ff8fb3; --acc-fg: #3b0a1e; --acc-2: #ff8fb3;
+  --acc-solid: #ff8fb3; --acc-solid-fg: #3b0a1e;
+  --acc-dim: rgba(255, 143, 179, .2);
+  --sel: #4a2436; --sel-fg: #ffd6e3;
+  --hover: rgba(255, 220, 235, .06); --hover-strong: rgba(255, 220, 235, .1);
+  --ok: #7fd19a; --warn: #f2c063; --dgr: #ff8a93; --dgr-dim: rgba(255, 138, 147, .14);
+  --sw-off: #5c4452;
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, .3);
+  --shadow-pop: 0 14px 36px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .06);
+  --shadow-float: 0 4px 14px rgba(0, 0, 0, .4);
+  --tip-bg: #5a3d4e; --tip-fg: #ffe9f0;
+  --t-dir: #ff9ec0; --t-disk: #7fb0ff; --t-code: #5cc8dd; --t-json: #b99bf0; --t-md: #86b0f0; --t-txt: #b3a0ad;
+  --t-img: #ff9ec0; --t-zip: #f0a04a; --t-exe: #b99bf0; --t-sheet: #7cd699; --t-doc: #86b0f0; --t-pdf: #ff8a93;
+  --t-cfg: #b3a0ad; --t-lock: #e6c25a; --t-file: #b3a0ad;
+  --dot: rgba(255, 255, 255, .07);
+}
+
+/* ── 爱心：状态栏 / 灵动岛 / 窗格状态条的指示灯 ── */
+.win[data-skin="strawberry"] :is(.x-status, .x-island, .x-pstatus) .led.on {
+  width: 12px; height: 11px; border-radius: 0; background: var(--acc-solid);
+  clip-path: path("M6 11C6 11 1 7.7 1 4.2C1 2.2 2.5 1 4 1C5 1 5.6 1.6 6 2.3C6.4 1.6 7 1 8 1C9.5 1 11 2.2 11 4.2C11 7.7 6 11 6 11Z");
+}
+
+/* ── 卡片标题：正文色加重 + 标题前一枚小爱心 ── */
+.win[data-skin="strawberry"] .x-ct { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); font-weight: 600; }
+.win[data-skin="strawberry"] .x-ct::before {
+  content: ""; width: 10px; height: 9px; flex: none; background: var(--acc-2);
+  clip-path: path("M5 9C5 9 1 6.3 1 3.5C1 1.8 2.2 .8 3.4 .8C4.2 .8 4.7 1.3 5 1.9C5.3 1.3 5.8 .8 6.6 .8C7.8 .8 9 1.8 9 3.5C9 6.3 5 9 5 9Z");
+}
+.win[data-skin="strawberry"] .x-empty .ic { color: var(--acc-2); }
+
+/* ── 列表：行 10px 圆角；选中 = 粉条 + 深莓字，类型图标保语义色 ── */
+.win[data-skin="strawberry"] .x-row { border-radius: 10px; }
+.win[data-skin="strawberry"] :is(.x-fitem, .x-trow) { border-radius: 8px; }
+.win[data-skin="strawberry"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) { background: var(--sel); color: var(--sel-fg); }
+.win[data-skin="strawberry"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) .ic { color: var(--tc, var(--sel-fg)); }
+
+/* ── 窗格：奶油胶囊地址栏；标签 / 方案 = 胶囊，当前项 = 粉淡染 + 莓红字；活动窗格 = 3px 糖果粉 ── */
+.win[data-skin="strawberry"] .x-addr { background: var(--surface-2); border: 1px solid var(--line); }
+.win[data-skin="strawberry"] .x-crumb-s { opacity: 1; color: var(--faint); }
+.win[data-skin="strawberry"] .x-pdiv { background: var(--line); }
+.win[data-skin="strawberry"] :is(.x-tab, .x-sch, .x-addr, .x-btn, .x-chip, .x-kbd, .x-mi, .x-tip) { border-radius: 999px; }
+.win[data-skin="strawberry"] :is(.x-tab, .x-sch) { padding-left: 10px; padding-right: 10px; }
+.win[data-skin="strawberry"] :is(.x-tab.on, .x-sch.on) { background: var(--acc-dim); color: var(--acc); font-weight: 600; }
+.win[data-skin="strawberry"] :is(.x-tab.on, .x-sch.on) .ic { color: var(--acc); }
+.win[data-skin="strawberry"] .x-pane.act::after { box-shadow: inset 0 0 0 3px var(--acc-2); }
+.win[data-skin="strawberry"] .x-island { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-float); }
+
+/* ── 浮层：白圆卡 + 莓红光晕投影；菜单项 / 分隔线 / 键帽全胶囊 ── */
+.win[data-skin="strawberry"] .x-menu { padding: 6px; }
+.win[data-skin="strawberry"] .x-mi { height: 30px; border-radius: 999px; padding: 0 12px 0 14px; }
+.win[data-skin="strawberry"] .x-mi:hover, .win[data-skin="strawberry"] .x-mi.is-hover { background: var(--hover-strong); }
+.win[data-skin="strawberry"] .x-msep { margin: 6px 12px; background: var(--line); }
+
+/* ── 控件：胶囊；糖果粉实底 + 深莓字 = 主操作 / 分段选中；莓红实底 + 白记号 = 开关 / 复选 / 单选 / 滑杆 ── */
+.win[data-skin="strawberry"] .x-btn { border-radius: 999px; padding: 0 14px; }
+.win[data-skin="strawberry"] .x-btn.pri { background: var(--acc-2); color: var(--acc-fg); font-weight: 600; }
+.win[data-skin="strawberry"] .x-btn.pri:hover { background: var(--acc-2); filter: brightness(1.04); }
+.win[data-skin="strawberry"] .x-seg i.on { background: var(--acc-2); color: var(--acc-fg); font-weight: 600; }
+.win[data-skin="strawberry"] .x-sw.on .x-sw-t { background: var(--acc-solid); }
+.win[data-skin="strawberry"] :is(.x-chk.on, .x-chk.mix) .x-box, .win[data-skin="strawberry"] .x-chk:hover .x-box { background: var(--acc-solid); box-shadow: none; color: var(--acc-solid-fg); }
+.win[data-skin="strawberry"] .x-rad.on .x-dot::after { background: var(--acc-solid); }
+.win[data-skin="strawberry"] .x-sl-t::before { background: var(--surface-3); }
+.win[data-skin="strawberry"] .x-sl-f { background: var(--acc-solid); }
+.win[data-skin="strawberry"] .x-chip.on { background: var(--acc-dim); color: var(--acc); }

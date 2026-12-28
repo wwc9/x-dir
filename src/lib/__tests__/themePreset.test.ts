@@ -25,7 +25,7 @@ const BASE = { skin: "default", windowGlass: "off", glassBg: "aurora" } as const
 const TOKEN_HEAD = "主题方案画布配方 + 预览色板（2026-12-26 主题方案统一管理）";
 
 describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
-  it("八案顺序固定：素笺 / 极光 / 鼠尾草 / 蓝图 / 终端 / 仓库 / 暖纸 / 自定义图片；key 唯一、名称非空", () => {
+  it("九案顺序固定：素笺 / 极光 / 鼠尾草 / 蓝图 / 终端 / 仓库 / 暖纸 / 草莓贴纸 / 自定义图片；key 唯一、名称非空", () => {
     expect(THEME_PRESETS.map((p) => p.key)).toEqual([
       "plain",
       "aurora",
@@ -34,6 +34,7 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
       "terminal",
       "repo",
       "paper",
+      "sticker",
       "custom",
     ]);
     expect(new Set(THEME_PRESETS.map((p) => p.label)).size).toBe(THEME_PRESETS.length);
@@ -44,7 +45,7 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
   });
 
   it("派生：皮肤优先（磨砂开关值不作数）→ 磨砂关 = 素笺 → 磨砂开按图案", () => {
-    for (const skin of ["blueprint", "terminal", "repo", "paper"] as const) {
+    for (const skin of ["blueprint", "terminal", "repo", "paper", "sticker"] as const) {
       expect(resolveThemePreset({ ...BASE, skin, windowGlass: "on" })).toBe(skin);
       expect(resolveThemePreset({ ...BASE, skin, windowGlass: "off" })).toBe(skin);
     }
@@ -72,6 +73,7 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
     expect(presetPatch("terminal")).toEqual({ skin: "terminal" });
     expect(presetPatch("repo")).toEqual({ skin: "repo" });
     expect(presetPatch("paper")).toEqual({ skin: "paper" });
+    expect(presetPatch("sticker")).toEqual({ skin: "sticker" });
     expect(presetPatch("aurora")).toEqual({ skin: "default", windowGlass: "on", glassBg: "aurora" });
     expect(presetPatch("sage")).toEqual({ skin: "default", windowGlass: "on", glassBg: "sage" });
     expect(presetPatch("custom")).toEqual({ skin: "default", windowGlass: "on", glassBg: "custom" });
@@ -143,7 +145,7 @@ describe("预览色板 / 画布配方单源（index.css）", () => {
     }
   });
 
-  it("第二批三皮肤预览 = 各皮肤段画布 / 线 / 面色字面量（浅深各一，防漂移）", () => {
+  it("第二批三皮肤 + 草莓贴纸预览 = 各皮肤段画布 / 线 / 面色字面量（浅深各一，防漂移）", () => {
     const cases = [
       ["terminal", "--np-prev-terminal-bg", "--np-bg"],
       ["terminal", "--np-prev-terminal-line", "--np-terminal-line"],
@@ -151,6 +153,10 @@ describe("预览色板 / 画布配方单源（index.css）", () => {
       ["repo", "--np-prev-repo-canvas", "--np-repo-canvas"],
       ["paper", "--np-prev-paper-bg", "--np-bg"],
       ["paper", "--np-prev-paper-surface", "--np-paper-surface"],
+      ["sticker", "--np-prev-sticker-bg", "--np-bg"],
+      ["sticker", "--np-prev-sticker-paper", "--np-stk-paper"],
+      ["sticker", "--np-prev-sticker-ink", "--np-stk-ink"],
+      ["sticker", "--np-prev-sticker-candy", "--np-stk-candy"],
     ] as const;
     for (const [skin, prev, tok] of cases) {
       const skinL = `html.np-skin-${skin},\nbody.np-skin-${skin} {`;
@@ -162,8 +168,8 @@ describe("预览色板 / 画布配方单源（index.css）", () => {
         blockVar("", skinD, tok),
       );
     }
-    // 三案预览卡各自成块（data-preset 与方案 key 同名）
-    for (const skin of ["terminal", "repo", "paper"]) {
+    // 四案预览卡各自成块（data-preset 与方案 key 同名）
+    for (const skin of ["terminal", "repo", "paper", "sticker"]) {
       expect(css).toContain(`.np-theme-card[data-preset="${skin}"] {`);
     }
   });

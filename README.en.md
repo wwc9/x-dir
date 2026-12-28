@@ -74,7 +74,7 @@ Four tool groups cover the bulk of everyday file housekeeping; heavy lifting run
 ### Customization & efficiency
 - **Visual context-menu / toolbar editor**: 79-tool built-in function library, conditional visibility, drag-to-reorder
 - **Type-ahead**: type to jump to matching files; Chinese matches by pinyin initials
-- Color tags + coloring rules, real icons / thumbnails, light & dark themes (circular-reveal switch), ready-made themes with previews (Plain / Aurora / Sage / Blueprint line art / Terminal TUI / Repo / Paper / custom image; frosted-glass cards with tunable parameters), UI scaling, global shortcuts across the whole workflow (full list in Settings → Shortcuts)
+- Color tags + coloring rules, real icons / thumbnails, light & dark themes (circular-reveal switch), ready-made themes with previews (Plain / Aurora / Sage / Blueprint line art / Terminal TUI / Repo / Paper / Sticker scrapbook / custom image; frosted-glass cards with tunable parameters), UI scaling, global shortcuts across the whole workflow (full list in Settings → Shortcuts)
 
 ![Customize page](docs/screenshots/customize.png)
 

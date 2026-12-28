@@ -1,0 +1,267 @@
+/* ════════════════════════════════════════════════════════════════
+   base.css · 整窗 mock 几何 + 出厂默认脸（素笺）
+   只管盒模型 / 尺寸 / 排布，以及「出厂默认观感」的 token 与组件规则
+   （对齐 index.css 现值：卡片白底 1px 描边 10px 圆角、选中行 = 强调色 12%
+   淡染 + 强调色文字、28px 行高、6px 沟槽、活动窗格 3px 强调色描边）。
+   颜色·描边·圆角·投影全部经 --* token；皮肤 CSS = token 覆写 + 以 .win[data-skin]
+   作用域书写的签名规则（各有一套画法词典，不挂磨砂）。
+   选择器统一以 .win 为根：主题文件用 .win[data-skin="…"]，深色加 [data-mode="dark"]。
+   本批（2026-12-28「可爱主题 · 适合女生」四案）口径：品牌标不更换（.x-logo 恒为真实
+   BrandLogo，主题不得触碰）；组件 UI 适度差异化 = 圆角 / 胶囊 / 柔投影 / 一枚小 motif，
+   布局·密度·图标·交互全部照旧。脚手架沿用 design/_agent-skin-src / _cute-skin-src。
+   ════════════════════════════════════════════════════════════════ */
+.win {
+  /* 几何 */
+  --tb-h: 40px; --ss-h: 34px; --gap: 6px; --pad: 6px; --ctl-h: 24px; --row-h: 28px;
+  --cols: 16px minmax(0, 1fr) 96px 92px 64px;
+  --cols-narrow: 16px minmax(0, 1fr) 84px 64px;
+  /* 字体 */
+  --font: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --disp: var(--font);
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  /* 形状 */
+  --r-pane: 10px; --r-ctl: 6px; --r-menu: 8px; --r-pill: 999px; --r-chk: 4px;
+  /* 浅色出厂色板（中性冷灰 + 单一强调色） */
+  --bg: #e9ecf1; --status-fg: #66707e;
+  --surface: #ffffff; --surface-2: #f0f2f5; --surface-3: #e5e8ed;
+  --line: #d6dbe2; --hairline: rgba(16, 24, 40, .06); --line-2: #b9c0cb;
+  --fg: #171d26; --muted: #66707e; --faint: #9aa3b0;
+  --acc: #3574f0; --acc-fg: #ffffff; --acc-2: #3574f0; --acc-dim: rgba(53, 116, 240, .12);
+  --hover: rgba(26, 33, 41, .055); --hover-strong: rgba(26, 33, 41, .1);
+  --sel: rgba(53, 116, 240, .12); --sel-fg: #2c63cf;
+  --ok: #46a758; --warn: #c78a12; --dgr: #d1434b; --dgr-dim: rgba(209, 67, 75, .1);
+  --sw-off: #ccd3dd;
+  --shadow-card: none; --shadow-pop: 0 12px 32px rgba(20, 28, 40, .14), 0 0 0 1px var(--line);
+  --shadow-float: 0 4px 16px rgba(20, 28, 40, .16);
+  --tip-bg: #171d26; --tip-fg: #ffffff;
+  /* 品牌标不设 token：九宫格渐变是品牌色（BrandLogo.tsx 三段定值），任何主题都不得改写——
+     check.mjs 审计「主题文件出现 x-logo / --logo 即失败」 */
+  /* 文件类型图标色（lib/fileIcons.ts 语义色族） */
+  --t-dir: #d6a01a; --t-disk: #3574f0; --t-code: #2997b8; --t-json: #7d64d8; --t-md: #3c6fb8; --t-txt: #8a93a0;
+  --t-img: #4586f0; --t-zip: #e07817; --t-exe: #7d64d8; --t-sheet: #2e9e5b; --t-doc: #3c6fb8; --t-pdf: #d1434b;
+  --t-cfg: #8a93a0; --t-lock: #d6a01a; --t-file: #8a93a0;
+
+  position: absolute; left: 0; top: 0; width: 1280px; height: 760px; overflow: hidden; isolation: isolate;
+  transform-origin: 0 0;
+  display: flex; flex-direction: column; gap: var(--gap); padding: var(--pad);
+  font: 13px/1.45 var(--font); color: var(--fg); background-color: var(--bg);
+  user-select: none; -webkit-font-smoothing: antialiased;
+}
+.win[data-mode="dark"] {
+  --bg: #161616; --status-fg: #8f8f8f;
+  --surface: #2b2b2b; --surface-2: #3a3a3a; --surface-3: #464646;
+  --line: #454545; --hairline: rgba(255, 255, 255, .07); --line-2: #606060;
+  --fg: #d4d4d4; --muted: #8f8f8f; --faint: #6e6e6e;
+  --acc: #5c9dff; --acc-fg: #ffffff; --acc-2: #5c9dff; --acc-dim: rgba(92, 157, 255, .16);
+  --hover: rgba(255, 255, 255, .06); --hover-strong: rgba(255, 255, 255, .1);
+  --sel: rgba(92, 157, 255, .16); --sel-fg: #8dbcff;
+  --ok: #46bf72; --dgr: #ff6b6b; --dgr-dim: rgba(255, 107, 107, .12);
+  --sw-off: #4d545e;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .08);
+  --shadow-float: 0 4px 16px rgba(0, 0, 0, .4);
+  --tip-bg: #3a3a3a; --tip-fg: #f0f0f0;
+}
+.win button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: default; text-align: left; }
+.win i { font-style: normal; }
+.win .ic { width: 14px; height: 14px; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.win .ic.lg { width: 16px; height: 16px; } .win .ic.xs { width: 12px; height: 12px; }
+.win .led { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--line-2); }
+.win .led.on { background: var(--acc); }
+/* 类型图标色同时登记到 --tc：主题想让选中行 / 定位行里的图标保住语义色时，
+   一条 `.x-row.sel .ic { color: var(--tc, var(--sel-fg)) }` 即可，不必逐类重申 */
+.t-dir { color: var(--t-dir); --tc: var(--t-dir); } .t-disk { color: var(--t-disk); --tc: var(--t-disk); } .t-code { color: var(--t-code); --tc: var(--t-code); } .t-json { color: var(--t-json); --tc: var(--t-json); }
+.t-md { color: var(--t-md); --tc: var(--t-md); } .t-txt { color: var(--t-txt); --tc: var(--t-txt); } .t-img { color: var(--t-img); --tc: var(--t-img); } .t-zip { color: var(--t-zip); --tc: var(--t-zip); }
+.t-exe { color: var(--t-exe); --tc: var(--t-exe); } .t-sheet { color: var(--t-sheet); --tc: var(--t-sheet); } .t-doc { color: var(--t-doc); --tc: var(--t-doc); } .t-pdf { color: var(--t-pdf); --tc: var(--t-pdf); }
+.t-cfg { color: var(--t-cfg); --tc: var(--t-cfg); } .t-lock { color: var(--t-lock); --tc: var(--t-lock); } .t-file { color: var(--t-file); --tc: var(--t-file); }
+
+/* ── 面板家族：顶栏 / 方案条带 / 卡片 / 窗格 ── */
+.win .x-tbar, .win .x-sstrip, .win .x-card, .win .x-pane {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-pane); box-shadow: var(--shadow-card);
+}
+
+/* ── 顶栏 ── */
+.win .x-tbar { flex: 0 0 var(--tb-h); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 0 6px 0 10px; position: relative; z-index: 6; }
+.win .x-tl { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.win .x-brand { display: flex; align-items: center; gap: 8px; }
+/* 品牌位对齐真实 TitleBar：BrandLogo 默认 22px + 「X-Dir」600 字重（.np-title），浅深同色 */
+.win .x-logo { width: 22px; height: 22px; flex: none; display: block; }
+.win .x-brand-n { font-weight: 600; white-space: nowrap; }
+.win .x-tbanks, .win .x-tr { display: flex; align-items: center; gap: 6px; }
+.win .x-tbank { display: flex; align-items: center; gap: 2px; }
+.win .x-ibtn { width: var(--ctl-h); height: var(--ctl-h); flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-ctl); color: var(--fg); transition: background-color .12s ease, color .12s ease; }
+.win .x-ibtn:hover, .win .x-ibtn.hov { background: var(--hover); }
+.win .x-ibtn.on { background: var(--acc-dim); color: var(--acc); }
+.win .x-ibtn:disabled { opacity: .38; }
+.win .x-island { justify-self: center; display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 12px; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: var(--shadow-float); white-space: nowrap; }
+.win .x-island-n { font-weight: 600; }
+.win .x-island-p { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.win .x-fb { display: inline-flex; align-items: center; gap: 5px; height: var(--ctl-h); padding: 0 8px; border-radius: var(--r-ctl); white-space: nowrap; }
+.win .x-fb .ic { color: var(--acc); }
+.win .x-fb:hover { background: var(--hover); }
+.win .x-wb-close { margin-right: -4px; }
+.win .x-wb-close:hover { background: var(--dgr); color: #fff; }
+.win .x-tip {
+  position: absolute; left: 236px; top: calc(100% + 6px); z-index: 30; display: inline-flex; align-items: center; gap: 10px; height: 26px; padding: 0 7px 0 10px;
+  white-space: nowrap; font-size: 11px; border-radius: var(--r-menu); background: var(--tip-bg); color: var(--tip-fg); box-shadow: var(--shadow-float);
+}
+.win .x-tip.static { position: static; }
+
+/* ── 方案条带 ── */
+.win .x-sstrip { flex: 0 0 var(--ss-h); display: flex; align-items: center; gap: 4px; padding: 0 8px 0 12px; position: relative; z-index: 4; }
+.win .x-sstrip-t { font-size: 13px; color: var(--muted); margin-right: 6px; white-space: nowrap; }
+.win .x-sch { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 10px; border-radius: var(--r-ctl); color: var(--muted); white-space: nowrap; transition: background-color .12s ease, color .12s ease; }
+.win .x-sch:hover { background: var(--hover); color: var(--fg); }
+.win .x-sch.on { background: var(--surface-2); color: var(--fg); }
+.win .x-sch-x { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; opacity: .6; }
+.win .x-geom { display: none; }
+
+/* ── 主体 ── */
+.win .x-main { flex: 1; min-height: 0; display: flex; gap: var(--gap); position: relative; z-index: 3; }
+.win .x-side { flex: 0 0 200px; display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
+.win .x-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.win .x-fav { flex: 1 1 60%; } .win .x-shelf { flex: 1 1 40%; }
+.win .x-tree { flex: 0 0 180px; }
+.win .x-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.win .x-p1 { flex: 1.5; } .win .x-p2 { flex: 1; --cols: var(--cols-narrow); }
+/* 活动窗格：3px 强调色实线描边（无底色变化、无投影，圆角粗细恒定） */
+.win .x-pane.act::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--acc); pointer-events: none; z-index: 5; }
+
+/* ── 卡片头 / 收藏 / 空态 / 树 ── */
+.win .x-ch { flex: 0 0 28px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 6px; font-size: 13px; color: var(--muted); }
+.win .x-modid { display: none; }
+.win .x-chs { flex: 1; min-width: 0; }
+.win .x-cbody { flex: 1; min-height: 0; padding: 0 6px 6px; overflow: hidden; }
+.win .x-fgroup { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px; font-size: 11px; color: var(--muted); }
+.win .x-fgc { margin-left: auto; color: var(--faint); }
+.win .x-tw { width: 12px; height: 12px; flex: none; display: grid; place-items: center; color: var(--faint); }
+.win .x-tw.open .ic { transform: rotate(90deg); }
+.win .x-fitem { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 6px; border-radius: var(--r-ctl); min-width: 0; transition: background-color .12s ease; }
+.win .x-fitem > .ic { width: 16px; height: 16px; }
+.win .x-fitem:hover { background: var(--hover); }
+.win .x-fitem.on { background: var(--sel); color: var(--sel-fg); }
+.win .x-fitem.on > .ic { color: var(--sel-fg); }
+.win .x-fi-t { min-width: 0; display: flex; flex-direction: column; }
+.win .x-fitem b { font-weight: 400; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .x-fitem small { font-size: 11px; line-height: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .x-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 12px; }
+.win .x-empty .ic { width: 20px; height: 20px; color: var(--line-2); margin-bottom: 4px; }
+.win .x-empty b { font-weight: 400; }
+.win .x-empty span { font-size: 11px; line-height: 1.5; max-width: 170px; color: var(--muted); }
+.win .x-trow { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 calc(4px + var(--d, 0) * 12px); border-radius: var(--r-ctl); white-space: nowrap; min-width: 0; transition: background-color .12s ease; }
+.win .x-trow > .ic { width: 14px; height: 14px; margin: 0 3px; }
+.win .x-trow > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.win .x-trow:hover { background: var(--hover); }
+.win .x-trow.on { background: var(--sel); color: var(--sel-fg); }
+.win .x-trow.on > .ic { color: var(--sel-fg); }
+
+/* ── 窗格导航 / 标签 / 表头 / 列表 ── */
+.win .x-pnav { flex: 0 0 34px; display: flex; align-items: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--hairline); }
+.win .x-addr { flex: 1; min-width: 0; height: var(--ctl-h); display: flex; align-items: center; gap: 2px; margin: 0 4px; padding: 0 4px 0 9px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.win .x-addr-p { margin-right: 4px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.win .x-crumb { display: flex; align-items: center; min-width: 0; }
+.win .x-crumb-i { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--r-ctl); white-space: nowrap; min-width: 0; color: var(--muted); }
+.win .x-crumb-i:not(.on) { flex: 0 10 auto; overflow: hidden; }
+.win .x-crumb-i:hover { background: var(--hover); }
+.win .x-crumb-i.on { color: var(--fg); }
+.win .x-crumb-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.win .x-crumb-s { flex: none; opacity: .6; color: var(--muted); }
+.win .x-pdiv { width: 1px; height: 14px; flex: none; margin: 0 4px; background: var(--line); }
+.win .x-tabs { flex: 0 0 30px; display: flex; align-items: center; gap: 2px; padding: 0 6px 6px; }
+.win .x-tab { display: inline-flex; align-items: center; gap: 4px; height: var(--ctl-h); padding: 0 6px 0 8px; border-radius: var(--r-ctl); color: var(--muted); font-size: 11px; white-space: nowrap; transition: background-color .12s ease, color .12s ease; }
+.win .x-tab:hover { background: var(--hover); }
+.win .x-tab.on { background: var(--surface-2); color: var(--fg); }
+.win .x-tab-x { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; opacity: 0; }
+.win .x-tab:hover .x-tab-x, .win .x-tab.on .x-tab-x { opacity: .6; }
+.win .x-head, .win .x-row { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 7px; padding: 0 8px; min-width: 0; }
+.win .x-head { flex: 0 0 26px; font-size: 11px; color: var(--muted); white-space: nowrap; box-shadow: 0 1px 0 var(--hairline); }
+.win .x-hc { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.win .x-hc.r { justify-content: flex-end; }
+.win .x-hc .ic { opacity: .6; }
+.win .x-rows { flex: 1; min-height: 0; overflow: hidden; padding: 2px 4px 0; }
+.win .x-row { height: var(--row-h); margin: 0 2px; border-radius: var(--r-ctl); border-block: 1px solid transparent; background-clip: padding-box; position: relative; min-width: 0; color: var(--fg); transition: background-color .12s ease, color .12s ease; }
+.win .x-row:hover, .win .x-row.hov { background: var(--hover); }
+.win .x-row.sel { background: var(--sel); color: var(--sel-fg); }
+.win .x-row.sel .ic { color: var(--sel-fg); }
+.win .x-row.cut { opacity: .5; }
+.win .x-row.dim { opacity: .55; }
+.win .x-rc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .x-rcn { display: flex; align-items: center; gap: 6px; }
+.win .x-rc.mtime, .win .x-rc.type { font-size: 11px; padding-right: 8px; }
+.win .x-rc.size { font-size: 11px; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.win .x-pstatus { flex: 0 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; font-size: 11px; color: var(--muted); min-width: 0; }
+.win .x-kv { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.win .x-kv b { font-weight: 400; color: var(--fg); }
+.win .x-kv .led { align-self: center; }
+
+/* ── 状态栏（画布上） ── */
+.win .x-status { flex: 0 0 28px; display: flex; align-items: center; gap: 10px; padding: 0 14px; font-size: 11px; color: var(--status-fg); position: relative; z-index: 4; }
+.win .x-st-meta { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.win .x-status .x-kv b { color: var(--status-fg); }
+.win .x-status .x-kv .x-k { opacity: .7; }
+
+/* ── 浮层：右键菜单 / 键帽 ── */
+.win .x-menu { position: absolute; z-index: 20; min-width: 212px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-menu); box-shadow: var(--shadow-pop); }
+.win .x-mi { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 10px; border-radius: var(--r-ctl); white-space: nowrap; }
+.win .x-mi:hover, .win .x-mi.is-hover { background: var(--hover); }
+.win .x-mi-n { flex: 1; min-width: 0; }
+.win .x-mi.d .x-mi-n { color: var(--dgr); }
+.win .x-mi .x-kbd-grp { margin-left: 12px; }
+.win .x-msep { height: 1px; margin: 4px 6px; background: var(--hairline); }
+.win .x-msub { display: inline-flex; color: var(--muted); }
+.win .x-kbd { display: inline-flex; align-items: center; justify-content: center; height: 18px; min-width: 20px; padding: 0 5px; border-radius: 4px; background: var(--surface-2); font: 11px var(--mono); color: var(--muted); white-space: nowrap; }
+.win .x-kbd-grp { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+
+/* ── 控件（控件条用；签名规则见各主题） ── */
+.win .x-btn { height: var(--ctl-h); display: inline-flex; align-items: center; gap: 5px; padding: 0 12px; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--fg); white-space: nowrap; font-weight: 400; }
+.win .x-btn:hover { background: var(--hover-strong); }
+.win .x-btn.pri { background: var(--acc); color: var(--acc-fg); font-weight: 600; }
+.win .x-btn.pri:hover { filter: brightness(1.08); }
+.win .x-btn.gho { background: transparent; color: var(--muted); }
+.win .x-btn.gho:hover { background: var(--hover); color: var(--fg); }
+.win .x-seg { display: inline-flex; align-items: stretch; height: var(--ctl-h); padding: 2px; border-radius: var(--r-pill); background: var(--surface-2); }
+.win .x-seg i { display: inline-flex; align-items: center; padding: 0 10px; border-radius: var(--r-pill); color: var(--muted); white-space: nowrap; transition: background-color .15s ease, color .15s ease; }
+.win .x-seg i:hover { color: var(--fg); }
+.win .x-seg i.on { background: var(--acc); color: var(--acc-fg); }
+.win .x-sw { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.win .x-sw-t { width: 30px; height: 16px; flex: none; position: relative; border-radius: var(--r-pill); background: var(--sw-off); transition: background-color .15s ease; }
+.win .x-sw-t::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: var(--r-pill); background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .22); transition: transform .18s ease; }
+.win .x-sw.on .x-sw-t { background: var(--acc); }
+.win .x-sw.on .x-sw-t::after { transform: translateX(14px); }
+.win .x-chk, .win .x-rad { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.win .x-box { width: 14px; height: 14px; flex: none; display: grid; place-items: center; border-radius: var(--r-chk); background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--acc-fg); }
+.win .x-box .ic { width: 11px; height: 11px; opacity: 0; }
+.win .x-chk:hover .x-box { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.win .x-chk.on .x-box { background: var(--acc); box-shadow: none; }
+.win .x-chk.on .x-box .ic { opacity: 1; }
+.win .x-chk.mix .x-box { background: var(--acc); box-shadow: none; }
+.win .x-chk.mix .x-box .ic { opacity: 1; }
+.win .x-dot { width: 14px; height: 14px; flex: none; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.win .x-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--acc); opacity: 0; }
+.win .x-rad:hover .x-dot { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.win .x-rad.on .x-dot::after { opacity: 1; }
+.win .x-slider { display: inline-flex; align-items: center; gap: 8px; }
+.win .x-sl-t { width: 96px; height: 16px; position: relative; display: flex; align-items: center; }
+.win .x-sl-t::before { content: ""; position: absolute; left: 0; right: 0; height: 4px; border-radius: var(--r-pill); background: var(--line); }
+.win .x-sl-f { position: absolute; left: 0; width: 40%; height: 4px; border-radius: var(--r-pill); background: var(--acc); }
+.win .x-sl-th { position: absolute; left: 40%; width: 14px; height: 14px; margin-left: -7px; border-radius: var(--r-pill); background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.win .x-sl-v { width: 20px; font-size: 11px; text-align: right; color: var(--muted); font-family: var(--mono); }
+.win .x-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.win .x-chip.on { background: var(--acc-dim); color: var(--acc); }
+.win .x-badge { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: var(--r-pill); background: var(--surface-2); font-size: 11px; color: var(--muted); white-space: nowrap; flex: none; }
+/* 表单类（控件条第三行；v2 起入列）：输入框 / 下拉触发钮 / 进度条 */
+.win .x-input { height: var(--ctl-h); width: 172px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--muted); }
+.win .x-input .ic { color: var(--faint); }
+.win .x-select { height: var(--ctl-h); display: inline-flex; align-items: center; gap: 10px; padding: 0 7px 0 10px; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--fg); }
+.win .x-select .ic { color: var(--muted); }
+.win .x-progress { width: 120px; height: 6px; flex: none; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
+.win .x-progress i { display: block; width: 60%; height: 100%; border-radius: inherit; background: var(--acc); }
+
+/* ── 控件条（窗口下方的组件签名条） ── */
+.win.win-strip {
+  width: 780px; height: 150px; flex-direction: column; justify-content: center; align-items: flex-start;
+  gap: 14px; padding: 0 16px; white-space: nowrap; background-color: var(--strip-bg, var(--bg));
+}
+.win .x-srow { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+
+/* ── 皮肤专属控件槽位（默认隐藏，各皮肤按需显示并自绘） ── */
+.win .x-prio { display: none; }

@@ -1,0 +1,191 @@
+/* 草莓甜点 · Strawberry Dessert —— 草莓牛奶色系 × 奶油蛋糕画法
+   词典：卡片 = 奶油蛋糕胚（奶油面 + 底部一圈浅粉饼干底 + 柔投影 + 顶面高光，无一条描边）；
+        侧栏卡片标题行 = 草莓酱层，下缘 = 奶油滴落边（半圆锯齿）；窗格表头 = 浅色糖霜层 + 滴落边；
+        标签 / 方案 chip = 奶油泡芙（上浅下深渐变 + 顶面高光 + 底部 2px 实色底边），当前项 = 草莓泡芙 + 顶上一颗樱桃；
+        图标钮 = 圆钮；地址栏 / 灵动岛 = 奶油泡芙；
+        文件行：悬停 = 奶昔，选中 = 草莓果冻条（渐变 + 顶面高光）；表头字加重；活动窗格 = 2px 糖果粉环；
+        指示灯 = 亮面樱桃；空态 = 奶油球；
+        菜单 = 奶油蛋糕胚，悬停项 = 果冻条，分隔 = 奶油圆条，键帽 = 奶油泡芙；
+        按钮 = 奶油泡芙 / 草莓泡芙；分段 = 凹槽 + 草莓泡芙；开关 = 马卡龙剖面（两层壳夹一道奶油心 + 奶珠）；
+        复选 / 单选 = 草莓壳 + 深莓记号；滑杆 = 凹槽奶油轨 + 草莓拇指（带叶子）；输入框 / 下拉 = 凹陷奶油；
+        进度条 = 草莓酱。
+   深色 = 巧克力（可可色蛋糕胚 + 亮草莓）。品牌标不触碰（真实九宫格渐变原样）。 */
+.win[data-skin="dessert"] {
+  --gap: 8px; --pad: 8px;
+  --r-pane: 18px; --r-ctl: 12px; --r-menu: 16px; --r-chk: 7px;
+  --bg: #fde8ef; --status-fg: #8a5568;
+  --surface: #fffafc; --surface-2: #fff3f7; --surface-3: #ffe0ea;
+  --line: #f8d3df; --hairline: rgba(190, 60, 110, .10); --line-2: #d9a5b8;
+  --fg: #3b1a28; --muted: #855266; --faint: #b08295;
+  --acc: #bb2358; --acc-fg: #431027; --acc-2: #ff7aa8;
+  --acc-solid: #e8407a; --acc-solid-fg: #ffffff;
+  --acc-dim: rgba(255, 122, 168, .26);
+  --sel: #ffd2de; --sel-hi: #ffdfe8; --sel-lo: #ffc6d5; --sel-fg: #6f1a3b;
+  --hover: rgba(190, 60, 110, .06); --hover-strong: rgba(190, 60, 110, .1);
+  --ok: #2b8a3e; --warn: #96650a; --dgr: #e03131; --dgr-dim: rgba(224, 49, 49, .1);
+  --sw-off: #f3c9d6;
+  --jam: #ff9dc0; --jam-fg: #431027;        /* 卡片标题层 = 草莓酱 */
+  --icing: #ffe4ee; --icing-fg: #8a5568;    /* 表头糖霜 */
+  --biscuit: #ffd6e4;                        /* 饼干底 / 底边 */
+  --gloss: rgba(255, 255, 255, .85);        /* 顶面高光 */
+  --soft: rgba(214, 51, 108, .14);           /* 柔投影 */
+  --puff-hi: #ffffff; --puff-lo: #fff0f6;    /* 奶油泡芙渐变 */
+  --berry-hi: #ffa9c9; --berry-lo: #ff7aa8;  /* 草莓泡芙渐变 */
+  --shell: #ff8fb5; --filling: #fff3f7;      /* 马卡龙壳 / 夹心（开） */
+  --van-hi: #f1ddd3; --van-lo: #ead4c8; --van-fill: #fff8f2; /* 香草马卡龙（关） */
+  --choco: #5b3a43;                          /* 巧克力奶珠 */
+  --leaf: #4f9d63;                           /* 草莓叶点缀 */
+  --tip-bg: #3b1a28; --tip-fg: #fff1f5;
+  --t-dir: #d94685; --t-disk: #2f74cf; --t-code: #0c8599; --t-json: #7950f2; --t-md: #2f6fba; --t-txt: #7a6470;
+  --t-img: #db2777; --t-zip: #c2580a; --t-exe: #087f5b; --t-sheet: #2b8a3e; --t-doc: #2f6fba; --t-pdf: #e03131;
+  --t-cfg: #7a6470; --t-lock: #9a6a05; --t-file: #7a6470;
+  background-image: linear-gradient(180deg, #fff1f6 0%, var(--bg) 55%, #fcdfe9 100%);
+}
+.win[data-skin="dessert"][data-mode="dark"] {
+  --bg: #1a1116; --status-fg: #cfa9b8;
+  --surface: #2c1d24; --surface-2: #3a2831; --surface-3: #4d343e;
+  --line: #4e3540; --hairline: rgba(255, 235, 242, .08); --line-2: #8d6b79;
+  --fg: #fbeff3; --muted: #cfa9b8; --faint: #a98594;
+  --acc: #ff9ec2; --acc-fg: #3b0a1e; --acc-2: #ff8fb3;
+  --acc-solid: #ff8fb3; --acc-solid-fg: #3b0a1e;
+  --acc-dim: rgba(255, 143, 179, .2);
+  --sel: #5e3046; --sel-hi: #68384f; --sel-lo: #522a3e; --sel-fg: #ffe3ec;
+  --hover: rgba(255, 235, 242, .06); --hover-strong: rgba(255, 235, 242, .1);
+  --ok: #7fd19a; --warn: #f2c063; --dgr: #ff8a93; --dgr-dim: rgba(255, 138, 147, .14);
+  --sw-off: #5c4450;
+  --jam: #7a3450; --jam-fg: #ffd9e6;
+  --icing: #3a2831; --icing-fg: #cfa9b8;
+  --biscuit: #452c37;
+  --gloss: rgba(255, 255, 255, .16);
+  --soft: rgba(0, 0, 0, .45);
+  --puff-hi: #4a333e; --puff-lo: #3a2831;
+  --berry-hi: #ffa9c9; --berry-lo: #ff8fb3;
+  --shell: #ff9ec2; --filling: #ffe3ec;
+  --van-hi: #5a4148; --van-lo: #4a343b; --van-fill: #7a5a60;
+  --choco: #c9a3b2;
+  --leaf: #7cc98a;
+  --tip-bg: #4a303b; --tip-fg: #ffe9f0;
+  --t-dir: #ff9ec0; --t-disk: #7fb0ff; --t-code: #5cc8dd; --t-json: #b99bf0; --t-md: #86b0f0; --t-txt: #b3a0ad;
+  --t-img: #ff9ec0; --t-zip: #f0a04a; --t-exe: #7cd699; --t-sheet: #7cd699; --t-doc: #86b0f0; --t-pdf: #ff8a93;
+  --t-cfg: #b3a0ad; --t-lock: #e6c25a; --t-file: #b3a0ad;
+  background-image: linear-gradient(180deg, #22161c 0%, var(--bg) 55%, #261820 100%);
+}
+
+/* ── 面板 = 奶油蛋糕胚：奶油面 + 饼干底 + 柔投影 + 顶面高光，无描边 ── */
+.win[data-skin="dessert"] :is(.x-tbar, .x-sstrip, .x-card, .x-pane) {
+  border-color: transparent;
+  box-shadow: 0 5px 0 -1px var(--biscuit), 0 12px 24px var(--soft), inset 0 1px 0 var(--gloss);
+}
+
+/* ── 卡片标题行 = 草莓酱层 + 奶油滴落边 ── */
+.win[data-skin="dessert"] .x-card > .x-ch { position: relative; z-index: 1; padding-left: 10px; background: var(--jam); color: var(--jam-fg); box-shadow: inset 0 1px 0 var(--gloss); }
+.win[data-skin="dessert"] .x-card > .x-ch::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -7px; height: 8px; pointer-events: none;
+  background: radial-gradient(circle 6px at 8px 0, var(--jam) 5.3px, transparent 6px) 0 0 / 16px 8px repeat-x;
+}
+.win[data-skin="dessert"] .x-card > .x-ch .x-ct { color: var(--jam-fg); font-weight: 800; letter-spacing: .02em; }
+.win[data-skin="dessert"] .x-card > .x-ch .x-ibtn { color: var(--jam-fg); border-radius: 50%; }
+.win[data-skin="dessert"] .x-card > .x-ch .x-ibtn:hover { background: rgba(255, 255, 255, .4); box-shadow: none; }
+.win[data-skin="dessert"] .x-card > .x-cbody { padding-top: 12px; }
+
+/* ── 指示灯 = 亮面樱桃；空态 = 奶油球 ── */
+.win[data-skin="dessert"] :is(.x-status, .x-island, .x-pstatus) .led.on {
+  width: 8px; height: 8px; background: radial-gradient(circle 1.6px at 32% 28%, #fff 0 1.4px, transparent 1.8px), var(--acc-solid);
+}
+.win[data-skin="dessert"] .x-empty .ic {
+  width: 40px; height: 40px; padding: 11px; color: var(--acc-solid); border-radius: 50%;
+  background: radial-gradient(circle at 50% 32%, #fff 0 28%, var(--surface-3) 100%);
+  box-shadow: 0 3px 0 var(--biscuit), 0 8px 16px var(--soft);
+}
+
+/* ── 图标钮 = 圆钮；反馈钮 / 灵动岛 = 奶油泡芙 ── */
+.win[data-skin="dessert"] .x-ibtn { border-radius: 50%; }
+.win[data-skin="dessert"] .x-ibtn:hover { background: var(--surface-2); box-shadow: inset 0 1px 0 var(--gloss); }
+.win[data-skin="dessert"] .x-ibtn.on { background: linear-gradient(180deg, var(--berry-hi), var(--berry-lo)); color: var(--acc-fg); box-shadow: inset 0 1px 0 var(--gloss); }
+.win[data-skin="dessert"] .x-fb:hover { background: linear-gradient(180deg, var(--puff-hi), var(--puff-lo)); border-radius: 999px; box-shadow: inset 0 1px 0 var(--gloss), 0 2px 0 var(--biscuit); }
+.win[data-skin="dessert"] .x-island {
+  height: 26px; padding-left: 10px; background: linear-gradient(180deg, var(--puff-hi), var(--puff-lo));
+  box-shadow: inset 0 1px 0 var(--gloss), 0 2px 0 var(--biscuit), 0 8px 18px var(--soft);
+}
+.win[data-skin="dessert"] .x-island-n { font-weight: 800; }
+
+/* ── 标签 / 方案 chip = 奶油泡芙，当前项 = 草莓泡芙 + 顶上一颗樱桃 ── */
+.win[data-skin="dessert"] :is(.x-tab, .x-sch) { padding: 0 11px; border-radius: 999px; color: var(--muted); font-weight: 700; }
+.win[data-skin="dessert"] :is(.x-tab, .x-sch):hover { background: var(--surface-2); box-shadow: inset 0 1px 0 var(--gloss); }
+.win[data-skin="dessert"] :is(.x-tab.on, .x-sch.on) {
+  position: relative; background: linear-gradient(180deg, var(--berry-hi), var(--berry-lo)); color: var(--acc-fg);
+  box-shadow: inset 0 1px 0 var(--gloss), 0 2px 0 var(--acc-solid);
+}
+.win[data-skin="dessert"] :is(.x-tab.on, .x-sch.on) .ic { color: var(--acc-fg); }
+.win[data-skin="dessert"] .x-tab.on::after {
+  content: ""; position: absolute; left: 50%; top: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+  background: radial-gradient(circle 1.6px at 32% 28%, #fff 0 1.4px, transparent 1.8px), var(--acc-solid);
+  box-shadow: 0 1px 2px rgba(66, 16, 39, .25);
+}
+
+/* ── 窗格：奶油泡芙地址栏；表头 = 糖霜层 + 滴落边；活动窗格 = 2px 糖果粉环 ── */
+.win[data-skin="dessert"] .x-addr { background: linear-gradient(180deg, var(--puff-hi), var(--puff-lo)); box-shadow: inset 0 1px 0 var(--gloss), 0 1px 0 var(--biscuit); }
+.win[data-skin="dessert"] .x-crumb-s { opacity: 1; color: var(--faint); }
+.win[data-skin="dessert"] .x-pdiv { background: var(--line); }
+.win[data-skin="dessert"] .x-pnav { border-bottom: 0; }
+.win[data-skin="dessert"] .x-crumb-i { border-radius: 999px; }
+.win[data-skin="dessert"] .x-head { position: relative; z-index: 1; background: var(--icing); box-shadow: inset 0 1px 0 var(--gloss); }
+.win[data-skin="dessert"] .x-head::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 7px; pointer-events: none;
+  background: radial-gradient(circle 6px at 8px 0, var(--icing) 5.3px, transparent 6px) 0 0 / 16px 7px repeat-x;
+}
+.win[data-skin="dessert"] .x-hc { color: var(--icing-fg); font-weight: 700; }
+.win[data-skin="dessert"] .x-hc .ic { opacity: .8; }
+.win[data-skin="dessert"] .x-rows { padding-top: 9px; }
+.win[data-skin="dessert"] .x-pane.act { box-shadow: 0 0 0 2px var(--acc-2), 0 5px 0 -1px var(--biscuit), 0 14px 28px var(--soft), inset 0 1px 0 var(--gloss); }
+.win[data-skin="dessert"] .x-pane.act::after { content: none; }
+
+/* ── 列表：悬停 = 奶昔，选中 = 草莓果冻条（渐变 + 顶面高光），类型图标保语义色 ── */
+.win[data-skin="dessert"] .x-row { border-radius: 10px; }
+.win[data-skin="dessert"] .x-row.sel { background: linear-gradient(180deg, var(--sel-hi), var(--sel-lo)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6); color: var(--sel-fg); }
+.win[data-skin="dessert"] :is(.x-fitem, .x-trow) { border-radius: 10px; }
+.win[data-skin="dessert"] :is(.x-fitem.on, .x-trow.on) { background: linear-gradient(180deg, var(--sel-hi), var(--sel-lo)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6); color: var(--sel-fg); }
+.win[data-skin="dessert"] :is(.x-row.sel, .x-fitem.on, .x-trow.on) .ic { color: var(--tc, var(--sel-fg)); }
+.win[data-skin="dessert"] .x-badge { background: var(--surface-3); border-radius: 999px; }
+
+/* ── 浮层：奶油蛋糕胚菜单，悬停项 = 果冻条，分隔 = 奶油圆条，键帽 = 奶油泡芙 ── */
+.win[data-skin="dessert"] .x-menu { padding: 8px; border-color: transparent; border-radius: 18px; box-shadow: 0 5px 0 -1px var(--biscuit), 0 18px 40px var(--soft), inset 0 1px 0 var(--gloss); }
+.win[data-skin="dessert"] .x-mi { height: 30px; border-radius: 10px; }
+.win[data-skin="dessert"] .x-mi:hover, .win[data-skin="dessert"] .x-mi.is-hover { background: linear-gradient(180deg, var(--sel-hi), var(--sel-lo)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6); color: var(--sel-fg); }
+.win[data-skin="dessert"] .x-msep { height: 3px; margin: 5px 10px; border-radius: 2px; background: var(--surface-3); }
+.win[data-skin="dessert"] .x-kbd { background: var(--surface-2); border-radius: 999px; box-shadow: inset 0 1px 0 var(--gloss), 0 1px 0 var(--biscuit); }
+.win[data-skin="dessert"] .x-tip { background: var(--tip-bg); color: var(--tip-fg); border-radius: 999px; }
+
+/* ── 控件：泡芙按钮 / 凹槽分段 + 草莓泡芙 / 马卡龙开关 / 草莓壳复选单选 / 草莓滑杆 / 凹陷奶油输入 ── */
+.win[data-skin="dessert"] .x-btn { padding: 0 14px; border-radius: 999px; background: linear-gradient(180deg, var(--puff-hi), var(--puff-lo)); font-weight: 700; box-shadow: inset 0 1px 0 var(--gloss), 0 3px 0 var(--biscuit); }
+.win[data-skin="dessert"] .x-btn:hover { background: linear-gradient(180deg, var(--puff-hi), var(--surface-3)); }
+.win[data-skin="dessert"] .x-btn.gho { background: transparent; box-shadow: none; font-weight: 400; }
+.win[data-skin="dessert"] .x-btn.gho:hover { box-shadow: none; }
+.win[data-skin="dessert"] .x-btn.pri { background: linear-gradient(180deg, var(--berry-hi), var(--berry-lo)); color: var(--acc-fg); box-shadow: inset 0 1px 0 var(--gloss), 0 3px 0 var(--acc-solid); }
+.win[data-skin="dessert"] .x-btn.pri:hover { background: linear-gradient(180deg, var(--berry-hi), var(--berry-lo)); filter: brightness(1.05); }
+.win[data-skin="dessert"] .x-seg { background: var(--surface-2); box-shadow: inset 0 2px 3px rgba(120, 40, 70, .08); }
+.win[data-skin="dessert"] .x-seg i.on { background: linear-gradient(180deg, var(--berry-hi), var(--berry-lo)); color: var(--acc-fg); font-weight: 700; box-shadow: inset 0 1px 0 var(--gloss), 0 1px 0 var(--acc-solid); }
+/* 马卡龙剖面：关 = 香草，开 = 草莓（两层壳夹一道奶油心），奶珠沿夹心滑动 */
+.win[data-skin="dessert"] .x-sw-t { background: linear-gradient(180deg, var(--van-hi) 0 36%, var(--van-fill) 36% 64%, var(--van-lo) 64% 100%); box-shadow: inset 0 1px 0 var(--gloss); }
+.win[data-skin="dessert"] .x-sw-t::after { top: 3px; left: 3px; width: 10px; height: 10px; background: radial-gradient(circle 1.6px at 32% 28%, #fff 0 1.4px, transparent 1.8px), var(--choco); box-shadow: none; }
+.win[data-skin="dessert"] .x-sw.on .x-sw-t { background: linear-gradient(180deg, var(--shell) 0 36%, var(--filling) 36% 64%, var(--acc-2) 64% 100%); }
+.win[data-skin="dessert"] .x-sw.on .x-sw-t::after { background: radial-gradient(circle 1.6px at 32% 28%, #fff 0 1.4px, transparent 1.8px), var(--acc-solid); }
+.win[data-skin="dessert"] .x-box { background: var(--surface-2); box-shadow: inset 0 2px 3px rgba(120, 40, 70, .1); }
+.win[data-skin="dessert"] .x-chk:hover .x-box { background: var(--surface-2); box-shadow: inset 0 2px 3px rgba(120, 40, 70, .1), inset 0 0 0 1px var(--line-2); }
+.win[data-skin="dessert"] :is(.x-chk.on, .x-chk.mix) .x-box { background: linear-gradient(180deg, var(--berry-hi), var(--berry-lo)); color: var(--acc-fg); box-shadow: inset 0 1px 0 var(--gloss), 0 1px 0 var(--acc-solid); }
+.win[data-skin="dessert"] .x-dot { background: var(--surface-2); box-shadow: inset 0 2px 3px rgba(120, 40, 70, .1); }
+.win[data-skin="dessert"] .x-rad.on .x-dot { background: linear-gradient(180deg, var(--berry-hi), var(--berry-lo)); box-shadow: inset 0 1px 0 var(--gloss), 0 1px 0 var(--acc-solid); }
+.win[data-skin="dessert"] .x-rad.on .x-dot::after { background: var(--acc-fg); }
+.win[data-skin="dessert"] .x-sl-t::before { height: 6px; background: var(--surface-2); box-shadow: inset 0 1px 3px rgba(120, 40, 70, .12); }
+.win[data-skin="dessert"] .x-sl-f { height: 6px; background: linear-gradient(90deg, var(--berry-hi), var(--acc-solid)); }
+.win[data-skin="dessert"] .x-sl-th {
+  top: -1px; width: 18px; height: 18px; margin-left: -9px;
+  background: radial-gradient(circle 2.4px at 32% 28%, #fff 0 2px, transparent 2.6px), radial-gradient(circle at 50% 40%, var(--berry-hi) 0 40%, var(--acc-solid) 100%);
+  box-shadow: 0 2px 4px rgba(66, 16, 39, .25);
+}
+.win[data-skin="dessert"] .x-sl-th::after { content: ""; position: absolute; right: -1px; top: -3px; width: 9px; height: 5px; border-radius: 60% 40% 60% 40%; background: var(--leaf); transform: rotate(-35deg); }
+.win[data-skin="dessert"] .x-chip { background: linear-gradient(180deg, var(--puff-hi), var(--puff-lo)); font-weight: 600; border-radius: 999px; box-shadow: inset 0 1px 0 var(--gloss), 0 2px 0 var(--biscuit); }
+.win[data-skin="dessert"] .x-chip.on { background: linear-gradient(180deg, var(--berry-hi), var(--berry-lo)); color: var(--acc-fg); box-shadow: inset 0 1px 0 var(--gloss), 0 2px 0 var(--acc-solid); }
+.win[data-skin="dessert"] :is(.x-input, .x-select) { background: var(--surface-2); border-radius: 999px; box-shadow: inset 0 2px 3px rgba(120, 40, 70, .08), inset 0 0 0 1px var(--line); }
+.win[data-skin="dessert"] .x-progress { height: 8px; background: var(--surface-2); box-shadow: inset 0 1px 2px rgba(120, 40, 70, .12); }
+.win[data-skin="dessert"] .x-progress i { background: linear-gradient(90deg, var(--berry-hi), var(--acc-solid)); box-shadow: inset 0 1px 0 var(--gloss); }
