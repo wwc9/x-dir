@@ -305,43 +305,47 @@ export function DiagLogPage() {
 
   return (
     <div className="np-diag">
-      <div className="np-diag-head">
-        <span className="np-diag-intro">
-          {t("自动记录目录刷新、云同步状态与报错，用于定位问题。出现异常后点「标记问题位置」，再导出报告发给开发者。")}
-        </span>
-        <span className="np-diag-actions">
-          <Button
-            size="small"
-            intent="primary"
-            icon={ic(Download)}
-            text={t("导出诊断报告")}
-            disabled={busy}
-            onClick={() => void exportReport()}
-          />
-          <Button
-            minimal
-            size="small"
-            icon={ic(Copy)}
-            data-tip={t("复制报告")}
-            disabled={busy}
-            onClick={() => void copyReport()}
-          />
-          <Button
-            minimal
-            size="small"
-            icon={ic(FolderOpen)}
-            data-tip={t("打开日志目录")}
-            onClick={() => void openFolder()}
-          />
-          <Button
-            minimal
-            size="small"
-            icon={ic(Trash2)}
-            data-tip={t("清空日志")}
-            className="np-diag-del"
-            onClick={() => void clear()}
-          />
-        </span>
+      {/* 布局（2026-12-29 用户反馈「有点凌乱」整理）：说明一行 / 动作钮一行
+          （导出·复制居左，目录·清空居右）/ 标记行 / 筛选行（级别·类别·搜索）/
+          开关行（三开关）/ 列表 / 页脚（隐私说明 + 目录·占用·保存期限状态条）。
+          一行一件事，不再混装换行 */}
+      <div className="np-diag-intro">
+        {t("自动记录目录刷新、云同步状态与报错；出现异常后「标记问题位置」，再导出报告发给开发者。")}
+      </div>
+      <div className="np-diag-actions">
+        <Button
+          size="small"
+          intent="primary"
+          icon={ic(Download)}
+          text={t("导出诊断报告")}
+          disabled={busy}
+          onClick={() => void exportReport()}
+        />
+        <Button
+          minimal
+          size="small"
+          icon={ic(Copy)}
+          data-tip={t("复制报告")}
+          disabled={busy}
+          onClick={() => void copyReport()}
+        />
+        {/* 弹性分隔：存储管理钮（目录 / 清空）推到行尾，与报告钮分组 */}
+        <span className="np-diag-actsep" />
+        <Button
+          minimal
+          size="small"
+          icon={ic(FolderOpen)}
+          data-tip={t("打开日志目录")}
+          onClick={() => void openFolder()}
+        />
+        <Button
+          minimal
+          size="small"
+          icon={ic(Trash2)}
+          data-tip={t("清空日志")}
+          className="np-diag-del"
+          onClick={() => void clear()}
+        />
       </div>
       <div className="np-diag-mark">
         <InputGroup
@@ -374,6 +378,8 @@ export function DiagLogPage() {
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
         />
+      </div>
+      <div className="np-diag-opts">
         <Switch
           checked={verbose}
           label={t("详细模式")}
@@ -384,17 +390,6 @@ export function DiagLogPage() {
           checked={maskUser}
           label={t("隐藏用户名")}
           onChange={(e) => setMaskUser(e.currentTarget.checked)}
-        />
-        <span className="np-diag-keeplabel">{t("保存期限")}</span>
-        <NpSelect<number>
-          className="np-diag-keep"
-          value={keepDays}
-          data-tip={t("日志按天保存，超过保存期限的日期自动清理；每天最多 6 MB")}
-          options={DIAG_KEEP_OPTIONS.map((d) => ({
-            value: d,
-            label: t("保留 {n} 天", { n: d }),
-          }))}
-          onChange={changeKeepDays}
         />
       </div>
       <div className="np-diag-list" ref={listRef} onScroll={onListScroll}>
@@ -407,19 +402,39 @@ export function DiagLogPage() {
         )}
       </div>
       <div className="np-diag-foot">
-        {t(
-          "报告包含您浏览过的文件夹路径与文件名（定位问题所需），发送前请自行确认；开启「隐藏用户名」可遮蔽路径中的系统用户名。",
-        )}
-        {dropped > 0 ? ` ${t("早期 {d} 条已被覆盖", { d: dropped })}` : ""}
-        {sendFail > 0 ? ` ${t("{n} 条前端记录未送达", { n: sendFail })}` : ""}
-        {storage && storage.files > 0
-          ? ` ${t("日志占用 {size}（{n} 个文件，最早 {date}）", {
-              size: fmtDiagBytes(storage.bytes),
-              n: storage.files,
-              date: storage.oldest ?? "-",
-            })}`
-          : ""}
-        {dir ? ` ${t("日志目录：{p}", { p: dir })}` : ""}
+        <div>
+          {t(
+            "报告包含您浏览过的文件夹路径与文件名（定位问题所需），发送前请自行确认；开启「隐藏用户名」可遮蔽路径中的系统用户名。",
+          )}
+          {dropped > 0 ? ` ${t("早期 {d} 条已被覆盖", { d: dropped })}` : ""}
+          {sendFail > 0 ? ` ${t("{n} 条前端记录未送达", { n: sendFail })}` : ""}
+        </div>
+        {/* 状态条：日志目录（悬停全文）| 占用 · 最早日期 | 保存期限（与占用同属存储策略） */}
+        <div className="np-diag-bar">
+          <span className="np-diag-dir" title={dir ?? undefined}>
+            {dir ?? ""}
+          </span>
+          {storage && storage.files > 0 ? (
+            <span className="np-diag-stat">
+              {t("占用 {size} · {n} 个文件 · 最早 {date}", {
+                size: fmtDiagBytes(storage.bytes),
+                n: storage.files,
+                date: storage.oldest ?? "-",
+              })}
+            </span>
+          ) : null}
+          <span className="np-diag-keeplabel">{t("保存期限")}</span>
+          <NpSelect<number>
+            className="np-diag-keep"
+            value={keepDays}
+            data-tip={t("日志按天保存，超过保存期限的日期自动清理；每天最多 6 MB")}
+            options={DIAG_KEEP_OPTIONS.map((d) => ({
+              value: d,
+              label: t("保留 {n} 天", { n: d }),
+            }))}
+            onChange={changeKeepDays}
+          />
+        </div>
       </div>
     </div>
   );

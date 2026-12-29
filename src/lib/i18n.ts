@@ -11,7 +11,7 @@ export const EN: Record<string, string> = {
   // ── 诊断日志（设置 → 诊断日志，2026-12-29）：页头 / 动作 / 筛选 / 回执 /
   //    根级错误边界兜底页 ──
   "诊断日志": "Diagnostic log",
-  "自动记录目录刷新、云同步状态与报错，用于定位问题。出现异常后点「标记问题位置」，再导出报告发给开发者。": "Records folder refreshes, cloud sync status and errors while you use the app, to help locate problems. When something goes wrong, click “Mark problem”, then export the report and send it to the developer.",
+  "自动记录目录刷新、云同步状态与报错；出现异常后「标记问题位置」，再导出报告发给开发者。": "Records folder refreshes, cloud sync states and errors automatically; when something goes wrong, use Mark problem, then export the report and send it to the developer.",
   "导出诊断报告": "Export report",
   "复制报告": "Copy report",
   "打开日志目录": "Open log folder",
@@ -36,7 +36,7 @@ export const EN: Record<string, string> = {
   "保存期限": "Retention",
   "日志按天保存，超过保存期限的日期自动清理；每天最多 6 MB":
     "Logs are stored one file per day; days beyond the retention window are removed automatically (max 6 MB per day)",
-  "日志占用 {size}（{n} 个文件，最早 {date}）": "Logs use {size} ({n} files, oldest {date})",
+  "占用 {size} · {n} 个文件 · 最早 {date}": "{size} · {n} files · oldest {date}",
   "将清空内存与磁盘上的全部诊断记录，此操作不可撤销。": "This clears all diagnostic records in memory and on disk. This cannot be undone.",
   "没有符合条件的记录": "No matching records",
   "暂无记录": "No records yet",

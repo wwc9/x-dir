@@ -4265,25 +4265,26 @@ html.nofx-anim .np-welcome-card.is-action,
   flex: 1;
   min-height: 0;
 }
-.np-diag-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--np-gutter);
-  padding: 2px 0 6px;
-}
+/* 说明行（muted 一行）：2026-12-29 用户反馈「有点凌乱」整理——说明不再与动作钮
+   同行争宽（原折成三行把钮顶到右侧） */
 .np-diag-intro {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  margin-bottom: var(--np-gutter);
   font-size: var(--np-font-sm);
   color: var(--np-muted);
   line-height: 1.45;
 }
+/* 动作钮行：导出·复制居左，弹性分隔把目录·清空推到行尾（报告 / 存储两组） */
 .np-diag-actions {
-  flex: none;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 2px;
+  margin-bottom: var(--np-gutter);
+}
+.np-diag-actsep {
+  flex: 1 1 auto;
+  min-width: var(--np-gutter);
 }
 .np-diag-mark {
   flex: 0 0 auto;
@@ -4296,6 +4297,7 @@ html.nofx-anim .np-welcome-card.is-action,
   flex: 1 1 auto;
   min-width: 0;
 }
+/* 筛选行：级别 · 类别 · 搜索（搜索吃掉剩余宽度） */
 .np-diag-filter {
   flex: 0 0 auto;
   display: flex;
@@ -4308,11 +4310,40 @@ html.nofx-anim .np-welcome-card.is-action,
   flex: 1 1 140px;
   min-width: 120px;
 }
-/* 保存期限下拉（诊断页筛选行尾）：不参与压缩换行 */
+/* 开关行：三开关独占一行（原与筛选控件 / 保存期限混装一行，换行后无分组） */
+.np-diag-opts {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-gap) var(--np-gutter);
+  margin-bottom: var(--np-gutter);
+}
+/* 页脚状态条：日志目录（省略悬停全文）| 占用 · 最早日期 | 保存期限（与占用
+   同属存储策略，2026-12-29 自筛选行挪到此处） */
+.np-diag-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--np-gutter);
+  margin-top: var(--np-gap);
+  min-height: var(--np-ctl-h);
+}
+.np-diag-dir {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.np-diag-stat {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+/* 保存期限下拉（页脚状态条尾）：不参与压缩换行 */
 .np-diag-keep {
   flex: 0 0 auto;
 }
-/* 保存期限标签：辅助字号 muted，与 Switch 文案同基线 */
+/* 保存期限标签：辅助字号 muted，与状态条文字同基线 */
 .np-diag-keeplabel {
   font-size: var(--np-font-sm);
   color: var(--np-muted);
