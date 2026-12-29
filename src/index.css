@@ -7382,20 +7382,25 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 /* 拖拽交换高亮（类名复用主窗 .np-pane-dragging/.np-pane-drag-over/
    .np-drop-badge 既有样式——index.css 预览窗整份加载） */
 
-/* 八向边缘缩放热区（decorations(false) 无系统缩放框）：中缘 10px / 角 22px
-   双向抓取，z 浮于内容之上；光标随方向。（2026-12-19 由 6/14 加宽——用户
-   实报「不支持拖拽四周四角调整大小」：窄热区易脱靶，脱靶点击落主窗即触发
-   预览收回，观感 = 一点就退出。2026-12-28 用户实报「边框太大会挡住点击角度
-   的按钮」——不回缩尺寸（回缩即复发脱靶收回），改命中权分层：顶栏按钮
-   浮到热区之上（z95 > z90），重叠区点击/悬停光标归按钮，热区只收按钮
-   之外的边缘落点） */
+/* 八向边缘缩放热区（decorations(false) 无系统缩放框）：贴边细带——中缘 4px
+   / 角 8px，双向抓取，z 浮于内容之上；光标随方向。沿革：2026-12-19 由 6/14
+   加宽到 10/22（用户实报「不支持拖拽四周四角调整大小」：脱靶点击落主窗即
+   触发预览收回）；2026-12-28 改命中权分层（顶栏按钮浮到热区之上 z95 > z90，
+   重叠区归按钮）；2026-12-29 用户实报「右上角激活拖拽的地方太宽了，有时候
+   鼠标在关闭按钮上也能激活拖拽右上角的鼠标样式，应该要鼠标悬停在边框线条
+   上再激活」——热区收成贴边细带：10/22 让关闭钮四周 8px 内距全被缩放光标
+   占据（实机逐点命中：钮上方 8px、钮右 8px、钮间 6px 缝隙全是缩放光标）。
+   收窄不复发 12-19 脱靶收回：带宽只影响「落在窗口内侧」的命中，窗外脱靶
+   与带宽无关，且同批已修最大化态静默 return。4px 与 tao 对无装饰窗的原生
+   顶缘带（SM_CYFRAME ≈ 4 逻辑 px）同量级；8px 角 = 顶栏 8px 内距角，与按钮
+   矩形零重叠（10px 角会在关闭钮圆角缺口处露出 2px 斜向光标，实机可见） */
 .np-pvw-rz {
   position: fixed;
   z-index: 90;
 }
-/* 顶栏按钮高于缩放热区：右上角排列/跟随/置顶/最大化/关闭距窗缘 8px，
-   大半落在北缘 10px 条与东北角 22px 角热区内，z90 固定层此前把按钮点击
-   劫持成拖拽调尺寸。position:relative + z-index 95 仅升本窗顶栏按钮
+/* 顶栏按钮高于缩放热区（2026-12-28 热区 10/22 时代大半按钮被劫持）。12-29
+   收窄后角 8px 与按钮矩形已零重叠，position:relative + z-index 95 保留为
+   保险：热区尺寸再调 / 顶栏内距再调时按钮点击永不落到 z90 固定层
    （.np-pvw-head 不与他处共用），标题/空白拖动区仍在热区之下——窗缘
    顶边缩放手势不受扰 */
 .np-pvw-head .bp6-button {
@@ -7404,16 +7409,16 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 }
 .np-pvw-rz-north,
 .np-pvw-rz-south {
-  left: 22px;
-  right: 22px;
-  height: 10px;
+  left: 8px;
+  right: 8px;
+  height: 4px;
   cursor: ns-resize;
 }
 .np-pvw-rz-west,
 .np-pvw-rz-east {
-  top: 22px;
-  bottom: 22px;
-  width: 10px;
+  top: 8px;
+  bottom: 8px;
+  width: 4px;
   cursor: ew-resize;
 }
 .np-pvw-rz-north {
@@ -7430,14 +7435,14 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 }
 .np-pvw-rz-northeast,
 .np-pvw-rz-southwest {
-  width: 22px;
-  height: 22px;
+  width: 8px;
+  height: 8px;
   cursor: nesw-resize;
 }
 .np-pvw-rz-northwest,
 .np-pvw-rz-southeast {
-  width: 22px;
-  height: 22px;
+  width: 8px;
+  height: 8px;
   cursor: nwse-resize;
 }
 .np-pvw-rz-northeast {
