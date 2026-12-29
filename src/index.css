@@ -4308,6 +4308,16 @@ html.nofx-anim .np-welcome-card.is-action,
   flex: 1 1 140px;
   min-width: 120px;
 }
+/* 保存期限下拉（诊断页筛选行尾）：不参与压缩换行 */
+.np-diag-keep {
+  flex: 0 0 auto;
+}
+/* 保存期限标签：辅助字号 muted，与 Switch 文案同基线 */
+.np-diag-keeplabel {
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  white-space: nowrap;
+}
 .np-diag-list {
   flex: 1 1 auto;
   min-height: 0;

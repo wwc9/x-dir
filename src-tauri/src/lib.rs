@@ -545,6 +545,8 @@ pub fn run() {
             commands::diag_cmds::diag_clear,
             commands::diag_cmds::diag_verbose,
             commands::diag_cmds::diag_open_folder,
+            commands::diag_cmds::diag_storage,
+            commands::diag_cmds::diag_set_keep_days,
             commands::diag_cmds::diag_report,
             // 工具使用统计（settings.json toolStats 字段，Rust 端独有写权）
             commands::config_cmds::stats_bump,

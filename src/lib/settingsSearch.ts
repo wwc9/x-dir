@@ -130,6 +130,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: "diag", title: "打开日志目录" },
   { tab: "diag", title: "清空日志" },
   { tab: "diag", title: "详细模式" },
+  { tab: "diag", title: "保存期限" },
 ];
 
 /** 过滤：标题/分类名的子串匹配（大小写不敏感；空查询 = 全部）。 */

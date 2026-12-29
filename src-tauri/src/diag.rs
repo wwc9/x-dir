@@ -7,8 +7,9 @@
 //! （watcher → dir-changed → 软刷新重拉 → 云状态补全 → 状态列渲染）零记录，
 //! 根因只会在用户机器上现形（客户端版本 / 同步根注册 / 占位符属性时机），
 //! 开发机上只能靠推测。本模块 = **常开的结构化诊断事件日志**：
-//! - 进程内环形缓冲（诊断页实时查看）+ 后台线程落盘滚动（logs/diag.log，
-//!   2MB × 3），调用方只付一次短锁 + 一次通道发送，**热路径永不做文件 IO**
+//! - 进程内环形缓冲（诊断页实时查看）+ 后台线程落盘（logs/diag/YYYY-MM-DD.log
+//!   按天分文件，每日 2MB × 3 段封顶；按天数保留，默认 7 天，用户可选更长，
+//!   总占用另有保险上限），调用方只付一次短锁 + 一次通道发送，**热路径永不做文件 IO**
 //! - 双端共写一条时间线：Rust 事件直写；前端事件经 `diag_log` 命令批量送达
 //!   （前端自带毫秒时间戳，按发生时刻而非到达时刻落位）
 //! - 导出 = 环形缓冲 + 用户标记 + 环境 + 主日志尾部拼成单份文本报告（可遮蔽
@@ -17,11 +18,13 @@
 //! 级别：Debug（「详细模式」开启才记，默认关——翻页 / 图标批等高频噪声）/
 //! Info / Warn / Error / Mark（用户在诊断页按下的「标记问题位置」）。
 
+use serde::Serialize;
+use serde_json::Value;
 use std::cell::Cell;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -30,11 +33,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const RING_LINES: usize = 4000;
 /// 环形缓冲字节上限（单行异常长时提前淘汰）
 const RING_BYTES: usize = 1_000_000;
-/// 单份日志文件上限；超出滚动
+/// 单段日志文件上限；超出滚动
 pub const FILE_MAX_BYTES: u64 = 2_000_000;
-/// 滚动保留的旧文件份数（diag.1.log … diag.N.log）
-const FILE_KEEP: u32 = 2;
-const FILE_NAME: &str = "diag.log";
+/// 每日分段上限：`YYYY-MM-DD.log` → `.1.log` → `.2.log`（最旧删除）——
+/// 单日封顶 FILE_MAX_BYTES × SEG_MAX
+pub const SEG_MAX: u32 = 3;
+/// 日志根目录下的诊断子目录（按天分文件）
+const DIAG_SUBDIR: &str = "diag";
+/// 首版落盘文件名（logs/diag.log 2MB × 3 按大小滚动，无时间保留）：启动时
+/// 迁移清理，防旧文件永久残留
+const LEGACY_NAMES: [&str; 3] = ["diag.log", "diag.1.log", "diag.2.log"];
+/// 默认保留天数（2026-12-29 用户定案「默认保存 7 天内……避免日志文件太大」；
+/// settings.json `diagKeepDays`）
+pub const KEEP_DAYS_DEFAULT: u32 = 7;
+/// 保留天数上限（设置脏档钳制）
+pub const KEEP_DAYS_MAX: u32 = 365;
+/// 保留文件总占用保险：超出先清最早的日期——每日 ≤ 6MB × 90 天的极端
+/// 用量 540MB 封顶到 128MB，日志目录永远不失控
+const KEEP_TOTAL_MAX: u64 = 128 * 1024 * 1024;
 /// tauri-plugin-log 主日志文件名（lib.rs 日志插件 target 配置同值）
 const MAIN_LOG_NAME: &str = "x-dir.log";
 /// 落盘批次上限：写线程一次 drain 最多攒这么多行
@@ -246,12 +262,131 @@ pub fn mask_user(text: &str, user: &str) -> String {
     out
 }
 
-fn rotated_path(dir: &Path, slot: u32) -> PathBuf {
-    if slot == 0 {
-        dir.join(FILE_NAME)
-    } else {
-        dir.join(format!("diag.{slot}.log"))
+/// Unix ms → 本地日期「YYYY-MM-DD」（按天分文件的文件名）；本地时间不可得
+/// 回落 UTC 公历日期
+pub fn local_ymd(ms: u64) -> String {
+    match unix_to_local(ms) {
+        Some(p) => format!("{:04}-{:02}-{:02}", p.0, p.1, p.2),
+        None => {
+            let (y, m, d) = civil_from_days((ms / 86_400_000) as i64);
+            format!("{y:04}-{m:02}-{d:02}")
+        }
     }
+}
+
+/// 公历 → 自 1970-01-01 的天数（Howard Hinnant days_from_civil，纯算术）：
+/// 保留天数按**日历天**计（12-01 与 12-29 的两份日志，7 天保留只留后者）
+fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y } as i64;
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (m as i64 + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// days_from_civil 的逆运算
+fn civil_from_days(z: i64) -> (i32, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y } as i32, m, d)
+}
+
+/// 「YYYY-MM-DD」→ (年, 月, 日)；格式不符 = None
+fn parse_ymd(s: &str) -> Option<(i32, u32, u32)> {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    let y = s[0..4].parse().ok()?;
+    let m = s[5..7].parse().ok()?;
+    let d = s[8..10].parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    Some((y, m, d))
+}
+
+/// 某日第 seg 段的文件名：seg 0 = `YYYY-MM-DD.log`（最新段），`.N.log` 为
+/// 更早的滚动段
+fn day_file_name(ymd: &str, seg: u32) -> String {
+    if seg == 0 {
+        format!("{ymd}.log")
+    } else {
+        format!("{ymd}.{seg}.log")
+    }
+}
+
+/// 日志文件名 → (日期, 段)；非按天命名的日志文件 = None
+fn parse_day_file(name: &str) -> Option<(String, u32)> {
+    let stem = name.strip_suffix(".log")?;
+    let (date, seg) = match stem.split_once('.') {
+        None => (stem, 0u32),
+        Some((d, n)) => (d, n.parse().ok()?),
+    };
+    parse_ymd(date)?;
+    Some((date.to_string(), seg))
+}
+
+/// 清理计划（纯函数配测试）：entries = 目录内日志文件 (日期, 字节)，today =
+/// 今日「YYYY-MM-DD」。①按日历天保留最近 keep_days 天（含今日），更早的
+/// 日期整日删除；②剩余总量超 total_max 时从最早的日期起整日删除直到达标
+/// （今日永不被②删除）。返回待删除日期（升序）
+fn prune_plan(
+    entries: &[(String, u64)],
+    today: &str,
+    keep_days: u32,
+    total_max: u64,
+) -> Vec<String> {
+    let mut per_day: BTreeMap<&str, u64> = BTreeMap::new();
+    for (ymd, bytes) in entries {
+        *per_day.entry(ymd.as_str()).or_insert(0) += bytes;
+    }
+    // 今日基准非法 = 无法判定任何文件的年龄：宁可不删
+    let Some(today_days) = parse_ymd(today).map(|(y, m, d)| days_from_civil(y, m, d)) else {
+        return Vec::new();
+    };
+    let mut del = Vec::new();
+    let mut kept: Vec<(&str, u64)> = Vec::new();
+    for (ymd, bytes) in &per_day {
+        let age = parse_ymd(ymd)
+            .map(|(y, m, d)| today_days - days_from_civil(y, m, d))
+            // 非法日期名：无法判定年龄，一律视为过期
+            .unwrap_or(i64::MAX);
+        if age >= keep_days as i64 {
+            del.push((*ymd).to_string());
+        } else {
+            kept.push((ymd, *bytes));
+        }
+    }
+    let mut total: u64 = kept.iter().map(|(_, b)| b).sum();
+    for (ymd, bytes) in kept {
+        if total <= total_max || ymd == today {
+            break;
+        }
+        del.push(ymd.to_string());
+        total = total.saturating_sub(bytes);
+    }
+    del.sort();
+    del
+}
+
+/// settings.json 的 `diagKeepDays`（设置页「保存期限」写入；启动清理必须用
+/// 用户选定的期限——不能等前端告知，否则启动瞬间会按默认值误删）。缺省 /
+/// 非数值 = 默认 7；越界钳到 1..=KEEP_DAYS_MAX
+fn keep_days_from_doc(v: Option<&Value>) -> u32 {
+    v.and_then(|v| v.get("diagKeepDays"))
+        .and_then(Value::as_u64)
+        .map(|n| n.clamp(1, KEEP_DAYS_MAX as u64) as u32)
+        .unwrap_or(KEEP_DAYS_DEFAULT)
 }
 
 /// 取文本尾部（字节上限，落在字符边界上）；导出附带主日志尾部用
@@ -331,9 +466,12 @@ pub fn line_of(rec: &Rec) -> String {
 // ── 进程级状态 ────────────────────────────────────────────────────────
 
 enum Msg {
-    Line(String),
-    /// 清空：截断当前文件 + 删除滚动旧份
+    /// (发生时刻 ms, 已格式化的行)：写线程按 ms 的本地日期归档到当日文件
+    Line(u64, String),
+    /// 清空：截断当前文件 + 删除目录内其余全部日志文件
     Reset,
+    /// 保存期限变更：写线程更新跨天清理用的天数（即时清理由命令线程同步完成）
+    KeepDays(u32),
 }
 
 struct Diag {
@@ -341,9 +479,12 @@ struct Diag {
     /// 落盘通道；None = 未 init（cargo test / CLI 即时退出路径）→ 只进环形缓冲
     tx: Mutex<Option<Sender<Msg>>>,
     verbose: AtomicBool,
+    /// 日志根目录（logs/；按天文件在其 diag/ 子目录）
     dir: OnceLock<PathBuf>,
     /// 系统用户名（USERNAME 环境变量；导出脱敏用）
     user: OnceLock<String>,
+    /// 当前保存期限（天）：设置页展示 / 报告头
+    keep_days: AtomicU32,
 }
 
 static DIAG: Diag = Diag {
@@ -352,6 +493,7 @@ static DIAG: Diag = Diag {
     verbose: AtomicBool::new(false),
     dir: OnceLock::new(),
     user: OnceLock::new(),
+    keep_days: AtomicU32::new(KEEP_DAYS_DEFAULT),
 };
 
 thread_local! {
@@ -384,20 +526,27 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// 初始化（幂等）：建目录 + 起写线程。须早于一切 config_root() 读取之后、任何
-/// 可能记日志的组件之前调用（lib.rs run()）；目录不可建只影响落盘不影响缓冲
+/// 初始化（幂等）：建目录 + 清理首版旧文件 + 起写线程。须早于一切 config_root()
+/// 读取之后、任何可能记日志的组件之前调用（lib.rs run()）；目录不可建只影响
+/// 落盘不影响缓冲。保存期限由 Rust 自读 settings.json（启动时按用户选定天数
+/// 清理过期文件；写线程启动即执行）
 pub fn init(dir: PathBuf) {
     if DIAG.dir.set(dir.clone()).is_err() {
         return;
     }
     let _ = DIAG.user.set(std::env::var("USERNAME").unwrap_or_default());
-    if let Err(e) = std::fs::create_dir_all(&dir) {
+    let keep_days = keep_days_from_doc(crate::config::load_settings_doc().as_ref());
+    DIAG.keep_days.store(keep_days, Ordering::Relaxed);
+    if let Err(e) = std::fs::create_dir_all(dir.join(DIAG_SUBDIR)) {
         log::warn!("诊断日志目录创建失败：{e}");
+    }
+    for n in LEGACY_NAMES {
+        let _ = std::fs::remove_file(dir.join(n));
     }
     let (tx, rx) = channel::<Msg>();
     if let Err(e) = std::thread::Builder::new()
         .name("diag-writer".into())
-        .spawn(move || writer(dir, rx))
+        .spawn(move || writer(dir, rx, keep_days))
     {
         log::warn!("诊断日志写线程启动失败：{e}");
         return;
@@ -405,9 +554,70 @@ pub fn init(dir: PathBuf) {
     *DIAG.tx.lock().unwrap_or_else(|p| p.into_inner()) = Some(tx);
 }
 
-/// 日志目录（未 init = None）
+/// 日志根目录（未 init = None）
 pub fn dir() -> Option<&'static Path> {
     DIAG.dir.get().map(PathBuf::as_path)
+}
+
+/// 按天日志目录（logs/diag；未 init = None）
+pub fn diag_dir() -> Option<PathBuf> {
+    DIAG.dir.get().map(|d| d.join(DIAG_SUBDIR))
+}
+
+/// 当前保存期限（天）
+pub fn keep_days() -> u32 {
+    DIAG.keep_days.load(Ordering::Relaxed)
+}
+
+/// 保存期限变更（设置页「保存期限」）：更新写线程的跨天清理天数，并**同步**
+/// 按新期限清理一次（调用方随即读到的占用统计已是清理后的）。非法值 Err
+pub fn set_keep_days(days: u32) -> Result<(), String> {
+    if days == 0 || days > KEEP_DAYS_MAX {
+        return Err(format!("保存期限非法：{days} 天"));
+    }
+    DIAG.keep_days.store(days, Ordering::Relaxed);
+    send_writer(Msg::KeepDays(days));
+    if let Some(d) = diag_dir() {
+        prune_dir(&d, &local_ymd(now_ms()), days);
+    }
+    Ok(())
+}
+
+/// 日志目录占用统计（设置页展示）
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Storage {
+    pub bytes: u64,
+    pub files: u32,
+    /// 最早一份日志的日期（目录为空 = None）
+    pub oldest: Option<String>,
+    pub keep_days: u32,
+}
+
+pub fn storage() -> Storage {
+    let mut bytes = 0;
+    let mut files = 0;
+    let mut oldest: Option<String> = None;
+    if let Some(d) = diag_dir()
+        && let Ok(rd) = std::fs::read_dir(&d)
+    {
+        for e in rd.flatten() {
+            let Some((ymd, _)) = file_name_of(&e.path()).and_then(|n| parse_day_file(&n)) else {
+                continue;
+            };
+            files += 1;
+            bytes += e.metadata().map(|m| m.len()).unwrap_or(0);
+            if oldest.as_deref().is_none_or(|o| ymd.as_str() < o) {
+                oldest = Some(ymd);
+            }
+        }
+    }
+    Storage {
+        bytes,
+        files,
+        oldest,
+        keep_days: keep_days(),
+    }
 }
 
 /// 系统用户名（导出报告标注用；未取得 = 空串）
@@ -515,7 +725,8 @@ fn send_writer(msg: Msg) {
     }
 }
 
-/// 清空：环形缓冲 + 落盘文件（含滚动旧份）。清空动作本身留一条标记
+/// 清空：环形缓冲 + 落盘目录内全部日志文件（含往日与滚动旧段）。清空动作
+/// 本身留一条标记
 pub fn clear() {
     {
         let mut ring = DIAG.ring.lock().unwrap_or_else(|p| p.into_inner());
@@ -564,14 +775,15 @@ pub fn log_fe(lines: Vec<String>) -> usize {
 fn push_and_send(rec: Rec) -> u64 {
     let mut ring = DIAG.ring.lock().unwrap_or_else(|p| p.into_inner());
     let seq = ring.push(rec);
-    let line = ring
+    let sent = ring
         .recs
         .back()
         .filter(|r| r.seq == seq)
-        .map(line_of)
-        .unwrap_or_default();
+        .map(|r| (r.ms, line_of(r)));
     drop(ring);
-    send_writer(Msg::Line(line));
+    if let Some((ms, line)) = sent {
+        send_writer(Msg::Line(ms, line));
+    }
     seq
 }
 
@@ -630,10 +842,19 @@ fn report_io(e: &std::io::Error) {
     }
 }
 
-/// 落盘汇：当前文件句柄 + 已写字节 + 批缓冲；滚动 / 清空 / 重开都在这
+fn file_name_of(p: &Path) -> Option<String> {
+    p.file_name().map(|n| n.to_string_lossy().into_owned())
+}
+
+/// 落盘汇：当前日期文件句柄 + 已写字节 + 批缓冲；跨天换文件 / 分段滚动 /
+/// 清空 / 期限变更都在这
 struct Sink {
+    /// 按天日志目录（logs/diag）
     dir: PathBuf,
     max_bytes: u64,
+    keep_days: u32,
+    /// 当前写入文件的日期（本地「YYYY-MM-DD」）
+    date: String,
     file: std::fs::File,
     len: u64,
     buf: String,
@@ -641,13 +862,20 @@ struct Sink {
 }
 
 impl Sink {
-    fn open(dir: &Path, max_bytes: u64) -> std::io::Result<Self> {
-        let cur = rotated_path(dir, 0);
-        let file = open_append(&cur)?;
-        let len = std::fs::metadata(&cur).map(|m| m.len()).unwrap_or(0);
+    /// 打开（logs 根）：建子目录 → 按今日与保存期限清理过期文件 → 续写今日
+    /// 文件。date = 今日「YYYY-MM-DD」（调用方给定，测试注入固定日期）
+    fn open(root: &Path, max_bytes: u64, keep_days: u32, date: &str) -> std::io::Result<Self> {
+        let dir = root.join(DIAG_SUBDIR);
+        std::fs::create_dir_all(&dir)?;
+        prune_dir(&dir, date, keep_days);
+        let p = dir.join(day_file_name(date, 0));
+        let file = open_append(&p)?;
+        let len = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
         Ok(Self {
-            dir: dir.to_path_buf(),
+            dir,
             max_bytes,
+            keep_days,
+            date: date.to_string(),
             file,
             len,
             buf: String::new(),
@@ -655,12 +883,40 @@ impl Sink {
         })
     }
 
-    fn push(&mut self, line: String) {
+    /// 当前写入文件路径（当日最新段）
+    fn path(&self) -> PathBuf {
+        self.dir.join(day_file_name(&self.date, 0))
+    }
+
+    /// 以追加方式打开当前日期文件（同日重启续写，不截断）
+    fn open_current(&mut self) -> std::io::Result<()> {
+        let p = self.path();
+        self.file = open_append(&p)?;
+        self.len = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+        Ok(())
+    }
+
+    fn push(&mut self, ms: u64, line: String) {
+        // 跨天：按行的本地日期归档（首行触发换文件 + 按新日期清理过期文件）
+        let ymd = local_ymd(ms);
+        if ymd != self.date {
+            self.roll_day(&ymd);
+        }
         self.buf.push_str(&line);
         self.buf.push('\n');
         self.n += 1;
         if self.n >= BATCH_LINES {
             self.flush();
+        }
+    }
+
+    /// 换到新日期的文件。打开失败则留在旧文件续写（句柄未动，下批再试），不丢行
+    fn roll_day(&mut self, ymd: &str) {
+        self.flush();
+        prune_dir(&self.dir, ymd, self.keep_days);
+        let prev = std::mem::replace(&mut self.date, ymd.to_string());
+        if self.open_current().is_err() {
+            self.date = prev;
         }
     }
 
@@ -678,7 +934,7 @@ impl Sink {
             }
             Err(e) => {
                 // 一次重开重试（杀软 / 编辑器瞬时占用）；再失败即丢弃本批
-                match open_append(&rotated_path(&self.dir, 0)) {
+                match open_append(&self.path()) {
                     Ok(mut f) => {
                         if f.write_all(bytes).and_then(|()| f.flush()).is_ok() {
                             self.len += bytes.len() as u64;
@@ -695,10 +951,10 @@ impl Sink {
         self.n = 0;
     }
 
-    /// 滚动：diag.log → diag.1.log → diag.2.log（最旧删除），当前文件换新句柄
+    /// 分段滚动：`D.log` → `D.1.log` → `D.2.log`（最旧删除），当前段换新句柄
     fn rotate(&mut self) {
-        rotate_files(&self.dir);
-        match open_trunc(&rotated_path(&self.dir, 0)) {
+        rotate_segments(&self.dir, &self.date);
+        match open_trunc(&self.path()) {
             Ok(f) => {
                 self.file = f;
                 self.len = 0;
@@ -707,21 +963,32 @@ impl Sink {
         }
     }
 
-    /// 清空：截断当前文件 + 删除滚动旧份。当前文件只截断不删除——Windows
-    /// 经典删除语义下旧句柄未关时同名重建会撞 ACCESS_DENIED，截断无此问题
-    /// （赋值即换句柄，旧句柄随之关闭）
+    /// 清空：截断当前文件 + 删除目录内其余全部日志文件。当前文件只截断不
+    /// 删除——Windows 经典删除语义下旧句柄未关时同名重建会撞 ACCESS_DENIED，
+    /// 截断无此问题（赋值即换句柄，旧句柄随之关闭）
     fn reset(&mut self) {
         self.flush();
-        for slot in 1..=FILE_KEEP {
-            let _ = std::fs::remove_file(rotated_path(&self.dir, slot));
+        let cur = self.path();
+        if let Ok(rd) = std::fs::read_dir(&self.dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p != cur && file_name_of(&p).is_some_and(|n| parse_day_file(&n).is_some()) {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
         }
-        match open_trunc(&rotated_path(&self.dir, 0)) {
+        match open_trunc(&cur) {
             Ok(f) => {
                 self.file = f;
                 self.len = 0;
             }
             Err(e) => report_io(&e),
         }
+    }
+
+    /// 保存期限变更：更新跨天清理用的天数（即时清理由命令线程完成）
+    fn set_keep_days(&mut self, days: u32) {
+        self.keep_days = days;
     }
 }
 
@@ -729,21 +996,51 @@ fn should_rotate_at(len: u64, incoming: usize, max: u64) -> bool {
     len > 0 && len.saturating_add(incoming as u64) > max
 }
 
-/// 滚动改名（diag.log → diag.1.log → …，超出保留份数的最旧一份删除）
-fn rotate_files(dir: &Path) {
-    for slot in (1..=FILE_KEEP).rev() {
-        let src = rotated_path(dir, slot - 1);
+/// 某日分段滚动改名（`D.log` → `D.1.log` → …，超出分段上限的最旧一段删除）
+fn rotate_segments(dir: &Path, date: &str) {
+    for seg in (1..SEG_MAX).rev() {
+        let src = dir.join(day_file_name(date, seg - 1));
         if !src.exists() {
             continue;
         }
-        let dst = rotated_path(dir, slot);
+        let dst = dir.join(day_file_name(date, seg));
         let _ = std::fs::remove_file(&dst);
         let _ = std::fs::rename(&src, &dst);
     }
 }
 
-fn writer(dir: PathBuf, rx: Receiver<Msg>) {
-    let mut sink = match Sink::open(&dir, FILE_MAX_BYTES) {
+/// 按保留策略清理目录（启动 / 跨天 / 期限变更时调用）：收集 (日期, 字节) →
+/// prune_plan → 删除计划内日期的全部文件。返回删除的文件数
+fn prune_dir(dir: &Path, today: &str, keep_days: u32) -> usize {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let files: Vec<(PathBuf, String, u64)> = rd
+        .flatten()
+        .filter_map(|e| {
+            let bytes = e.metadata().map(|m| m.len()).unwrap_or(0);
+            let ymd = file_name_of(&e.path()).and_then(|n| parse_day_file(&n).map(|(d, _)| d))?;
+            Some((e.path(), ymd, bytes))
+        })
+        .collect();
+    let plan = prune_plan(
+        &files
+            .iter()
+            .map(|(_, d, b)| (d.clone(), *b))
+            .collect::<Vec<_>>(),
+        today,
+        keep_days,
+        KEEP_TOTAL_MAX,
+    );
+    files
+        .iter()
+        .filter(|(_, ymd, _)| plan.contains(ymd))
+        .filter(|(p, _, _)| std::fs::remove_file(p).is_ok())
+        .count()
+}
+
+fn writer(dir: PathBuf, rx: Receiver<Msg>, keep_days: u32) {
+    let mut sink = match Sink::open(&dir, FILE_MAX_BYTES, keep_days, &local_ymd(now_ms())) {
         Ok(s) => s,
         Err(e) => {
             report_io(&e);
@@ -753,8 +1050,9 @@ fn writer(dir: PathBuf, rx: Receiver<Msg>) {
     while let Ok(first) = rx.recv() {
         fn handle(sink: &mut Sink, m: Msg) {
             match m {
-                Msg::Line(l) => sink.push(l),
+                Msg::Line(ms, l) => sink.push(ms, l),
                 Msg::Reset => sink.reset(),
+                Msg::KeepDays(d) => sink.set_keep_days(d),
             }
         }
         handle(&mut sink, first);
@@ -856,10 +1154,166 @@ mod tests {
     }
 
     #[test]
-    fn rotated_names() {
-        let d = Path::new(r"D:\logs");
-        assert_eq!(rotated_path(d, 0), d.join("diag.log"));
-        assert_eq!(rotated_path(d, 2), d.join("diag.2.log"));
+    fn day_file_names() {
+        let d = Path::new(r"D:\logs\diag");
+        assert_eq!(
+            d.join(day_file_name("2026-12-29", 0)),
+            d.join("2026-12-29.log")
+        );
+        assert_eq!(
+            d.join(day_file_name("2026-12-29", 2)),
+            d.join("2026-12-29.2.log")
+        );
+        assert_eq!(
+            parse_day_file("2026-12-29.log"),
+            Some(("2026-12-29".into(), 0))
+        );
+        assert_eq!(
+            parse_day_file("2026-12-29.1.log"),
+            Some(("2026-12-29".into(), 1))
+        );
+        // 非按天命名 / 非法日期 / 非日志扩展名一律不认
+        assert_eq!(parse_day_file("diag.log"), None);
+        assert_eq!(parse_day_file("2026-13-01.log"), None);
+        assert_eq!(parse_day_file("2026-12-29.txt"), None);
+        assert_eq!(parse_day_file("2026-12-29.x.log"), None);
+    }
+
+    #[test]
+    fn civil_day_math() {
+        // 纪元 / 闰日 / 年界 / 往返
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(
+            days_from_civil(2024, 2, 29) - days_from_civil(2024, 2, 28),
+            1
+        );
+        assert_eq!(
+            days_from_civil(2027, 1, 1) - days_from_civil(2026, 1, 1),
+            365
+        );
+        assert_eq!(
+            days_from_civil(2025, 1, 1) - days_from_civil(2024, 1, 1),
+            366
+        );
+        for days in [-1_000_000i64, -1, 0, 1, 20_000, 2_932_896] {
+            let (y, m, d) = civil_from_days(days);
+            assert_eq!(days_from_civil(y, m, d), days);
+        }
+        assert_eq!(parse_ymd("2026-12-29"), Some((2026, 12, 29)));
+        assert_eq!(parse_ymd("2026-1-29"), None);
+        assert_eq!(parse_ymd("2026-12-32"), None);
+        // 本地日期：任意时区下 UTC 正午都落在同一公历日（偏移 ∈ (−12h, +12h)）
+        let ms = days_from_civil(2026, 12, 29) * 86_400_000 + 12 * 3_600_000;
+        assert_eq!(local_ymd(ms as u64), "2026-12-29");
+    }
+
+    /// 测试用：本地日期 (y, m, d) 当天的一个时刻（UTC 正午，见上）
+    fn ms_of(y: i32, m: u32, d: u32) -> u64 {
+        (days_from_civil(y, m, d) * 86_400_000 + 12 * 3_600_000) as u64
+    }
+
+    #[test]
+    fn prune_plan_keeps_calendar_days() {
+        let e = |d: &str, b: u64| (d.to_string(), b);
+        // 7 天保留（含今日 12-29）：12-23 起保留，12-22 及更早整日删除——
+        // 12-01 与 12-29 之间虽只有两份文件，12-01 仍按日历天数过期
+        let entries = vec![
+            e("2026-12-01", 10),
+            e("2026-12-22", 10),
+            e("2026-12-23", 10),
+            e("2026-12-29", 10),
+        ];
+        assert_eq!(
+            prune_plan(&entries, "2026-12-29", 7, u64::MAX),
+            vec!["2026-12-01", "2026-12-22"]
+        );
+        // 同一天多段按日聚合；段数不影响判定
+        let entries = vec![e("2026-12-22", 5), e("2026-12-22", 5), e("2026-12-23", 1)];
+        assert_eq!(
+            prune_plan(&entries, "2026-12-29", 7, u64::MAX),
+            vec!["2026-12-22"]
+        );
+        // keep=1 只留今日；跨月 / 跨年边界按日历天（keep=3 留 01-02/01-01/12-31）
+        let entries = vec![
+            e("2025-10-31", 1),
+            e("2025-12-30", 1),
+            e("2025-12-31", 1),
+            e("2026-01-01", 1),
+        ];
+        assert_eq!(
+            prune_plan(&entries, "2026-01-02", 1, u64::MAX),
+            vec!["2025-10-31", "2025-12-30", "2025-12-31", "2026-01-01"]
+        );
+        assert_eq!(
+            prune_plan(&entries, "2026-01-02", 3, u64::MAX),
+            vec!["2025-10-31", "2025-12-30"]
+        );
+        // 未来日期（时钟回拨遗留）不过期，仅受总量保险约束
+        let entries = vec![e("2027-01-05", 1)];
+        assert!(prune_plan(&entries, "2026-12-29", 7, u64::MAX).is_empty());
+        // 今日基准非法：宁可不删；非法日期名视为过期
+        let entries = vec![e("2026-12-01", 1)];
+        assert!(prune_plan(&entries, "bad", 7, u64::MAX).is_empty());
+        assert_eq!(
+            prune_plan(&[e("2026-99-01", 1)], "2026-12-29", 7, u64::MAX),
+            vec!["2026-99-01"]
+        );
+    }
+
+    #[test]
+    fn prune_plan_total_cap_evicts_oldest_first() {
+        let e = |d: &str, b: u64| (d.to_string(), b);
+        // 总量 300 > 上限 250：从最早的日期起整日删除到 200 ≤ 250
+        let entries = vec![
+            e("2026-12-27", 100),
+            e("2026-12-28", 100),
+            e("2026-12-29", 100),
+        ];
+        assert_eq!(
+            prune_plan(&entries, "2026-12-29", 7, 250),
+            vec!["2026-12-27"]
+        );
+        // 上限 150：删到只剩今日（今日永不被总量保险删除，哪怕仍超限）
+        assert_eq!(
+            prune_plan(&entries, "2026-12-29", 7, 150),
+            vec!["2026-12-27", "2026-12-28"]
+        );
+        // 未超限不动
+        assert!(prune_plan(&entries, "2026-12-29", 7, 300).is_empty());
+        // ①过期删除与②超限删除合并升序返回
+        let entries = vec![
+            e("2026-12-20", 100),
+            e("2026-12-28", 100),
+            e("2026-12-29", 100),
+        ];
+        assert_eq!(
+            prune_plan(&entries, "2026-12-29", 7, 150),
+            vec!["2026-12-20", "2026-12-28"]
+        );
+    }
+
+    #[test]
+    fn keep_days_from_settings_doc() {
+        assert_eq!(keep_days_from_doc(None), KEEP_DAYS_DEFAULT);
+        assert_eq!(keep_days_from_doc(Some(&serde_json::json!({}))), 7);
+        assert_eq!(
+            keep_days_from_doc(Some(&serde_json::json!({"diagKeepDays": 30}))),
+            30
+        );
+        assert_eq!(
+            keep_days_from_doc(Some(&serde_json::json!({"diagKeepDays": "30"}))),
+            7
+        );
+        // 越界钳制：0 → 1；9999 → 上限
+        assert_eq!(
+            keep_days_from_doc(Some(&serde_json::json!({"diagKeepDays": 0}))),
+            1
+        );
+        assert_eq!(
+            keep_days_from_doc(Some(&serde_json::json!({"diagKeepDays": 9999}))),
+            KEEP_DAYS_MAX
+        );
     }
 
     #[test]
@@ -882,57 +1336,110 @@ mod tests {
     }
 
     #[test]
-    fn rotate_files_shifts_and_caps() {
+    fn rotate_segments_shifts_and_caps() {
         let d = tmp("rot");
-        std::fs::write(rotated_path(&d, 0), "cur").unwrap();
-        std::fs::write(rotated_path(&d, 1), "one").unwrap();
-        std::fs::write(rotated_path(&d, 2), "two").unwrap();
-        rotate_files(&d);
-        // cur→1、one→2、two（超保留份数）被顶掉
-        assert!(!rotated_path(&d, 0).exists());
-        assert_eq!(std::fs::read_to_string(rotated_path(&d, 1)).unwrap(), "cur");
-        assert_eq!(std::fs::read_to_string(rotated_path(&d, 2)).unwrap(), "one");
+        let f = |seg| d.join(day_file_name("2026-12-29", seg));
+        std::fs::write(f(0), "cur").unwrap();
+        std::fs::write(f(1), "one").unwrap();
+        std::fs::write(f(2), "two").unwrap();
+        // 他日文件不得被牵连
+        std::fs::write(d.join(day_file_name("2026-12-28", 1)), "other-day").unwrap();
+        rotate_segments(&d, "2026-12-29");
+        // cur→1、one→2、two（超分段上限）被顶掉
+        assert!(!f(0).exists());
+        assert_eq!(std::fs::read_to_string(f(1)).unwrap(), "cur");
+        assert_eq!(std::fs::read_to_string(f(2)).unwrap(), "one");
+        assert_eq!(
+            std::fs::read_to_string(d.join(day_file_name("2026-12-28", 1))).unwrap(),
+            "other-day"
+        );
         std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
     fn sink_writes_batches_and_rotates() {
-        let d = tmp("sink");
+        let root = tmp("sink");
+        let d = root.join(DIAG_SUBDIR);
+        let f = |seg| d.join(day_file_name("2026-12-29", seg));
         // 单行 ~38 字节、上限 200：每行落一次 → 第 6 行起每行触发一次滚动
-        let mut s = Sink::open(&d, 200).unwrap();
+        let mut s = Sink::open(&root, 200, 7, "2026-12-29").unwrap();
+        let ms = ms_of(2026, 12, 29);
         for i in 0..20 {
-            s.push(format!("line-{i}-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"));
+            s.push(ms, format!("line-{i}-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"));
             s.flush();
         }
-        assert!(
-            std::fs::read_to_string(rotated_path(&d, 0))
-                .unwrap()
-                .contains("line-19-")
-        );
-        assert!(rotated_path(&d, 1).exists(), "超限应滚动出 diag.1.log");
-        assert!(rotated_path(&d, 2).exists(), "多次超限应滚动到 diag.2.log");
+        assert!(std::fs::read_to_string(f(0)).unwrap().contains("line-19-"));
+        assert!(f(1).exists(), "超限应滚动出 .1.log");
+        assert!(f(2).exists(), "多次超限应滚动到 .2.log");
         assert!(s.len > 0 && s.len <= 200);
-        // 每份文件都不超上限；最早几行已被顶出保留份数
-        for slot in 0..=FILE_KEEP {
-            assert!(std::fs::metadata(rotated_path(&d, slot)).unwrap().len() <= 200);
+        // 每段文件都不超上限；最早几行已被顶出保留段数
+        for seg in 0..SEG_MAX {
+            assert!(std::fs::metadata(f(seg)).unwrap().len() <= 200);
         }
-        assert!(
-            !std::fs::read_to_string(rotated_path(&d, 1))
-                .unwrap()
-                .contains("line-0-")
-        );
-        // 清空：当前文件截断、滚动旧份删除、之后仍可继续写
-        s.push("after-reset".into());
+        assert!(!std::fs::read_to_string(f(1)).unwrap().contains("line-0-"));
+        // 清空：当前文件截断、其余段（含他日文件）删除、之后仍可继续写
+        std::fs::write(d.join(day_file_name("2026-12-20", 0)), "old-day").unwrap();
+        std::fs::write(d.join("notes.txt"), "keep").unwrap();
+        s.push(ms, "after-reset".into());
         s.reset();
-        assert_eq!(std::fs::read_to_string(rotated_path(&d, 0)).unwrap(), "");
-        assert!(!rotated_path(&d, 1).exists());
-        s.push("again".into());
+        assert_eq!(std::fs::read_to_string(f(0)).unwrap(), "");
+        assert!(!f(1).exists());
+        assert!(!d.join(day_file_name("2026-12-20", 0)).exists());
+        assert!(d.join("notes.txt").exists(), "非日志文件不动");
+        s.push(ms, "again".into());
+        s.flush();
+        assert_eq!(std::fs::read_to_string(f(0)).unwrap(), "again\n");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// 启动清理 + 跨天：按保留天数删除过期日期的文件（含其滚动段），今日与
+    /// 期限内的不动；跨天后写入落到新日期文件
+    #[test]
+    fn sink_prunes_on_open_and_rolls_day() {
+        let root = tmp("prune");
+        let d = root.join(DIAG_SUBDIR);
+        std::fs::create_dir_all(&d).unwrap();
+        let w = |day: &str, seg: u32, s: &str| {
+            std::fs::write(d.join(day_file_name(day, seg)), s).unwrap()
+        };
+        // 保留 7 天（今日 12-29）：12-23 留、12-22 删（含滚动段）
+        w("2026-12-22", 0, "old");
+        w("2026-12-22", 1, "old-seg");
+        w("2026-12-23", 0, "edge");
+        let mut s = Sink::open(&root, FILE_MAX_BYTES, 7, "2026-12-29").unwrap();
+        assert_eq!(s.date, "2026-12-29");
+        assert!(!d.join(day_file_name("2026-12-22", 0)).exists());
+        assert!(!d.join(day_file_name("2026-12-22", 1)).exists());
+        assert!(d.join(day_file_name("2026-12-23", 0)).exists());
+        // 同日重启续写：不截断
+        s.push(ms_of(2026, 12, 29), "today-1".into());
+        s.flush();
+        drop(s);
+        let mut s = Sink::open(&root, FILE_MAX_BYTES, 7, "2026-12-29").unwrap();
+        assert!(s.len > 0, "续写应接在已有内容之后");
+        s.push(ms_of(2026, 12, 29), "today-2".into());
         s.flush();
         assert_eq!(
-            std::fs::read_to_string(rotated_path(&d, 0)).unwrap(),
-            "again\n"
+            std::fs::read_to_string(d.join(day_file_name("2026-12-29", 0))).unwrap(),
+            "today-1\ntoday-2\n"
         );
-        std::fs::remove_dir_all(&d).unwrap();
+        // 跨天到 12-30：换文件；7 天窗口滑到 12-24..12-30，12-23 过期删除
+        s.push(ms_of(2026, 12, 30), "next-day".into());
+        s.flush();
+        assert_eq!(s.date, "2026-12-30");
+        assert_eq!(
+            std::fs::read_to_string(d.join(day_file_name("2026-12-30", 0))).unwrap(),
+            "next-day\n"
+        );
+        assert!(!d.join(day_file_name("2026-12-23", 0)).exists());
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2);
+        // 再跨到 01-05：窗口 12-30..01-05，12-29（恰好 7 天前）删除，剩 12-30 + 01-05
+        s.push(ms_of(2027, 1, 5), "later".into());
+        s.flush();
+        assert!(!d.join(day_file_name("2026-12-29", 0)).exists());
+        assert!(d.join(day_file_name("2026-12-30", 0)).exists());
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

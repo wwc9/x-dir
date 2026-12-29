@@ -259,3 +259,15 @@ export function diagFileName(now: number): string {
 export function buildFeEnv(input: Record<string, unknown>): string {
   return JSON.stringify(input, null, 2);
 }
+
+/** 诊断日志保存期限档位（天；2026-12-29 用户定案「默认保存 7 天内，用户可以
+ *  选择保存更长时间，避免日志文件太大」）：设置页 NpSelect 选项 = 载入白名单，
+ *  Rust 端独立钳制 1..=365 */
+export const DIAG_KEEP_OPTIONS = [3, 7, 14, 30, 90] as const;
+
+/** 日志目录占用字节数 → 展示文本：B / KB / MB（保留一位小数，≥100 取整） */
+export function fmtDiagBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(bytes < 100 * 1024 * 1024 ? 1 : 0)} MB`;
+}

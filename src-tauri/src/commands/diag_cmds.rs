@@ -28,8 +28,8 @@ pub struct DiagPage {
     pub last_seq: u64,
     /// 环形缓冲累计淘汰条数（非 0 = 早期记录已被覆盖）
     pub dropped: u64,
-    /// 落盘文件完整路径（未 init 落盘 = None）
-    pub file: Option<String>,
+    /// 按天日志目录完整路径（未 init 落盘 = None）
+    pub dir: Option<String>,
     pub verbose: bool,
 }
 
@@ -44,6 +44,10 @@ fn dto(r: &Rec) -> DiagLine {
     }
 }
 
+fn dir_text() -> Option<String> {
+    diag::diag_dir().map(|d| d.to_string_lossy().into_owned())
+}
+
 /// 增量读取：seq > sinceSeq 的条目（缺省从头），至多 limit 条（缺省 4000）
 #[tauri::command]
 pub fn diag_read(since_seq: Option<u64>, limit: Option<usize>) -> DiagPage {
@@ -52,9 +56,25 @@ pub fn diag_read(since_seq: Option<u64>, limit: Option<usize>) -> DiagPage {
         lines: recs.iter().map(dto).collect(),
         last_seq,
         dropped,
-        file: diag::dir().map(|d| d.join("diag.log").to_string_lossy().into_owned()),
+        dir: dir_text(),
         verbose: diag::verbose(),
     }
+}
+
+/// 日志目录占用统计（诊断页「保存期限」旁展示）：字节数 / 文件数 / 最早日期 /
+/// 当前保留天数
+#[tauri::command]
+pub fn diag_storage() -> diag::Storage {
+    diag::storage()
+}
+
+/// 保存期限变更（天）：写线程更新跨天清理天数 + 同步按新期限清理，返回清理后
+/// 的占用统计。期限本体由前端设置 store 落 settings.json（`diagKeepDays`），
+/// Rust 启动时自读
+#[tauri::command]
+pub fn diag_set_keep_days(days: u32) -> Result<diag::Storage, String> {
+    diag::set_keep_days(days)?;
+    Ok(diag::storage())
 }
 
 /// 前端事件批量写入（lib/diag.ts 200ms / 40 行批量冲刷）：行格式
@@ -82,18 +102,16 @@ pub fn diag_verbose(on: bool) {
     diag::set_verbose(on);
 }
 
-/// 资源管理器定位 diag.log（opener 插件 Rust 侧直调，不经 JS 通道）；返回路径
+/// 资源管理器打开按天日志目录 logs/diag（opener 插件 Rust 侧直调，不经 JS
+/// 通道）；目录缺失先建。返回目录路径
 #[tauri::command]
 pub fn diag_open_folder() -> Result<String, String> {
-    let Some(dir) = diag::dir() else {
+    let Some(dir) = diag::diag_dir() else {
         return Err("诊断日志未初始化".into());
     };
-    let p = dir.join("diag.log");
-    if !p.exists() {
-        std::fs::write(&p, []).map_err(|e| format!("创建日志文件失败：{e}"))?;
-    }
-    tauri_plugin_opener::reveal_item_in_dir(&p).map_err(|e| format!("打开失败：{e}"))?;
-    Ok(p.to_string_lossy().into_owned())
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建日志目录失败：{e}"))?;
+    tauri_plugin_opener::open_path(&dir, None::<&str>).map_err(|e| format!("打开失败：{e}"))?;
+    Ok(dir.to_string_lossy().into_owned())
 }
 
 /// 组装诊断报告（纯文本）。mask_user = 遮蔽路径中的系统用户名；fe_env = 前端
@@ -127,7 +145,18 @@ pub fn diag_report(mask_user: bool, fe_env: Option<String>) -> Result<String, St
         crate::config::config_root().display()
     ));
     match diag::dir() {
-        Some(d) => out.push_str(&format!("日志目录     : {}\n", d.display())),
+        Some(d) => {
+            out.push_str(&format!("日志目录     : {}\n", d.display()));
+            let st = diag::storage();
+            out.push_str(&format!(
+                "诊断日志保留 : {} 天（按天分文件 diag/YYYY-MM-DD.log，每日 ≤ {}MB；现存 {} 个文件 {} MB，最早 {}）\n",
+                st.keep_days,
+                diag::FILE_MAX_BYTES * diag::SEG_MAX as u64 / 1_000_000,
+                st.files,
+                st.bytes / 1_000_000,
+                st.oldest.as_deref().unwrap_or("-")
+            ));
+        }
         None => out.push_str("日志目录     : (未初始化，仅内存缓冲)\n"),
     }
     out.push_str(&format!(

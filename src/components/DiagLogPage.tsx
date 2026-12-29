@@ -13,21 +13,23 @@ import { Button, InputGroup, Switch } from "@blueprintjs/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { Copy, Download, Flag, FolderOpen, Search, Trash2 } from "lucide-react";
 
-import { api, type DiagLevelName, type DiagLine } from "../lib/ipc";
+import { api, type DiagLevelName, type DiagLine, type DiagStorage } from "../lib/ipc";
 import { useT } from "../lib/i18n";
 import {
   buildFeEnv,
   diagCats,
   diagFileName,
+  DIAG_KEEP_OPTIONS,
   diagSendFailed,
   filterDiag,
   flushDiag,
+  fmtDiagBytes,
   fmtDiagClock,
   setDiagVerbose,
 } from "../lib/diag";
 import { dfsPanes } from "../lib/layoutTree";
 import { useLayout } from "../stores/layout";
-import { useSettings } from "../stores/settings";
+import { settlePendingSave, useSettings } from "../stores/settings";
 import { confirmDialog, useUi } from "../stores/ui";
 import { ic } from "./AppIcon";
 import { Seg } from "./ImgDialogs";
@@ -89,6 +91,7 @@ async function buildEnv(): Promise<string> {
       restoreLastSession: st.restoreLastSession,
       rememberSelection: st.rememberSelection,
       navTreeVisible: st.navTreeVisible,
+      diagKeepDays: st.diagKeepDays,
     },
     openPanes: tree
       ? dfsPanes(tree).map((p) => ({
@@ -104,7 +107,9 @@ export function DiagLogPage() {
   const t = useT();
   const [lines, setLines] = useState<DiagLine[]>([]);
   const [dropped, setDropped] = useState(0);
-  const [file, setFile] = useState<string | null>(null);
+  const [dir, setDir] = useState<string | null>(null);
+  const [storage, setStorage] = useState<DiagStorage | null>(null);
+  const keepDays = useSettings((s) => s.diagKeepDays);
   const [verbose, setVerboseOn] = useState(false);
   const [sendFail, setSendFail] = useState(0);
   const [minLevel, setMinLevel] = useState<DiagLevelName>("info");
@@ -129,7 +134,7 @@ export function DiagLogPage() {
         if (!alive) return;
         lastSeqRef.current = page.lastSeq;
         setDropped(page.dropped);
-        setFile(page.file);
+        setDir(page.dir);
         setVerboseOn(page.verbose);
         setSendFail(diagSendFailed());
         if (page.verbose !== feVerboseRef.current) {
@@ -153,6 +158,26 @@ export function DiagLogPage() {
       window.clearInterval(id);
     };
   }, []);
+
+  // 日志目录占用（保存期限旁展示）：进页取一次；清空 / 改期限后重取
+  const refreshStorage = () => {
+    api.diagStorage().then(setStorage).catch(() => undefined);
+  };
+  useEffect(refreshStorage, []);
+
+  // 保存期限（2026-12-29 用户定案「默认保存 7 天内，可选更长」）：设置 store 落
+  // settings.json（Rust 启动清理读它）+ 即时冲刷，再通知 Rust 按新期限清理
+  const changeKeepDays = (days: number) => {
+    useSettings.getState().update({ diagKeepDays: days });
+    void settlePendingSave();
+    api
+      .diagSetKeepDays(days)
+      .then((st) => {
+        setStorage(st);
+        if (st.keepDays !== days) useSettings.getState().update({ diagKeepDays: st.keepDays });
+      })
+      .catch((e) => useUi.getState().toast(t("操作失败：{e}", { e: String(e) }), "error"));
+  };
 
   const visible = useMemo(() => {
     const v = filterDiag(lines, { minLevel, cat, text: query });
@@ -249,6 +274,7 @@ export function DiagLogPage() {
       await api.diagClear();
       lastSeqRef.current = 0;
       setLines([]);
+      refreshStorage();
       useUi.getState().toast(t("日志已清空"));
     } catch (e) {
       useUi.getState().toast(t("清空失败：{e}", { e: String(e) }), "error");
@@ -359,6 +385,17 @@ export function DiagLogPage() {
           label={t("隐藏用户名")}
           onChange={(e) => setMaskUser(e.currentTarget.checked)}
         />
+        <span className="np-diag-keeplabel">{t("保存期限")}</span>
+        <NpSelect<number>
+          className="np-diag-keep"
+          value={keepDays}
+          data-tip={t("日志按天保存，超过保存期限的日期自动清理；每天最多 6 MB")}
+          options={DIAG_KEEP_OPTIONS.map((d) => ({
+            value: d,
+            label: t("保留 {n} 天", { n: d }),
+          }))}
+          onChange={changeKeepDays}
+        />
       </div>
       <div className="np-diag-list" ref={listRef} onScroll={onListScroll}>
         {rows.length ? (
@@ -375,7 +412,14 @@ export function DiagLogPage() {
         )}
         {dropped > 0 ? ` ${t("早期 {d} 条已被覆盖", { d: dropped })}` : ""}
         {sendFail > 0 ? ` ${t("{n} 条前端记录未送达", { n: sendFail })}` : ""}
-        {file ? ` ${t("日志文件：{p}", { p: file })}` : ""}
+        {storage && storage.files > 0
+          ? ` ${t("日志占用 {size}（{n} 个文件，最早 {date}）", {
+              size: fmtDiagBytes(storage.bytes),
+              n: storage.files,
+              date: storage.oldest ?? "-",
+            })}`
+          : ""}
+        {dir ? ` ${t("日志目录：{p}", { p: dir })}` : ""}
       </div>
     </div>
   );

@@ -504,9 +504,18 @@ export interface DiagPage {
   lastSeq: number;
   /** 环形缓冲累计淘汰条数（非 0 = 早期记录已被覆盖） */
   dropped: number;
-  /** 落盘文件完整路径（未初始化落盘 = null） */
-  file: string | null;
+  /** 按天日志目录完整路径 logs/diag（未初始化落盘 = null） */
+  dir: string | null;
   verbose: boolean;
+}
+
+/** 诊断日志目录占用统计（Rust diag::Storage 镜像；按天文件 logs/diag） */
+export interface DiagStorage {
+  bytes: number;
+  files: number;
+  /** 最早一份日志的日期 YYYY-MM-DD（目录为空 = null） */
+  oldest: string | null;
+  keepDays: number;
 }
 
 /** 占用进程（Rust locks::LockingProcess 镜像） */
@@ -685,6 +694,10 @@ export interface Settings {
   /** shell overlay 角标「挨个问」（2026-12-11）：逐文件询问系统注册的
    *  同步盘/加密软件等角标处理器，图标左下角自动显示各软件的文件状态角标 */
   overlayBadges: boolean;
+  /** 诊断日志保存期限（天；2026-12-29 用户定案「默认保存 7 天内，用户可以选择
+   *  保存更长时间，避免日志文件太大」）：日志按天落盘 logs/diag/YYYY-MM-DD.log，
+   *  Rust 启动 / 跨天 / 变更时按日历天数清理过期日期（每日另有 2MB × 3 段封顶） */
+  diagKeepDays: number;
   /** 云占位状态列显示文字（2026-12-10：默认仅图标，开启后附「仅联机/本地可用/始终保留」） */
   statusTextVisible: boolean;
   /** V2：复制/移动走 IFileOperation 原生引擎（系统进度与冲突对话框） */
@@ -1153,6 +1166,8 @@ export const DEFAULT_SETTINGS: Settings = {
   toolStatsEnabled: true,
   toolStatsKeepDays: 180,
   toolStatsRange: 0,
+  // 诊断日志默认保留 7 天（2026-12-29 用户定案；可选 3/7/14/30/90）
+  diagKeepDays: 7,
   // 使用量遥测默认「未询问」：首启对话框让用户选择（Rust 端 null = 不上报）
   telemetryEnabled: null,
 };
@@ -2198,8 +2213,13 @@ export const api = {
   diagClear: () => cmd<void>("diag_clear"),
   /** 诊断日志：详细模式（Debug 级入缓冲；翻页 / 图标批等高频细节） */
   diagVerbose: (on: boolean) => cmd<void>("diag_verbose", { on }),
-  /** 诊断日志：资源管理器定位 diag.log，返回文件路径 */
+  /** 诊断日志：资源管理器打开按天日志目录 logs/diag，返回目录路径 */
   diagOpenFolder: () => cmd<string>("diag_open_folder"),
+  /** 诊断日志：日志目录占用统计（字节数 / 文件数 / 最早日期 / 保留天数） */
+  diagStorage: () => cmd<DiagStorage>("diag_storage"),
+  /** 诊断日志：保存期限变更（天）——写线程更新跨天清理天数 + 同步按新期限清理，
+   *  返回清理后的占用统计；期限本体由设置 store 落 settings.json */
+  diagSetKeepDays: (days: number) => cmd<DiagStorage>("diag_set_keep_days", { days }),
   /** 诊断日志：组装诊断报告纯文本（环形缓冲 + 标记 + 环境 + 主日志尾部）；
    *  maskUser = 遮蔽路径中的系统用户名；feEnv = 前端环境 pretty JSON
    *  （lib/diag.buildFeEnv 产出） */

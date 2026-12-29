@@ -4,12 +4,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DIAG_KEEP_OPTIONS,
   DIAG_LEVEL_RANK,
   describeError,
   diagCats,
   diagFileName,
   diagOneLine,
   filterDiag,
+  fmtDiagBytes,
   fmtDiagClock,
   fmtDiagDay,
   formatDiagLine,
@@ -140,5 +142,23 @@ describe("diag 错误描述", () => {
     expect(describeError("plain")).toBe("plain");
     expect(describeError({ code: "E_IO" })).toBe('{"code":"E_IO"}');
     expect(describeError(undefined)).toBe("undefined");
+  });
+});
+
+describe("diag 保存期限 / 占用展示（2026-12-29）", () => {
+  it("档位白名单含默认 7 且升序无重复", () => {
+    expect(DIAG_KEEP_OPTIONS).toContain(7);
+    const arr = [...DIAG_KEEP_OPTIONS];
+    expect(arr.every((v, i) => i === 0 || v > arr[i - 1])).toBe(true);
+    expect(new Set(arr).size).toBe(arr.length);
+  });
+
+  it("字节文本：B / KB / MB 分档与精度", () => {
+    expect(fmtDiagBytes(0)).toBe("0 B");
+    expect(fmtDiagBytes(1023)).toBe("1023 B");
+    expect(fmtDiagBytes(1536)).toBe("1.5 KB");
+    expect(fmtDiagBytes(20 * 1024)).toBe("20 KB");
+    expect(fmtDiagBytes(3 * 1024 * 1024 + 200 * 1024)).toBe("3.2 MB");
+    expect(fmtDiagBytes(200 * 1024 * 1024)).toBe("200 MB");
   });
 });

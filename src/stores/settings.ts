@@ -39,6 +39,7 @@ import {
 } from "../lib/columns";
 import { sanitizeGsMax, sanitizeGsType, sanitizeResultSort } from "../lib/searchStream";
 import { sanitizeDialogPrefs } from "../lib/dialogPrefs";
+import { DIAG_KEEP_OPTIONS } from "../lib/diag";
 import { fileNameOf } from "../lib/path";
 import { shelfAdd, shelfRemove, shelfRemoveMany } from "../lib/shelf";
 import {
@@ -213,6 +214,7 @@ function toPlain(s: SettingsStore): SettingsSavePayload {  return {
     toolStatsEnabled: s.toolStatsEnabled,
     toolStatsKeepDays: s.toolStatsKeepDays,
     toolStatsRange: s.toolStatsRange,
+    diagKeepDays: s.diagKeepDays,
     telemetryEnabled: s.telemetryEnabled,
   };
 }
@@ -767,6 +769,9 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     // 展示时间范围白名单（0 = 窗口内全部）
     if (![30, 90, 180, 0].includes(merged.toolStatsRange))
       merged.toolStatsRange = DEFAULT_SETTINGS.toolStatsRange;
+    // 诊断日志保存期限（2026-12-29）：取档位白名单，脏档回落默认 7 天
+    if (!(DIAG_KEEP_OPTIONS as readonly number[]).includes(merged.diagKeepDays))
+      merged.diagKeepDays = DEFAULT_SETTINGS.diagKeepDays;
     // 使用量遥测（2026-12-08）：三态清洗——仅 true/false 合法，脏档/缺键回落
     // null = 未询问（首启对话框重问；Rust 端 null 视为关闭零网络请求）
     merged.telemetryEnabled =
