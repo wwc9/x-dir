@@ -145,7 +145,10 @@ pub async fn list_dir(
                 format!("slow cloud-root lookup {prov_us}us path={path}"),
             );
         }
-        let mut cloud_part = String::new();
+        // provider 恒记（none 显式写出，2026-12-29 盲区补齐：此前判定为空时
+        // 字段整个缺席，「前端 cloudDir=1 却 states 全 none」的 Rust 侧原因
+        // 只能靠反推）
+        let mut cloud_part = format!(" provider={} prov_us={prov_us}", provider.unwrap_or("none"));
         if let Some(provider) = provider {
             let before = tally_cloud(&page.entries);
             // 两段分别计时（实机 2026-12-29：7 条 ~70ms 量级，须分清是属性
@@ -156,12 +159,12 @@ pub async fn list_dir(
             let t_occ = std::time::Instant::now();
             crate::fs::cloud::enrich_occupied_locks(&mut page.entries);
             let occ_us = t_occ.elapsed().as_micros();
-            cloud_part = format!(
-                " provider={provider} prov_us={prov_us} enrich_us={en_us} occ_us={occ_us} before=[{before}] after=[{}] ph=[{}] err={}",
+            cloud_part.push_str(&format!(
+                " enrich_us={en_us} occ_us={occ_us} before=[{before}] after=[{}] ph=[{}] err={}",
                 tally_cloud(&page.entries),
                 st.hist(),
                 st.err
-            );
+            ));
             if st.err > 0 {
                 crate::diag::warn(
                     "cloud",
@@ -183,6 +186,13 @@ pub async fn list_dir(
                     .collect();
                 format!("no-state sample path={path} names=[{}]", none.join(" | "))
             });
+        } else {
+            crate::diag::debug("cloud", || {
+                format!(
+                    "no-provider roots=[{}]",
+                    crate::commands::drives::cloud_roots_summary()
+                )
+            });
         }
         let line = format!(
             "list_dir path={path} off={offset} n={} total={} cache={} scan_ms={scan_ms} ms={}{}",
@@ -192,7 +202,9 @@ pub async fn list_dir(
             t0.elapsed().as_millis(),
             cloud_part
         );
-        if offset == 0 {
+        // 首页恒记 Info；云目录的翻页也记 Info（补全 / 占用探测逐页都在跑，
+        // 「分块卡顿」主要发生在这里，默认级别必须可见）；非云目录翻页 Debug
+        if offset == 0 || provider.is_some() {
             crate::diag::info("list", line);
         } else {
             crate::diag::debug("list", || line);

@@ -160,7 +160,9 @@ export function installDiagHooks(): void {
   try {
     const po = new PerformanceObserver((list) => {
       for (const en of list.getEntries()) {
-        diagLog("D", "perf", `longtask ${Math.round(en.duration)}ms at ${Math.round(en.startTime)}ms`);
+        // 2026-12-29 盲区补齐：长任务升 Info——「卡顿」是用户复报的核心症状，
+        // 只在详细模式可见等于默认抓不到
+        diagLog("I", "perf", `longtask ${Math.round(en.duration)}ms at ${Math.round(en.startTime)}ms`);
       }
     });
     po.observe({ entryTypes: ["longtask"] });

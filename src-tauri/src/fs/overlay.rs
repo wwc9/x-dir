@@ -128,6 +128,29 @@ fn blacklist() -> &'static Mutex<std::collections::HashSet<String>> {
     BLACKLIST.get_or_init(Mutex::default)
 }
 
+/// 本进程内至少认领成功过一次的处理器（诊断用：IsMemberOf 从「能认领」翻为
+/// 「报错」才值得 Warn——见 overlay_badges 尾部）
+#[cfg(windows)]
+static CLAIMED: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+
+#[cfg(windows)]
+fn mark_claimed(id: &str) {
+    CLAIMED
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .insert(id.to_string());
+}
+
+#[cfg(windows)]
+fn has_claimed(id: &str) -> bool {
+    CLAIMED
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .contains(id)
+}
+
 #[cfg(windows)]
 fn slots_cache() -> &'static Mutex<HashMap<String, u32>> {
     SLOTS.get_or_init(Mutex::default)
@@ -495,6 +518,8 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
     }
 
     let mut out = Vec::with_capacity(paths.len());
+    // 本批 IsMemberOf 报错（FAILED）计数：处理器 id → (次数, 首个 hr)
+    let mut errs: HashMap<String, (u32, i32)> = HashMap::new();
     for path in paths {
         let mut claims: Vec<(
             String,
@@ -515,17 +540,28 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
                         attrib,
                     )
                 };
-                if t0.elapsed().as_millis() > SLOW_IS_MEMBER_MS {
+                let ms = t0.elapsed().as_millis();
+                if ms > SLOW_IS_MEMBER_MS {
                     // 慢处理器拉黑：本进程不再问；remove 保住槽位序
                     blacklist()
                         .lock()
                         .unwrap_or_else(|p| p.into_inner())
                         .insert(h.id.clone());
+                    // 诊断（2026-12-29 盲区补齐）：拉黑 = 此后该处理器的状态徽章
+                    // 全部消失（OneDrive 瞬态图标「过几分钟没了」的直接嫌疑），此前静默
+                    crate::diag::warn(
+                        "overlay",
+                        format!("handler slow → blacklisted id={} {ms}ms path={path}", h.id),
+                    );
                     let _ = live.remove(i);
                     continue;
                 }
                 if hr.0 == 0 {
                     claims.push((h.id.clone(), h.ident.clone()));
+                    mark_claimed(&h.id);
+                } else if hr.is_err() {
+                    let e = errs.entry(h.id.clone()).or_insert((0, hr.0));
+                    e.0 += 1;
                 }
                 i += 1;
             }
@@ -550,6 +586,27 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
                 .map(|(id, _)| id.clone()),
             states,
         });
+    }
+    // 诊断（2026-12-29 盲区补齐）：IsMemberOf 返回失败码。曾认领过的处理器开始
+    // 报错 = 其状态徽章正在丢失（Warn，如 OneDrive 客户端退出 / 忙碌）；从未认领
+    // 的处理器报错多是其「不适用」语义（Debug，不刷屏）
+    if !errs.is_empty() {
+        let summary = errs
+            .iter()
+            .map(|(id, (n, hr))| format!("{id}:n={n} hr={hr:#010x}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let first = paths.first().map(String::as_str).unwrap_or("");
+        if errs.keys().any(|id| has_claimed(id)) {
+            crate::diag::warn(
+                "overlay",
+                format!("is-member-of errors [{summary}] path0={first}"),
+            );
+        } else {
+            crate::diag::debug("overlay", || {
+                format!("is-member-of errors [{summary}] path0={first}")
+            });
+        }
     }
     out
 }

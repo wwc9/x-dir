@@ -1249,6 +1249,17 @@ export function FileList({
     diagLog("I", "cloud", `cloudDir=${cloudDir ? 1 : 0} tab=${tabId} roots=${cloudRoots.length} path=${path}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudDir, cloudRoots.length]);
+  // 诊断（2026-12-29 盲区补齐）：认领翻转留痕——云根目录里 colGroup 恒为 cloud，
+  // 处理器（OneDrive dll 状态图标）停止认领时列组不翻、只有图标悄悄退回基础三态，
+  // 此前时间线上不可见
+  useEffect(() => {
+    diagLog(
+      "I",
+      "overlay",
+      `claims=${overlayHasClaims ? 1 : 0} tab=${tabId} cloudDir=${cloudDir ? 1 : 0} path=${path}`,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlayHasClaims]);
   useEffect(() => {
     diagLog(
       "I",
@@ -1413,8 +1424,10 @@ export function FileList({
           setTotal(r.total);
           setPages((prev) => new Map(prev).set(p, r.entries));
           usePanes.getState().setError(tabId, null);
+          // 云目录翻页恒记 Info（补全 / 占用探测逐页在跑，「分块卡顿」主要在此，
+          // 与 Rust list_dir 云目录翻页同级）；普通目录翻页 Debug
           diagLog(
-            "D",
+            cloudDir ? "I" : "D",
             "list",
             `page p=${p} ok tab=${tabId} gen=${gen} ms=${Date.now() - diagT0} n=${r.entries.length} states=[${tallyCloud(r.entries)}] path=${path}`,
           );

@@ -359,12 +359,27 @@ pub fn get_cloud_roots() -> Vec<CloudRootInfo> {
     crate::diag::info(
         "cloud",
         format!(
-            "get_cloud_roots n={} providers=[{}] first={}",
+            "get_cloud_roots n={} providers=[{}] roots=[{}]",
             roots.len(),
             by_provider.join(","),
-            roots.first().map(|r| r.path.as_str()).unwrap_or("-")
+            roots
+                .iter()
+                .map(|r| format!("{}={}", r.name, r.path))
+                .collect::<Vec<_>>()
+                .join(" | ")
         ),
     );
+    // 诊断日志（2026-12-29 盲区补齐）：来源链里有根目录当前不可见（is_dir 落空
+    // 被收录门槛滤掉）= 卷短暂不可见窗口 / 根被移走正在发生——前端 cloudDir 前缀
+    // 匹配随之为假，是「状态列刚开有、过会儿没了」的直接原因之一
+    for (_, _, folder, _) in cloud_roots_with_provider() {
+        if !Path::new(&folder).is_dir() {
+            crate::diag::warn(
+                "cloud",
+                format!("cloud-root folder missing (is_dir false) path={folder}"),
+            );
+        }
+    }
     roots
 }
 
@@ -495,7 +510,11 @@ fn account_keys(accounts: HKEY) -> Vec<String> {
 pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, String, bool)> {
     let mut out: Vec<(&'static str, Option<String>, String, bool)> = Vec::new();
     // 现役 OneDrive 客户端：每账号一键，Personal 排前（Explorer 同序），其余保持枚举序
-    if let Some(accounts) = open_key("Software\\Microsoft\\OneDrive\\Accounts") {
+    let accounts = open_key("Software\\Microsoft\\OneDrive\\Accounts");
+    if accounts.is_none() {
+        diag_accounts_key_unreadable(key_open_error("Software\\Microsoft\\OneDrive\\Accounts"));
+    }
+    if let Some(accounts) = accounts {
         let mut keys = account_keys(accounts);
         keys.sort_by_key(|k| if k == "Personal" { 0u8 } else { 1u8 });
         for key in keys {
@@ -560,6 +579,59 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
         out.push(("nutstore", Some(format!("坚果云 - {name}")), p, true));
     }
     out
+}
+
+/// 云根来源链摘要「提供商:根路径 | …」（诊断日志用：list_dir 判定为空时带上，
+/// 对照前端路径前缀匹配）
+pub(crate) fn cloud_roots_summary() -> String {
+    cloud_roots_with_provider()
+        .iter()
+        .map(|(p, _, folder, _)| format!("{p}:{folder}"))
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+/// OneDrive 账号根键的打开错误码（0 = 可打开）。诊断用
+fn key_open_error(subkey: &str) -> u32 {
+    let sub = pwstr(subkey);
+    let mut hkey = HKEY::default();
+    let e = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(sub.as_ptr()),
+            None,
+            KEY_READ,
+            &mut hkey,
+        )
+    };
+    if e.is_ok() {
+        let _ = unsafe { RegCloseKey(hkey) };
+        0
+    } else {
+        e.0
+    }
+}
+
+/// OneDrive 账号根键打不开且不是「不存在」（权限 / 损坏 / 重定向失败）= 云根
+/// 判定整链为空、前端状态列门控随之为空的直接原因。本判定挂在每分页的
+/// cloud_provider_of 门控上：60s 内只报一次
+fn diag_accounts_key_unreadable(err: u32) {
+    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND};
+    // 未装客户端 / 键不存在是常态，不记
+    if err == 0 || err == ERROR_FILE_NOT_FOUND.0 || err == ERROR_PATH_NOT_FOUND.0 {
+        return;
+    }
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = crate::diag::now_ms();
+    let last = LAST.load(std::sync::atomic::Ordering::Relaxed);
+    if now.saturating_sub(last) < 60_000 {
+        return;
+    }
+    LAST.store(now, std::sync::atomic::Ordering::Relaxed);
+    crate::diag::warn(
+        "cloud",
+        format!("onedrive accounts key unreadable err={err}（云根判定将为空）"),
+    );
 }
 
 pub fn cloud_roots() -> Vec<CloudRootInfo> {
