@@ -9,7 +9,7 @@ X-Dir v0.10.0 · Copyright (c) 2026 wwwwwc · 本软件以 MIT 许可证发布�
 各条目按「名称 版本 — 许可证 — 仓库 — 版权人」列出；标准许可证全文统一收录于附录，
 条目不再逐个内嵌。非标准许可证（或未识别 SPDX）的条目在其下方内嵌原文。
 
-由 tools/gen-third-party-notices.mjs 生成于 2026-12-27；依赖变更后请重新生成。
+由 tools/gen-third-party-notices.mjs 生成于 2026-12-29；依赖变更后请重新生成。
 
 
 RUST CRATES（编译进 x-dir.exe）（475 项）
@@ -916,7 +916,7 @@ RUST CRATES（编译进 x-dir.exe）（475 项）
 · zune-jpeg 0.5.15 — MIT OR Apache-2.0 OR Zlib — https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
   Copyright caleb <etemesicaleb@gmail.com>
 
-NPM PACKAGES（打包进前端资源）（89 项）
+NPM PACKAGES（打包进前端资源）（103 项）
 ------------------------------------------------------------------------------------------------------------------------
 · @babel/runtime 7.29.10 — MIT — https://github.com/babel/babel.git
   Copyright (c) 2014-present Sebastian McKenzie and other contributors
@@ -967,6 +967,8 @@ NPM PACKAGES（打包进前端资源）（89 项）
   Copyright (c) 2018 Jed Watson
 · constant-case 3.0.4 — MIT — git://github.com/blakeembrey/change-case.git
   Copyright (c) 2014 Blake Embrey (hello@blakeembrey.com)
+· core-util-is 1.0.3 — MIT — git://github.com/isaacs/core-util-is
+  Copyright Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me/)
 · csstype 3.2.3 — MIT — https://github.com/frenic/csstype
   Copyright (c) 2017-2018 Fredrik Nicol
 · d3-array 3.2.5 — ISC — https://github.com/d3/d3-array.git
@@ -995,6 +997,8 @@ NPM PACKAGES（打包进前端资源）（89 项）
   Copyright Michael Mclaughlin
 · diff 9.0.0 — BSD-3-Clause — https://github.com/kpdecker/jsdiff.git
   Copyright (c) 2009-2015, Kevin Decker <kpdecker@gmail.com>
+· docx-preview 0.4.1 — Apache-2.0 — https://github.com/VolodymyrBaydalka/docxjs.git
+  Copyright (c) 2016-2023 Volodymyr Baydalka
 · dom-helpers 5.2.1 — MIT — https://github.com/react-bootstrap/dom-helpers.git
   Copyright (c) 2015 Jason Quense
 · dompurify 3.4.17 — (MPL-2.0 OR Apache-2.0) — git://github.com/cure53/DOMPurify.git
@@ -1009,12 +1013,20 @@ NPM PACKAGES（打包进前端资源）（89 项）
   Copyright (c) 2014 Blake Embrey (hello@blakeembrey.com)
 · highlight.js 11.12.0 — BSD-3-Clause — git://github.com/highlightjs/highlight.js.git
   Copyright (c) 2006, Ivan Sagalaev.
+· immediate 3.0.6 — MIT — git://github.com/calvinmetcalf/immediate.git
+  Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, Domenic Denicola, Brian Cavalier
 · immer 11.2.14 — MIT — https://github.com/immerjs/immer.git
   Copyright (c) 2017 Michel Weststrate
+· inherits 2.0.4 — ISC — git://github.com/isaacs/inherits
 · internmap 2.0.3 — ISC — https://github.com/mbostock/internmap.git
   Copyright 2021 Mike Bostock
+· isarray 1.0.0 — MIT — git://github.com/juliangruber/isarray.git
+  Copyright Julian Gruber
 · js-tokens 4.0.0 — MIT — lydell/js-tokens
   Copyright (c) 2014, 2015, 2016, 2017, 2018 Simon Lydell
+· jszip 3.10.2 — (MIT OR GPL-3.0-or-later) — https://github.com/Stuk/jszip.git
+  Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso / Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>
+· lie 3.3.0 — MIT — https://github.com/calvinmetcalf/lie.git
 · loose-envify 1.4.0 — MIT — git://github.com/zertosh/loose-envify.git
   Copyright (c) 2015 Andres Suarez <zertosh@gmail.com>
 · lower-case 2.0.2 — MIT — git://github.com/blakeembrey/change-case.git
@@ -1030,6 +1042,8 @@ NPM PACKAGES（打包进前端资源）（89 项）
   Copyright Sindre Sorhus
 · opencc-js 1.4.2 — MIT AND Apache-2.0 — https://github.com/nk2028/opencc-js.git
   Copyright (c) 2020-2021 The nk2028 Project
+· pako 1.0.11 — (MIT AND Zlib) — nodeca/pako
+  Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn
 · param-case 3.0.4 — MIT — git://github.com/blakeembrey/change-case.git
   Copyright (c) 2014 Blake Embrey (hello@blakeembrey.com)
 · pascal-case 3.1.2 — MIT — git://github.com/blakeembrey/change-case.git
@@ -1039,6 +1053,7 @@ NPM PACKAGES（打包进前端资源）（89 项）
 · pdfjs-dist 6.4.299 — Apache-2.0 — https://github.com/mozilla/pdf.js.git
 · pinyin-pro 3.29.5 — MIT — https://github.com/zh-lx/pinyin-pro.git
   Copyright (c) 2022-present zh-lx
+· process-nextick-args 2.0.1 — MIT — https://github.com/calvinmetcalf/process-nextick-args.git
 · prop-types 15.8.1 — MIT — facebook/prop-types
   Copyright (c) 2013-present, Facebook, Inc.
 · react 19.3.0 — MIT — https://github.com/react/react.git
@@ -1052,6 +1067,7 @@ NPM PACKAGES（打包进前端资源）（89 项）
   Copyright Brian Vaughn <brian.david.vaughn@gmail.com> (https://github.com/bvaughn/)
 · react-transition-group 4.4.5 — BSD-3-Clause — https://github.com/reactjs/react-transition-group.git
   Copyright (c) 2018, React Community
+· readable-stream 2.3.8 — MIT — git://github.com/nodejs/readable-stream
 · recharts 3.11.3 — MIT — https://github.com/recharts/recharts.git
   Copyright (c) 2015-present recharts
 · redux 5.0.1 — MIT — github:reduxjs/redux
@@ -1059,13 +1075,18 @@ NPM PACKAGES（打包进前端资源）（89 项）
   Copyright Dan Abramov <dan.abramov@me.com>
 · reselect 5.2.0 — MIT — https://github.com/reduxjs/reselect.git
   Copyright (c) 2015-2018 Reselect Contributors
+· safe-buffer 5.1.2 — MIT — git://github.com/feross/safe-buffer.git
+  Copyright Feross Aboukhadijeh
 · scheduler 0.28.0 — MIT — https://github.com/react/react.git
 · sentence-case 3.0.4 — MIT — git://github.com/blakeembrey/change-case.git
   Copyright (c) 2014 Blake Embrey (hello@blakeembrey.com)
+· setimmediate 1.0.5 — MIT — YuzuJS/setImmediate
+  Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, and Domenic Denicola
 · snake-case 3.0.4 — MIT — git://github.com/blakeembrey/change-case.git
   Copyright (c) 2014 Blake Embrey (hello@blakeembrey.com)
 · solarlunar 3.1.0 — ISC — https://github.com/yize/solarlunar.git
   Copyright (c) 2015, yize
+· string_decoder 1.1.1 — MIT — git://github.com/nodejs/string_decoder.git
 · tabbable 6.5.0 — MIT — https://github.com/focus-trap/tabbable.git
   Copyright (c) 2015 David Clark
 · tiny-invariant 1.3.3 — MIT — https://github.com/alexreardon/tiny-invariant.git
@@ -1077,6 +1098,8 @@ NPM PACKAGES（打包进前端资源）（89 项）
 · upper-case-first 2.0.2 — MIT — git://github.com/blakeembrey/change-case.git
   Copyright (c) 2014 Blake Embrey (hello@blakeembrey.com)
 · use-sync-external-store 1.7.0 — MIT — https://github.com/react/react.git
+· util-deprecate 1.0.2 — MIT — git://github.com/TooTallNate/util-deprecate.git
+  Copyright (c) 2014 Nathan Rajlich <nathan@tootallnate.net>
 · victory-vendor 38.1.1 — MIT AND ISC AND BSD-3-Clause — https://github.com/FormidableLabs/victory
   Copyright (c) 2015-2026 Nearform. / Copyright (c) 2016-2020 Alexey Svetliakov <https://github.com/asvetliakov>, / Copyright 2010-2022 Mike Bostock
 · warning 4.0.3 — MIT — https://github.com/BerkeleyTrue/warning.git

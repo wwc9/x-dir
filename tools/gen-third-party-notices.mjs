@@ -49,18 +49,39 @@ function detectIds(text) {
   return SIGNATURES.filter((s) => s.re.test(flat) && !(s.not?.test(flat) ?? false)).map((s) => s.id);
 }
 
+/** OR 双许可的分支偏好（2026-12-30，jszip "MIT OR GPL-3.0-or-later" 触发）：
+ *  双许可按宽松一档引用是既定口径（opensource.md §3.1 台账「按 MIT 口径引用」），
+ *  纯 OR 表达式只取一个分支——按此顺序取首个命中且附录有全文的许可；全不命中
+ *  才整组保留交 REVIEW。含 AND 的复合表达式不在此列（仍全列，防拆散 AND 结构） */
+const OR_PREFER = [
+  "MIT",
+  "ISC",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "Apache-2.0",
+  "0BSD",
+  "Zlib",
+  "MIT-0",
+];
+
 /** SPDX 表达式拆 token："MIT OR Apache-2.0"、"(MIT OR Apache-2.0) AND Unicode-3.0"
- *  → ["MIT","Apache-2.0","Unicode-3.0"]（AND/OR 视作同列展示，括号剥除，WITH 例外丢弃） */
+ *  → ["MIT","Apache-2.0","Unicode-3.0"]（AND/OR 视作同列展示，括号剥除，WITH 例外丢弃）；
+ *  纯 OR（或 "/" 旧式双许可）按 OR_PREFER 只取一枝 */
 function licenseTokens(spdx) {
   if (!spdx) return [];
-  return [
-    ...new Set(
-      spdx
-        .split(/\s+(?:OR|AND)\s+|\//)
-        .map((s) => s.trim().split(/\s+WITH\s+/)[0].replace(/[()[\]]/g, ""))
-        .filter(Boolean),
-    ),
-  ];
+  const clean = (s) => s.trim().split(/\s+WITH\s+/)[0].replace(/[()[\]]/g, "").trim();
+  const all = (expr) =>
+    [...new Set(expr.split(/\s+(?:OR|AND)\s+|\//).map(clean).filter(Boolean))];
+  const flat = spdx.replace(/[()[\]]/g, "");
+  const branches = flat.replace(/\//g, " OR ").split(/\s+OR\s+/).map((s) => s.trim());
+  if (branches.length > 1 && !/\s+AND\s+/.test(flat)) {
+    const sets = branches.map((b) => all(b));
+    for (const lic of OR_PREFER) {
+      const hit = sets.find((set) => set.includes(lic) && KNOWN.has(lic));
+      if (hit) return hit;
+    }
+  }
+  return all(spdx);
 }
 
 /** 读取目录下全部许可证类文件（每个 ≤128KB，最多 4 个）。
