@@ -3,7 +3,13 @@
 // 外壳（header 动作条 / footer / 键盘 / 选中同步）由宿主负责。
 // 单条目生命周期：切换即弃用上一条目数据（reqId 竞态守卫 + FontFace/media 自清理）。
 
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+} from "react";
 import { t } from "../../lib/i18n";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Spinner } from "@blueprintjs/core";
@@ -16,6 +22,7 @@ import {
 } from "../../lib/ipc";
 import { extOf } from "../../lib/fileIcons";
 import { previewKind } from "../../lib/previewKind";
+import { useDocxRenderer } from "../../lib/docxRenderer";
 import { DENSITY } from "../../lib/tokens";
 import type { PreviewSearchCtl } from "../../lib/previewSearch";
 import { ArchivePreview } from "./ArchivePreview";
@@ -34,16 +41,51 @@ import { SheetPreview } from "./SheetPreview";
 // 390ms 里 315ms 是这段空等，主线程零长任务、worker 零消息）。改为模块级缓存 +
 // 同步就绪判定：模块已载直接渲染；未载转圈到 import 落地（普通 setState 揭示，
 // 无节流）。预览窗空闲预热（warmPdfPreview）会提前把模块载好
-type PdfModule = typeof import("./PdfPreview");
-let pdfModule: PdfModule | null = null;
-let pdfModulePromise: Promise<PdfModule> | null = null;
-export function loadPdfPreviewModule(): Promise<PdfModule> {
-  pdfModulePromise ??= import("./PdfPreview").then((m) => {
-    pdfModule = m;
-    return m;
-  });
-  return pdfModulePromise;
+/** 按需模块槽：模块级缓存 + 同步就绪判定 */
+function createModuleSlot<M, P extends object>(
+  load: () => Promise<M>,
+  pick: (m: M) => ComponentType<P>,
+) {
+  let mod: M | null = null;
+  let pending: Promise<M> | null = null;
+  const ensure = (): Promise<M> => {
+    pending ??= load().then((m) => {
+      mod = m;
+      return m;
+    });
+    return pending;
+  };
+  function Lazy(props: P) {
+    const [m, setM] = useState<M | null>(mod);
+    useEffect(() => {
+      if (m) return;
+      let alive = true;
+      void ensure().then((x) => {
+        if (alive) setM(x);
+      });
+      return () => {
+        alive = false;
+      };
+    }, [m]);
+    if (!m)
+      return (
+        <div className="np-pv-loading">
+          <Spinner size={DENSITY.iconMd} />
+        </div>
+      );
+    const C = pick(m);
+    return <C {...props} />;
+  }
+  return { ensure, Lazy };
 }
+
+type PdfModule = typeof import("./PdfPreview");
+const pdfSlot = createModuleSlot<PdfModule, ComponentProps<PdfModule["default"]>>(
+  () => import("./PdfPreview"),
+  (m) => m.default,
+);
+export const loadPdfPreviewModule = pdfSlot.ensure;
+const PdfLazy = pdfSlot.Lazy;
 
 /** 预览窗空闲预热：渲染器模块 + pdf.js 主模块 + worker 一次备齐（boot.tsx 调）。
  *  lib/pdfjs 动态引——其资产 URL 表分包（~137KB 字符串）不进主窗启动路径 */
@@ -53,28 +95,13 @@ export function warmPdfPreview(): Promise<void> {
     .then((m) => m.warmPdfjs());
 }
 
-type PdfProps = ComponentProps<typeof import("./PdfPreview").default>;
-function PdfLazy(props: PdfProps) {
-  const [mod, setMod] = useState<PdfModule | null>(pdfModule);
-  useEffect(() => {
-    if (mod) return;
-    let alive = true;
-    void loadPdfPreviewModule().then((m) => {
-      if (alive) setMod(m);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [mod]);
-  if (!mod)
-    return (
-      <div className="np-pv-loading">
-        <Spinner size={DENSITY.iconMd} />
-      </div>
-    );
-  const C = mod.default;
-  return <C {...props} />;
-}
+/** docx 高保真渲染器（docx-preview，2026-12-29）：同样按需加载；失败由宿主回落文本块 */
+type DocxModule = typeof import("./DocxPreview");
+const docxSlot = createModuleSlot<DocxModule, ComponentProps<DocxModule["default"]>>(
+  () => import("./DocxPreview"),
+  (m) => m.default,
+);
+const DocxLazy = docxSlot.Lazy;
 
 export type PreviewLoad =
   | { stage: "loading" }
@@ -151,6 +178,10 @@ export function PreviewBody({
   });
   const reqRef = useRef(0);
   const tiffReq = useRef(0);
+  /** docx 高保真渲染失败的条目路径（按路径比对，换条目自动失效） */
+  const [docxFail, setDocxFail] = useState<string | null>(null);
+  const useDocx = !!entry && kind === "officeDoc" && useDocxRenderer(entry);
+  const docxFailed = docxFail === entry?.path;
 
   // 条目切换淡入（2026-12-10 动效整体优化 P1）：path 变化时预览主体轻淡入
   // 示意内容已换（快速预览上一个/下一个与全盘搜索点选结果共用）；首挂不播
@@ -187,7 +218,9 @@ export function PreviewBody({
     setTiffSrc({ loading: false, url: null });
     setBinPdf({ loading: false, path: null });
     setLoad({ stage: "loading" });
-    if (!entry || !needsPreviewLoad(kind)) return;
+    // docx 高保真渲染器在场时不做 Rust 抽取（省一次解压 + IPC）；渲染失败
+    // （加密 / 损坏 / 超限）置 docxFail 后才回落抽取
+    if (!entry || !needsPreviewLoad(kind) || (useDocx && !docxFailed)) return;
     const req = ++reqRef.current;
     const p =
       kind === "text" || kind === "markdown"
@@ -211,7 +244,7 @@ export function PreviewBody({
       if (reqRef.current === req) setLoad({ stage: "error", message: String(err) });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entry?.path, entry?.mtimeMs, kind]);
+  }, [entry?.path, entry?.mtimeMs, kind, useDocx, docxFailed]);
 
   // doc/ppt/pps → COM 转 PDF 兜底（2026-11-03 起仅当原生文本抽取失败时启用；
   // 缓存 %TEMP%/xdir_preview；需已装 Office/WPS）
@@ -275,6 +308,17 @@ export function PreviewBody({
         />
       );
     }
+    // docx 高保真渲染（2026-12-29）：浏览器内还原 Word 版式；解析失败回落文本块
+    // 模型（下方 officeDoc 分支 + Rust 抽取，docxFailed 置位后抽取才启动）
+    if (useDocx && !docxFailed)
+      return (
+        <DocxLazy
+          key={entry.path}
+          path={entry.path}
+          search={search}
+          onError={() => setDocxFail(entry.path)}
+        />
+      );
     switch (kind) {
       case "folder":
         return (

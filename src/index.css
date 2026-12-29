@@ -15,6 +15,9 @@
   --np-bg: #e9ecf1;
   --np-surface: #ffffff;
   --np-surface-2: #f0f2f5;
+  /* docx 高保真预览的纸张色（2026-12-29）：文档是固定版式，纸张恒白不随深浅主题
+     ——与 PDF 页位图同口径（正文墨色由文档自带，深色纸上不可读） */
+  --np-docx-paper: #ffffff;
   --np-border: #d6dbe2;
   /* 浮层发丝环（菜单/Popover/Dialog/tooltip/悬浮面板的 box-shadow ring）：
      浅色 = 边界发丝线；深色透明（2026-12-09 用户定案「深色二级界面不需要
@@ -7588,6 +7591,36 @@ html.nofx-anim .np-pvpane.np-pane-exit {
 }
 
 /* 文本/Markdown/office：surface 卡片内嵌于 surface-2 画布 */
+/* ── docx 高保真预览（2026-12-29，docx-preview 浏览器内渲染）：页面 = 纸张卡片成列，
+   库自带的灰底包层 / 阴影 / 30px 间距不用（inWrapper:false），版式由本段接管；
+   页内排版（字体字号行距缩进表格图片）全部来自文档自身的 <style>，不在此覆写 ── */
+.np-pv-docx {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  user-select: text;
+}
+/* 样式容器：库把文档 <style> 注入此（display:none 不影响 style 生效），卸载连带移除 */
+.np-pv-docx-styles {
+  display: none;
+}
+.np-pv-docx-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+/* 纸张：白纸 + 面板圆角 + 面板阴影；离屏页跳过排版绘制（长文档只排可见页——
+   纸张高度由库写在行内 min-height 上，内容跳过时盒高仍成立，滚动条不跳） */
+.np-pv-docx-pages > section {
+  background: var(--np-docx-paper);
+  border-radius: var(--np-radius);
+  box-shadow: var(--np-shadow);
+  overflow: hidden;
+  content-visibility: auto;
+}
 .np-pv-doc {
   flex: 1;
   min-width: 0;

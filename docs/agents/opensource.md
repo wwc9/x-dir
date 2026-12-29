@@ -48,6 +48,8 @@
 | solarlunar | ISC | 工作日历农历/节气/干支换算（纯算法 1900–2100，2026-11-13 引入；包 exports 缺 types 条件，经 src/solarlunar.d.ts 收窄声明） |
 | holiday-cn 数据（按年 JSON，非 npm 包） | MIT | 法定节假日/调休班休唯一事实源（2024–2027 随应用打包 src/lib/holidays.ts，源 github.com/NateScarlet/holiday-cn；发版周期人工刷新） |
 | jsdiff（npm diff） | BSD-3-Clause | 文件对比行级 diff（2026-12-16 §3.3「窗格间文件对比」引入，纯前端计算） |
+| docx-preview | Apache-2.0 | docx 高保真预览（浏览器内还原 Word 版式：分页纸张 / 行内格式 / 编号 / 合并表格 / 图片 / 页眉页脚 / 脚注，2026-12-29 引入；按需分包 ~174KB 含 JSZip，仅预览 docx 时取数） |
+| jszip（docx-preview 依赖，npm jszip） | MIT OR GPL-3.0-or-later（按 MIT 口径引用） | docx 容器解包（随 docx-preview 引入；传递依赖 pako / lie / readable-stream 等均 MIT / ISC 宽松协议） |
 
 ### 3.2 Rust 后端
 
