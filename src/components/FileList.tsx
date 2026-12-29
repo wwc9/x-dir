@@ -334,6 +334,7 @@ function RowFileIcon({
   realIcons,
   iconMap,
   exts,
+  statusCell,
 }: {
   entry: FileEntry;
   isThisPc: boolean;
@@ -347,6 +348,9 @@ function RowFileIcon({
   realIcons: boolean;
   iconMap: Record<string, string>;
   exts: Record<string, string>;
+  /** 本行状态格已渲染（详情视图）：状态列已呈现云状态，文件图标左下角不再
+   *  叠处理器角标（np-has-status 标记，去重/窄窗格回归由 index.css 决定） */
+  statusCell?: boolean;
 }) {
   // shell overlay 角标（2026-12-11「挨个问」通道）：图标左下角叠加处理器
   // 自报角标（坚果云同步/待同步/只读、加密软件的锁等，零语义适配）。
@@ -390,14 +394,17 @@ function RowFileIcon({
     return <AppIcon icon={spec.icon} size={DENSITY.iconMd} colorVar={spec.colorVar} />;
   })();
   if (!overlayPng && !entry.attrs.shared) return base;
+  // 处理器角标与共享小人同位互斥（处理器优先）改由 index.css 决定：两者
+  // 都进 DOM，状态列已呈现云状态的行（np-has-status）处理器角标让位、
+  // 共享小人顶上（2026-12-29 用户定案「左边的文件图标没有必要再叠加一层
+  // 云状态图标」）
   return (
-    <span className="np-icwrap">
+    <span className={statusCell ? "np-icwrap np-has-status" : "np-icwrap"}>
       {base}
-      {overlayPng ? (
-        <img className="np-ovbadge" src={overlayPng} alt="" draggable={false} />
-      ) : (
-        <SharedBadge />
+      {overlayPng && (
+        <img className="np-ovbadge np-ovbadge-handler" src={overlayPng} alt="" draggable={false} />
       )}
+      {entry.attrs.shared && <SharedBadge />}
     </span>
   );
 }
@@ -3603,6 +3610,13 @@ export function FileList({
                   const showStatusCell = cloudDir
                     ? entry.attrs.cloudState != null || !!ovlReplace
                     : !!ovlReplace || ovlAppends.length > 0;
+                  // 本行状态格实际渲染与否（详情视图、普通目录列组、cloudDir——
+                  // 与下方状态格条件同一来源）：状态格已呈现云状态的行，文件
+                  // 图标左下角不再叠处理器角标（2026-12-29 用户定案「左边的文件
+                  // 图标没有必要再叠加一层云状态图标」）；非详情视图无状态列、
+                  // 窄窗格状态列让位（index.css 容器查询）时角标照旧
+                  const statusCellShown =
+                    !searchCols && !isRecycleBin && !isThisPc && cloudDir && showStatusCell;
 
                   if (viewMode === "details") {
                     return (
@@ -3630,6 +3644,7 @@ export function FileList({
                           realIcons={realIcons}
                           iconMap={iconMap}
                           exts={extMap}
+                          statusCell={statusCellShown}
                         />
                         <span className="np-name">{pinEl}{nameEl}</span>
                         {searchCols ? (
@@ -3663,8 +3678,7 @@ export function FileList({
                           </>
                         ) : !isThisPc ? (
                           <>
-                            {cloudDir &&
-                              showStatusCell && (
+                            {statusCellShown && (
                               <span className="np-cell-muted np-col-status">
                                 {/* 状态列组合（2026-12-11 二十轮「和资源管理器一样的通道」）：
                                     基础占位状态图标（cloudState 三态）+ 处理器认领徽章

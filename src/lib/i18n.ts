@@ -1061,8 +1061,8 @@ export const EN: Record<string, string> = {
   "真实文件图标": "Real file icons",
   "已共享": "Shared",
   "文件角标（同步/共享/加密）": "File badges (sync / shared / encryption)",
-  "逐文件询问系统注册的网盘、加密软件等角标处理器，自动显示各软件的文件状态角标":
-    "Ask registered shell overlay handlers (cloud drives, encryption tools, …) per file and show each vendor's file state badge automatically",
+  "逐文件询问系统注册的网盘、加密软件等角标处理器，自动显示各软件的文件状态角标；详情视图里状态列已呈现的行不重复叠加":
+    "Ask registered shell overlay handlers (cloud drives, encryption tools, …) per file and show each vendor's file state badge automatically; rows whose state is already shown in the Details status column do not get a second badge",
   "面板圆角": "Panel corner radius",
   "组件间隔": "Component spacing",
   "确定": "OK",

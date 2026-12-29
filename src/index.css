@@ -5320,6 +5320,14 @@ body.np-col-resizing * {
   .np-pane .np-col-status {
     display: none;
   }
+  /* 状态列让位给名称的窄窗格：处理器角标回归（图标左下角重新成为唯一的
+     云状态载体，与上方 np-has-status 让位规则成对） */
+  .np-pane .np-has-status .np-ovbadge-handler {
+    display: block;
+  }
+  .np-pane .np-has-status .np-ovbadge-handler ~ .np-ovbadge-sys {
+    display: none;
+  }
 }
 .np-rows {
   flex: 1;
@@ -5589,6 +5597,20 @@ html.nofx-anim .np-row {
 .np-ovbadge-svg {
   width: 100%;
   height: 100%;
+}
+/* 角标与状态列去重（2026-12-29 用户定案「左边的文件图标没有必要再叠加一层
+   云状态图标」）：处理器角标与共享小人同位互斥（处理器优先），两者都进 DOM
+   由本处决定谁显示；该行状态格已渲染（RowFileIcon 打 np-has-status 标记）
+   = 云状态已在状态列呈现 → 处理器角标让位、共享小人（非云状态）顶上。
+   窄窗格状态列让位的回归规则见下方 @container (max-width: 299px) */
+.np-ovbadge-handler ~ .np-ovbadge-sys {
+  display: none;
+}
+.np-has-status .np-ovbadge-handler {
+  display: none;
+}
+.np-has-status .np-ovbadge-handler ~ .np-ovbadge-sys {
+  display: block;
 }
 /* 同步根全局状态芯片（2026-12-11「一劳永逸包」4，Win11 面包屑「同步已完成」
    同位同源 StorageProviderStatusUI）：地址栏面包屑首位，提供商文案 + 状态
