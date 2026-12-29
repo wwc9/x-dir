@@ -10,8 +10,10 @@
 // - 样式容器自持：卸载即连 <style> 一并移除，不留全局残留
 // - 纸宽自适应：页面按 pt 定宽（A4 ≈ 794px），容器更窄时整体 zoom 缩到贴宽；
 //   Ctrl+滚轮在贴宽基础上 0.5–3 倍（与文本预览同手势，App 级界面缩放让位）
-// - 离屏页 content-visibility: auto：长文档只排版绘制可见页（盒高由库写在行内
-//   min-height 上，跳过内容时纸张高度仍成立）
+// - 不给纸张挂 content-visibility:auto：其 style containment 会让列表编号的
+//   counter-increment 逐段实例化（编号恒为 1）；长文档全量排版实测可接受
+// - 版面分页：渲染后对超高各节按版面贪心拆页（lib/docxPaginate），无分页标记的
+//   文档（WPS / LibreOffice / 库生成）也有分页效果
 // - 外链：点击拦截后交系统浏览器（opener），WebView 不离开预览页；外链图片被
 //   CSP img-src 拦下（文档不能让预览向外发请求）
 // - 预览内查找：复用 CSS Custom Highlight（previewSearch.highlightInContainer）
@@ -24,6 +26,7 @@ import { renderAsync } from "docx-preview";
 import { Spinner } from "@blueprintjs/core";
 
 import { DENSITY } from "../../lib/tokens";
+import { paginateDocxPages } from "../../lib/docxPaginate";
 import {
   clearGroupHighlights,
   highlightInContainer,
@@ -73,8 +76,10 @@ export default function DocxPreview({
       const buf = await res.arrayBuffer();
       await renderAsync(buf, pages, styleBox, {
         className: inst,
-        // 版式由 index.css .np-pv-docx 段接管：不用库的灰底包层 / 阴影 / 30px 间距
-        inWrapper: false,
+        // 保留库的包层：编号列表的 counter-reset 挂在包层上——去掉包层每条列表项各自
+        // 实例化计数器，编号恒为 1（2026-12-29 实测）；包层自带的灰底 / 30px 内距 /
+        // 页阴影 / 30px 页距由 index.css .np-pv-docx 段覆写
+        inWrapper: true,
         breakPages: true,
         ignoreLastRenderedPageBreak: false,
         renderHeaders: true,
@@ -91,6 +96,11 @@ export default function DocxPreview({
         debug: false,
       });
       if (!alive) return;
+      // 版面分页（2026-12-29 用户反馈「好像没有分页效果」）：库只在显式分页符 /
+      // lastRenderedPageBreak 标记 / 节分隔处断页——WPS / LibreOffice / 库生成的文档
+      // 没有这些标记就是一张无限高的纸；超高各节按版面贪心拆页
+      const wrapper = pages.firstElementChild;
+      if (wrapper) paginateDocxPages(wrapper as HTMLElement);
       // 纸宽取 section 行内样式的 pt 值（1pt = 96/72 px），不受 zoom 影响
       const sec = pages.querySelector<HTMLElement>("section");
       const pt = parseFloat(sec?.style.width ?? "");

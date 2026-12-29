@@ -7607,19 +7607,25 @@ html.nofx-anim .np-pvpane.np-pane-exit {
   display: none;
 }
 .np-pv-docx-pages {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: block;
+}
+/* 库包层（inWrapper:true，编号 counter-reset 挂其上）：灰底 / 30px 内距 / flex 居中由库
+   自带，这里只改底色透明、内距归零、页距走 10px 微间距 */
+.np-pv-docx .np-pv-docx-pages > div {
+  padding: 0;
+  background: transparent;
   gap: 10px;
 }
-/* 纸张：白纸 + 面板圆角 + 面板阴影；离屏页跳过排版绘制（长文档只排可见页——
-   纸张高度由库写在行内 min-height 上，内容跳过时盒高仍成立，滚动条不跳） */
-.np-pv-docx-pages > section {
+/* 纸张：白纸 + 面板圆角 + 面板阴影（覆写库的 30px 页距 / 自带阴影）。特异性 (0,2,2)
+   须压过库注入的 .x-wrapper>section.x (0,2,1)。不给 section 挂 content-visibility:auto
+   ——它自带 style containment，会让列表编号的 counter-increment 逐段实例化，编号恒为 1
+   （2026-12-29 实机对照：去掉即恢复正常；长文档全量排版实测可接受） */
+.np-pv-docx .np-pv-docx-pages > div > section {
+  margin: 0;
   background: var(--np-docx-paper);
   border-radius: var(--np-radius);
   box-shadow: var(--np-shadow);
   overflow: hidden;
-  content-visibility: auto;
 }
 .np-pv-doc {
   flex: 1;

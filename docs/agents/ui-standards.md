@@ -43,7 +43,7 @@
   即打回；TSX/TS 组件代码一律禁止 hex/rgba 字面量（合法数据例外：
   fileIcons.ts 语义色族、AppIcon.tsx 收编特例、lib/accent.ts 用户色板、
   截图画布覆盖层 ShotOverlay）；审查执行口径见 §4.3 清单
-- **固定版式文档的纸张口径（2026-12-29 docx 高保真预览定案）**：docx 页卡用独立 token `--np-docx-paper`（恒 #ffffff，不入 `.dark` 覆写）——文档是固定版式，正文墨色由文档自带，深色纸上不可读；与 PDF 页位图恒白同口径，深色主题下靠面板阴影 `--np-shadow` 与画布区分层级。页卡圆角 `--np-radius`、页间距与四周留白 10px（微间距布点）；纸宽自适应与 Ctrl+滚轮缩放走 CSS zoom（布局随动，无裸尺寸）。库自带的灰底包层 / 阴影 / 30px 间距不用（inWrapper:false），页内排版一律来自文档自身样式，不在 index.css 覆写
+- **固定版式文档的纸张口径（2026-12-29 docx 高保真预览定案）**：docx 页卡用独立 token `--np-docx-paper`（恒 #ffffff，不入 `.dark` 覆写）——文档是固定版式，正文墨色由文档自带，深色纸上不可读；与 PDF 页位图恒白同口径，深色主题下靠面板阴影 `--np-shadow` 与画布区分层级。页卡圆角 `--np-radius`、页间距与四周留白 10px（微间距布点）；纸宽自适应与 Ctrl+滚轮缩放走 CSS zoom（布局随动，无裸尺寸）。库包层保留（inWrapper:true——编号列表的 counter-reset 挂在包层上，去掉包层每条列表项各自实例化计数器、编号恒为 1），其灰底 / 30px 内距 / 页距 / 阴影由 index.css 覆写（特异性 (0,2,2) 须压过库注入的 `.x-wrapper>section.x` (0,2,1)）；页内排版一律来自文档自身样式，不在 index.css 覆写。**纸张不挂 `content-visibility: auto`**：它自带 style containment，会让后代 counter-increment 逐段实例化（列表编号全成 1）——任何依赖 CSS counter 续排的容器（编号列表 / 章节序号）都不得加 content-visibility / contain:style
 
 ### 4.2 组件选用优先级
 
