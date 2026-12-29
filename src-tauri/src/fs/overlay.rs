@@ -44,7 +44,8 @@ const SLOW_IS_MEMBER_MS: u128 = 150;
 pub struct OverlayHandlerBadge {
     /// 注册表键名（去首尾空白；语义身份 = 前端角标图缓存键）
     pub id: String,
-    /// 32×32 角标图（data URL）；加载/提取失败 = None（该处理器认领的文件不出角标）
+    /// 角标图（data URL；逐档提取至字形长边 ≥ GLYPH_TARGET，见 handler_icon）；
+    /// 加载/提取失败 = None（该处理器认领的文件不出角标）
     pub png: Option<String>,
 }
 
@@ -340,8 +341,41 @@ fn create_ident(
     unsafe { CoCreateInstance(clsid, None, CLSCTX_INPROC_SERVER).ok() }
 }
 
-/// 处理器图标（GetOverlayInfo → SHDefExtractIconW 32×32 → PNG data URL +
-/// 图标资源路径留存供状态角色分类，进程级缓存）。任一环失败 = None
+/// 提取候选档位（升序逐档试到达标为止）。真机矩阵（2026-12-29「状态图标有点
+/// 模糊」）：OneDrive FileSyncShell64.dll 的 32/64/128 档字形仅 15/18/25px——只有
+/// 256 档才有 48px 真实细节；坚果云 / 离线文件等 .ico 在 128 档已有 44–59px
+#[cfg(windows)]
+const ICON_SIZES: [u32; 4] = [32, 64, 128, 256];
+
+/// 字形长边目标（设备像素）：状态列图标框 14 CSS px × DPR 3.4 封顶——此前
+/// 恒提 32 档，DPR 2.5 下 15px 字形被拉到 35 设备像素放大 2.3 倍必糊
+#[cfg(any(windows, test))]
+const GLYPH_TARGET: u32 = 48;
+
+/// 选档纯函数：候选按提取档位升序给出 (档位, 裁剪后字形长边)，返回应采用
+/// 的下标——字形长边 ≥ 目标的最小档（PNG 最小）；全不达标则字形最大的那档
+/// （并列取大画布，缩放抗锯齿更好）；空表 = None
+#[cfg(any(windows, test))]
+fn pick_icon_size(cands: &[(u32, u32)]) -> Option<usize> {
+    let mut best: Option<(usize, u32, u32)> = None; // (下标, 字形长边, 档位)
+    for (i, &(size, long)) in cands.iter().enumerate() {
+        if long >= GLYPH_TARGET {
+            return Some(i);
+        }
+        let better = match best {
+            None => true,
+            Some((_, bl, bs)) => long > bl || (long == bl && size > bs),
+        };
+        if better {
+            best = Some((i, long, size));
+        }
+    }
+    best.map(|(i, _, _)| i)
+}
+
+/// 处理器图标（GetOverlayInfo → SHDefExtractIconW 逐档提取至字形长边达标
+/// → PNG data URL + 图标资源路径留存供状态角色分类，进程级缓存）。
+/// 任一环失败 = None
 #[cfg(windows)]
 fn handler_icon(
     id: &str,
@@ -375,22 +409,35 @@ fn handler_icon(
                 None
             } else {
                 let w = pw(&path);
-                let mut hicon = HICON::default();
-                let hr = windows::Win32::UI::Shell::SHDefExtractIconW(
-                    PCWSTR::from_raw(w.as_ptr()),
-                    index,
-                    0,
-                    Some(&mut hicon),
-                    None,
-                    32,
-                );
-                if hr.is_ok() && !hicon.is_invalid() {
-                    let png = crate::icons::hicon_to_png_trimmed(hicon);
-                    let _ = DestroyIcon(hicon);
-                    png.map(|p| (crate::icons::png_data_url(&p), path))
-                } else {
-                    None
+                let mut pngs: Vec<(Vec<u8>, u32)> = Vec::with_capacity(ICON_SIZES.len());
+                let mut cands: Vec<(u32, u32)> = Vec::with_capacity(ICON_SIZES.len());
+                for size in ICON_SIZES {
+                    let mut hicon = HICON::default();
+                    let hr = windows::Win32::UI::Shell::SHDefExtractIconW(
+                        PCWSTR::from_raw(w.as_ptr()),
+                        index,
+                        0,
+                        Some(&mut hicon),
+                        None,
+                        size,
+                    );
+                    if hr.is_ok() && !hicon.is_invalid() {
+                        let png = crate::icons::hicon_to_png_trimmed(hicon);
+                        let _ = DestroyIcon(hicon);
+                        if let Some((p, gw, gh)) = png {
+                            let long = gw.max(gh);
+                            cands.push((size, long));
+                            pngs.push((p, size));
+                            // 达标即停：更大档位只剩体积没有收益
+                            if long >= GLYPH_TARGET {
+                                break;
+                            }
+                        }
+                    }
                 }
+                pick_icon_size(&cands)
+                    .and_then(|i| pngs.get(i))
+                    .map(|(p, _)| (crate::icons::png_data_url(p), path))
             }
         }
     };
@@ -642,6 +689,32 @@ mod tests {
         }
         // 不断言具体清单（机器相关），只保证两条命令不 panic 且徽章数 = 路径数
         assert_eq!(overlay_badges(&samples).len(), samples.len());
+    }
+
+    /// 选档（真机矩阵 2026-12-29）：OneDrive dll 仅 256 档有真实细节 → 取 256；
+    /// 离线文件 128 档已达标 → 取 128（不再提 256）；全不达标取字形最大档；
+    /// 达标边界含等号；并列取大画布；空表 None
+    #[test]
+    fn pick_icon_size_prefers_smallest_qualifying() {
+        // OneDrive3（云朵）：32/64/128 档字形 15/18/25px，256 档 48px
+        assert_eq!(
+            pick_icon_size(&[(32, 15), (64, 18), (128, 25), (256, 48)]),
+            Some(3)
+        );
+        // 离线文件：128 档 59px 已达标
+        assert_eq!(pick_icon_size(&[(32, 16), (64, 31), (128, 59)]), Some(2));
+        // 提前达标即停（候选表截断）：32 档就够的图标不再多提
+        assert_eq!(pick_icon_size(&[(32, 50)]), Some(0));
+        // 全不达标：取字形最大的那档
+        assert_eq!(
+            pick_icon_size(&[(32, 16), (64, 20), (128, 30), (256, 40)]),
+            Some(3)
+        );
+        // 字形并列：取大画布
+        assert_eq!(pick_icon_size(&[(32, 16), (64, 16), (128, 16)]), Some(2));
+        // 字形非单调（坚果云 48/64 档 24→23 的真机抖动）：仍取最大者
+        assert_eq!(pick_icon_size(&[(32, 16), (64, 24), (128, 23)]), Some(1));
+        assert_eq!(pick_icon_size(&[]), None);
     }
 
     /// 真机探针：IStorageProviderItemPropertySource（cfapi CustomStateHandler

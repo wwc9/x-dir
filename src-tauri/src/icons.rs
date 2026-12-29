@@ -233,11 +233,12 @@ unsafe fn hbitmap_to_rgba(hbm: HBITMAP) -> Option<(Vec<u8>, u32, u32)> {
     }
 }
 
-/// HICON → PNG 字节（alpha 包围盒裁剪版）：状态列/角标消费的提供商图标
-/// 资源多为 32×32 带透明边距的画布（金锁实形仅占 ~60%），直接缩放会比同
-/// 框满格图形视觉小一圈——裁掉全透明边距让实形铺满框，与基础状态图标等高
+/// HICON → (PNG 字节, 字形宽, 字形高)（alpha 包围盒裁剪版）：状态列/角标消费的
+/// 提供商图标资源多为带透明边距的画布（金锁实形仅占 ~60%，OneDrive 256 档云朵
+/// 仅占 48px），直接缩放会比同框满格图形视觉小一圈——裁掉全透明边距让实形铺满
+/// 框，与基础状态图标等高；字形尺寸随带返回供选档（overlay::handler_icon）
 #[cfg(windows)]
-pub(crate) unsafe fn hicon_to_png_trimmed(icon: HICON) -> Option<Vec<u8>> {
+pub(crate) unsafe fn hicon_to_png_trimmed(icon: HICON) -> Option<(Vec<u8>, u32, u32)> {
     unsafe {
         let mut ii = ICONINFO::default();
         if GetIconInfo(icon, std::ptr::from_mut(&mut ii)).is_err() {
@@ -273,7 +274,7 @@ pub(crate) unsafe fn hicon_to_png_trimmed(icon: HICON) -> Option<Vec<u8>> {
                     let start = (y * w as usize + x0) * 4;
                     cropped.extend_from_slice(&px[start..start + cw * 4]);
                 }
-                encode_png(&cropped, cw as u32, ch as u32)
+                encode_png(&cropped, cw as u32, ch as u32).map(|p| (p, cw as u32, ch as u32))
             })
         };
         let _ = DeleteObject(HGDIOBJ(ii.hbmColor.0));
