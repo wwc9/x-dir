@@ -48,6 +48,11 @@ class ViteAssetBinaryFactory {
 }
 
 let workerSrc: string | null = null;
+/** 空闲预热起的 worker（外部端口；pdf.js 经 GlobalWorkerOptions.workerPort 复用） */
+let warmWorker: Worker | null = null;
+let warmStarted = false;
+/** 渲染路径已调用过 loadPdfjs（首个文件即 PDF）：pdf.js 已自建 worker，预热不再另起 */
+let inUse = false;
 
 /** 懒加载 pdf.js 主模块（含 worker 指定；重复调用共享同一 workerSrc） */
 export async function loadPdfjs(): Promise<ApiPdfJs> {
@@ -59,7 +64,46 @@ export async function loadPdfjs(): Promise<ApiPdfJs> {
     workerSrc = worker.default;
     pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
   }
+  inUse = true;
   return pdfjs;
+}
+
+/** 空闲预热（2026-12-29 预览性能批）：预览窗每次建窗都是全新 JS 上下文，
+ *  首个 PDF 必付「分包取数 + 主模块编译 + worker 脚本编译启动」三项才出首页。
+ *  本函数把三项挪到窗体空闲时：主模块 import 即完成编译；worker 以外部端口
+ *  方式提前起好——pdf.js 对 GlobalWorkerOptions.workerPort 走
+ *  PDFWorker.create({port}) 复用，文档销毁只 Terminate 复位不 terminate
+ *  （#webWorker 为空），同窗后续文档全程共用。渲染路径已先行（首个文件即
+ *  PDF，pdf.js 已自建 worker）则只编译主模块不另起 worker；worker 起失败即撤
+ *  端口，pdf.js 回落 workerSrc 自建。每页只预热一次；主窗口不调（不占启动后空闲） */
+export function warmPdfjs(): void {
+  if (warmStarted) return;
+  warmStarted = true;
+  void (async () => {
+    const [pdfjs, worker] = await Promise.all([
+      import("pdfjs-dist"),
+      import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+    ]);
+    if (!workerSrc) {
+      workerSrc = worker.default;
+      pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+    }
+    if (inUse) return;
+    const w = new Worker(workerSrc, { type: "module" });
+    w.addEventListener(
+      "error",
+      () => {
+        if (warmWorker !== w) return;
+        warmWorker = null;
+        pdfjs.GlobalWorkerOptions.workerPort = null;
+      },
+      { once: true },
+    );
+    warmWorker = w;
+    pdfjs.GlobalWorkerOptions.workerPort = w;
+  })().catch(() => {
+    /* 预热失败不影响正常懒加载路径 */
+  });
 }
 
 /** getDocument 公共参数（CMap/字体/wasm 自供；password 供加密 PDF）；

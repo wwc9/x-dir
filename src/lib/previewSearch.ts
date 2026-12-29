@@ -17,6 +17,9 @@ export interface PreviewSearchCtl {
   term: string;
   active: number;
   onTotal(total: number): void;
+  /** 文本索引仍在建立（PDF 懒抽取进行中，2026-12-29）：命中数会继续增长，
+   *  宿主以「索引中」替代命中总数展示；不传 = 不提示 */
+  onIndexing?(busy: boolean): void;
 }
 
 /** 可搜索的预览类型（officeBinary 转换完成后按 PDF 通道可搜） */

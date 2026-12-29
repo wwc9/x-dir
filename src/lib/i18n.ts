@@ -1760,6 +1760,7 @@ export const EN: Record<string, string> = {
   "解除占用会强制关闭这些程序打开的文件句柄，对应程序未保存的内容可能丢失。": "Releasing locks force-closes the file handles these programs hold — unsaved changes in them may be lost.",
   "解除占用并重试": "Release locks & retry",
   "计算中…": "Calculating…",
+  "索引中…": "Indexing…",
   "记录文本条目的 HTML 格式，粘贴回 Word/浏览器/邮件保留加粗与颜色（纯文本粘贴不受影响）": "Keeps the HTML form of text entries — pasting back into Word/browsers/mail preserves bold & color (plain-text paste unaffected)",
   "该功能仅空白处可用": "This function is only available on blank areas",
   "该功能仅选中条目可用": "This function requires a selection",

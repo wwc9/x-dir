@@ -30,6 +30,7 @@ import type { FileEntry } from "../lib/ipc";
 import { api } from "../lib/ipc";
 import { DENSITY } from "../lib/tokens";
 import { PREVIEW_LABELS, previewKind } from "../lib/previewKind";
+import { prefetchNeighbors } from "../lib/pvPrefetch";
 import { SEARCHABLE_KINDS, type PreviewSearchCtl } from "../lib/previewSearch";
 import { emitPvAction } from "../lib/pvBus";
 import { recordRecentFile } from "../lib/recentFiles";
@@ -84,6 +85,13 @@ export function PvPane({ pane }: { pane: PaneNode }) {
   const spec = entry ? fileIcon(entry.name, entry.isDir, false) : null;
   const searchable = kind !== null && SEARCHABLE_KINDS.has(kind);
 
+  // 相邻图片预取（2026-12-29 预览性能批）：队列内上一/下一个先取数解码
+  useEffect(() => {
+    if (kind !== "image" || !entry) return;
+    prefetchNeighbors(queue, queueIndex[entry.path] ?? 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, entry?.path, queue]);
+
   // ── 窗格级 UI 状态（旋转/换行/查找/重命名，换文件复位——与散窗旧口径一致）──
   const [rotateTick, setRotateTick] = useState(0);
   const [textWrap, setTextWrap] = useState(true);
@@ -91,6 +99,8 @@ export function PvPane({ pane }: { pane: PaneNode }) {
   const [term, setTerm] = useState("");
   const [matchActive, setMatchActive] = useState(0);
   const [matchTotal, setMatchTotal] = useState(0);
+  // PDF 懒抽取进行中（2026-12-29）：命中数替代为「索引中」
+  const [matchIndexing, setMatchIndexing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameVal, setRenameVal] = useState("");
   const [meta, setMeta] = useState<PreviewMeta>({
@@ -165,7 +175,7 @@ export function PvPane({ pane }: { pane: PaneNode }) {
   const searchCtl: PreviewSearchCtl | undefined = useMemo(
     () =>
       searchable && searchOpen
-        ? { term, active: matchActive, onTotal: (n) => setMatchTotal(n) }
+        ? { term, active: matchActive, onTotal: setMatchTotal, onIndexing: setMatchIndexing }
         : undefined,
     [searchable, searchOpen, term, matchActive],
   );
@@ -404,7 +414,9 @@ export function PvPane({ pane }: { pane: PaneNode }) {
                 }}
               />
               <span className="np-pv-search-count">
-                {term ? `${matchTotal ? Math.min(matchActive + 1, matchTotal) : 0} / ${matchTotal}` : ""}
+                {term
+                  ? `${matchTotal ? Math.min(matchActive + 1, matchTotal) : 0} / ${matchIndexing ? t("索引中…") : matchTotal}`
+                  : ""}
               </span>
               <Button
                 minimal

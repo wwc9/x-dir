@@ -3,7 +3,7 @@
 // 外壳（header 动作条 / footer / 键盘 / 选中同步）由宿主负责。
 // 单条目生命周期：切换即弃用上一条目数据（reqId 竞态守卫 + FontFace/media 自清理）。
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { t } from "../../lib/i18n";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Spinner } from "@blueprintjs/core";
@@ -27,8 +27,54 @@ import { ImagePreview } from "./ImagePreview";
 import { MediaPreview } from "./MediaPreview";
 import { SheetPreview } from "./SheetPreview";
 
-// PDF 渲染器懒加载：pdf.js（~1.5MB）独立分包，只在首次预览 PDF 时下载解析
-const PdfPreview = lazy(() => import("./PdfPreview"));
+// PDF 渲染器按需加载：pdf.js（~1.5MB）独立分包，只在预览 PDF 时取数。
+// 不走 React.lazy + Suspense（2026-12-29 预览性能批）：Suspense 首挂必先提交回退
+// （转圈）再受 React 回退节流（FALLBACK_THROTTLE_MS 300ms）才揭示内容——模块早已
+// 就绪也要白等，预览窗每次建窗的首个 PDF 都中招（实机时间线：点击→首页出墨
+// 390ms 里 315ms 是这段空等，主线程零长任务、worker 零消息）。改为模块级缓存 +
+// 同步就绪判定：模块已载直接渲染；未载转圈到 import 落地（普通 setState 揭示，
+// 无节流）。预览窗空闲预热（warmPdfPreview）会提前把模块载好
+type PdfModule = typeof import("./PdfPreview");
+let pdfModule: PdfModule | null = null;
+let pdfModulePromise: Promise<PdfModule> | null = null;
+export function loadPdfPreviewModule(): Promise<PdfModule> {
+  pdfModulePromise ??= import("./PdfPreview").then((m) => {
+    pdfModule = m;
+    return m;
+  });
+  return pdfModulePromise;
+}
+
+/** 预览窗空闲预热：渲染器模块 + pdf.js 主模块 + worker 一次备齐（boot.tsx 调）。
+ *  lib/pdfjs 动态引——其资产 URL 表分包（~137KB 字符串）不进主窗启动路径 */
+export function warmPdfPreview(): Promise<void> {
+  return loadPdfPreviewModule()
+    .then(() => import("../../lib/pdfjs"))
+    .then((m) => m.warmPdfjs());
+}
+
+type PdfProps = ComponentProps<typeof import("./PdfPreview").default>;
+function PdfLazy(props: PdfProps) {
+  const [mod, setMod] = useState<PdfModule | null>(pdfModule);
+  useEffect(() => {
+    if (mod) return;
+    let alive = true;
+    void loadPdfPreviewModule().then((m) => {
+      if (alive) setMod(m);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mod]);
+  if (!mod)
+    return (
+      <div className="np-pv-loading">
+        <Spinner size={DENSITY.iconMd} />
+      </div>
+    );
+  const C = mod.default;
+  return <C {...props} />;
+}
 
 export type PreviewLoad =
   | { stage: "loading" }
@@ -352,46 +398,28 @@ export function PreviewBody({
           );
         if (!binPdf.path) return null; // 失败已置 mediaError → 兜底卡
         return (
-          <Suspense
-            fallback={
-              <div className="np-pv-loading">
-                <Spinner size={DENSITY.iconMd} />
-              </div>
-            }
-          >
-            <PdfPreview
-              url={convertFileSrc(binPdf.path)}
-              onDocInfo={setPdfPages}
-              onError={(m) => setMediaError(m || t("转换后的 PDF 加载失败"))}
-              search={search}
-              rotateSignal={rotateSignal}
-              jumpSlot={jumpSlot}
-            />
-          </Suspense>
+          <PdfLazy
+            url={convertFileSrc(binPdf.path)}
+            onDocInfo={setPdfPages}
+            onError={(m) => setMediaError(m || t("转换后的 PDF 加载失败"))}
+            search={search}
+            rotateSignal={rotateSignal}
+            jumpSlot={jumpSlot}
+          />
         );
       }
       case "pdf":
         return (
-          <Suspense
-            fallback={
-              <div className="np-pv-loading">
-                <Spinner size={DENSITY.iconMd} />
-              </div>
-            }
-          >
-            <PdfPreview
-              // mtime 作查询参数缓存击穿：水印/压缩等旁写覆盖同名文件后，
-              // 路径不变若 URL 也不变，pdf.js 会拿旧字节（改色不生效的假象）
-              url={`${convertFileSrc(entry.path)}?v=${entry.mtimeMs}`}
-              onDocInfo={setPdfPages}
-              onError={(m) =>
-                setMediaError(m || t("PDF 加载失败（加密或损坏的文件不支持预览）"))
-              }
-              search={search}
-              rotateSignal={rotateSignal}
-              jumpSlot={jumpSlot}
-            />
-          </Suspense>
+          <PdfLazy
+            // mtime 作查询参数缓存击穿：水印/压缩等旁写覆盖同名文件后，
+            // 路径不变若 URL 也不变，pdf.js 会拿旧字节（改色不生效的假象）
+            url={`${convertFileSrc(entry.path)}?v=${entry.mtimeMs}`}
+            onDocInfo={setPdfPages}
+            onError={(m) => setMediaError(m || t("PDF 加载失败（加密或损坏的文件不支持预览）"))}
+            search={search}
+            rotateSignal={rotateSignal}
+            jumpSlot={jumpSlot}
+          />
         );
       default:
         return (

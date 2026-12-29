@@ -189,7 +189,22 @@ export function DocPreview({
   useEffect(() => () => clearGroupHighlights("doc"), []);
 
   const code = text ? (hl !== null ? hl : displayText) : "";
-  const codeHtml = hl !== null ? DOMPurify.sanitize(hl) : "";
+  // 净化结果 memo（2026-12-29 预览性能批）：此前每次渲染都重跑 DOMPurify.sanitize
+  // ——宿主搜索条命中序号/换行开关/父级重渲染都会触发，20 万字符高亮 HTML 一次
+  // 几十毫秒；只在 highlight 结果变化时重算
+  const codeHtml = useMemo(() => (hl !== null ? DOMPurify.sanitize(hl) : ""), [hl]);
+  // 行号槽同样 memo：2 万行的 Array.from 元素创建随每次渲染重做
+  const gutter = useMemo(
+    () =>
+      showLines ? (
+        <div className="np-pv-gutter" aria-hidden>
+          {Array.from({ length: lineCount }, (_, i) => (
+            <div key={i}>{i + 1}</div>
+          ))}
+        </div>
+      ) : null,
+    [showLines, lineCount],
+  );
 
   if (!text && !office) return null;
   return (
@@ -208,13 +223,7 @@ export function DocPreview({
                 </div>
               )}
               <div className="np-pv-codewrap">
-                {showLines && (
-                  <div className="np-pv-gutter" aria-hidden>
-                    {Array.from({ length: lineCount }, (_, i) => (
-                      <div key={i}>{i + 1}</div>
-                    ))}
-                  </div>
-                )}
+                {gutter}
                 {hl !== null ? (
                   <pre
                     className={`np-pv-pre${textWrap ? "" : " is-nowrap"}`}

@@ -15,6 +15,7 @@ import { api, type FileEntry } from "../../lib/ipc";
 import { recordRecentFile } from "../../lib/recentFiles";
 import { fileIcon } from "../../lib/fileIcons";
 import { getList } from "../../lib/listRegistry";
+import { isPrefetchableImage, prefetchNeighbors } from "../../lib/pvPrefetch";
 import { PREVIEW_LABELS, previewKind, type PreviewKind } from "../../lib/previewKind";
 import { DENSITY } from "../../lib/tokens";
 import { useLayout } from "../../stores/layout";
@@ -105,6 +106,16 @@ export function PvDock({ paneId, tabId, width }: { paneId: string; tabId: string
   const entryPath = entry?.path;
   useEffect(() => {
     setTextWrap(!(entry && !entry.isDir && codeLangOf(entry.name)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entryPath]);
+
+  // 相邻图片预取（2026-12-29 预览性能批）：停靠栏跟随选中连看图片时，
+  // 列表里的下一项先取数解码（掠过不停留的条目由宿主 150ms 跟随防抖天然过滤）
+  useEffect(() => {
+    if (!entry || !isPrefetchableImage(entry)) return;
+    const files = getList(tabId)?.getSnapshot().entries ?? [];
+    const i = files.findIndex((f) => f.path === entry.path);
+    if (i >= 0) prefetchNeighbors(files, i);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryPath]);
 

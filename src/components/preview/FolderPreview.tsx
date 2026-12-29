@@ -13,6 +13,9 @@ import { AppIcon } from "../AppIcon";
 
 const NAME_ASC: Sort = { key: "name", dir: "asc" };
 
+/** 递归体积计算的防抖（ms）：掠过不停留不扫 */
+const SIZE_DEBOUNCE_MS = 300;
+
 function sumSizes(entries: DirSizeEntry[]): { bytes: number; files: number } {
   let bytes = 0;
   let files = 0;
@@ -62,19 +65,24 @@ export function FolderPreview({
         onInfoRef.current(t("{n} 项", { n: r.total.toLocaleString() }));
       })
       .catch(() => undefined);
-    // 递归体积：可能较慢（大目录），best-effort 异步补齐
+    // 递归体积：可能较慢（大目录），best-effort 异步补齐。防抖后发（2026-12-29
+    // 预览性能批）：方向键掠过一排文件夹时此前每站都发起一次全量递归扫描，
+    // Rust 侧无取消、扫完才丢——连环空耗 IO/CPU；停留满 SIZE_DEBOUNCE_MS 才真扫
     setSizing(true);
-    api
-      .dirSizes(entry.path)
-      .then((entries) => {
-        if (reqSeq !== req) return;
-        setSize(sumSizes(entries));
-        setSizing(false);
-      })
-      .catch(() => {
-        if (reqSeq !== req) return;
-        setSizing(false);
-      });
+    const h = window.setTimeout(() => {
+      api
+        .dirSizes(entry.path)
+        .then((entries) => {
+          if (reqSeq !== req) return;
+          setSize(sumSizes(entries));
+          setSizing(false);
+        })
+        .catch(() => {
+          if (reqSeq !== req) return;
+          setSizing(false);
+        });
+    }, SIZE_DEBOUNCE_MS);
+    return () => window.clearTimeout(h);
   }, [entry.path]);
 
   return (

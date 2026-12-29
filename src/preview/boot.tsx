@@ -12,6 +12,7 @@ import ReactDOM from "react-dom/client";
 // Blueprint）与预览窗（无）同一 PreviewBody 两副面孔即此根因
 import "@blueprintjs/core/lib/css/blueprint.css";
 import { suppressDefaultContextMenu } from "../lib/contextMenu";
+import { warmPdfPreview } from "../components/preview/PreviewBody";
 import "../index.css";
 import { PvWindowApp } from "./PvWindowApp";
 
@@ -21,3 +22,11 @@ suppressDefaultContextMenu();
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <PvWindowApp />,
 );
+
+// pdf.js 空闲预热（2026-12-29 预览性能批）：首屏渲染让路——装载 1.5s 后且主线程
+// 空闲才起（首个文件即 PDF 时与按需加载路径共用同一 Promise，不重复）
+window.setTimeout(() => {
+  window.requestIdleCallback(() => {
+    void warmPdfPreview();
+  }, { timeout: 8000 });
+}, 1500);

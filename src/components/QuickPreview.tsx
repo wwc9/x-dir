@@ -38,6 +38,7 @@ import { usePreview } from "../stores/preview";
 import { confirmDialog, useUi } from "../stores/ui";
 import { AppIcon, ic } from "./AppIcon";
 import { codeLangOf } from "./preview/DocPreview";
+import { prefetchNeighbors } from "../lib/pvPrefetch";
 import { needsPreviewLoad, PreviewBody, type PreviewMeta } from "./preview/PreviewBody";
 
 export function QuickPreviewHost() {
@@ -52,7 +53,12 @@ export function QuickPreviewHost() {
     ? entry.isDir
       ? "folder"
       : previewKind(entry.name)
-    : "fallback";
+      : "fallback";
+
+  // 相邻图片预取（2026-12-29 预览性能批）：连看图库时上一张/下一张先取数解码
+  useEffect(() => {
+    if (kind === "image") prefetchNeighbors(queue, index);
+  }, [kind, queue, index]);
 
   const [meta, setMeta] = useState<PreviewMeta>({
     load: { stage: "loading" },
@@ -71,6 +77,8 @@ export function QuickPreviewHost() {
   const [term, setTerm] = useState("");
   const [matchActive, setMatchActive] = useState(0);
   const [matchTotal, setMatchTotal] = useState(0);
+  // PDF 懒抽取进行中（2026-12-29）：命中数替代为「索引中」
+  const [matchIndexing, setMatchIndexing] = useState(false);
   const searchable = SEARCHABLE_KINDS.has(kind);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -215,7 +223,7 @@ export function QuickPreviewHost() {
   const searchCtl: PreviewSearchCtl | undefined = useMemo(
     () =>
       searchable && searchOpen
-        ? { term, active: matchActive, onTotal: (n) => setMatchTotal(n) }
+        ? { term, active: matchActive, onTotal: setMatchTotal, onIndexing: setMatchIndexing }
         : undefined,
     [searchable, searchOpen, term, matchActive],
   );
@@ -415,7 +423,9 @@ export function QuickPreviewHost() {
                     }}
                   />
                   <span className="np-pv-search-count">
-                    {term ? `${matchTotal ? Math.min(matchActive + 1, matchTotal) : 0} / ${matchTotal}` : ""}
+                    {term
+                      ? `${matchTotal ? Math.min(matchActive + 1, matchTotal) : 0} / ${matchIndexing ? t("索引中…") : matchTotal}`
+                      : ""}
                   </span>
                   <Button
                     minimal

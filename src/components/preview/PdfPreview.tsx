@@ -28,6 +28,21 @@ const loadPdfjs = () => import("../../lib/pdfjs").then((m) => m.loadPdfjs());
 
 /** 查找文本抽取页数上限（更大文档仅搜索前 N 页） */
 const SEARCH_PAGE_CAP = 400;
+/** 文本抽取每批页数：批间让出，渲染与输入优先 */
+const EXTRACT_BATCH = 10;
+/** 命中总数上限（命中列表 + 页内高亮同口径）；抽取每批后校验，达上限即停——
+ *  常见词命中早早封顶，余下页不必再抽；换词后续抽 */
+const MATCH_TOTAL_CAP = 2000;
+
+/** 已抽页的命中合计是否达上限（纯计数，供抽取泵提前收束） */
+function matchCapped(texts: string[], term: string): boolean {
+  let n = 0;
+  for (const tx of texts) {
+    n += findMatches(tx, term, MATCH_TOTAL_CAP - n).length;
+    if (n >= MATCH_TOTAL_CAP) return true;
+  }
+  return false;
+}
 
 export default function PdfPreview({
   url,
@@ -93,24 +108,6 @@ export default function PdfPreview({
       setRatio(vp.height / vp.width);
       setDoc(d);
       onDocInfo(d.numPages);
-      // 后台抽取每页文本（查找用）：超长文档截到 SEARCH_PAGE_CAP
-      const cap = Math.min(d.numPages, SEARCH_PAGE_CAP);
-      const texts: string[] = [];
-      for (let i = 1; i <= cap; i++) {
-        if (!alive) return;
-        const page = await d.getPage(i);
-        const tc = await page.getTextContent();
-        texts.push(
-          tc.items
-            .map((it) =>
-              "str" in it ? it.str + ("hasEOL" in it && it.hasEOL ? "\n" : "") : "",
-            )
-            .join(""),
-        );
-      }
-      if (!alive) return;
-      pageTextsRef.current = texts;
-      setSearchReady((n) => n + 1);
     })().catch((err) => {
       if (alive) onError(String(err));
     });
@@ -120,6 +117,84 @@ export default function PdfPreview({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
+
+  // 查找文本抽取：懒触发 + 分批让出（2026-12-29 预览性能批）。此前文档一开
+  // 就抽到 SEARCH_PAGE_CAP 页——不查找也白耗 worker（400 页册 = 数秒后台
+  // 计算，与首屏/滚动渲染抢同一个 pdf.js worker）；现仅当查找词非空才抽，
+  // 每批 EXTRACT_BATCH 页、批间让出（渲染与输入优先），已抽页即发布——命中
+  // 随批增长、搜索条标「索引中」。清空查找词停在批边界，已抽页保留，再输入
+  // 从断点续抽；换文档归零。单泵复用：换词不打断在途批次（wanted 恒真）
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  // cur = 当前文档（换文档/清空即切，旧泵在途批次据此刻作废）
+  const pump = useRef({ cur: null as PDFDocumentProxy | null, active: false, wanted: false });
+  const [indexing, setIndexing] = useState(false);
+  useEffect(() => {
+    searchRef.current?.onIndexing?.(indexing);
+  }, [indexing]);
+
+  async function runTextPump(d: PDFDocumentProxy) {
+    const p = pump.current;
+    p.active = true;
+    setIndexing(true);
+    let errored = false;
+    let capped = false;
+    try {
+      const cap = Math.min(d.numPages, SEARCH_PAGE_CAP);
+      const texts = pageTextsRef.current ? [...pageTextsRef.current] : [];
+      // 已发布页数（-1 = 尚无，与「ref 为空」同编码）；发布前比对，ref 被换文档
+      // 归零/改写即作废本批
+      let published = pageTextsRef.current ? pageTextsRef.current.length : -1;
+      while (texts.length < cap && p.wanted && p.cur === d) {
+        const end = Math.min(cap, texts.length + EXTRACT_BATCH);
+        for (let i = texts.length + 1; i <= end; i++) {
+          const page = await d.getPage(i);
+          const tc = await page.getTextContent();
+          texts.push(
+            tc.items
+              .map((it) =>
+                "str" in it ? it.str + ("hasEOL" in it && it.hasEOL ? "\n" : "") : "",
+              )
+              .join(""),
+          );
+        }
+        if (p.cur !== d || !p.wanted) return;
+        if ((pageTextsRef.current ? pageTextsRef.current.length : -1) !== published) return;
+        pageTextsRef.current = texts.slice();
+        published = texts.length;
+        setSearchReady((n) => n + 1);
+        const nowTerm = searchRef.current?.term;
+        if (nowTerm && matchCapped(pageTextsRef.current, nowTerm)) {
+          capped = true;
+          return;
+        }
+        await new Promise((r) => window.setTimeout(r, 0));
+      }
+    } catch {
+      errored = true; // 文档销毁/单页损坏：已抽页保留即可；出错不自动重启（防坏文档死循环）
+    } finally {
+      p.active = false;
+      // 收尾时仍「想要」且未抽完（在途换了文档 / 清词后瞬间再输入）→ 接续新目标
+      const cur = p.cur;
+      const incomplete = !!cur && (pageTextsRef.current?.length ?? 0) < Math.min(cur.numPages, SEARCH_PAGE_CAP);
+      if (!errored && !capped && p.wanted && incomplete && cur) void runTextPump(cur);
+      else setIndexing(false);
+    }
+  }
+  useEffect(() => {
+    const p = pump.current;
+    p.wanted = !!term;
+    p.cur = doc;
+    if (doc && term && !p.active) void runTextPump(doc);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, term]);
+  useEffect(
+    () => () => {
+      pump.current.wanted = false;
+      searchRef.current?.onIndexing?.(false);
+    },
+    [],
+  );
 
   // 宽度测量：页面渲染宽 = 内容列宽
   useEffect(() => {
@@ -171,8 +246,8 @@ export default function PdfPreview({
     const texts = pageTextsRef.current;
     if (!term || !texts) return [] as { page: number; occ: number }[];
     const out: { page: number; occ: number }[] = [];
-    for (let p = 0; p < texts.length && out.length < 2000; p++) {
-      for (const _ of findMatches(texts[p], term, 2000 - out.length)) {
+    for (let p = 0; p < texts.length && out.length < MATCH_TOTAL_CAP; p++) {
+      for (const _ of findMatches(texts[p], term, MATCH_TOTAL_CAP - out.length)) {
         out.push({ page: p + 1, occ: out.length });
       }
     }
@@ -309,6 +384,10 @@ export default function PdfPreview({
 }
 
 const PAGE_GAP = 10;
+/** 宽度落定后再重绘的静置等待（Ctrl+滚轮缩放 / 窗口拖拽期间） */
+const RENDER_SETTLE_MS = 150;
+/** 持续变化中的最长等待：不让「一直拖」整段停在过渡态 */
+const RENDER_MAX_WAIT_MS = 500;
 
 function PdfCanvas({
   doc,
@@ -332,69 +411,107 @@ function PdfCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const [layerReady, setLayerReady] = useState(0);
+  /** 画布当前位图对应的列宽/旋转（已渲染） */
+  const [rendered, setRendered] = useState<{ w: number; rot: number } | null>(null);
+  /** 待渲染目标（渲染完成前与 rendered 之间的差 = 过渡期） */
+  const [pendingW, setPendingW] = useState(0);
+  const [pendingRot, setPendingRot] = useState(0);
+  const firstChange = useRef(0);
 
+  // 渲染调度（2026-12-29 预览性能批）：此前宽度每变一次（滚轮一格 / 窗口拖拽
+  // 一帧）全部可见页立即清空重绘——10 格缩放主线程忙 60%、画布反复闪白。现：
+  // 首挂与旋转立即渲染；纯宽度变化防抖——静置 RENDER_SETTLE_MS 或持续变化满
+  // RENDER_MAX_WAIT_MS 才重绘一次，其间页面以 CSS zoom 整体缩放旧位图过渡
+  // （见下方 zoomK），落定后一次重绘到位
   useEffect(() => {
+    if (!rendered || rendered.rot !== rot) {
+      // 首挂 / 旋转：立即（旋转没有零成本的过渡画法）
+      firstChange.current = 0;
+      setPendingW(width);
+      setPendingRot(rot);
+      return;
+    }
+    if (Math.abs(rendered.w - width) < 0.5) {
+      firstChange.current = 0;
+      return;
+    }
+    if (!firstChange.current) firstChange.current = Date.now();
+    const wait = Math.min(
+      RENDER_SETTLE_MS,
+      Math.max(0, RENDER_MAX_WAIT_MS - (Date.now() - firstChange.current)),
+    );
+    const h = window.setTimeout(() => {
+      firstChange.current = 0;
+      setPendingW(width);
+      setPendingRot(rot);
+    }, wait);
+    return () => window.clearTimeout(h);
+  }, [width, rot, rendered]);
+
+  // 渲染本体：离屏画布画好再整幅换上——位图未就绪前旧图一直在（快速滚动离屏
+  // 取消 / 防抖期重复目标都不再闪白）；画布出图后才铺文本层（选中复制不拖慢
+  // 首图）
+  useEffect(() => {
+    if (pendingW <= 0) return;
     let task: RenderTask | null = null;
+    let tl: TextLayer | null = null;
     let alive = true;
+    const target = { w: pendingW, rot: pendingRot };
+    setLayerReady(0);
     (async () => {
+      const pdfjs = await loadPdfjs();
       const page = await doc.getPage(pageNum);
       const canvas = canvasRef.current;
-      if (!alive || !canvas) return;
+      const layer = layerRef.current;
+      if (!alive || !canvas || !layer) return;
       const base = page.getViewport({ scale: 1 });
       // getViewport 的 rotation 是绝对角（缺省 = 页面 /Rotate），预览旋转叠加其上；
       // 显示宽恒 = 内容列宽，90°/270° 时旋转后视口的宽来自原页高
-      const rotation = (base.rotation + rot) % 360;
-      const swapped = rot % 180 !== 0;
-      const scale = width / (swapped ? base.height : base.width);
+      const rotation = (base.rotation + target.rot) % 360;
+      const swapped = target.rot % 180 !== 0;
+      const scale = target.w / (swapped ? base.height : base.width);
       // 画布按 devicePixelRatio 放大保证清晰，CSS 尺寸 = 逻辑宽高
       const viewport = page.getViewport({ scale: scale * window.devicePixelRatio, rotation });
-      canvas.width = Math.max(1, Math.floor(viewport.width));
-      canvas.height = Math.max(1, Math.floor(viewport.height));
+      const off = document.createElement("canvas");
+      off.width = Math.max(1, Math.floor(viewport.width));
+      off.height = Math.max(1, Math.floor(viewport.height));
+      task = page.render({ canvas: off, viewport });
+      await task.promise;
+      if (!alive) return;
+      if (canvas.width !== off.width || canvas.height !== off.height) {
+        canvas.width = off.width;
+        canvas.height = off.height;
+      }
+      canvas.getContext("2d")?.drawImage(off, 0, 0);
       canvas.style.width = `${Math.floor((swapped ? base.height : base.width) * scale)}px`;
       canvas.style.height = `${Math.floor((swapped ? base.width : base.height) * scale)}px`;
-      task = page.render({ canvas, viewport });
-      await task.promise;
+      setRendered(target);
+
+      // 文本层：页面文字可选中复制；滚动离屏随组件销毁
+      layer.textContent = "";
+      tl = new pdfjs.TextLayer({
+        textContentSource: page.streamTextContent(),
+        container: layer,
+        viewport: page.getViewport({ scale, rotation }),
+      });
+      await tl.render();
+      if (alive) setLayerReady((n) => n + 1);
     })().catch(() => {
       /* 取消（滚动离屏/卸载）或单页损坏：保持现状即可 */
     });
     return () => {
       alive = false;
       task?.cancel();
-    };
-  }, [doc, pageNum, width, rot]);
-
-  // 文本层：页面文字可选中复制；滚动离屏随组件销毁
-  useEffect(() => {
-    let alive = true;
-    let tl: TextLayer | null = null;
-    setLayerReady(0);
-    (async () => {
-      const pdfjs = await loadPdfjs();
-      const page = await doc.getPage(pageNum);
-      const layer = layerRef.current;
-      if (!alive || !layer) return;
-      const base = page.getViewport({ scale: 1 });
-      const rotation = (base.rotation + rot) % 360;
-      const swapped = rot % 180 !== 0;
-      const scale = width / (swapped ? base.height : base.width);
-      const viewport = page.getViewport({ scale, rotation });
-      layer.textContent = "";
-      tl = new pdfjs.TextLayer({
-        textContentSource: page.streamTextContent(),
-        container: layer,
-        viewport,
-      });
-      await tl.render();
-      if (!alive) return;
-      setLayerReady((n) => n + 1);
-    })().catch(() => {
-      /* 文本层失败不影响画面渲染 */
-    });
-    return () => {
-      alive = false;
       tl?.cancel();
     };
-  }, [doc, pageNum, width, rot]);
+  }, [doc, pageNum, pendingW, pendingRot]);
+
+  // 过渡缩放系数：目标宽 ≠ 已渲染宽且旋转未变时，把旧位图按比例 zoom 到目标宽
+  // （模糊但即时；文本层同缩，选中位置一致）。旋转变化不过渡——等新位图
+  const zoomK =
+    rendered && rendered.rot === rot && rendered.w > 0 && Math.abs(rendered.w - width) >= 0.5
+      ? width / rendered.w
+      : 1;
 
   // 页内查找高亮：文本层节点扫描 + CSS Highlight API（按页分组，页间不互覆盖）；
   // 活动命中单独色
@@ -420,10 +537,13 @@ function PdfCanvas({
     }
     setGroupHighlights(group, normal, active);
     return () => clearGroupHighlights(group);
-  }, [term, globalOffset, activeGlobal, layerReady, width, pageNum]);
+    // rendered?.w：文本层随每次实际渲染重建（layerReady 同步变化），目标宽
+    // 在防抖期连续变化不触发重扫
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term, globalOffset, activeGlobal, layerReady, rendered?.w, pageNum]);
 
   return (
-    <div className="np-pv-pdf-viewport">
+    <div className="np-pv-pdf-viewport" style={zoomK !== 1 ? { zoom: zoomK } : undefined}>
       <canvas ref={canvasRef} />
       <div ref={layerRef} className="textLayer" />
     </div>
