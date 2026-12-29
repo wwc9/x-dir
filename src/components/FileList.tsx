@@ -30,6 +30,7 @@ import { rectsIntersect, rowDropDest } from "../lib/hitTest";
 import { movePinned } from "../lib/pinnedOrder";
 import { startReorder, type ReorderSession } from "../lib/reorderAnim";
 import { getList, registerList } from "../lib/listRegistry";
+import { diagLog, tallyCloud } from "../lib/diag";
 import { useDnd } from "../stores/dnd";
 import { useDirSizes } from "../stores/dirSizes";
 import {
@@ -891,6 +892,16 @@ export function FileList({
     const soft = loadCtxRef.current === ctx;
     loadCtxRef.current = ctx;
     const gen = ++loadGenRef.current;
+    // 诊断日志（2026-12-29）：加载起止入时间线——软/硬切换、代数、刷新信号、
+    // 耗时、首页云态计数（「刷新后状态消失」在传输/渲染层的判定依据）
+    const diagT0 = Date.now();
+    if (!isThisPc && !isRecycleBin && !searchActive) {
+      diagLog(
+        "I",
+        "list",
+        `load-start tab=${tabId} gen=${gen} ${soft ? "soft" : "hard"} tick=${refreshTick} force=${forceRef.current} path=${path}`,
+      );
+    }
     if (!soft) {
       // 换目录/换排序/过滤切换：清 type-ahead 缓冲与回显 pill（模块级会话态，
       // 不清则旧缓冲接续匹配、旧 pill 残留到超时——2026-11-27 审查修复）
@@ -998,9 +1009,17 @@ export function FileList({
         nameFilter: filterActive ? filter.trim() : undefined,
       })
         .then((r) => {
-          if (loadGenRef.current !== gen) return;
+          if (loadGenRef.current !== gen) {
+            diagLog("D", "list", `load-stale tab=${tabId} gen=${gen} cur=${loadGenRef.current} path=${path}`);
+            return;
+          }
           setTotal(r.total);
           setLoaded(true);
+          diagLog(
+            "I",
+            "list",
+            `load-done tab=${tabId} gen=${gen} ms=${Date.now() - diagT0} total=${r.total} n=${r.entries.length} cloudDir=${cloudDir ? 1 : 0} states=[${tallyCloud(r.entries)}] path=${path}`,
+          );
           // 就地替换第 0 页并保留其余旧页展示：数据置陈，fetched 已在 effect
           // 入口清过——可视窗落在旧页时补页 effect 立即重拉换新。丢弃旧页
           // （new Map([[0,...]])）会让深滚动处的可见行整屏闪空一个 IPC 往返
@@ -1015,6 +1034,11 @@ export function FileList({
         setError(e);
         setLoaded(true);
         usePanes.getState().setError(tabId, String(e));
+        diagLog(
+          "E",
+          "list",
+          `load-fail tab=${tabId} gen=${gen} ms=${Date.now() - diagT0} path=${path} err=${String(e)}`,
+        );
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, sort, showHidden, refreshTick, searchActive, filter]);
@@ -1144,11 +1168,24 @@ export function FileList({
   // 目录监控：仅可见窗格挂 watcher，生命周期随路径（§6.8，铁律 3）
   useEffect(() => {
     if (isThisPc || isRecycleBin) return;
-    api.watchDir(path).catch(() => undefined);
+    api
+      .watchDir(path)
+      .then(() => diagLog("D", "watch", `attached tab=${tabId} path=${path}`))
+      .catch(() => undefined);
     return () => {
       api.unwatchDir(path).catch(() => undefined);
     };
   }, [path, isThisPc, isRecycleBin]);
+
+  // 诊断日志：列表挂载 / 卸载留痕——「界面自己刷新」若是整组件重挂（分页 /
+  // 角标 / 补丁等本地状态全丢后重新加载），时间线上表现为成对 mount/unmount
+  useEffect(() => {
+    diagLog("I", "list", `mount tab=${tabId} pane=${paneId} path=${path}`);
+    return () => {
+      diagLog("I", "list", `unmount tab=${tabId} pane=${paneId}`);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabId, paneId]);
 
   useEffect(() => {
     usePanes.getState().setTotal(tabId, count);
@@ -1199,6 +1236,20 @@ export function FileList({
       : cloudDir || overlayHasClaims
         ? "cloud"
         : "normal";
+  // 诊断日志：状态列显隐的两个前端门控各自翻转时留痕——「刷新后状态列没了」
+  // 先看这里是 cloudDir 掉了（云根清单 / 路径前缀判定）还是 claims 掉了
+  useEffect(() => {
+    diagLog("I", "cloud", `cloudDir=${cloudDir ? 1 : 0} tab=${tabId} roots=${cloudRoots.length} path=${path}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudDir, cloudRoots.length]);
+  useEffect(() => {
+    diagLog(
+      "I",
+      "list",
+      `col-group ${colGroup} tab=${tabId} claims=${overlayHasClaims ? 1 : 0} cloudDir=${cloudDir ? 1 : 0} path=${path}`,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colGroup]);
   const contentW = viewMode === "details" ? detailsContentWidth(width, colw, colGroup) : 0;
   const innerMinW = viewMode === "details" ? Math.max(width, contentW) : undefined;
 
@@ -1340,6 +1391,7 @@ export function FileList({
     for (let p = fp; p <= lp; p++) {
       if (fetched.current.has(p)) continue;
       fetched.current.add(p);
+      const diagT0 = Date.now();
       api
         .listDir({
           path,
@@ -1354,6 +1406,11 @@ export function FileList({
           setTotal(r.total);
           setPages((prev) => new Map(prev).set(p, r.entries));
           usePanes.getState().setError(tabId, null);
+          diagLog(
+            "D",
+            "list",
+            `page p=${p} ok tab=${tabId} gen=${gen} ms=${Date.now() - diagT0} n=${r.entries.length} states=[${tallyCloud(r.entries)}] path=${path}`,
+          );
         })
         .catch((e) => {
           fetched.current.delete(p); // 允许下次滚动重试
@@ -1362,6 +1419,7 @@ export function FileList({
           // 状态条感知 + toast，滚动重试可恢复；整页错误态只属于首页/上下文失败
           usePanes.getState().setError(tabId, String(e));
           useUi.getState().toast(String(e), "error");
+          diagLog("W", "list", `page p=${p} fail tab=${tabId} gen=${gen} path=${path} err=${String(e)}`);
         });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3026,7 +3084,7 @@ export function FileList({
           // 挂在 onRefresh 单漏斗 = 工具栏刷新钮 / F5 / 右键刷新同口径；
           // watcher 自动软刷新走 bumpRefresh 不经此处，不打断用户剪切
           useClipboard.getState().clearIfCut();
-          usePanes.getState().bumpRefresh(tabId);
+          usePanes.getState().bumpRefresh(tabId, force ? "manual-force" : "manual");
         },
         onNewFolder: () => void createFolderInline(path),
         // selected 实时读 store（依赖数组不含 selected，闭包值会在鼠标改选后过期）

@@ -57,10 +57,38 @@ pub(crate) fn com_mta() {
     }
 }
 
+/// 属性存储补全统计（诊断日志 2026-12-29）：ok/err = 查询成功/失败条数，
+/// 属性值直方图（08 仅联机 / 0E 在盘 / 0F 在盘且固定 / 06 非占位 / xx 其他），
+/// 另带首个失败的条目名与 HRESULT。「刷新后云状态消失」的判定依据：err 升高
+/// = COM 查询在用户机上失败（单条失败静默保留启发式值 → 状态列空白）
+#[derive(Default, Debug)]
+pub struct EnrichStats {
+    pub ok: u32,
+    pub err: u32,
+    pub s08: u32,
+    pub s0e: u32,
+    pub s0f: u32,
+    pub s06: u32,
+    pub other: u32,
+    pub first_err: Option<String>,
+}
+
+impl EnrichStats {
+    /// 直方图文本（诊断行内联）：`08:3 0e:5 0f:1 06:0 xx:0`
+    pub fn hist(&self) -> String {
+        format!(
+            "08:{} 0e:{} 0f:{} 06:{} xx:{}",
+            self.s08, self.s0e, self.s0f, self.s06, self.other
+        )
+    }
+}
+
 /// 批量补全分页条目的占位状态（单条失败静默保留原值；COM 初始化进程级
 /// 一次性（CoIncrementMTAUsage，worker 线程池复用）。provider = 云提供商
-/// （"onedrive" | "nutstore"），文件夹判别规则按提供商分支
-pub fn enrich_cloud_states(provider: &str, entries: &mut [FileEntry]) {
+/// （"onedrive" | "nutstore"），文件夹判别规则按提供商分支。返回补全统计
+/// （诊断日志用）
+pub fn enrich_cloud_states(provider: &str, entries: &mut [FileEntry]) -> EnrichStats {
+    let mut st = EnrichStats::default();
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::PROPERTYKEY;
@@ -82,18 +110,34 @@ pub fn enrich_cloud_states(provider: &str, entries: &mut [FileEntry]) {
 
         for e in entries.iter_mut() {
             let w = pw(&e.path);
-            let status = unsafe {
+            let status: windows::core::Result<u32> = unsafe {
                 SHCreateItemFromParsingName::<
                     windows::core::PCWSTR,
                     Option<&windows::Win32::System::Com::IBindCtx>,
                     IShellItem2,
                 >(PCWSTR::from_raw(w.as_ptr()), None)
-                .ok()
-                .and_then(|item| item.GetUInt32(&key).ok())
-            };
-            if let Some(state) = status.and_then(|v| cloud_state_from_status(v, e.is_dir, provider))
-            {
-                e.attrs.cloud_state = Some(state);
+            }
+            .and_then(|item| unsafe { item.GetUInt32(&key) });
+            match status {
+                Ok(v) => {
+                    st.ok += 1;
+                    match v {
+                        0x08 => st.s08 += 1,
+                        0x0E => st.s0e += 1,
+                        0x0F => st.s0f += 1,
+                        0x06 => st.s06 += 1,
+                        _ => st.other += 1,
+                    }
+                    if let Some(state) = cloud_state_from_status(v, e.is_dir, provider) {
+                        e.attrs.cloud_state = Some(state);
+                    }
+                }
+                Err(err) => {
+                    st.err += 1;
+                    if st.first_err.is_none() {
+                        st.first_err = Some(format!("{} {err}", e.name));
+                    }
+                }
             }
         }
     }
@@ -101,6 +145,7 @@ pub fn enrich_cloud_states(provider: &str, entries: &mut [FileEntry]) {
     {
         let _ = (provider, entries);
     }
+    st
 }
 
 fn pw(s: &str) -> Vec<u16> {

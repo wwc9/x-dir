@@ -340,7 +340,32 @@ pub struct CloudRootInfo {
 /// 检查，同步直返
 #[tauri::command]
 pub fn get_cloud_roots() -> Vec<CloudRootInfo> {
-    cloud_roots()
+    let roots = cloud_roots();
+    // 诊断日志（2026-12-29）：前端 drives store 的状态列门控（cloudDir）由此
+    // 清单驱动——每次下发记一条（启动 / 设备事件 / 此电脑页加载，低频）
+    let by_provider: Vec<String> = cloud_roots_with_provider()
+        .into_iter()
+        .filter(|(_, _, folder, _)| Path::new(folder).is_dir())
+        .fold(
+            std::collections::BTreeMap::<&str, u32>::new(),
+            |mut m, (p, _, _, _)| {
+                *m.entry(p).or_default() += 1;
+                m
+            },
+        )
+        .into_iter()
+        .map(|(p, n)| format!("{p}:{n}"))
+        .collect();
+    crate::diag::info(
+        "cloud",
+        format!(
+            "get_cloud_roots n={} providers=[{}] first={}",
+            roots.len(),
+            by_provider.join(","),
+            roots.first().map(|r| r.path.as_str()).unwrap_or("-")
+        ),
+    );
+    roots
 }
 
 /// 显示名：同步根目录名（Explorer 同款，含 "OneDrive" 品牌前缀且天然消歧
@@ -539,10 +564,27 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
 
 pub fn cloud_roots() -> Vec<CloudRootInfo> {
     let fresh = cloud_roots_uncached();
+    let fresh_empty = fresh.is_empty();
     let mut grace = CLOUD_ROOTS_GRACE_SLOT
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    grace.merge(fresh, std::time::Instant::now())
+    let out = grace.merge(fresh, std::time::Instant::now());
+    // 诊断日志（2026-12-29）：现查为空却回落了缓存 = 卷短暂不可见窗口正在
+    // 发生（Warn）；正常结果记 Debug（每次设备事件 / 此电脑页加载一条）
+    if fresh_empty && !out.is_empty() {
+        crate::diag::warn(
+            "cloud",
+            format!(
+                "cloud-roots fresh read empty, grace fallback n={}",
+                out.len()
+            ),
+        );
+    } else {
+        crate::diag::debug("cloud", || {
+            format!("cloud-roots n={} fresh={}", out.len(), !fresh_empty)
+        });
+    }
+    out
 }
 
 /// 云根空读取宽限窗（2026-12-28 用户反馈「OneDrive 状态列刚打开能显示、
@@ -877,7 +919,19 @@ fn nutstore_sandbox_roots() -> Vec<String> {
     {
         return v.clone();
     }
+    let t0 = std::time::Instant::now();
     let v = nutstore_sandbox_roots_uncached();
+    // 诊断日志（2026-12-29）：本枚举在 CACHE 锁内执行且挂在每分页的
+    // cloud_provider_of 门控上——慢即全部 list_dir 分页串行排队（分块卡顿嫌疑点）
+    let us = t0.elapsed().as_micros();
+    if us >= 50_000 {
+        crate::diag::warn(
+            "cloud",
+            format!("slow sync-roots enumerate {us}us n={}", v.len()),
+        );
+    } else {
+        crate::diag::debug("cloud", || format!("sync-roots n={} {us}us", v.len()));
+    }
     *slot = Some((std::time::Instant::now(), v.clone()));
     v
 }

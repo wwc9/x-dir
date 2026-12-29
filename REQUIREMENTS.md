@@ -536,7 +536,8 @@ config/
   settings.json
   clipboard.db          # 剪贴板历史（§3.7，SQLite WAL，2026-10-30）
   workspaces/          # default.json、"上次会话.json"
-logs/                  # tauri-plugin-log，滚动 5MB × 3
+logs/                  # tauri-plugin-log 主日志，滚动 5MB × 3
+  diag.log             # 诊断日志（§6.10，2026-12-29）：环形缓冲 + 后台落盘，2MB × 3 滚动
 WebView2/              # WebView2 用户数据目录
 ```
 
@@ -581,6 +582,7 @@ V2 项（2026-10-11，缩略图开关已随图标视图删除 2026-10-13）：�
 - `AppError.code` 由 `io::ErrorKind` 映射（NotFound→E_NOT_FOUND、PermissionDenied→E_PERM、AlreadyExists→E_EXISTS…），message 保留原始 OS 错误文本
 - 前端统一 toast（右下角，5s 自动消失，同屏最多 3 条）；地址栏路径不存在时输入框同步标红
 - 日志：tauri-plugin-log，release=info / dev=debug；自定义 panic hook 落盘（附版本号与 Windows 版本）
+- 诊断日志（2026-12-29）：常开的结构化事件日志 `logs/diag.log`（`src-tauri/src/diag.rs`，环形缓冲 4000 条 + 后台线程落盘滚动 2MB × 3，热路径零文件 IO）——目录监控事件数 / 快照失效 / 刷新触发源 / `list_dir` 缓存与耗时 / 云状态补全计数与失败 / 状态列门控翻转 / 前端异常与 IPC 失败 / 长任务全部入一条双端时间线；设置 → 诊断日志 查看筛选、标记问题位置、一键导出纯文本报告（环境 + 标记 + 事件 + 主日志尾部，默认遮蔽路径中的用户名）供用户发回开发者离线分析。定案与踩坑见 docs/agents/features.md §12.19
 
 ### 6.11 路径与兼容性边界
 

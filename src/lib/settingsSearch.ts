@@ -123,6 +123,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   // ── 更新历史（2026-12-07）：版本清单页无 SetRow，索引入口供分类名/关键词直达 ──
   { tab: "uhist", title: "更新历史" },
   { tab: "uhist", title: "版本发布记录" },
+  // ── 诊断日志（2026-12-29）：日志页无 SetRow，索引入口供分类名 / 动作名直达 ──
+  { tab: "diag", title: "诊断日志" },
+  { tab: "diag", title: "导出诊断报告" },
+  { tab: "diag", title: "标记问题位置" },
+  { tab: "diag", title: "打开日志目录" },
+  { tab: "diag", title: "清空日志" },
+  { tab: "diag", title: "详细模式" },
 ];
 
 /** 过滤：标题/分类名的子串匹配（大小写不敏感；空查询 = 全部）。 */

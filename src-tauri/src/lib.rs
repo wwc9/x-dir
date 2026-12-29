@@ -8,6 +8,7 @@ mod cloud_backup;
 mod commands;
 mod config;
 mod config_backup;
+mod diag;
 mod fast_recycle;
 mod fs;
 mod icons;
@@ -138,6 +139,32 @@ pub fn run() {
             }
         },
     }
+    // 诊断日志（2026-12-29 用户需求「增加一个日志功能，记录用户出错的
+    // 问题，方便把记录返回给开发者分析」）：常开结构化事件日志，环形缓冲 +
+    // 后台落盘 logs/diag.log（与主日志同目录）。必须早于下方一切初始化——
+    // 升级备份 / 自启回放 / 云根枚举等启动期事件从这里起入时间线
+    diag::init(
+        config::config_root()
+            .parent()
+            .map(|p| p.join("logs"))
+            .unwrap_or_else(|| std::path::PathBuf::from("logs")),
+    );
+    diag::log(
+        diag::Level::Mark,
+        "be",
+        "session",
+        format!(
+            "=== session start v{} ({}) pid={} {} ===",
+            env!("CARGO_PKG_VERSION"),
+            if cfg!(debug_assertions) {
+                "debug"
+            } else {
+                "release"
+            },
+            std::process::id(),
+            commands::system_info::os_version()
+        ),
+    );
     // 升级配置备份（2026-12-09 用户需求「安装新版本不要覆盖掉原有用户的已有
     // 设置……安装新版本之前给旧版本的配置文件保留一个备份，最多保留 20 份」）：
     // 版本变更首启 = 升级落位后、任何配置写入前（此刻磁盘配置与安装前逐字节
@@ -208,10 +235,18 @@ pub fn run() {
                 )])
                 .build(),
         )
-        // panic 落盘（附版本号与 Windows 版本，§6.10）
+        // panic 落盘（附版本号与 Windows 版本，§6.10）；同步入诊断时间线
+        // （诊断报告把 panic 与其前后的刷新事件排在一起）
         .setup(|_app| {
             std::panic::set_hook(Box::new(|info| {
                 log::error!("panic: {info}");
+                diag::error(
+                    "panic",
+                    format!(
+                        "{info} at {}",
+                        info.location().map(|l| l.to_string()).unwrap_or_default()
+                    ),
+                );
             }));
             // 上次会话/贴图残留的临时 PNG 清理（截图会话文件随收场即删，
             // 崩溃/强杀残留由此兜底）
@@ -503,6 +538,14 @@ pub fn run() {
             // 开机自启开关 + 在资源管理器定位集中配置（设置 → 配置，2026-11-15）
             commands::config_cmds::autostart_set,
             commands::config_cmds::open_config_folder,
+            // 诊断日志（设置 → 诊断日志，2026-12-29）
+            commands::diag_cmds::diag_read,
+            commands::diag_cmds::diag_log,
+            commands::diag_cmds::diag_mark,
+            commands::diag_cmds::diag_clear,
+            commands::diag_cmds::diag_verbose,
+            commands::diag_cmds::diag_open_folder,
+            commands::diag_cmds::diag_report,
             // 工具使用统计（settings.json toolStats 字段，Rust 端独有写权）
             commands::config_cmds::stats_bump,
             commands::config_cmds::stats_get,
@@ -602,6 +645,7 @@ pub fn run() {
     app.run(|_app, event| {
         if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
             winstate::save_current(_app);
+            diag::info("session", "exit");
         }
     });
 }

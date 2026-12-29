@@ -6,6 +6,7 @@ import { GLASS_TUNE_PRESETS } from "./glassTune";
 import type { Skin } from "./skin";
 import type { ResultSort } from "./searchStream";
 import { invoke } from "@tauri-apps/api/core";
+import { diagLog } from "./diag";
 
 export const THIS_PC = "::{ThisPC}";
 /** 回收站虚拟页哨兵路径（2026-11-25）：不经 list_dir，走 recyclebin_* 命令族 */
@@ -479,6 +480,33 @@ export interface SystemInfo {
   memoryGb: number;
   /** 显卡型号（硬件适配器，主卡在前，软件渲染器已滤除） */
   gpus: string[];
+}
+
+/** 诊断日志级别名（Rust diag::Level::name 镜像；mark = 用户标记） */
+export type DiagLevelName = "debug" | "info" | "warn" | "error" | "mark";
+
+/** 诊断日志条目（Rust commands/diag_cmds.rs DiagLine 镜像，2026-12-29） */
+export interface DiagLine {
+  seq: number;
+  /** 发生时刻（Unix ms；前端行取前端时间戳） */
+  ms: number;
+  level: DiagLevelName;
+  /** "be" = Rust / "fe" = 前端 */
+  src: string;
+  cat: string;
+  msg: string;
+}
+
+/** 诊断日志增量页（Rust DiagPage 镜像） */
+export interface DiagPage {
+  lines: DiagLine[];
+  /** 当前最新 seq（下次轮询的 sinceSeq） */
+  lastSeq: number;
+  /** 环形缓冲累计淘汰条数（非 0 = 早期记录已被覆盖） */
+  dropped: number;
+  /** 落盘文件完整路径（未初始化落盘 = null） */
+  file: string | null;
+  verbose: boolean;
 }
 
 /** 占用进程（Rust locks::LockingProcess 镜像） */
@@ -1260,13 +1288,24 @@ function normCmdError(e: unknown): CmdError {
   return { code, message: msg, toString: () => msg };
 }
 
+/** IPC 失败的诊断记录口径（2026-12-29）：常态性失败走 Debug 不刷屏——断连
+ *  网络盘查容量、watch 目录瞬时不存在（Rust 侧已记 Warn）、启动期探测工作区
+ *  档是否存在（loadWorkspace("上次会话") 缺档即回落是正常路径）；其余失败
+ *  一律 Warn——「界面没反应 / 数据没出来」的多数根因就是某条 IPC 静默 reject */
+const IPC_FAIL_DEBUG = new Set(["get_volume", "watch_dir", "stat_paths", "load_workspace"]);
+
 function cmd<T>(
   name: string,
   args?: Record<string, unknown> | Uint8Array,
 ): Promise<T> {
   // Uint8Array 请求体 = tauri 原始通道（InvokeBody::Raw），运行时直传字节
   return invoke<T>(name, args as Record<string, unknown>).catch((e) => {
-    throw normCmdError(e);
+    const err = normCmdError(e);
+    // 诊断日志通道自身失败不再记（防自激）；诊断行文本只取码 + 消息
+    if (name !== "diag_log") {
+      diagLog(IPC_FAIL_DEBUG.has(name) ? "D" : "W", "ipc", `fail ${name} code=${err.code ?? "-"} ${err.message}`);
+    }
+    throw err;
   });
 }
 
@@ -2149,6 +2188,23 @@ export const api = {
   /** 设备与运行环境信息（关于弹窗，2026-11-06）：OS/CPU/内存/GPU 静态配置 */
   systemInfo: () =>
     cmd<SystemInfo>("system_info"),
+  /** 诊断日志（设置 → 诊断日志，2026-12-29）：增量读取——seq > sinceSeq
+   *  的条目（缺省从头），至多 limit 条（缺省 4000） */
+  diagRead: (sinceSeq?: number, limit?: number) =>
+    cmd<DiagPage>("diag_read", { sinceSeq: sinceSeq ?? null, limit: limit ?? null }),
+  /** 诊断日志：用户标记（在时间线上钉一条 mark，可选说明文字），返回 seq */
+  diagMark: (note?: string) => cmd<number>("diag_mark", { note: note ?? null }),
+  /** 诊断日志：清空环形缓冲 + 落盘文件 */
+  diagClear: () => cmd<void>("diag_clear"),
+  /** 诊断日志：详细模式（Debug 级入缓冲；翻页 / 图标批等高频细节） */
+  diagVerbose: (on: boolean) => cmd<void>("diag_verbose", { on }),
+  /** 诊断日志：资源管理器定位 diag.log，返回文件路径 */
+  diagOpenFolder: () => cmd<string>("diag_open_folder"),
+  /** 诊断日志：组装诊断报告纯文本（环形缓冲 + 标记 + 环境 + 主日志尾部）；
+   *  maskUser = 遮蔽路径中的系统用户名；feEnv = 前端环境 pretty JSON
+   *  （lib/diag.buildFeEnv 产出） */
+  diagReport: (maskUser: boolean, feEnv: string) =>
+    cmd<string>("diag_report", { maskUser, feEnv }),
   /** 远程会话检测（RDP/远程桌面，性能模式判定） */
   isRemoteSession: () => cmd<boolean>("is_remote_session"),
   /** 系统双击时窗毫秒（GetDoubleClickTime，控制面板可调 200–900）：

@@ -7,6 +7,7 @@ import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 
 import { api, type CloudRootInfo, type DriveInfo } from "../lib/ipc";
+import { diagLog } from "../lib/diag";
 
 interface DrivesStore {
   drives: DriveInfo[];
@@ -32,10 +33,19 @@ export const useDrives = create<DrivesStore>()((set, get) => ({
       // 10 分钟宽限到期后的真卸载/拔盘终态）仍如实回写
       api.getCloudRoots().catch(() => null as CloudRootInfo[] | null),
     ])
-      .then(([drives, clouds]) =>
-        set(clouds === null ? { drives, ready: true } : { drives, clouds, ready: true }),
-      )
-      .catch(() => undefined);
+      .then(([drives, clouds]) => {
+        // 诊断日志：盘符 / 云根清单每次重拉的结果（云根清单是状态列门控的
+        // 数据源——数量掉到 0 即整条状态列消失）
+        diagLog(
+          "I",
+          "cloud",
+          `drives refresh drives=${drives.length} clouds=${clouds === null ? "kept" : clouds.length} ready=${get().ready ? 1 : 0}`,
+        );
+        set(clouds === null ? { drives, ready: true } : { drives, clouds, ready: true });
+      })
+      .catch((e) => {
+        diagLog("W", "cloud", `drives refresh fail err=${String(e)}`);
+      });
   },
 
   async init() {

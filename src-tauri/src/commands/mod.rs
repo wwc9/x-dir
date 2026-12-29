@@ -4,6 +4,7 @@ pub mod cli_cmds;
 pub mod clipboard;
 pub mod cliphist;
 pub mod config_cmds;
+pub mod diag_cmds;
 pub mod drive_watch;
 pub mod drives;
 pub mod files;

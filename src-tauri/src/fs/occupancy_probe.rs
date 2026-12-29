@@ -130,7 +130,7 @@ fn occupancy_channel_probe() {
     // watcher 存活期间重命名被监控文件夹（step 尾部 rename 时 watcher 仍在场）
     step("08-watch存活期重命名", |f, d| {
         let m = WatchManager::new();
-        m.watch(d.to_str().unwrap(), |_| {}).unwrap();
+        m.watch(d.to_str().unwrap(), |_, _| {}).unwrap();
         let _ = std::fs::read(f);
     });
     println!("完成。!! 占用 !! 即该通道遗留了拒绝删共享句柄（重命名失败复现路径）。");

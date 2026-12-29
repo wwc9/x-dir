@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { THIS_PC, type FileEntry, type Sort, type ViewMode } from "../lib/ipc";
 import { dfsPanes } from "../lib/layoutTree";
 import { normKey, parentPath, toBackSlash } from "../lib/path";
+import { diagLog } from "../lib/diag";
 import { useHistory } from "./history";
 import { useDrives } from "./drives";
 import { useLayout } from "./layout";
@@ -140,7 +141,10 @@ interface PanesStore {
   setSearchDeep(tabId: string, deep: boolean): void;
   /** 视图内过滤（Ctrl+Shift+F）：null = 关闭；空串 = 过滤条开着待输入 */
   setFilter(tabId: string, query: string | null): void;
-  bumpRefresh(tabId: string): void;
+  /** 刷新信号 +1。reason = 触发源（诊断日志 2026-12-29：watcher / job /
+   *  manual / app 等，缺省 "app" = X-Dir 自身动作收尾）——「界面自己刷新」
+   *  类问题的判定依据就是触发源分布 */
+  bumpRefresh(tabId: string, reason?: string): void;
   /** dirs 内目录有变更：immediate = 主动动作收尾同步刷新（零延迟）；缺省走
    *  250ms 合并窗（外部 watcher 批量事件防抖，§6.8）。命中判定 = 标签当前
    *  路径（layout 事实源）∈ dirs */
@@ -172,11 +176,11 @@ const RECENT_FLUSH_MS = 500;
 const recentFlush = new Map<string, number>();
 
 /** 刷新当前路径命中 dirs 的全部标签（immediate 与合并窗 flush 共用） */
-function flushAffected(dirs: Set<string>) {
+function flushAffected(dirs: Set<string>, reason: string) {
   for (const tabId of Object.keys(usePanes.getState().tabs)) {
     const cur = usePanes.getState().currentPathOf(tabId);
     if (cur && dirs.has(cur.replace(/\\+$/, ""))) {
-      usePanes.getState().bumpRefresh(tabId);
+      usePanes.getState().bumpRefresh(tabId, reason);
     }
   }
   const now = Date.now();
@@ -230,10 +234,11 @@ export const usePanes = create<PanesStore>()((set, get) => ({
       // 不动历史栈（同路径不产生新历史项）
       if (!ui.error) return;
       set((s) => ({ tabs: patch(s.tabs, tabId, { error: null }) }));
-      get().bumpRefresh(tabId);
+      get().bumpRefresh(tabId, "retry");
       return;
     }
     const from = ui.history[ui.historyIndex];
+    diagLog("D", "nav", `navigate tab=${tabId} from=${from ?? "-"} to=${path}`);
     const history = [...ui.history.slice(0, ui.historyIndex + 1), path];
     set((s) => ({
       tabs: patch(s.tabs, tabId, {
@@ -383,9 +388,16 @@ export const usePanes = create<PanesStore>()((set, get) => ({
     set((s) => ({ tabs: patch(s.tabs, tabId, { filter: query }) }));
   },
 
-  bumpRefresh(tabId) {
+  bumpRefresh(tabId, reason = "app") {
     const ui = get().tabs[tabId];
     if (!ui) return;
+    // 诊断日志：每次刷新信号恒记（触发源 + 信号序号 + 当前路径）——与 Rust
+    // 侧 dir-changed / list_dir 行拼起来即一次刷新的完整因果链
+    diagLog(
+      "I",
+      "refresh",
+      `tick tab=${tabId} n=${ui.refreshTick + 1} reason=${reason} path=${get().currentPathOf(tabId) ?? "-"}`,
+    );
     set((s) => ({ tabs: patch(s.tabs, tabId, { refreshTick: ui.refreshTick + 1 }) }));
   },
 
@@ -398,25 +410,35 @@ export const usePanes = create<PanesStore>()((set, get) => ({
         pendingDirs.delete(d);
         recentFlush.set(d, Date.now() + RECENT_FLUSH_MS);
       }
-      flushAffected(hit);
+      diagLog("D", "refresh", `bump-affected mode=immediate n=${hit.size} dirs=[${[...hit].join(", ")}]`);
+      flushAffected(hit, "job");
       return;
     }
     // 外部 watcher 通道保持合并窗：刚被主动刷新过的目录跳过一次
+    let skipped = 0;
     for (const d of dirs) {
       const nd = d.replace(/\\+$/, "");
       const exp = recentFlush.get(nd);
       if (exp !== undefined && exp > Date.now()) {
         recentFlush.delete(nd);
+        skipped += 1;
         continue;
       }
       pendingDirs.add(nd);
     }
+    // 诊断日志：外部变更入合并窗（Info——「没有任何操作界面自己刷新」的
+    // 触发源头）；去重窗吞掉的 watcher 回声计数一并记
+    diagLog(
+      "I",
+      "refresh",
+      `bump-affected mode=watcher in=${dirs.length} skipped=${skipped} pending=${pendingDirs.size} dirs=[${dirs.join(", ")}]`,
+    );
     if (!pendingDirs.size || pendingTimer !== null) return;
     pendingTimer = window.setTimeout(() => {
       pendingTimer = null;
       const hit = pendingDirs;
       pendingDirs = new Set<string>();
-      flushAffected(hit);
+      flushAffected(hit, "watcher");
     }, BUMP_AFFECTED_WINDOW_MS);
   },
 

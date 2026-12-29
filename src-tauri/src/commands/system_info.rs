@@ -65,7 +65,7 @@ pub fn is_remote_session() -> bool {
 
 /// OS 版本：RtlGetVersion 不受兼容性清单欺骗（应用未声明 Win11 支持时
 /// GetVersionEx 会谎报 Win10），build 号是唯一可靠判据
-fn os_version() -> String {
+pub(crate) fn os_version() -> String {
     let mut v =
         unsafe { std::mem::zeroed::<windows::Win32::System::SystemInformation::OSVERSIONINFOW>() };
     if !unsafe { RtlGetVersion(&mut v) }.is_ok() {

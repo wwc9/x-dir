@@ -33,6 +33,7 @@ import {
   Plus,
   Search,
   Settings,
+  ScrollText,
   Tag,
   Terminal,
   X,
@@ -97,6 +98,7 @@ import { SKIN_FIXED_FONT, SKIN_FIXED_GAP } from "../lib/skin";
 import { NpSelect } from "./NpSelect";
 import { FONT_UI, TAG_COLORS, BACKUP_KEEP } from "../stores/settings";
 import { ThemePresetCards, pickGlassBgImage } from "./ThemePresetCards";
+import { DiagLogPage } from "./DiagLogPage";
 
 const VIEW_LABELS: Record<ViewMode, string> = {
   list: "列表",
@@ -127,6 +129,9 @@ const TABS = [
   { id: "config", label: "配置与备份", icon: Download },
   { id: "uhist", label: "更新历史", icon: History },
   { id: "cli", label: "命令参数", icon: Terminal },
+  // 诊断日志（2026-12-29 用户需求「增加一个日志功能，记录用户出错的问题」）：
+  // 常开诊断时间线的查看 / 标记 / 导出入口
+  { id: "diag", label: "诊断日志", icon: ScrollText },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 /** 顶栏按钮直达某分类（如"自定义右键命令"钮 → commands） */
@@ -1809,6 +1814,7 @@ export function SettingsPanel() {
             </div>
           </div>
         )}
+        {tab === "diag" && <DiagLogPage />}
         {tab === "cli" && (
           <div className="np-cli-top">
             <span className="np-cli-cmd">

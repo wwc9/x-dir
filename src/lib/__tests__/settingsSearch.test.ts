@@ -37,9 +37,9 @@ describe("设置页搜索（lib/settingsSearch，2026-11-25）", () => {
     expect(hits.every((h) => h.tab === "appearance")).toBe(true);
   });
 
-  it("索引覆盖全部 13 个分类", () => {
+  it("索引覆盖全部 14 个分类（2026-12-29 起含诊断日志）", () => {
     const tabs = new Set(SETTINGS_INDEX.map((e) => e.tab));
-    expect(tabs.size).toBe(13);
+    expect(tabs.size).toBe(14);
     for (const e of SETTINGS_INDEX) expect(e.title.length).toBeGreaterThan(0);
   });
 });

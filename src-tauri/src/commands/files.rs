@@ -63,9 +63,26 @@ pub async fn list_dir(
     });
     let exts = ext_filter.filter(|v| !v.is_empty());
     let query = name_filter.filter(|s| !s.trim().is_empty());
+    // 诊断日志（2026-12-29）：首页请求（offset 0）恒记 Info——缓存命中 /
+    // 重扫耗时 / 云提供商判定耗时 / 属性存储补全直方图与失败数，是「分块
+    // 卡顿」「刷新后云状态消失」两类反馈的判定依据；翻页请求记 Debug
+    let log_path = path.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        ensure_snapshot(&state, &path, force.unwrap_or(false))?;
+        let force = force.unwrap_or(false);
+        let t0 = std::time::Instant::now();
+        let cache_hit = !state
+            .cache
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .needs_scan(&path, force);
+        ensure_snapshot(&state, &path, force).inspect_err(|e| {
+            crate::diag::warn(
+                "list",
+                format!("list_dir scan fail path={path} err={}", e.message),
+            );
+        })?;
+        let scan_ms = t0.elapsed().as_millis();
         let mut cache = state.cache.lock().unwrap_or_else(|p| p.into_inner());
         // 全局置顶（2026-12-08）：小写归一路径清单自 AppState 缓存取（启动/
         // save_settings/import_config 三处随磁盘档刷新），排序在 Rust 端完成
@@ -74,7 +91,6 @@ pub async fn list_dir(
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone();
-        let fresh = force.unwrap_or(false);
         let sort_ref = &sort;
         let pinned_ref = &pinned;
         let exts_ref = exts.as_deref();
@@ -117,15 +133,137 @@ pub async fn list_dir(
         // 不挑目录：任意分页的目录条目补 System.IsShared（Explorer 同款
         // 共享角标数据源）；TTL 缓存 + 显式刷新（force）绕过，翻页不再
         // 重复查询同批目录条目
-        crate::fs::cloud::enrich_shared_marks(&mut page.entries, fresh);
-        if let Some(provider) = crate::commands::drives::cloud_provider_of(&path) {
-            crate::fs::cloud::enrich_cloud_states(provider, &mut page.entries);
+        crate::fs::cloud::enrich_shared_marks(&mut page.entries, force);
+        let t_prov = std::time::Instant::now();
+        let provider = crate::commands::drives::cloud_provider_of(&path);
+        let prov_us = t_prov.elapsed().as_micros();
+        if prov_us >= 50_000 {
+            // 云根判定 = 注册表账号枚举 + 坚果云 OS 同步根枚举（10s TTL，持锁），
+            // 慢即全部分页串行卡住的嫌疑点
+            crate::diag::warn(
+                "cloud",
+                format!("slow cloud-root lookup {prov_us}us path={path}"),
+            );
+        }
+        let mut cloud_part = String::new();
+        if let Some(provider) = provider {
+            let before = tally_cloud(&page.entries);
+            // 两段分别计时（实机 2026-12-29：7 条 ~70ms 量级，须分清是属性
+            // 存储查询还是占用探测在慢——二者的修法完全不同）
+            let t_en = std::time::Instant::now();
+            let st = crate::fs::cloud::enrich_cloud_states(provider, &mut page.entries);
+            let en_us = t_en.elapsed().as_micros();
+            let t_occ = std::time::Instant::now();
             crate::fs::cloud::enrich_occupied_locks(&mut page.entries);
+            let occ_us = t_occ.elapsed().as_micros();
+            cloud_part = format!(
+                " provider={provider} prov_us={prov_us} enrich_us={en_us} occ_us={occ_us} before=[{before}] after=[{}] ph=[{}] err={}",
+                tally_cloud(&page.entries),
+                st.hist(),
+                st.err
+            );
+            if st.err > 0 {
+                crate::diag::warn(
+                    "cloud",
+                    format!(
+                        "enrich errors n={} of {} path={path} first=\"{}\"",
+                        st.err,
+                        page.entries.len(),
+                        st.first_err.unwrap_or_default()
+                    ),
+                );
+            }
+            crate::diag::debug("cloud", || {
+                let none: Vec<&str> = page
+                    .entries
+                    .iter()
+                    .filter(|e| e.attrs.cloud_state.is_none())
+                    .take(5)
+                    .map(|e| e.name.as_str())
+                    .collect();
+                format!("no-state sample path={path} names=[{}]", none.join(" | "))
+            });
+        }
+        let line = format!(
+            "list_dir path={path} off={offset} n={} total={} cache={} scan_ms={scan_ms} ms={}{}",
+            page.entries.len(),
+            page.total,
+            if cache_hit { "hit" } else { "miss" },
+            t0.elapsed().as_millis(),
+            cloud_part
+        );
+        if offset == 0 {
+            crate::diag::info("list", line);
+        } else {
+            crate::diag::debug("list", || line);
         }
         Ok(page)
     })
     .await
-    .map_err(|e| AppError::new("E_IO", format!("列目录线程失败：{e}")))?
+    .map_err(|e| {
+        crate::diag::warn(
+            "list",
+            format!("list_dir thread fail path={log_path} err={e}"),
+        );
+        AppError::new("E_IO", format!("列目录线程失败：{e}"))
+    })?
+}
+
+/// 分页条目云占位状态计数（诊断行内联）：`co:仅联机 lo:本地可用 pi:始终保留
+/// none:无状态`——「刷新后云状态消失」= after 的 none 升高而 06/xx 未升
+fn tally_cloud(entries: &[FileEntry]) -> String {
+    let (mut co, mut lo, mut pi, mut none) = (0u32, 0u32, 0u32, 0u32);
+    for e in entries {
+        match e.attrs.cloud_state {
+            Some(crate::fs::entry::CloudState::CloudOnly) => co += 1,
+            Some(crate::fs::entry::CloudState::Local) => lo += 1,
+            Some(crate::fs::entry::CloudState::Pinned) => pi += 1,
+            None => none += 1,
+        }
+    }
+    format!("co:{co} lo:{lo} pi:{pi} none:{none}")
+}
+
+#[cfg(test)]
+mod diag_tests {
+    use super::*;
+
+    fn entry(state: Option<crate::fs::entry::CloudState>) -> FileEntry {
+        FileEntry {
+            name: "x".into(),
+            path: "C:\\x".into(),
+            is_dir: false,
+            size: 0,
+            mtime_ms: 0,
+            ctime_ms: 0,
+            attrs: crate::fs::entry::FileAttrs {
+                hidden: false,
+                system: false,
+                readonly: false,
+                cloud_state: state,
+                occupied: None,
+                shared: false,
+            },
+            py: None,
+        }
+    }
+
+    /// 诊断行内联计数：四态各归其位（「刷新后云状态消失」的判定依据）
+    #[test]
+    fn tally_cloud_counts_four_buckets() {
+        use crate::fs::entry::CloudState::*;
+        let es = vec![
+            entry(Some(CloudOnly)),
+            entry(Some(CloudOnly)),
+            entry(Some(Local)),
+            entry(Some(Pinned)),
+            entry(None),
+            entry(None),
+            entry(None),
+        ];
+        assert_eq!(tally_cloud(&es), "co:2 lo:1 pi:1 none:3");
+        assert_eq!(tally_cloud(&[]), "co:0 lo:0 pi:0 none:0");
+    }
 }
 
 /// 占用锁定批量复探（2026-12-11 二十三轮，用户问「占用锁定可以在检测到文件

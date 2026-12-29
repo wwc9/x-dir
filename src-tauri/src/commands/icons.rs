@@ -134,5 +134,21 @@ pub async fn get_overlay_handlers() -> Result<Vec<crate::fs::overlay::OverlayHan
 pub async fn get_overlay_badges(
     paths: Vec<String>,
 ) -> Result<Vec<crate::fs::overlay::OverlayBadge>, ()> {
-    Ok(crate::fs::overlay::overlay_badges(&paths))
+    // 诊断日志（2026-12-29，详细模式）：认领数 / 耗时——状态列「本页存在
+    // 处理器认领」门控（overlayHasClaims）的数据源
+    let t0 = std::time::Instant::now();
+    let out = crate::fs::overlay::overlay_badges(&paths);
+    crate::diag::debug("badge", || {
+        let claimed = out
+            .iter()
+            .filter(|b| b.overlay.is_some() || !b.states.is_empty())
+            .count();
+        format!(
+            "overlay-badges n={} claimed={} {}us",
+            paths.len(),
+            claimed,
+            t0.elapsed().as_micros()
+        )
+    });
+    Ok(out)
 }

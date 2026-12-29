@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 
 import { api, type FailReason } from "../lib/ipc";
+import { diagLog } from "../lib/diag";
 import { t } from "../lib/i18n";
 import { JOB_LABELS, type IslandReceipt } from "../lib/island";
 import { bumpTool, JOB_MODE_KEYS } from "../lib/toolStats";
@@ -283,6 +284,7 @@ export const useJobs = create<JobsStore>()((set, get) => ({
     });
     // 目录监控脏标记（§6.8）：对应路径的可见窗格自动重拉
     const l3 = await listen<{ path: string }>("dir-changed", (e) => {
+      diagLog("D", "watch", `recv dir-changed path=${e.payload.path}`);
       usePanes.getState().bumpAffected([e.payload.path]);
     });
     return () => {

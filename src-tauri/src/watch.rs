@@ -45,9 +45,11 @@ impl WatchManager {
     /// 丢弃，旧事件线程随 rx.recv() 出错自然退场。
     /// 键经 norm_key 归一（大小写/尾反斜杠），与快照缓存键保持同一语义，
     /// 否则 invalidate 打不到真实键。
+    /// 回调第二参 = 本轮聚合到的原始事件数（诊断日志 2026-12-29：OneDrive
+    /// 等同步客户端的事件风暴规模是「界面自动刷新」问题的第一手证据）
     pub fn watch<F>(&self, path: &str, on_change: F) -> Result<(), String>
     where
-        F: Fn(&str) + Send + 'static,
+        F: Fn(&str, u32) + Send + 'static,
     {
         let key = norm_key(path);
         {
@@ -90,20 +92,26 @@ impl WatchManager {
         // 现冷却结束检查积压：有则开新一轮聚合再触发一次，变更必达
         let p = path.to_string();
         std::thread::spawn(move || {
+            // n = 本轮聚合的原始事件数（首条 + 聚合窗内消费的后续条），回调
+            // 带出供诊断日志记录事件规模
+            let mut n: u32;
             'outer: while rx.recv().is_ok() {
+                n = 1;
                 'burst: loop {
                     let deadline = Instant::now() + Duration::from_millis(DEBOUNCE_MAX_MS);
                     while Instant::now() < deadline
                         && rx.recv_timeout(Duration::from_millis(DEBOUNCE_MS)).is_ok()
                     {
+                        n += 1;
                     }
-                    on_change(&p);
+                    on_change(&p, n);
                     std::thread::sleep(Duration::from_millis(COOLDOWN_MS));
                     // 冷却结束：无积压回外层阻塞等新事件；有积压（消费一条
                     // 作信号）进入下一轮聚合——事件不丢、聚合仍防抖
                     if rx.try_recv().is_err() {
                         continue 'outer;
                     }
+                    n = 1; // try_recv 消费的那一条计入下一轮
                     continue 'burst;
                 }
             }
@@ -130,6 +138,11 @@ impl WatchManager {
             .map(|e| e.count)
             .unwrap_or(0)
     }
+
+    /// 在册 watcher 数（诊断日志：排查挂载泄漏 / 触顶 MAX_WATCHES）
+    pub fn total(&self) -> usize {
+        self.entries.lock().unwrap().len()
+    }
 }
 
 #[cfg(test)]
@@ -150,8 +163,8 @@ mod tests {
 
         // 重复 watch = 引用计数 +1 且换新 watcher：事件只达最新回调
         //（应用内同目录多窗格的回调行为一致，仅最新存活无功能损失）
-        m.watch(&dir, |_| {}).unwrap();
-        m.watch(&dir, move |_| {
+        m.watch(&dir, |_, _| {}).unwrap();
+        m.watch(&dir, move |_, _| {
             let _ = tx.send(());
         })
         .unwrap();
@@ -174,7 +187,7 @@ mod tests {
         let m = WatchManager::new();
         let dir = tempdir("case");
         let upper = dir.to_ascii_uppercase();
-        m.watch(&dir, |_| {}).unwrap();
+        m.watch(&dir, |_, _| {}).unwrap();
         // 大小写/尾反斜杠不同的同一目录视为同一引用
         assert_eq!(m.count(&upper), 1);
         assert_eq!(m.count(&format!("{dir}\\")), 1);
@@ -191,7 +204,7 @@ mod tests {
         let m = WatchManager::new();
         let dir = tempdir("cool");
         let (tx, rx) = std::sync::mpsc::channel();
-        m.watch(&dir, move |_| {
+        m.watch(&dir, move |_, _| {
             let _ = tx.send(());
         })
         .unwrap();
@@ -213,13 +226,13 @@ mod tests {
         let m = WatchManager::new();
         let dir = tempdir("rearm");
         let (tx, rx) = std::sync::mpsc::channel();
-        m.watch(&dir, |_| {}).unwrap();
+        m.watch(&dir, |_, _| {}).unwrap();
         // 删除被监控目录（表项留存为僵尸），同路径重建后重新 watch
         //（前端导航进入该目录的调用形态）
         std::fs::remove_dir(&dir).unwrap();
         std::thread::sleep(Duration::from_millis(150));
         std::fs::create_dir(&dir).unwrap();
-        m.watch(&dir, move |_| {
+        m.watch(&dir, move |_, _| {
             let _ = tx.send(());
         })
         .unwrap();

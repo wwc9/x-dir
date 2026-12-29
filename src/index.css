@@ -45,6 +45,9 @@
   --np-cut-dim: 0.5;
   --np-danger: #d1434b;
   --np-danger-fg: #ffffff;
+  /* 警告语义色（诊断日志 Warn 级，2026-12-29）：深琥珀——作文字压 surface 需
+     ≥ 4.4:1（--np-icon-lock 金 #d6a01a 在白底仅 2.4:1 不可作文字）；深色档提亮 */
+  --np-warn: #9a6700;
   /* 成功/新增高亮（滚动截图预览新拼接段闪烁，浅色对齐 SHOT_PALETTE 绿） */
   --np-success: #46a758;
   /* 成功底上的前景（云占位「始终保留」徽章白勾，浅深恒白） */
@@ -223,6 +226,7 @@ html.bp6-dark {
   --np-sel: color-mix(in srgb, var(--np-accent) 16%, transparent);
   --np-danger: #f27073;
   --np-danger-fg: #161616;
+  --np-warn: #e3b341;
   --np-success: #46bf72;
   --np-success-fg: #ffffff;
   --np-cat-add: #46bf72;
@@ -4241,6 +4245,180 @@ html.nofx-anim .np-welcome-card.is-action,
   font-size: var(--np-font-sm);
   color: var(--np-muted);
   line-height: 1.45;
+}
+
+/* 诊断日志页（设置 → 诊断日志，2026-12-29 用户需求「增加一个日志功能，记录
+   用户出错的问题，方便把记录返回给开发者分析」）：固定区（说明 + 动作钮 /
+   标记行 / 筛选行）+ 独立内滚日志列表（更新历史页同款结构性布局，规避对话框
+   内 backdrop-filter 采样失效的穿透陷阱）。列表 = surface-2 凹陷面 + mono 行
+   （np-cli-cmd mono 栈同款），行不换行、消息列省略（悬停 title 全文）；
+   级别色：debug muted / info fg / warn --np-warn / error --np-danger /
+   mark = 用户标记 sel 淡染 accent 整行高亮 */
+.np-settings-page:has(.np-diag) {
+  display: flex;
+  flex-direction: column;
+  overflow-y: hidden;
+}
+.np-diag {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.np-diag-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--np-gutter);
+  padding: 2px 0 6px;
+}
+.np-diag-intro {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  line-height: 1.45;
+}
+.np-diag-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.np-diag-mark {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--np-gap);
+  margin-bottom: var(--np-gutter);
+}
+.np-diag-mark .bp6-input-group {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.np-diag-filter {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-gap) var(--np-gutter);
+  margin-bottom: var(--np-gutter);
+}
+.np-diag-search {
+  flex: 1 1 140px;
+  min-width: 120px;
+}
+.np-diag-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 4px 4px 4px 8px;
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-lg);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: var(--np-font-sm);
+  line-height: 1.6;
+  color: var(--np-fg);
+}
+.np-diag-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.np-diag-row.is-debug {
+  color: var(--np-muted);
+}
+.np-diag-row.is-mark {
+  margin: 2px 0;
+  padding: 1px 4px;
+  border-radius: var(--np-radius);
+  background: var(--np-sel);
+  color: var(--np-accent);
+  font-weight: 700;
+}
+.np-diag-time,
+.np-diag-cat,
+.np-diag-src {
+  flex: none;
+  color: var(--np-muted);
+}
+.np-diag-row.is-mark .np-diag-time,
+.np-diag-row.is-mark .np-diag-cat,
+.np-diag-row.is-mark .np-diag-src {
+  color: inherit;
+}
+.np-diag-lv {
+  flex: none;
+  width: 1em;
+  font-weight: 700;
+}
+.np-diag-row.is-warn .np-diag-lv,
+.np-diag-row.is-warn .np-diag-msg {
+  color: var(--np-warn);
+}
+.np-diag-row.is-error .np-diag-lv,
+.np-diag-row.is-error .np-diag-msg {
+  color: var(--np-danger);
+}
+.np-diag-cat {
+  min-width: 6.5em;
+}
+.np-diag-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.np-diag-empty {
+  padding: 8px 4px;
+  color: var(--np-muted);
+}
+/* 清空钮悬停危险色（§4.5 删除类动作档，np-bkmgr-del 同款） */
+.np-diag-del:hover {
+  color: var(--np-danger);
+}
+.np-diag-foot {
+  flex: none;
+  margin-top: var(--np-gap);
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  line-height: 1.45;
+}
+/* 根级错误边界兜底页（DiagErrorBoundary，2026-12-29）：React 渲染崩溃此前 =
+   整树卸载白屏零线索；现居中说明 + 重新加载（诊断缓冲在 Rust 进程内不丢） */
+.np-crash {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--np-gutter);
+  padding: 24px;
+  background: var(--np-bg);
+  color: var(--np-fg);
+  text-align: center;
+}
+.np-crash-title {
+  font-size: var(--np-font-ui);
+  font-weight: 700;
+}
+.np-crash-msg {
+  max-width: 640px;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: var(--np-font-sm);
+  color: var(--np-danger);
+  word-break: break-all;
+}
+.np-crash-note {
+  max-width: 420px;
+  font-size: var(--np-font-sm);
+  color: var(--np-muted);
+  line-height: 1.5;
 }
 /* 版本简介行（2026-12-19 用户需求「版本更新简介在发行页/关于页/更新历史都展示」）：
    accent 竖标 + surface-2 底的一句话摘要；数据源 = 发行说明头部「📌 本版简介」块
