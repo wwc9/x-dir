@@ -154,11 +154,19 @@ pub async fn list_dir(
             shared.us, shared.asked, shared.skipped
         );
         let t_prov = std::time::Instant::now();
-        let provider = crate::commands::drives::cloud_provider_of(&path);
+        // 判定含 cfapi 兜底（2026-12-30）：注册表/已发现清单全空才问 cldflt 驱动
+        let probe = crate::commands::drives::cloud_provider_probe(&path);
         let prov_us = t_prov.elapsed().as_micros();
+        let provider = probe.provider;
+        // cfapi 新发现的同步根：前端 clouds 清单还没有它（cloudDir 门控为假）
+        // → 通知重拉，状态列 / 云根入口随清单到位
+        if probe.fresh {
+            use tauri::Emitter;
+            let _ = app.emit("drives-changed", ());
+        }
         if prov_us >= 50_000 {
-            // 云根判定 = 注册表账号枚举 + 坚果云 OS 同步根枚举（10s TTL，持锁），
-            // 慢即全部分页串行卡住的嫌疑点
+            // 云根判定 = 注册表账号枚举 + 坚果云 OS 同步根枚举（10s TTL，锁外）
+            // + cfapi 兜底（首次发现含向上找根），慢即全部分页串行卡住的嫌疑点
             crate::diag::warn(
                 "cloud",
                 format!("slow cloud-root lookup {prov_us}us path={path}"),
@@ -166,8 +174,13 @@ pub async fn list_dir(
         }
         // provider 恒记（none 显式写出，2026-12-29 盲区补齐：此前判定为空时
         // 字段整个缺席，「前端 cloudDir=1 却 states 全 none」的 Rust 侧原因
-        // 只能靠反推）
-        let mut cloud_part = format!(" provider={} prov_us={prov_us}", provider.unwrap_or("none"));
+        // 只能靠反推）；cfapi = 判定来源（skip 清单命中未问 / miss 不在同步根内 /
+        // <provider>:<根> 兜底命中 / unknown(名) 未接入提供商 / err(码)）
+        let mut cloud_part = format!(
+            " provider={} prov_us={prov_us} cfapi={}",
+            provider.unwrap_or("none"),
+            probe.cfapi
+        );
         if let Some(provider) = provider {
             let before = tally_cloud(&page.entries);
             // 两段分别计时（实机 2026-12-29：7 条 ~70ms 量级，须分清是属性

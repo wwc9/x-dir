@@ -751,6 +751,14 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
             .unwrap_or_else(|| p.clone());
         out.push(("nutstore", Some(format!("坚果云 - {name}")), p, true));
     }
+    // cfapi 发现的同步根（注册表来源全空时按路径问驱动的结果，见
+    // cfapi_provider_probe；注册表链已给出的根不重复）
+    for (provider, display, root, custom) in discovered_roots() {
+        if has_folder(&out, &root) {
+            continue;
+        }
+        out.push((provider, display, root, custom));
+    }
     out
 }
 
@@ -928,6 +936,275 @@ pub fn cloud_provider_of(path: &str) -> Option<&'static str> {
             p == r || p.starts_with(&format!("{r}\\"))
         })
         .map(|(provider, _, _, _)| provider)
+}
+
+/// 云根判定结果（list_dir 用）：provider + cfapi 诊断片段 + 本次是否新发现根
+/// （新发现 = 前端清单还没有它，调用方发 `drives-changed` 让前端重拉）
+pub struct CloudProbe {
+    pub provider: Option<&'static str>,
+    pub cfapi: String,
+    pub fresh: bool,
+}
+
+/// 云根判定（含 cfapi 兜底）：注册表/已发现清单命中直接返回（不问驱动）；
+/// 全空才 `CfGetSyncRootInfoByPath(path)` 问 cldflt（见模块 `cfapi_provider_probe`）
+pub fn cloud_provider_probe(path: &str) -> CloudProbe {
+    if let Some(p) = cloud_provider_of(path) {
+        return CloudProbe {
+            provider: Some(p),
+            cfapi: "skip".to_string(),
+            fresh: false,
+        };
+    }
+    cfapi_provider_probe(path)
+}
+
+/// 驱动自报的提供商名 → 本项目接入的提供商（纯函数配测试）。真机形态
+/// （CF_SYNC_ROOT_INFO_STANDARD.ProviderName = 注册时的 DisplayNameResource）：
+/// "OneDrive - Personal" / "OneDrive - Business" / "Nutstore-mirror-root" /
+/// "Nutstore-tc key-1D96F98"；只认 OneDrive / 坚果云（features.md §2.10 定案的
+/// 两家），其他 cldflt 提供商（Google Drive / iCloud 等）= None 只记日志
+fn cfapi_provider_from_name(name: &str) -> Option<&'static str> {
+    let n = name.to_lowercase();
+    if n.contains("onedrive") {
+        Some("onedrive")
+    } else if n.contains("nutstore") {
+        Some("nutstore")
+    } else {
+        None
+    }
+}
+
+/// cfapi 判定（2026-12-30 用户「cfapi 判定加上吧」）：注册表来源全空时直接问
+/// 云文件驱动——`CfGetSyncRootInfoByPath(path, CF_SYNC_ROOT_INFO_STANDARD)`，
+/// cldflt 亲自回答「该目录在不在同步根里 / 哪家提供商 / 同根 fileId」。不依赖
+/// 任何注册表布局（Accounts\UserFolder / HKLM SyncRootManager）、不依赖客户端
+/// 进程是否在忙；真机单次 12–104µs，路径须存在，大小写 / 尾反斜杠 / `..` /
+/// `\\?\` 前缀均照收（Rust 侧实测；PowerShell P/Invoke 探针的「前缀拒收」是脚本
+/// 字符串层吃掉一个反斜杠的假象），本项目照旧只传普通路径。SDK 的
+/// STANDARD_INFO 不含根路径，只有按根恒定的 SyncRootFileId（真机：根与子目录
+/// 同值）→ 向上逐级问、fileId 不变即同根，变即边界。发现的根进程级记忆
+/// （DISCOVERED_TTL，并入 cloud_roots_with_provider → 前端清单 / cloudDir 门控 /
+/// 云根真身图标全链路自动生效）。
+/// 返回的诊断片段：`skip`（清单命中未问）/ `<provider>:<根路径>` / `miss`（驱动：
+/// 不在同步根内）/ `unknown(<名>)` / `err(<码>)`
+#[cfg(windows)]
+fn cfapi_provider_probe(path: &str) -> CloudProbe {
+    let t0 = std::time::Instant::now();
+    let verdict = match cfapi_query(path) {
+        Err(code) => {
+            // 1 = ERROR_INVALID_FUNCTION（卷未挂 cldflt，真机 D:\）/ 390 =
+            // ERROR_NOT_A_CLOUD_SYNC_ROOT（卷挂了但路径不在根内）：都是「不在
+            // 同步根内」的常态；其余（不存在 / 缓冲不足等）如实带码
+            let s = if matches!(code, 1 | 390) {
+                "miss".to_string()
+            } else {
+                format!("err({code})")
+            };
+            CloudProbe {
+                provider: None,
+                cfapi: s,
+                fresh: false,
+            }
+        }
+        Ok(info) => match cfapi_provider_from_name(&info.provider_name) {
+            None => {
+                diag_cfapi_unknown_provider(&info.provider_name, path);
+                CloudProbe {
+                    provider: None,
+                    cfapi: format!("unknown({})", info.provider_name),
+                    fresh: false,
+                }
+            }
+            Some(provider) => {
+                let root = cfapi_root_path(path, info.file_id);
+                let fresh = remember_discovered(provider, &info.provider_name, &root);
+                CloudProbe {
+                    provider: Some(provider),
+                    cfapi: format!("{provider}:{root}"),
+                    fresh,
+                }
+            }
+        },
+    };
+    let us = t0.elapsed().as_micros();
+    if us >= 20_000 {
+        crate::diag::warn(
+            "cloud",
+            format!(
+                "slow cfapi sync-root lookup {us}us path={path} -> {}",
+                verdict.cfapi
+            ),
+        );
+    } else {
+        crate::diag::debug("cloud", || {
+            format!("cfapi {us}us path={path} -> {}", verdict.cfapi)
+        });
+    }
+    verdict
+}
+
+#[cfg(not(windows))]
+fn cfapi_provider_probe(_path: &str) -> CloudProbe {
+    CloudProbe {
+        provider: None,
+        cfapi: "n/a".to_string(),
+        fresh: false,
+    }
+}
+
+/// cfapi 一次查询结果：同根 fileId + 提供商名
+#[cfg(windows)]
+#[derive(Debug, PartialEq)]
+struct CfInfo {
+    file_id: i64,
+    provider_name: String,
+}
+
+/// `CfGetSyncRootInfoByPath` 封装：Err = Win32 错误码（HRESULT 低 16 位）。
+/// STANDARD_INFO 尾部是变长 SyncRootIdentity，缓冲在结构体尺寸上多留 1KB
+#[cfg(windows)]
+fn cfapi_query(path: &str) -> Result<CfInfo, u32> {
+    use windows::Win32::Storage::CloudFilters::{
+        CF_SYNC_ROOT_INFO_STANDARD, CF_SYNC_ROOT_STANDARD_INFO, CfGetSyncRootInfoByPath,
+    };
+    use windows::core::PCWSTR;
+
+    let w = pwstr(path);
+    let mut buf = vec![0u8; std::mem::size_of::<CF_SYNC_ROOT_STANDARD_INFO>() + 1024];
+    let hr = unsafe {
+        CfGetSyncRootInfoByPath(
+            PCWSTR::from_raw(w.as_ptr()),
+            CF_SYNC_ROOT_INFO_STANDARD,
+            buf.as_mut_ptr().cast(),
+            buf.len() as u32,
+            None,
+        )
+    };
+    if let Err(e) = hr {
+        return Err((e.code().0 as u32) & 0xFFFF);
+    }
+    // 固定段在缓冲头部（repr(C) 布局），变长身份段不读
+    let info = unsafe { &*(buf.as_ptr() as *const CF_SYNC_ROOT_STANDARD_INFO) };
+    let name = String::from_utf16_lossy(&info.ProviderName)
+        .trim_end_matches('\0')
+        .trim()
+        .to_string();
+    Ok(CfInfo {
+        file_id: info.SyncRootFileId,
+        provider_name: name,
+    })
+}
+
+/// 向上找根：逐级问父目录，fileId 不变即同根、变（或问不到）即边界。盘符根
+/// 同步根（`E:\`）补回尾反斜杠（`E:` 是「E 盘当前目录」语义，is_dir 会答错）
+#[cfg(windows)]
+fn cfapi_root_path(dir: &str, file_id: i64) -> String {
+    let mut root = dir.trim_end_matches('\\').to_string();
+    while let Some(parent) = crate::fs::path::parent_of(&root) {
+        let parent = parent.trim_end_matches('\\').to_string();
+        match cfapi_query(&parent) {
+            Ok(info) if info.file_id == file_id => root = parent,
+            _ => break,
+        }
+    }
+    if root.len() == 2 && root.ends_with(':') {
+        root.push('\\');
+    }
+    root
+}
+
+/// cfapi 发现的同步根（进程级记忆；来源元组与注册表链同形）
+#[cfg(windows)]
+struct Discovered {
+    provider: &'static str,
+    display: Option<String>,
+    root: String,
+    custom: bool,
+    at: std::time::Instant,
+}
+
+/// 发现记忆 TTL：同步根注册只在客户端增删同步文件夹时变化（低频），到期后
+/// 由下一次分页的 cfapi 判定重新发现（20–100µs）
+#[cfg(windows)]
+const DISCOVERED_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+#[cfg(windows)]
+static DISCOVERED: std::sync::Mutex<Vec<Discovered>> = std::sync::Mutex::new(Vec::new());
+
+/// 记住一个 cfapi 发现的根：已记过（路径小写同）= 续期、不重复记日志，返回
+/// false；新根 = 记入 + Info 留痕，返回 true（调用方发 drives-changed）。
+/// 坚果云根：UsersMap 云桥根之外的 = 自选同步文件夹（custom，与 WinRT 枚举
+/// 来源同口径：磁盘普通目录，「上一级」走物理父目录）
+#[cfg(windows)]
+fn remember_discovered(provider: &'static str, provider_name: &str, root: &str) -> bool {
+    let now = std::time::Instant::now();
+    let mut list = DISCOVERED.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(d) = list.iter_mut().find(|d| d.root.eq_ignore_ascii_case(root)) {
+        d.at = now;
+        return false;
+    }
+    let bridge: Vec<String> = nutstore_roots().into_iter().map(|(_, f)| f).collect();
+    let custom = provider == "nutstore" && !bridge.iter().any(|b| b.eq_ignore_ascii_case(root));
+    let display = if custom {
+        Some(format!(
+            "坚果云 - {}",
+            Path::new(root)
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| root.to_string())
+        ))
+    } else {
+        None
+    };
+    crate::diag::info(
+        "cloud",
+        format!(
+            "cfapi discovered sync root provider={provider} name=\"{provider_name}\" custom={custom} root={root}"
+        ),
+    );
+    list.push(Discovered {
+        provider,
+        display,
+        root: root.to_string(),
+        custom,
+        at: now,
+    });
+    true
+}
+
+/// 发现记忆读取（过期剔除）；并入 cloud_roots_with_provider 尾部
+#[cfg(windows)]
+fn discovered_roots() -> Vec<(&'static str, Option<String>, String, bool)> {
+    let mut list = DISCOVERED.lock().unwrap_or_else(|p| p.into_inner());
+    list.retain(|d| d.at.elapsed() < DISCOVERED_TTL);
+    list.iter()
+        .map(|d| (d.provider, d.display.clone(), d.root.clone(), d.custom))
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn discovered_roots() -> Vec<(&'static str, Option<String>, String, bool)> {
+    Vec::new()
+}
+
+/// 驱动认出同步根但提供商未接入（Google Drive / iCloud 等）：Info 留痕供日后
+/// 决策（每提供商名 60s 一次；本函数挂在每分页的判定上不刷屏）
+#[cfg(windows)]
+fn diag_cfapi_unknown_provider(name: &str, path: &str) {
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = crate::diag::now_ms();
+    let last = LAST.load(std::sync::atomic::Ordering::Relaxed);
+    if now.saturating_sub(last) < 60_000 {
+        return;
+    }
+    LAST.store(now, std::sync::atomic::Ordering::Relaxed);
+    crate::diag::info(
+        "cloud",
+        format!(
+            "cfapi sync root of unknown provider name=\"{name}\" path={path}（未接入：仅 OneDrive / 坚果云）"
+        ),
+    );
 }
 
 /// 云客户端可执行文件路径（真实图标提取的图标源，2026-12-10 用户需求
@@ -1403,6 +1680,107 @@ mod onedrive_sync_root_tests {
                 "sync-registry root {p} missing from cloud_roots"
             );
         }
+    }
+
+    /// 驱动自报提供商名 → 接入提供商（真机四种形态 + 未接入 + 空）
+    #[test]
+    fn cfapi_provider_name_maps_known_providers_only() {
+        assert_eq!(
+            cfapi_provider_from_name("OneDrive - Personal"),
+            Some("onedrive")
+        );
+        assert_eq!(
+            cfapi_provider_from_name("OneDrive - Business"),
+            Some("onedrive")
+        );
+        assert_eq!(cfapi_provider_from_name("onedrive"), Some("onedrive"));
+        assert_eq!(
+            cfapi_provider_from_name("Nutstore-mirror-root"),
+            Some("nutstore")
+        );
+        assert_eq!(
+            cfapi_provider_from_name("Nutstore-tc key-1D96F98"),
+            Some("nutstore")
+        );
+        assert_eq!(cfapi_provider_from_name("Google Drive"), None);
+        assert_eq!(cfapi_provider_from_name("iCloudDrive"), None);
+        assert_eq!(cfapi_provider_from_name(""), None);
+    }
+
+    /// 真机校验（cfapi 判定）：注册表 OneDrive 根 → 驱动答 onedrive；其子目录与根
+    /// 同 fileId、向上找根回到注册表根；`\\?\` 前缀实测照收（只打印）；
+    /// 非云路径（临时目录）判 miss/err 且 provider None；发现记忆首记 fresh=true、
+    /// 再记 false，并入清单不与注册表根重复（CI/未装 OneDrive = 根表空自然跳过）
+    #[cfg(windows)]
+    #[test]
+    fn cfapi_probe_agrees_with_registry_roots() {
+        let Some(root) = onedrive_sync_root_paths().into_iter().next() else {
+            eprintln!("真机无 OneDrive 同步根，跳过");
+            return;
+        };
+        let info = cfapi_query(&root).expect("sync root must answer");
+        eprintln!(
+            "== cfapi root {root}: file_id={} provider=\"{}\"",
+            info.file_id, info.provider_name
+        );
+        assert_eq!(
+            cfapi_provider_from_name(&info.provider_name),
+            Some("onedrive")
+        );
+        // 子目录：同根 fileId + 向上找根
+        let sub = std::fs::read_dir(&root)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .find(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|e| e.path().to_string_lossy().to_string());
+        if let Some(sub) = sub.as_deref() {
+            let si = cfapi_query(sub).expect("subdir of sync root must answer");
+            assert_eq!(si.file_id, info.file_id, "subdir shares root file id");
+            assert_eq!(si.provider_name, info.provider_name);
+            let found = cfapi_root_path(sub, si.file_id);
+            eprintln!("== cfapi walk-up {sub} -> {found}");
+            assert!(found.eq_ignore_ascii_case(&root), "walk-up root {found}");
+            assert!(!sub.starts_with("\\\\?\\"));
+        }
+        // `\\?\` 前缀：真机 Rust 侧实测 cfapi 照收（PowerShell P/Invoke 探针报
+        // ERROR_INVALID_NAME 是脚本字符串层吃掉一个反斜杠的假象）——只打印不断言；
+        // Rust 侧照旧只传普通路径
+        for r in onedrive_sync_root_paths() {
+            eprintln!(
+                "== cfapi extended-prefix {r} -> {:?}",
+                cfapi_query(&format!("\\\\?\\{r}")).map(|i| i.provider_name)
+            );
+        }
+        // 非云路径：provider None，诊断片段为 miss / err(码)
+        let plain = std::env::temp_dir().to_string_lossy().to_string();
+        let probe = cloud_provider_probe(&plain);
+        assert_eq!(probe.provider, None);
+        assert!(!probe.fresh);
+        eprintln!("== cfapi plain dir {plain} -> {}", probe.cfapi);
+        assert!(
+            probe.cfapi == "miss" || probe.cfapi.starts_with("err("),
+            "unexpected verdict {}",
+            probe.cfapi
+        );
+        // 发现记忆状态机：直接走判定入口（绕过清单命中）→ 首记 fresh、再记非 fresh
+        let sample = sub.unwrap_or_else(|| root.clone());
+        let first = cfapi_provider_probe(&sample);
+        assert_eq!(first.provider, Some("onedrive"));
+        assert!(first.cfapi.starts_with("onedrive:"), "{}", first.cfapi);
+        assert!(first.fresh, "首次发现应报告 fresh");
+        let again = cfapi_provider_probe(&sample);
+        assert!(!again.fresh, "重复发现不报告 fresh");
+        // 并入清单：不与注册表根重复，且清单仍覆盖该根
+        let list = cloud_roots_with_provider();
+        assert_eq!(
+            list.iter()
+                .filter(|(_, _, f, _)| f.eq_ignore_ascii_case(&root))
+                .count(),
+            1,
+            "root must appear exactly once"
+        );
+        assert_eq!(cloud_provider_of(&sample), Some("onedrive"));
     }
 }
 
