@@ -1228,12 +1228,14 @@ export function FileList({
   const searchCols = searchActive && searchDeep;
   // 状态列通用化（2026-12-11「一劳永逸包」第 5 项）：Explorer 的「状态」列
   // 是通用列不挑目录——云根之外的目录（公司加密目录、SVN 工作副本等）只要
-  // 该页存在处理器认领/占位状态即渲染状态列（列随徽章数据异步出现）
+  // 该页存在处理器认领/占位状态即渲染状态列（列随徽章数据异步出现）。
+  // 判据 = states 非空（replace/append 认领）——与格子渲染条件同源（2026-12-30：
+  // 首版还看 overlay != null，Skip-only 认领会把表头顶出来而格子全空）
   const overlayHasClaims = useMemo(() => {
     if (searchActive || isThisPc || isRecycleBin) return false;
     return baseEntries.some((e) => {
       const b = overlayBadgeMap[e.path];
-      return !!b && (b.overlay != null || b.states.length > 0);
+      return !!b && b.states.length > 0;
     });
   }, [baseEntries, overlayBadgeMap, searchActive, isThisPc, isRecycleBin]);
   const colGroup: ColGroup = isThisPc
@@ -3623,13 +3625,16 @@ export function FileList({
                   const showStatusCell = cloudDir
                     ? entry.attrs.cloudState != null || !!ovlReplace
                     : !!ovlReplace || ovlAppends.length > 0;
-                  // 本行状态格实际渲染与否（详情视图、普通目录列组、cloudDir——
-                  // 与下方状态格条件同一来源）：状态格已呈现云状态的行，文件
-                  // 图标左下角不再叠处理器角标（2026-12-29 用户定案「左边的文件
-                  // 图标没有必要再叠加一层云状态图标」）；非详情视图无状态列、
-                  // 窄窗格状态列让位（index.css 容器查询）时角标照旧
+                  // 本行状态格实际渲染与否（详情视图、普通目录列组——与 showStatusCell
+                  // 同源）：状态格已呈现状态的行，文件图标左下角不再叠处理器角标
+                  // （2026-12-29 用户定案「左边的文件图标没有必要再叠加一层云状态
+                  // 图标」）；非详情视图无状态列、窄窗格状态列让位（index.css 容器
+                  // 查询）时角标照旧。2026-12-30 用户机实证修正：首版格子条件多了
+                  // cloudDir——非云根目录（云根清单为空的机器 = 全部目录）处理器
+                  // 认领把表头顶成「状态」列而格子全空、角标又留在文件图标上；
+                  // 现与表头条件（cloudDir || overlayHasClaims）同源，认领徽章进格子
                   const statusCellShown =
-                    !searchCols && !isRecycleBin && !isThisPc && cloudDir && showStatusCell;
+                    !searchCols && !isRecycleBin && !isThisPc && showStatusCell;
 
                   if (viewMode === "details") {
                     return (

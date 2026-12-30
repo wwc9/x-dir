@@ -133,7 +133,26 @@ pub async fn list_dir(
         // 不挑目录：任意分页的目录条目补 System.IsShared（Explorer 同款
         // 共享角标数据源）；TTL 缓存 + 显式刷新（force）绕过，翻页不再
         // 重复查询同批目录条目
-        crate::fs::cloud::enrich_shared_marks(&mut page.entries, force);
+        let shared = crate::fs::cloud::enrich_shared_marks(&mut page.entries, force);
+        // 共享标记止损留痕（2026-12-30）：此前这段不计时，用户机 19–26s 的
+        // list_dir 只能靠排除法反推；skip>0 = 属性存储在慢（OneDrive 忙碌 / 第三方
+        // shell 扩展），列表以 ≤250ms 收口、共享角标暂缺
+        if shared.skipped > 0 {
+            crate::diag::warn(
+                "list",
+                format!(
+                    "shared-marks budget hit n={} asked={} skip={} us={} path={path}",
+                    shared.asked + shared.skipped,
+                    shared.asked,
+                    shared.skipped,
+                    shared.us
+                ),
+            );
+        }
+        let shared_part = format!(
+            " shared_us={} asked={} skip={}",
+            shared.us, shared.asked, shared.skipped
+        );
         let t_prov = std::time::Instant::now();
         let provider = crate::commands::drives::cloud_provider_of(&path);
         let prov_us = t_prov.elapsed().as_micros();
@@ -160,7 +179,8 @@ pub async fn list_dir(
             crate::fs::cloud::enrich_occupied_locks(&mut page.entries);
             let occ_us = t_occ.elapsed().as_micros();
             cloud_part.push_str(&format!(
-                " enrich_us={en_us} occ_us={occ_us} before=[{before}] after=[{}] ph=[{}] err={}",
+                " enrich_us={en_us} occ_us={occ_us} skip={} before=[{before}] after=[{}] ph=[{}] err={}",
+                st.skipped,
                 tally_cloud(&page.entries),
                 st.hist(),
                 st.err
@@ -173,6 +193,17 @@ pub async fn list_dir(
                         st.err,
                         page.entries.len(),
                         st.first_err.unwrap_or_default()
+                    ),
+                );
+            }
+            if st.skipped > 0 {
+                // 云态补全止损留痕：余下条目保留扫描期属性位启发式值
+                crate::diag::warn(
+                    "cloud",
+                    format!(
+                        "enrich budget hit skip={} of {} us={en_us} path={path}",
+                        st.skipped,
+                        page.entries.len()
                     ),
                 );
             }
@@ -195,12 +226,13 @@ pub async fn list_dir(
             });
         }
         let line = format!(
-            "list_dir path={path} off={offset} n={} total={} cache={} scan_ms={scan_ms} ms={}{}",
+            "list_dir path={path} off={offset} n={} total={} cache={} scan_ms={scan_ms} ms={}{}{}",
             page.entries.len(),
             page.total,
             if cache_hit { "hit" } else { "miss" },
             t0.elapsed().as_millis(),
-            cloud_part
+            cloud_part,
+            shared_part
         );
         // 首页恒记 Info；云目录的翻页也记 Info（补全 / 占用探测逐页都在跑，
         // 「分块卡顿」主要发生在这里，默认级别必须可见）；非云目录翻页 Debug

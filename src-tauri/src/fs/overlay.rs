@@ -24,7 +24,8 @@
 //! 「认领/不认领」（首轮实装把全系统处理器都误读为认领的根因）。
 //!
 //! 护栏（性能三铁律）：处理器清单与角标图进程级缓存；单次 IsMemberOf 实测
-//! 超 `SLOW_IS_MEMBER_MS` 即拉黑（本进程不再询问）；加载/提取失败静默跳过。
+//! 超 `SLOW_IS_MEMBER_MS` 即坐冷板（到期回队，连续慢冷却翻倍，见 BenchBoard）；
+//! 无图可画的处理器不问；单批总耗时超预算即截断返回；加载/提取失败静默跳过。
 //! COM MTA 共用 fs::cloud::com_mta。批内 CoCreate 现建现用不缓存接口指针
 //! （COM 包装非 Send；现建 µs 级）。
 
@@ -38,6 +39,63 @@ use std::time::Instant;
 /// 本进程后续整页询问跳过它——宁可少角标不卡列表
 #[cfg(windows)]
 const SLOW_IS_MEMBER_MS: u128 = 150;
+
+/// 慢处理器「坐冷板」板（2026-12-30 用户机诊断日志实证：一次卡顿里 OneDrive1–7 /
+/// EnhancedStorageShell / Offline Files 全部单次超阈值被**永久**拉黑——24 秒内
+/// 60+ 条 `handler slow → blacklisted`，此后 claims=0、状态列整进程消失，只有
+/// 重启能救；Explorer 从不因慢永久放弃处理器）：单次 IsMemberOf 超
+/// `SLOW_IS_MEMBER_MS` 即坐冷板，到期自动回队再试；连续慢则冷却翻倍
+/// （30s→60s→…→上限 8min），一批内全程不慢则 strikes 衰减——系统忙时少问、
+/// 恢复后自己回来。纯逻辑结构（now 注入）配测试
+#[cfg(any(windows, test))]
+#[derive(Default)]
+struct BenchBoard {
+    map: HashMap<String, (u32, Option<Instant>)>,
+}
+
+#[cfg(any(windows, test))]
+impl BenchBoard {
+    /// 冷却时长：30s × 2^(strikes-1)，封顶 8min
+    fn cooldown(strikes: u32) -> std::time::Duration {
+        let shift = strikes.clamp(1, 5) - 1;
+        std::cmp::min(
+            std::time::Duration::from_secs(30) * (1u32 << shift),
+            std::time::Duration::from_secs(8 * 60),
+        )
+    }
+
+    fn is_benched(&self, id: &str, now: Instant) -> bool {
+        self.map
+            .get(id)
+            .and_then(|(_, until)| *until)
+            .is_some_and(|until| now < until)
+    }
+
+    /// 记一次慢：strikes +1、冷却重新计时，返回 (strikes, 冷却时长)
+    fn record_slow(&mut self, id: &str, now: Instant) -> (u32, std::time::Duration) {
+        let e = self.map.entry(id.to_string()).or_insert((0, None));
+        e.0 = (e.0 + 1).min(5);
+        let cd = Self::cooldown(e.0);
+        e.1 = now.checked_add(cd);
+        (e.0, cd)
+    }
+
+    /// 一批内全程不慢：strikes 衰减，归零出表
+    fn record_ok(&mut self, id: &str) {
+        if let Some(e) = self.map.get_mut(id) {
+            e.0 = e.0.saturating_sub(1);
+            if e.0 == 0 {
+                self.map.remove(id);
+            }
+        }
+    }
+}
+
+/// 单次批量询问总时间预算：超过即停止询问、只返回已问路径（未问路径前端
+/// 视为未问过，下次可见窗口请求 / 换目录重问自然补上）。防「处理器集体
+/// 中速（单次 <150ms 不触发坐冷板）× 48 路径 × 全部处理器」把一批拖到数十秒
+#[cfg(windows)]
+const BATCH_BUDGET_MS: u128 = 800;
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -101,9 +159,9 @@ type HandlerIconInfo = (String, String);
 #[cfg(windows)]
 static ICONS: OnceLock<Mutex<HashMap<String, Option<HandlerIconInfo>>>> = OnceLock::new();
 
-/// 慢处理器拉黑名单（本进程生命周期）
+/// 慢处理器坐冷板板（进程级；语义见 BenchBoard——到期回队，不再永久拉黑）
 #[cfg(windows)]
-static BLACKLIST: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+static BENCH: OnceLock<Mutex<BenchBoard>> = OnceLock::new();
 
 /// 槽位仿真缓存（键名 → 槽位 1..=15；无槽位 = 键缺失）：Explorer 的文件
 /// 图标角标只画「有槽位」的处理器——注册表排序序前 15 个可加载者各占一槽
@@ -124,8 +182,8 @@ fn icons_cache() -> &'static Mutex<HashMap<String, Option<HandlerIconInfo>>> {
 }
 
 #[cfg(windows)]
-fn blacklist() -> &'static Mutex<std::collections::HashSet<String>> {
-    BLACKLIST.get_or_init(Mutex::default)
+fn bench_board() -> &'static Mutex<BenchBoard> {
+    BENCH.get_or_init(Mutex::default)
 }
 
 /// 本进程内至少认领成功过一次的处理器（诊断用：IsMemberOf 从「能认领」翻为
@@ -482,12 +540,14 @@ fn attributes_of(path: &str) -> u32 {
 }
 
 /// 批量询问：逐路径逐处理器 IsMemberOf（裸 vtable 原始 HRESULT，S_OK(0) =
-/// 认领），收集全部认领（处理器序 = Explorer 槽位序近似）。返回与入参同序
-/// 的清单：overlay = 首个「有槽位」认领（**图标角标槽位门控**——Explorer 只
-/// 给前 15 个可加载处理器画文件图标角标，坚果云全无槽位故其状态只走状态
-/// 列，与 Explorer 文件图标无角标实测一致）；states = 非 Skip 认领按角色
-/// 分类（状态列组合渲染，**不受槽位门控**——金锁无槽位也在状态列呈现）。
-/// 无人认领 = overlay None / states 空
+/// 认领），收集全部认领（处理器序 = Explorer 槽位序近似）。返回清单与入参
+/// **前缀同序**（时间预算内问完的路径；预算耗尽即截断——未问路径不返回，
+/// 前端视为未问过，下次可见窗口请求 / 换目录重问自然补上）：
+/// overlay = 首个「有槽位」认领（**图标角标槽位门控**——Explorer 只给前 15 个
+/// 可加载处理器画文件图标角标，坚果云全无槽位故其状态只走状态列，与
+/// Explorer 文件图标无角标实测一致）；states = 非 Skip 认领按角色分类（状态列
+/// 组合渲染，**不受槽位门控**——金锁无槽位也在状态列呈现）。无人认领 =
+/// overlay None / states 空
 #[cfg(windows)]
 pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
     use windows::core::PCWSTR;
@@ -495,21 +555,30 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
     crate::fs::cloud::com_mta();
     let handlers = handlers_cached();
     let slots = slots_cached();
-    let black = blacklist()
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .clone();
-    // 批内现建实例（仅非拉黑且有 CLSID 的处理器）
+    let now = Instant::now();
+    let benched: Vec<String> = {
+        let board = bench_board().lock().unwrap_or_else(|p| p.into_inner());
+        handlers
+            .iter()
+            .filter(|(_, id, _)| board.is_benched(id, now))
+            .map(|(_, id, _)| id.clone())
+            .collect()
+    };
+    // 批内现建实例：坐冷板期的跳过；**无图可画的处理器不问**（GetOverlayInfo /
+    // 提取失败 = 认领也渲染不出任何徽章：角色 Skip + 角标图缺失，询问只付
+    // 慢的代价——用户机 .WorkspaceExt×6 全在此列且照样被拖慢坐冷板）
     struct Live {
         id: String,
         ident: windows::Win32::UI::Shell::IShellIconOverlayIdentifier,
     }
     let mut live: Vec<Live> = Vec::new();
     for (_, id, clsid) in &handlers {
-        if black.contains(id) {
+        if benched.iter().any(|b| b == id) {
             continue;
         }
-        if let Some(ident) = clsid.as_ref().and_then(create_ident) {
+        if let Some(ident) = clsid.as_ref().and_then(create_ident)
+            && handler_icon(id, &ident).is_some()
+        {
             live.push(Live {
                 id: id.clone(),
                 ident,
@@ -520,7 +589,10 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
     let mut out = Vec::with_capacity(paths.len());
     // 本批 IsMemberOf 报错（FAILED）计数：处理器 id → (次数, 首个 hr)
     let mut errs: HashMap<String, (u32, i32)> = HashMap::new();
-    for path in paths {
+    let mut asked_any = false;
+    let mut budget_hit = false;
+    let t_batch = Instant::now();
+    'paths: for path in paths {
         let mut claims: Vec<(
             String,
             windows::Win32::UI::Shell::IShellIconOverlayIdentifier,
@@ -532,6 +604,7 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
             let mut i = 0;
             while i < live.len() {
                 let h = &live[i];
+                asked_any = true;
                 let t0 = Instant::now();
                 let hr = unsafe {
                     (windows_core::Interface::vtable(&h.ident).IsMemberOf)(
@@ -542,16 +615,21 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
                 };
                 let ms = t0.elapsed().as_millis();
                 if ms > SLOW_IS_MEMBER_MS {
-                    // 慢处理器拉黑：本进程不再问；remove 保住槽位序
-                    blacklist()
+                    // 慢处理器坐冷板：到期回队再试（remove 保住槽位序）
+                    let now = Instant::now();
+                    let (strikes, cd) = bench_board()
                         .lock()
                         .unwrap_or_else(|p| p.into_inner())
-                        .insert(h.id.clone());
-                    // 诊断（2026-12-29 盲区补齐）：拉黑 = 此后该处理器的状态徽章
-                    // 全部消失（OneDrive 瞬态图标「过几分钟没了」的直接嫌疑），此前静默
+                        .record_slow(&h.id, now);
+                    // 诊断（2026-12-29 盲区补齐）：坐冷板期内该处理器的状态徽章
+                    // 全部缺席（OneDrive 瞬态图标「过几分钟没了」的直接嫌疑）
                     crate::diag::warn(
                         "overlay",
-                        format!("handler slow → blacklisted id={} {ms}ms path={path}", h.id),
+                        format!(
+                            "handler slow → benched id={} {ms}ms strikes={strikes} cooldown={}s path={path}",
+                            h.id,
+                            cd.as_secs()
+                        ),
                     );
                     let _ = live.remove(i);
                     continue;
@@ -564,6 +642,11 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
                     e.0 += 1;
                 }
                 i += 1;
+            }
+            // 时间预算：一批总耗时超限即停（慢处理器已在上面坐冷板，这里是
+            // 「集体中速不触发阈值」的兜底）
+            if t_batch.elapsed().as_millis() > BATCH_BUDGET_MS && out.len() + 1 < paths.len() {
+                budget_hit = true;
             }
         }
         // 全认领按图标资源名分类（handler_icon 进程级缓存，首次提取）
@@ -586,6 +669,29 @@ pub fn overlay_badges(paths: &[String]) -> Vec<OverlayBadge> {
                 .map(|(id, _)| id.clone()),
             states,
         });
+        if budget_hit {
+            break 'paths;
+        }
+    }
+    if budget_hit {
+        crate::diag::warn(
+            "overlay",
+            format!(
+                "batch budget hit asked={}/{} ms={} handlers={} path0={}",
+                out.len(),
+                paths.len(),
+                t_batch.elapsed().as_millis(),
+                live.len(),
+                paths.first().map(String::as_str).unwrap_or("")
+            ),
+        );
+    }
+    // 批尾：批内全程不慢（仍在 live）的处理器 strikes 衰减
+    if asked_any {
+        let mut board = bench_board().lock().unwrap_or_else(|p| p.into_inner());
+        for h in &live {
+            board.record_ok(&h.id);
+        }
     }
     // 诊断（2026-12-29 盲区补齐）：IsMemberOf 返回失败码。曾认领过的处理器开始
     // 报错 = 其状态徽章正在丢失（Warn，如 OneDrive 客户端退出 / 忙碌）；从未认领
@@ -651,6 +757,7 @@ pub fn overlay_handler_badges() -> Vec<OverlayHandlerBadge> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     /// 角色分类（关键词 = 真机坚果云五态 ico 命名定案 + 通用语义词）
     #[test]
@@ -697,7 +804,7 @@ mod tests {
         assert_eq!(classify_state_role(None), OverlayStateRole::Skip);
     }
 
-    /// 纯逻辑：返回值与入参同序、无人认领 = None/空 states（非 Windows 分支
+    /// 纯逻辑：返回值与入参前缀同序、无人认领 = None/空 states（非 Windows 分支
     /// 同形；认领语义由真机探针人工核对）
     #[test]
     fn overlay_badges_shape_matches_input() {
@@ -708,6 +815,47 @@ mod tests {
         assert_eq!(out[1].path, "b");
         assert_eq!(out[0].overlay, None);
         assert!(out[0].states.is_empty());
+    }
+
+    /// 坐冷板板：慢 → 冷却期内跳过、到期回队；连续慢冷却翻倍（30s→60s→…→
+    /// 封顶 8min）；一批不慢即衰减、归零出表（用户机实证的「一次卡顿全部永久
+    /// 拉黑」回归锁）
+    #[test]
+    fn bench_board_cooldown_escalates_and_recovers() {
+        let t0 = Instant::now();
+        let mut b = BenchBoard::default();
+        assert!(!b.is_benched("OneDrive1", t0));
+        // 首慢：30s 冷却
+        let (s, cd) = b.record_slow("OneDrive1", t0);
+        assert_eq!((s, cd.as_secs()), (1, 30));
+        assert!(b.is_benched("OneDrive1", t0 + Duration::from_secs(29)));
+        // 到期回队
+        assert!(!b.is_benched("OneDrive1", t0 + Duration::from_secs(31)));
+        // 连续慢翻倍
+        let (s, cd) = b.record_slow("OneDrive1", t0);
+        assert_eq!((s, cd.as_secs()), (2, 60));
+        let (s, cd) = b.record_slow("OneDrive1", t0);
+        assert_eq!((s, cd.as_secs()), (3, 120));
+        let (s, cd) = b.record_slow("OneDrive1", t0);
+        assert_eq!((s, cd.as_secs()), (4, 240));
+        let (s, cd) = b.record_slow("OneDrive1", t0);
+        assert_eq!((s, cd.as_secs()), (5, 480));
+        let (s, cd) = b.record_slow("OneDrive1", t0);
+        assert_eq!((s, cd.as_secs()), (5, 480), "封顶 8min");
+        assert_eq!(BenchBoard::cooldown(9).as_secs(), 480);
+        // 其他处理器互不影响
+        assert!(!b.is_benched("Offline Files", t0));
+        // 一批不慢即衰减；两次归零出表
+        b.record_ok("OneDrive1");
+        assert_eq!(b.map["OneDrive1"].0, 4);
+        b.record_ok("OneDrive1");
+        b.record_ok("OneDrive1");
+        b.record_ok("OneDrive1");
+        b.record_ok("OneDrive1");
+        assert!(!b.map.contains_key("OneDrive1"));
+        // 对无记录项调用无害
+        b.record_ok("unknown");
+        assert!(b.map.is_empty());
     }
 
     /// 真机探针（CI 无第三方处理器环境自然空表跳过；--nocapture 打印全量
@@ -746,6 +894,55 @@ mod tests {
         }
         // 不断言具体清单（机器相关），只保证两条命令不 panic 且徽章数 = 路径数
         assert_eq!(overlay_badges(&samples).len(), samples.len());
+    }
+
+    /// 真机探针：48 路径整批耗时（BATCH_BUDGET_MS 定标依据；--nocapture 打印
+    /// 冷/热两次 ms 与参问处理器数）。CI/未装 OneDrive 自然跳过。只断言形状：
+    /// 返回 = 入参前缀同序（预算截断语义）
+    #[cfg(windows)]
+    #[test]
+    fn overlay_batch_budget_probe_real_machine() {
+        let root = crate::commands::drives::cloud_roots()
+            .into_iter()
+            .find(|r| r.name.eq_ignore_ascii_case("OneDrive"))
+            .map(|r| r.path);
+        let Some(root) = root else {
+            eprintln!("真机无 OneDrive 根，跳过");
+            return;
+        };
+        let Ok(rd) = std::fs::read_dir(&root) else {
+            return;
+        };
+        let paths: Vec<String> = rd
+            .filter_map(|r| r.ok())
+            .map(|r| r.path().to_string_lossy().to_string())
+            .take(48)
+            .collect();
+        let live_n = handlers_cached()
+            .iter()
+            .filter(|(_, id, clsid)| {
+                clsid
+                    .as_ref()
+                    .and_then(create_ident)
+                    .is_some_and(|i| handler_icon(id, &i).is_some())
+            })
+            .count();
+        let t0 = Instant::now();
+        let cold = overlay_badges(&paths);
+        let cold_ms = t0.elapsed().as_millis();
+        let t1 = Instant::now();
+        let warm = overlay_badges(&paths);
+        eprintln!(
+            "== overlay batch: paths={} handlers(with icon)={live_n} cold={cold_ms}ms warm={}ms asked={}/{}",
+            paths.len(),
+            t1.elapsed().as_millis(),
+            warm.len(),
+            paths.len()
+        );
+        for (i, b) in warm.iter().enumerate() {
+            assert_eq!(b.path, paths[i], "返回必须是入参前缀同序");
+        }
+        assert!(cold.len() <= paths.len() && warm.len() <= paths.len());
     }
 
     /// 选档（真机矩阵 2026-12-29）：OneDrive dll 仅 256 档有真实细节 → 取 256；

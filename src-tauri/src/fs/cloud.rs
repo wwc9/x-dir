@@ -60,11 +60,13 @@ pub(crate) fn com_mta() {
 /// 属性存储补全统计（诊断日志 2026-12-29）：ok/err = 查询成功/失败条数，
 /// 属性值直方图（08 仅联机 / 0E 在盘 / 0F 在盘且固定 / 06 非占位 / xx 其他），
 /// 另带首个失败的条目名与 HRESULT。「刷新后云状态消失」的判定依据：err 升高
-/// = COM 查询在用户机上失败（单条失败静默保留启发式值 → 状态列空白）
+/// = COM 查询在用户机上失败（单条失败静默保留启发式值 → 状态列空白）。
+/// skipped = 时间预算止损后未查的条数（保留启发式值，2026-12-30）
 #[derive(Default, Debug)]
 pub struct EnrichStats {
     pub ok: u32,
     pub err: u32,
+    pub skipped: u32,
     pub s08: u32,
     pub s0e: u32,
     pub s0f: u32,
@@ -83,10 +85,33 @@ impl EnrichStats {
     }
 }
 
+/// 单条属性存储查询「慢」阈值（2026-12-30 用户机诊断日志实证：OneDrive 忙碌时
+/// `SHCreateItemFromParsingName` 单条可达数百 ms，32 个目录条目把 list_dir 拖到
+/// 19–26s 而 scan_ms=0）：超时即停止本页余下查询（保留启发式值），下次翻页 /
+/// 刷新再试
+#[cfg(windows)]
+const PROPERTY_SLOW_MS: u128 = 100;
+/// 一页云态补全总预算（正常机 ~8ms/条：500 条页 0.5s 内收口；超出部分保留
+/// 扫描期属性位启发式值——Co/Lo 仍正确，仅 Pinned 退为 Local）
+#[cfg(windows)]
+const CLOUD_BUDGET_MS: u128 = 500;
+/// 一页共享标记总预算（仅目录条目；共享角标纯装饰，不值得为它拖住列表）
+#[cfg(windows)]
+const SHARED_BUDGET_MS: u128 = 250;
+
+/// 共享标记补全统计（诊断行 `shared_us=asked=/skip=`）
+#[derive(Default, Debug, Clone, Copy)]
+pub struct SharedStats {
+    pub asked: u32,
+    pub skipped: u32,
+    pub us: u128,
+}
+
 /// 批量补全分页条目的占位状态（单条失败静默保留原值；COM 初始化进程级
 /// 一次性（CoIncrementMTAUsage，worker 线程池复用）。provider = 云提供商
-/// （"onedrive" | "nutstore"），文件夹判别规则按提供商分支。返回补全统计
-/// （诊断日志用）
+/// （"onedrive" | "nutstore"），文件夹判别规则按提供商分支。时间预算止损
+/// （PROPERTY_SLOW_MS / CLOUD_BUDGET_MS）：超限后余下条目保留启发式值计入
+/// skipped。返回补全统计（诊断日志用）
 pub fn enrich_cloud_states(provider: &str, entries: &mut [FileEntry]) -> EnrichStats {
     let mut st = EnrichStats::default();
     #[cfg(windows)]
@@ -108,8 +133,15 @@ pub fn enrich_cloud_states(provider: &str, entries: &mut [FileEntry]) -> EnrichS
             k
         });
 
+        let t_all = std::time::Instant::now();
+        let mut slow = false;
         for e in entries.iter_mut() {
+            if slow || t_all.elapsed().as_millis() > CLOUD_BUDGET_MS {
+                st.skipped += 1;
+                continue;
+            }
             let w = pw(&e.path);
+            let t0 = std::time::Instant::now();
             let status: windows::core::Result<u32> = unsafe {
                 SHCreateItemFromParsingName::<
                     windows::core::PCWSTR,
@@ -118,6 +150,9 @@ pub fn enrich_cloud_states(provider: &str, entries: &mut [FileEntry]) -> EnrichS
                 >(PCWSTR::from_raw(w.as_ptr()), None)
             }
             .and_then(|item| unsafe { item.GetUInt32(&key) });
+            if t0.elapsed().as_millis() > PROPERTY_SLOW_MS {
+                slow = true;
+            }
             match status {
                 Ok(v) => {
                     st.ok += 1;
@@ -240,13 +275,21 @@ pub fn enrich_occupied_locks(entries: &mut [FileEntry]) {
 /// 与人类操作共享状态的频率对齐）内翻页直接复用；`fresh`（用户显式刷新，
 /// force=true）绕过缓存现查。缓存读写均不持任何其他锁，绝不与全局快照锁
 /// 互嵌（无死锁面）
+///
+/// 阶段二：COM 查询在缓存锁外逐条执行（单条可达数百 ms，锁内执行会把
+/// 翻页路径串行化），随后回写条目与缓存。**时间预算止损**（2026-12-30 用户机
+/// 诊断日志实证：OneDrive 忙碌时该查询单条数百 ms，32 个目录条目把 list_dir
+/// 拖到 19–26s——日志 scan_ms=0、prov_us 微秒级，时间全在此处且此前未计时）：
+/// 单条超 PROPERTY_SLOW_MS 或累计超 SHARED_BUDGET_MS 即停止，余下条目不查
+/// 也不入缓存（共享角标暂缺，下次翻页 / 刷新再试）。返回统计供诊断行
 #[cfg(windows)]
-pub fn enrich_shared_marks(entries: &mut [FileEntry], fresh: bool) {
+pub fn enrich_shared_marks(entries: &mut [FileEntry], fresh: bool) -> SharedStats {
     use windows::Win32::Foundation::PROPERTYKEY;
     use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
     use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
     use windows::core::PCWSTR;
 
+    let mut stats = SharedStats::default();
     com_mta();
     static KEY: std::sync::OnceLock<PROPERTYKEY> = std::sync::OnceLock::new();
     let key = *KEY.get_or_init(|| {
@@ -274,26 +317,34 @@ pub fn enrich_shared_marks(entries: &mut [FileEntry], fresh: bool) {
         }
     }
     if misses.is_empty() {
-        return;
+        return stats;
     }
-    // 阶段二：COM 查询在缓存锁外逐条执行（单条可达数百 ms，锁内执行会把
-    // 翻页路径串行化），随后回写条目与缓存
-    let results: Vec<bool> = misses
-        .iter()
-        .map(|(_, p)| {
-            let w = pw(p);
-            unsafe {
-                SHCreateItemFromParsingName::<
-                    windows::core::PCWSTR,
-                    Option<&windows::Win32::System::Com::IBindCtx>,
-                    IShellItem2,
-                >(PCWSTR::from_raw(w.as_ptr()), None)
-                .ok()
-                .and_then(|item| item.GetBool(&key).ok())
-            }
-            .is_some_and(|b| b.as_bool())
-        })
-        .collect();
+    let t_all = std::time::Instant::now();
+    let mut results: Vec<bool> = Vec::with_capacity(misses.len());
+    for (_, p) in &misses {
+        if t_all.elapsed().as_millis() > SHARED_BUDGET_MS {
+            break;
+        }
+        let w = pw(p);
+        let t0 = std::time::Instant::now();
+        let v = unsafe {
+            SHCreateItemFromParsingName::<
+                windows::core::PCWSTR,
+                Option<&windows::Win32::System::Com::IBindCtx>,
+                IShellItem2,
+            >(PCWSTR::from_raw(w.as_ptr()), None)
+            .ok()
+            .and_then(|item| item.GetBool(&key).ok())
+        }
+        .is_some_and(|b| b.as_bool());
+        results.push(v);
+        if t0.elapsed().as_millis() > PROPERTY_SLOW_MS {
+            break;
+        }
+    }
+    stats.asked = results.len() as u32;
+    stats.skipped = (misses.len() - results.len()) as u32;
+    stats.us = t_all.elapsed().as_micros();
     let mut cache = shared_marks_cache()
         .lock()
         .unwrap_or_else(|p| p.into_inner());
@@ -301,6 +352,13 @@ pub fn enrich_shared_marks(entries: &mut [FileEntry], fresh: bool) {
         entries[*i].attrs.shared = v;
         cache.store(p, v, now);
     }
+    stats
+}
+
+#[cfg(not(windows))]
+pub fn enrich_shared_marks(entries: &mut [FileEntry], fresh: bool) -> SharedStats {
+    let _ = (entries, fresh);
+    SharedStats::default()
 }
 
 #[cfg(windows)]
@@ -355,11 +413,6 @@ impl SharedMarksCache {
             }
         }
     }
-}
-
-#[cfg(not(windows))]
-pub fn enrich_shared_marks(_entries: &mut [FileEntry], _fresh: bool) {
-    let _ = _entries;
 }
 
 /// 云占位项 pin 状态设置（2026-12-10 用户需求「右键文件进行离线保存或者

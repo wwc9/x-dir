@@ -13,8 +13,8 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegEnumKeyExW,
-    RegOpenKeyExW, RegQueryValueExW,
+    HKEY, HKEY_CURRENT_USER, KEY_READ, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, RegCloseKey,
+    RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
 };
 use windows::Win32::System::SystemServices::SFGAO_FOLDER;
 use windows::Win32::UI::Shell::{
@@ -443,16 +443,28 @@ fn open_key(subkey: &str) -> Option<HKEY> {
     }
 }
 
-/// REG_SZ 字符串值读取；不存在/非 REG_SZ/读失败 = None
+/// 云根来源清单里是否已含该目录（小写折叠、剪尾反斜杠）
+fn has_folder(out: &[(&'static str, Option<String>, String, bool)], folder: &str) -> bool {
+    let k = folder.trim_end_matches('\\').to_lowercase();
+    out.iter()
+        .any(|(_, _, f, _)| f.trim_end_matches('\\').to_lowercase() == k)
+}
+
+/// 字符串值读取：REG_SZ 原样；REG_EXPAND_SZ 展开 `%VAR%`（2026-12-30：首版
+/// 只认 REG_SZ，用户把 OneDrive 目录迁到别盘 / 重定位用户目录的机器客户端可能
+/// 写展开式 → 整条来源链静默落空）；不存在 / 其他类型 / 读失败 = None
 fn reg_string_value(hkey: HKEY, name: &str) -> Option<String> {
     let val = pwstr(name);
     let pc = PCWSTR::from_raw(val.as_ptr());
     let mut ty = REG_VALUE_TYPE(0);
     let mut len = 0u32;
     if !unsafe { RegQueryValueExW(hkey, pc, None, Some(&mut ty), None, Some(&mut len)) }.is_ok()
-        || ty != REG_SZ
         || len == 0
     {
+        return None;
+    }
+    let expand = ty == REG_EXPAND_SZ;
+    if ty != REG_SZ && !expand {
         return None;
     }
     let mut buf = vec![0u8; len as usize];
@@ -468,7 +480,158 @@ fn reg_string_value(hkey: HKEY, name: &str) -> Option<String> {
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .take_while(|&c| c != 0)
         .collect();
-    Some(String::from_utf16_lossy(&units))
+    let s = String::from_utf16_lossy(&units);
+    Some(if expand { expand_env(&s) } else { s })
+}
+
+/// `%VAR%` 展开（REG_EXPAND_SZ；纯函数配测试）：变量名取两个 `%` 之间的
+/// 非空、不含 `%` 的串，环境里查不到（或名字为空）原样保留；`%%` 不视为
+/// 变量。环境变量名不区分大小写（Windows 语义；std::env::var 在 Windows 上
+/// 同样不区分）
+fn expand_env(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('%') {
+        let Some(j) = rest[i + 1..].find('%').map(|j| i + 1 + j) else {
+            break;
+        };
+        out.push_str(&rest[..i]);
+        let name = &rest[i + 1..j];
+        match if name.is_empty() {
+            Err(std::env::VarError::NotPresent)
+        } else {
+            std::env::var(name)
+        } {
+            Ok(v) => out.push_str(&v),
+            Err(_) => out.push_str(&rest[i..=j]),
+        }
+        rest = &rest[j + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// OneDrive 同步根的 OS 注册落点（2026-12-30 用户机诊断日志实证：Accounts\
+/// UserFolder 来源链对「同步目录迁到别盘 / 重定位用户目录 / 账号键无 UserFolder」
+/// 的机器一个根都读不到——日志全程 provider=none、cloudDir=0，状态列只能靠
+/// 处理器认领撑着；本机 Business1 账号键同样没有 UserFolder 值而 Explorer 照常
+/// 显示云态）：Explorer 的云态以 cfapi 同步根注册为准，`HKLM\…\Explorer\
+/// SyncRootManager\OneDrive!<SID>!<账号>` 下 `UserSyncRoots` 各 SID 值 = 本地
+/// 同步根路径（Explorer 同源权威；注册表读取微秒级，不走 WinRT 枚举——用户机
+/// 实测该枚举 112–394ms）。只收 `OneDrive!` 前缀键（坚果云自有来源）、目录存在
+/// 者（他用户的根 / 已卸载残留自然剔除，不进「folder missing」告警）
+#[cfg(windows)]
+fn onedrive_sync_root_paths() -> Vec<String> {
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RegEnumValueW};
+
+    let base = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\SyncRootManager";
+    let basew = pwstr(base);
+    let mut hbase = HKEY::default();
+    if unsafe {
+        RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            PCWSTR::from_raw(basew.as_ptr()),
+            None,
+            KEY_READ,
+            &mut hbase,
+        )
+    }
+    .is_err()
+    {
+        return Vec::new();
+    }
+    let mut out: Vec<String> = Vec::new();
+    let mut idx = 0u32;
+    loop {
+        let mut name = [0u16; 512];
+        let mut len = name.len() as u32;
+        let status = unsafe {
+            RegEnumKeyExW(
+                hbase,
+                idx,
+                Some(PWSTR(name.as_mut_ptr())),
+                &mut len,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        if !status.is_ok() || len == 0 {
+            break;
+        }
+        idx += 1;
+        let root_id = from_wide(&name[..len as usize]);
+        if !root_id.to_ascii_lowercase().starts_with("onedrive!") {
+            continue;
+        }
+        let usname = pwstr(&format!("{root_id}\\UserSyncRoots"));
+        let mut husr = HKEY::default();
+        if unsafe {
+            RegOpenKeyExW(
+                hbase,
+                PCWSTR::from_raw(usname.as_ptr()),
+                None,
+                KEY_READ,
+                &mut husr,
+            )
+        }
+        .is_err()
+        {
+            continue;
+        }
+        let mut vidx = 0u32;
+        loop {
+            let mut vname = [0u16; 256];
+            let mut vlen = vname.len() as u32;
+            if !unsafe {
+                RegEnumValueW(
+                    husr,
+                    vidx,
+                    Some(PWSTR(vname.as_mut_ptr())),
+                    &mut vlen,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            }
+            .is_ok()
+                || vlen == 0
+            {
+                break;
+            }
+            vidx += 1;
+            if let Some(p) = reg_string_value(husr, &from_wide(&vname[..vlen as usize]))
+                && Path::new(&p).is_dir()
+            {
+                out.push(p);
+            }
+        }
+        let _ = unsafe { RegCloseKey(husr) };
+    }
+    let _ = unsafe { RegCloseKey(hbase) };
+    out
+}
+
+#[cfg(not(windows))]
+fn onedrive_sync_root_paths() -> Vec<String> {
+    Vec::new()
+}
+
+/// OS 同步根注册补上了 Accounts\UserFolder 没有的 OneDrive 根（诊断：首次
+/// Info 留痕——说明该机账号键来源链有盲区；此后 Debug，本函数挂在每分页的
+/// cloud_provider_of 门控上不刷屏）
+fn diag_onedrive_root_from_sync_registry(folder: &str) {
+    static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let line = format!(
+        "onedrive root from OS sync-root registry (Accounts\\UserFolder 未覆盖) path={folder}"
+    );
+    if !SEEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        crate::diag::info("cloud", line);
+    } else {
+        crate::diag::debug("cloud", || line);
+    }
 }
 
 /// 账号子键名枚举（注册表键名字符上限 255，256 单元缓冲必容；
@@ -528,6 +691,16 @@ pub(crate) fn cloud_roots_with_provider() -> Vec<(&'static str, Option<String>, 
             }
         }
         let _ = unsafe { RegCloseKey(accounts) };
+    }
+    // OS 同步根注册（2026-12-30）：Explorer 同源权威，Accounts\UserFolder 覆盖
+    // 不到的机器（同步目录迁盘 / 账号键无 UserFolder）靠它兜住；路径小写去重
+    // （账号键已给出的根不重复、不记日志）
+    for folder in onedrive_sync_root_paths() {
+        if has_folder(&out, &folder) {
+            continue;
+        }
+        diag_onedrive_root_from_sync_registry(&folder);
+        out.push(("onedrive", None, folder, false));
     }
     // 旧版客户端兜底：SkyDrive 键（UserFolder 单值，无 DisplayName）
     if !out.iter().any(|(p, _, _, _)| *p == "onedrive")
@@ -980,21 +1153,26 @@ fn nutstore_roots_from_json(text: &str) -> Vec<(String, String)> {
 /// 进程内 10s TTL 缓存：同步根注册只在客户端增删同步文件夹时变化（低频），
 /// 而本清单随 cloud_roots_with_provider 挂在每分页的 cloud_provider_of 门控
 /// 上，避免每分页一次 COM 枚举往返。枚举失败/环境不支持 = 空表（回落
-/// UsersMap 云桥根，旧客户端/无自选文件夹/CI 常态）
+/// UsersMap 云桥根，旧客户端/无自选文件夹/CI 常态）。
+///
+/// 过期刷新在锁外执行（2026-12-30 用户机诊断日志实证：`slow sync-roots
+/// enumerate 112511us / 394613us`——首版持锁枚举，TTL 一到全部并发分页排队等
+/// 这一次 COM 往返）：命中直接返回；过期后各自现查再回写（并发首查重复枚举
+/// 一次可接受，比全体等待便宜）
 #[cfg(windows)]
 fn nutstore_sandbox_roots() -> Vec<String> {
     static CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<String>)>> =
         std::sync::Mutex::new(None);
-    let mut slot = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((at, v)) = slot.as_ref()
-        && at.elapsed() < std::time::Duration::from_secs(10)
+    let ttl = std::time::Duration::from_secs(10);
+    if let Some((at, v)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
+        && at.elapsed() < ttl
     {
         return v.clone();
     }
     let t0 = std::time::Instant::now();
     let v = nutstore_sandbox_roots_uncached();
-    // 诊断日志（2026-12-29）：本枚举在 CACHE 锁内执行且挂在每分页的
-    // cloud_provider_of 门控上——慢即全部 list_dir 分页串行排队（分块卡顿嫌疑点）
+    // 诊断日志（2026-12-29）：本枚举挂在每分页的 cloud_provider_of 门控上——
+    // 慢即每 10s 一次分页多等这么久
     let us = t0.elapsed().as_micros();
     if us >= 50_000 {
         crate::diag::warn(
@@ -1004,7 +1182,7 @@ fn nutstore_sandbox_roots() -> Vec<String> {
     } else {
         crate::diag::debug("cloud", || format!("sync-roots n={} {us}us", v.len()));
     }
-    *slot = Some((std::time::Instant::now(), v.clone()));
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((std::time::Instant::now(), v.clone()));
     v
 }
 
@@ -1170,6 +1348,59 @@ mod nutstore_tests {
             assert!(
                 cloud_roots().iter().any(|r| r.path.eq_ignore_ascii_case(p)),
                 "sandbox root {p} missing from get_cloud_roots"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod onedrive_sync_root_tests {
+    use super::*;
+
+    #[test]
+    fn expand_env_handles_known_unknown_and_edge_cases() {
+        // 测试进程内设环境变量（edition 2024 要求 unsafe 块）
+        unsafe { std::env::set_var("XDIR_TEST_VAR", r"C:\OneDrive") };
+        assert_eq!(expand_env(r"%XDIR_TEST_VAR%\sub"), r"C:\OneDrive\sub");
+        // 不区分大小写（Windows 环境变量语义）
+        assert_eq!(expand_env(r"%xdir_test_var%"), r"C:\OneDrive");
+        // 未知变量原样保留；`%%` 不是变量；单个 `%` 原样
+        assert_eq!(
+            expand_env(r"%NO_SUCH_VAR_XDIR%\x %% y %"),
+            r"%NO_SUCH_VAR_XDIR%\x %% y %"
+        );
+        assert_eq!(expand_env("plain"), "plain");
+    }
+
+    #[test]
+    fn has_folder_folds_case_and_trailing_slash() {
+        let out = vec![
+            ("onedrive", None, r"E:\OneDrive - X".to_string(), false),
+            (
+                "nutstore",
+                Some("坚果云".to_string()),
+                r"E:\ns".to_string(),
+                true,
+            ),
+        ];
+        assert!(has_folder(&out, r"e:\onedrive - x\"));
+        assert!(!has_folder(&out, r"E:\OneDrive - X\sub"));
+        assert!(!has_folder(&out, r"E:\other"));
+    }
+
+    /// 真机校验：OS 同步根注册表里的每个 OneDrive 根都必须被提供商门控认领
+    /// （cloud_provider_of = onedrive）并出现在下发清单里（CI/未装 OneDrive =
+    /// 空表自然跳过；--nocapture 打印来源对照）
+    #[cfg(windows)]
+    #[test]
+    fn sync_registry_onedrive_roots_are_covered() {
+        let paths = onedrive_sync_root_paths();
+        eprintln!("== onedrive sync-root registry paths: {paths:?}");
+        for p in &paths {
+            assert_eq!(cloud_provider_of(p), Some("onedrive"), "root {p}");
+            assert!(
+                cloud_roots().iter().any(|r| r.path.eq_ignore_ascii_case(p)),
+                "sync-registry root {p} missing from cloud_roots"
             );
         }
     }
