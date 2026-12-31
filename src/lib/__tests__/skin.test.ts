@@ -1,9 +1,13 @@
 // 界面风格皮肤纯函数行为锁定（lib/skin.ts，2026-12-26 蓝图皮肤；2026-12-27
 // 第二批三套「终端 / 仓库 / 暖纸」入名单；2026-12-28 可爱主题「草莓贴纸」入名单）
+// + 皮肤段结构守卫（2026-12-31 全皮肤审查后补）：名单驱动——lib/skin.ts 加一项，
+// 本文件的登记完整性 / 成对覆写 / 反色导航行等用例自动覆盖新皮肤，不必再逐条
+// 改测试里的皮肤枚举。
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { EN } from "../i18n";
 import {
   CANVAS_RGB,
   glassEffective,
@@ -12,9 +16,14 @@ import {
   SKIN_CLASS,
   SKIN_FIXED_FONT,
   SKIN_FIXED_GAP,
+  type Skin,
 } from "../skin";
+import { THEME_PRESETS } from "../themePreset";
 
 const css = readFileSync(join(__dirname, "..", "..", "index.css"), "utf8");
+
+type SkinKey = Exclude<Skin, "default">;
+const SKIN_KEYS = Object.keys(SKIN_CLASS) as SkinKey[];
 
 /** 取某选择器块（起始花括号串定位，到首个右花括号）内首个 --np-bg 字面色声明 */
 function blockBg(open: string): string {
@@ -25,15 +34,54 @@ function blockBg(open: string): string {
   return m![1]!.toLowerCase();
 }
 
-const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
+/** 块头 → 块正文（到首个右花括号；token 块内无嵌套花括号） */
+function blockBody(open: string): string {
+  const i = css.indexOf(open);
+  expect(i, `index.css 缺少块 ${open}`).toBeGreaterThan(-1);
+  return css.slice(i, css.indexOf("}", i));
+}
+
+/** 块内 token 名集合 */
+function blockTokens(open: string): Set<string> {
+  return new Set(Array.from(blockBody(open).matchAll(/(--np-[a-z0-9-]+)\s*:/g)).map((m) => m[1]!));
+}
+
+/** 块内某 token 的声明值（取最后一次声明） */
+function blockValue(open: string, token: string): string | undefined {
+  let v: string | undefined;
+  for (const m of blockBody(open).matchAll(new RegExp(`${token}\\s*:\\s*([^;]+);`, "g"))) v = m[1]!.trim();
+  return v;
+}
+
+/** 剥掉注释后的「选择器 { 声明 }」规则对（@container 等嵌套 at-rule 的内层规则
+ *  照常被解出，前缀条件不入选择器） */
+function rules(text: string): { sel: string; body: string }[] {
+  return Array.from(text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)).map((m) => ({
+    sel: m[1]!,
+    body: m[2]!,
+  }));
+}
+
+/** 某皮肤的签名规则区 = 深色 token 块之后到下一皮肤 token 块头（末套到文件末尾），
+ *  已剥注释 */
+function signatureRules(key: SkinKey, idx: number): string {
+  const cls = SKIN_CLASS[key];
+  const from = css.indexOf("}", css.indexOf(`html.${cls}.dark,`));
+  const next = SKIN_KEYS[idx + 1];
+  const to = next ? css.indexOf(`html.${SKIN_CLASS[next]},\nbody.${SKIN_CLASS[next]} {`) : css.length;
+  expect(from).toBeGreaterThan(-1);
+  expect(to).toBeGreaterThan(from);
+  return css.slice(from, to).replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
+const head = (key: SkinKey, variant: "" | ".dark") =>
+  `html.${SKIN_CLASS[key]}${variant},\nbody.${SKIN_CLASS[key]}${variant} {`;
 
 describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
   it("default 恒在首位；名单值可解析，非串 / 未知值一律回落 default", () => {
     expect(SKINS[0]?.key).toBe("default");
     expect(resolveSkin("default")).toBe("default");
-    for (const k of ["blueprint", "terminal", "repo", "paper", "sticker"]) {
-      expect(resolveSkin(k)).toBe(k);
-    }
+    for (const k of SKIN_KEYS) expect(resolveSkin(k)).toBe(k);
     expect(resolveSkin("nebula")).toBe("default");
     expect(resolveSkin(undefined)).toBe("default");
     expect(resolveSkin(3)).toBe("default");
@@ -42,6 +90,7 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
   it("皮肤 key 唯一；非 default 皮肤各有独立根类，index.css 有 html + body 双锚点 token 块", () => {
     const keys = SKINS.map((x) => x.key);
     expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.filter((k) => k !== "default")).toEqual(SKIN_KEYS);
     const classes = Object.values(SKIN_CLASS);
     expect(new Set(classes).size).toBe(classes.length);
     for (const [key, cls] of Object.entries(SKIN_CLASS)) {
@@ -55,7 +104,7 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
 
   it("毛玻璃与皮肤互斥：仅默认风格下按设置生效，off 恒关", () => {
     expect(glassEffective("on", "default")).toBe(true);
-    for (const skin of ["blueprint", "terminal", "repo", "paper", "sticker"] as const) {
+    for (const skin of SKIN_KEYS) {
       expect(glassEffective("on", skin)).toBe(false);
       expect(glassEffective("off", skin)).toBe(false);
     }
@@ -66,9 +115,9 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
     // 不一致 = 原生窗缘 / 窗口底色与页面画布出现色缝
     expect(blockBg(":root {")).toBe(hex(CANVAS_RGB.default.light));
     expect(blockBg(".dark,\nhtml.bp6-dark {")).toBe(hex(CANVAS_RGB.default.dark));
-    for (const [key, cls] of Object.entries(SKIN_CLASS)) {
-      expect(blockBg(`html.${cls},\nbody.${cls} {`)).toBe(hex(CANVAS_RGB[key as keyof typeof SKIN_CLASS].light));
-      expect(blockBg(`html.${cls}.dark,\nbody.${cls}.dark {`)).toBe(hex(CANVAS_RGB[key as keyof typeof SKIN_CLASS].dark));
+    for (const key of SKIN_KEYS) {
+      expect(blockBg(head(key, ""))).toBe(hex(CANVAS_RGB[key].light));
+      expect(blockBg(head(key, ".dark"))).toBe(hex(CANVAS_RGB[key].dark));
     }
   });
 
@@ -81,35 +130,26 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
       "font-family: var(--np-font-face-skin, var(--np-font-face-user, system-ui,",
     );
     // 只有终端皮肤声明钩子（其余皮肤沿用户字体族）
-    for (const [key, cls] of Object.entries(SKIN_CLASS)) {
-      const open = `html.${cls},\nbody.${cls} {`;
-      const i = css.indexOf(open);
-      const block = css.slice(i, css.indexOf("}", i));
-      expect(block.includes("--np-font-face-skin:"), `${key} 不应声明字体钩子`).toBe(key === "terminal");
+    for (const key of SKIN_KEYS) {
+      expect(blockTokens(head(key, "")).has("--np-font-face-skin"), `${key} 不应声明字体钩子`).toBe(
+        key === "terminal",
+      );
     }
   });
 
   it("皮肤段置于文件末尾且裸色值只出现在各自的 token 块（签名规则一律引用 token）", () => {
-    const bpEnd = css.indexOf("界面风格皮肤 · 第二批三套");
-    const blueprintStart = css.indexOf("html.np-skin-blueprint,\nbody.np-skin-blueprint {");
-    expect(bpEnd).toBeGreaterThan(blueprintStart);
-    // 第二批三套 + 草莓贴纸各自的签名规则区（token 块之后到文件末尾 / 下一段头）
-    // 不得再出现 #rrggbb / rgb 字面色
-    const batch = ["terminal", "repo", "paper", "sticker"];
-    const heads = batch.map((k) => {
-      const i = css.indexOf(`html.np-skin-${k},\nbody.np-skin-${k} {`);
-      expect(i, `缺少 np-skin-${k} 双锚点块`).toBeGreaterThan(-1);
-      return i;
-    });
-    for (let s = 0; s < heads.length; s++) {
-      const from = css.indexOf("}", css.indexOf(`html.np-skin-${batch[s]}.dark,`));
-      const to = s + 1 < heads.length ? heads[s + 1] : css.length;
-      const sig = css.slice(from, to);
-      // 剥掉注释后检查（注释里允许写色值说明）
-      const code = sig.replace(/\/\*[\s\S]*?\*\//g, "");
-      expect(code.match(/#[0-9a-fA-F]{3,8}\b/g), `np-skin-${batch[s]} 签名规则区出现字面色`).toBeNull();
-      expect(code.match(/\brgba?\(/g), `np-skin-${batch[s]} 签名规则区出现 rgb() 字面色`).toBeNull();
+    let prevHead = -1;
+    for (const key of SKIN_KEYS) {
+      const h = css.indexOf(head(key, ""));
+      expect(h, `皮肤块顺序：${key} 应在前一皮肤之后`).toBeGreaterThan(prevHead);
+      prevHead = h;
     }
+    // 各皮肤签名规则区（深色 token 块之后到下一皮肤块头 / 文件末尾）不得出现字面色
+    SKIN_KEYS.forEach((key, idx) => {
+      const sig = signatureRules(key, idx);
+      expect(sig.match(/#[0-9a-fA-F]{3,8}\b/g), `np-skin-${key} 签名规则区出现字面色`).toBeNull();
+      expect(sig.match(/\brgba?\(/g), `np-skin-${key} 签名规则区出现 rgb() 字面色`).toBeNull();
+    });
   });
 
   it("每套皮肤都给剪贴板浮窗的独立组件留了签名规则（浮窗不在主窗 DOM，token 自动生效但画法要单独给）", () => {
@@ -121,7 +161,7 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
       "body.np-skin-KEY .np-clip-row.is-sel .np-clip-card {",
       "body.np-skin-KEY .np-clip-keys .np-kbd {",
     ];
-    for (const key of Object.keys(SKIN_CLASS)) {
+    for (const key of SKIN_KEYS) {
       for (const m of must) {
         expect(css, `${key} 缺浮窗规则 ${m.replace("KEY", key)}`).toContain(m.replace("KEY", key));
       }
@@ -136,10 +176,10 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
     // 块头之前最近的非空白字符必须是「}」：段头注释正常时前一规则刚闭合，
     // 注释开启符丢失时前面是注释正文的汉字 / 句号
     const noComment = css.replace(/\/\*[\s\S]*?\*\//g, "");
-    for (const key of Object.keys(SKIN_CLASS)) {
+    for (const key of SKIN_KEYS) {
       for (const variant of ["", ".dark"]) {
-        const head = `html.np-skin-${key}${variant},`;
-        const i = noComment.indexOf(head);
+        const h = `html.${SKIN_CLASS[key]}${variant},`;
+        const i = noComment.indexOf(h);
         expect(i, `np-skin-${key}${variant} token 块头不在样式代码里（落在注释中或缺失）`).toBeGreaterThan(-1);
         const prev = noComment.slice(0, i).trimEnd().slice(-1);
         expect(prev, `np-skin-${key}${variant} 块头前有游离文本（段头注释的 /* 丢了？）`).toBe("}");
@@ -147,3 +187,93 @@ describe("界面风格皮肤（lib/skin，2026-12-26）", () => {
     }
   });
 });
+
+/** 成对色 token：实底 X 与压在其上的字 X-fg。深色块改了 X（或 X 引用的皮肤私有
+ *  色），X-fg 就必须一起改——实底在深色下翻成亮色，浅色的白字 / 白勾立刻压没 */
+const PAIRED = ["success", "danger", "accent"] as const;
+
+/** 浅色块某 token 的声明值引用的别名（--np-xxx）列表 */
+function aliases(light: string, token: string): string[] {
+  return Array.from((blockValue(light, token) ?? "").matchAll(/var\((--np-[a-z0-9-]+)\)/g)).map((m) => m[1]!);
+}
+
+/** 深色块是否改变了 X 的取值（直写，或改写了浅色块 X 所引用的别名） */
+function pairChangedInDark(light: string, dark: string, x: string): boolean {
+  const darkTokens = blockTokens(dark);
+  if (darkTokens.has(`--np-${x}`)) return true;
+  return aliases(light, `--np-${x}`).some((a) => darkTokens.has(a));
+}
+
+/** 深色块是否已处理 X-fg（直写，或改写了浅色块 X-fg 所引用的别名） */
+function pairFgHandledInDark(light: string, dark: string, x: string): boolean {
+  const darkTokens = blockTokens(dark);
+  if (darkTokens.has(`--np-${x}-fg`)) return true;
+  return aliases(light, `--np-${x}-fg`).some((a) => darkTokens.has(a));
+}
+
+describe("深色块成对覆写（2026-12-31 皮肤审查：蓝图深色漏 --np-success-fg / --np-danger-fg）", () => {
+  const cases: [string, string, string][] = [
+    ["default", ":root {", ".dark,\nhtml.bp6-dark {"],
+    ...SKIN_KEYS.map((key): [string, string, string] => [key, head(key, ""), head(key, ".dark")]),
+  ];
+  for (const [name, light, dark] of cases) {
+    it(`${name}：深色改了实底色就必须同时给字色`, () => {
+      for (const x of PAIRED) {
+        if (!blockTokens(light).has(`--np-${x}-fg`)) continue;
+        if (!pairChangedInDark(light, dark, x)) continue;
+        expect(
+          pairFgHandledInDark(light, dark, x),
+          `${name} 深色块改了 --np-${x}（或其别名）却没覆写 --np-${x}-fg——浅色白字压亮实底`,
+        ).toBe(true);
+      }
+    });
+  }
+});
+
+describe("新皮肤登记完整性（名单驱动：lib/skin.ts 登记一项，以下自动覆盖）", () => {
+  for (const key of SKIN_KEYS) {
+    it(`${key}：方案名单 / EN 词条 / 预览卡 / 真圆 token / 反色导航行`, () => {
+      // ① 主题方案名单：同名方案、glass=false、补丁只换皮肤（lib/themePreset）
+      const label = SKINS.find((s) => s.key === key)!.label;
+      const preset = THEME_PRESETS.find((p) => p.key === key);
+      expect(preset, `THEME_PRESETS 缺「${key}」方案`).toBeDefined();
+      expect(preset!.label).toBe(label);
+      expect(preset!.patch).toEqual({ skin: key });
+      expect(preset!.glass).toBe(false);
+      // ② EN 词条：皮肤名与方案说明都有英文（i18nCoverage 对数据驱动的 t(p.label) 不感知）
+      expect(EN[label], `EN 缺皮肤名「${label}」`).toBeTruthy();
+      expect(EN[preset!.desc], `EN 缺「${label}」方案说明`).toBeTruthy();
+      // ③ 预览卡：data-preset 局部变量块在位（画布色 + 卡面色齐备）
+      const card = css.indexOf(`.np-theme-card[data-preset="${key}"] {`);
+      expect(card, `缺 ${key} 预览卡规则`).toBeGreaterThan(-1);
+      const cardBody = css.slice(card, css.indexOf("}", card));
+      expect(cardBody).toContain("--tp-canvas-color:");
+      expect(cardBody).toContain("--tp-card:");
+      // ④ 真圆 token 不随皮肤归零（「始终保留」徽章与云 / 空心圈勾同框同几何）
+      for (const variant of ["", ".dark"] as const) {
+        expect(
+          blockTokens(head(key, variant)).has("--np-radius-circle"),
+          `${key} 不得改写 --np-radius-circle`,
+        ).toBe(false);
+      }
+      // ⑤ 反色导航行：皮肤若改写了导航行文字色，凡自带 color 的面包屑子元素
+      //    （按钮 / 把手 / 段 / 箭头 / 同步根芯片）都必须有随行规则——漏一个
+        //    就是「字压反底看不清」（终端皮肤同步芯片 1.16:1，2026-12-31）
+        const sig = signatureRules(key, SKIN_KEYS.indexOf(key));
+        const rs = rules(sig);
+        const recolors = rs.filter(
+          (r) => /\.np-nav\b/.test(r.sel) && /(^|[;\s])color\s*:/.test(r.body),
+        );
+        if (recolors.length === 0) return;
+        for (const child of [".bp6-button", ".np-pane-grip", ".np-crumb", ".np-crumb-tail", ".np-syncchip"]) {
+          const covered = rs.some((r) => /\.np-nav\b/.test(r.sel) && r.sel.includes(child));
+          expect(covered, `${key} 改写了导航行文字色，但子元素 ${child} 没有随行规则`).toBe(true);
+        }
+      // 皮肤 token 块顺序需与名单顺序一致（signatureRules 的区间切分依赖）
+      const order = SKIN_KEYS.map((k) => css.indexOf(head(k, "")));
+      expect(order.every((v, i) => i === 0 || v > order[i - 1]!)).toBe(true);
+    });
+  }
+});
+
+const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;

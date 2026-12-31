@@ -162,6 +162,12 @@
   --np-radius-pane: 10px;
   /* 全圆角（pill/圆点/分隔线端头），禁止再写 99px/999px 裸值 */
   --np-radius-pill: 999px;
+  /* 真圆（等宽高元素的正圆）：语义状态图形专用——状态列「始终保留」徽章
+   *  （.np-pin-badge）与云 / 空心圈勾同框同几何，形状不随皮肤变。与 pill 分家
+   *  的原因：蓝图 / 终端皮肤把 pill 归零做直角语言，徽章跟着变成方块
+   *  （2026-12-31 用户反馈「这个主题下这些地方有点不完美」）。皮肤 token
+   *  覆写块不得改写本值（__tests__/skin.test.ts 锁定） */
+  --np-radius-circle: 50%;
   --np-gap: 4px;
   /* 组件间隔：窗格分隔条热区、卡片间距与画布四周留白同源；设置「外观 →
    *  组件间隔」经 :root 内联覆写（分隔条可拖依赖此宽度，下限 4px） */
@@ -599,9 +605,9 @@ html.bp6-dark {
   --np-prev-bp-paper: #17498a;
   --np-prev-bp-ink: #ffffff;
   --np-prev-bp-line: rgba(255, 255, 255, 0.24);
-  --np-prev-bp-red: #ff6a5a;
+  --np-prev-bp-red: #ff9186;
   --np-prev-bp-dot: rgba(255, 255, 255, 0.09);
-  --np-prev-bp-hatch: repeating-linear-gradient(135deg, rgba(255, 106, 90, 0.55) 0 1px, transparent 1px 4px);
+  --np-prev-bp-hatch: repeating-linear-gradient(135deg, rgba(255, 145, 134, 0.55) 0 1px, transparent 1px 4px);
   --np-prev-terminal-bg: #1a1b26;
   --np-prev-terminal-line: #3b4261;
   --np-prev-terminal-sel: #283457;
@@ -5673,12 +5679,14 @@ html.nofx-anim .np-row {
    圆形 success 底 + 白色勾线（StatusPinCheckIcon，勾线色走本类 color 的
    --np-success-fg）；14px 圆 = 状态列三态同框方案（方案一「同框拉伸」，
    云/空心圈勾均为 iconSm 14 方框，组件组见 AppIcon.tsx）的整框档，
-   勾线尺寸由下方 57% 规则供给（≈1.8px 白勾） */
+   勾线尺寸由下方 57% 规则供给（≈1.8px 白勾）。
+   圆角走 --np-radius-circle 而非 pill：三态是一组同框的 Explorer 语义图形，
+   蓝图 / 终端皮肤 pill 归零时徽章不得变方块（2026-12-31 皮肤审查） */
 .np-pin-badge {
   width: 14px;
   height: 14px;
   flex: 0 0 auto;
-  border-radius: var(--np-radius-pill);
+  border-radius: var(--np-radius-circle);
   background: var(--np-success);
   color: var(--np-success-fg);
   display: inline-flex;
@@ -14515,18 +14523,20 @@ body.np-skin-blueprint {
 }
 html.np-skin-blueprint.dark,
 body.np-skin-blueprint.dark {
-  /* 深色「晒图」：蓝底白线，红铅笔提亮一档 */
+  /* 深色「晒图」：蓝底白线，红铅笔提亮一档。红 = #ff9186（2026-12-31 皮肤审查由
+     #ff6a5a 再提亮）：danger 作文字压纸面 #17498a 须 ≥ 4:1（右键菜单「删除」、
+     错误提示），旧值仅 3.17 */
   --np-bp-ink: #ffffff;
   --np-bp-paper: #17498a;
   --np-bp-line: rgba(255, 255, 255, 0.24);
-  --np-bp-red: #ff6a5a;
+  --np-bp-red: #ff9186;
   /* 平涂位（未并入红铅笔斜线的 --np-sel 用点）在蓝纸上比浅色淡一档才不发闷 */
-  --np-bp-red-soft: rgba(255, 106, 90, 0.14);
+  --np-bp-red-soft: rgba(255, 145, 134, 0.14);
   --np-bp-dot: rgba(255, 255, 255, 0.09);
   --np-bp-glow: rgba(150, 200, 255, 0.2);
   --np-bp-on-ink: var(--np-bp-paper);
   --np-bp-hatch-c: rgba(255, 255, 255, 0.2);
-  --np-bp-hatch-r: rgba(255, 106, 90, 0.55);
+  --np-bp-hatch-r: rgba(255, 145, 134, 0.55);
 
   --np-bg: #10417f;
   --np-surface-2: rgba(255, 255, 255, 0.05);
@@ -14537,6 +14547,11 @@ body.np-skin-blueprint.dark {
   --np-hover: rgba(255, 255, 255, 0.06);
   --np-stripe: rgba(255, 255, 255, 0.04);
   --np-success: #7dffb0;
+  /* 成对覆写（2026-12-31 皮肤审查）：实底色在深色下翻成亮色（薄荷 / 珊瑚），
+     浅色块的 *-fg 白字必须跟着翻成纸色——漏写即白勾压薄荷 1.25:1（「始终保留」
+     徽章）、白字压珊瑚钮 2.81:1（危险钮）。深色块凡改 X 必须同时改 X-fg */
+  --np-success-fg: var(--np-bp-on-ink);
+  --np-danger-fg: var(--np-bp-on-ink);
   --np-glass-hover: rgba(255, 255, 255, 0.12);
   --np-overlay: rgba(4, 20, 50, 0.55);
 }
@@ -14650,6 +14665,30 @@ body.np-skin-blueprint .np-side-h::before {
 }
 body.np-skin-blueprint .np-side-h > .np-side-actions {
   margin-left: auto;
+}
+/* 标题不竖排（2026-12-31 皮肤审查）：编号圈占 26px（圈 18 + 右距 6 + 行 gap 2），
+   侧栏默认宽 168px 下标题行内容宽 144px，扣右端操作组 94px 后标题只剩 22px——
+   CJK 任意字间可断，「收藏夹」「暂存区」被压成竖排三行。两道防线：
+   ① 标题锁 nowrap + 省略号（min-width:0 允许收缩，但绝不折行）；
+   ② 侧栏三卡设为尺寸容器，卡宽装不下「圈 + 三字标题 + 操作组」时编号圈整体
+      让位（导航树卡是独立列、默认 200px 装得下就照常显示；侧栏拉宽到 ≥186px
+      收藏夹 / 暂存卡的圈自动回来）。阈值推导（容器查询量的是内容盒 = 侧栏宽 −
+      卡内距 12 − 边框 2）：行内距 10 + 圈 26 + 标题 39 + gap 2 + 操作组 94 = 171
+      → ≤170 隐藏（实测 184 隐 / 186 显） */
+body.np-skin-blueprint :is(.np-side-card, .np-shelf, .np-navtree) {
+  container-type: inline-size;
+}
+body.np-skin-blueprint .np-side-h > span:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 170px) {
+  body.np-skin-blueprint .np-side-h::before {
+    display: none;
+  }
 }
 /* 品牌标题 = 图纸标注字距 */
 body.np-skin-blueprint .np-title {
@@ -15078,6 +15117,10 @@ body.np-skin-terminal {
   --np-success: var(--np-terminal-ok);
   --np-success-fg: #e1e2e7;
   --np-cat-replace: var(--np-terminal-warn);
+  /* 警告文字（诊断日志告警行等）同取调色板 warn：出厂浅色 #9a6700 压在本皮肤更深的
+     surface-2 #d9dbe5 上只有 3.53:1（2026-12-31 皮肤审查）；深色块重定义
+     --np-terminal-warn 即自动跟随 */
+  --np-warn: var(--np-terminal-warn);
   /* 霜玻璃四枚退化为浮窗实底（glasswin 不挂根类，仅右键菜单家族直引） */
   --np-glass: var(--np-surface-2);
   --np-glass-ring: var(--np-terminal-line-2);
@@ -15334,8 +15377,10 @@ body.np-skin-terminal .np-pane-active .np-nav .np-pane-grip,
 body.np-skin-terminal .np-pane-active .np-nav .np-pane-grip:hover {
   color: var(--np-accent-fg);
 }
-/* 反色导航行里的路径段不再压暗（opacity .62 在强调色上仅 2–3:1），当前段靠粗体区分 */
+/* 反色导航行里的路径段不再压暗（opacity .62 在强调色上仅 2–3:1），当前段靠粗体区分；
+   字色随导航行继承（非活动窗格的上级段走 muted，见下方 .np-crumb） */
 body.np-skin-terminal .np-pane-active .np-nav :is(.np-crumb, .np-crumb-tail) {
+  color: inherit;
   opacity: 1;
 }
 body.np-skin-terminal .np-pane-active .np-nav .np-crumb-tail {
@@ -15344,6 +15389,10 @@ body.np-skin-terminal .np-pane-active .np-nav .np-crumb-tail {
 body.np-skin-terminal .np-pane-active .np-nav .bp6-button.bp6-minimal:hover {
   background: color-mix(in srgb, var(--np-accent-fg) 18%, transparent);
 }
+/* 同步根状态芯片（面包屑首位的提供商文案，如「启动 OneDrive」）随反色导航行取
+   accent-fg：出厂 .np-syncchip 写死 --np-fg，压在强调色实底上浅色仅 1.16:1、深色
+   1.56:1——用户反馈终端皮肤地址栏「文字透叠 / 看不清」（2026-12-31 皮肤审查）。
+   通则：反色导航行里凡自带 color 的面包屑子元素都要在此登记（芯片 / 段 / 箭头） */
 /* 面包屑覆盖层与输入框同底（地址双层面坑，同蓝图段）：非活动 = 导航行底，活动 = 强调色 */
 body.np-skin-terminal .np-nav .np-addr-crumbs,
 body.np-skin-terminal .np-nav .np-addr .bp6-input,
@@ -15362,15 +15411,22 @@ body.np-skin-terminal .np-nav .np-addr .bp6-input:focus {
   color: var(--np-fg);
   box-shadow: var(--np-ring);
 }
+body.np-skin-terminal .np-pane-active .np-nav .np-syncchip {
+  color: var(--np-accent-fg);
+}
 body.np-skin-terminal .np-crumb {
   padding: 0 1px;
   border-radius: 0;
-  color: inherit;
-  opacity: 0.62;
+  /* 非活动窗格的上级段 = 次要文字档（≥ 4.4:1）。首版 opacity .62 压暗在浅色下
+     只剩 2.54:1（2026-12-31 皮肤审查：段是可点链接，不是装饰） */
+  color: var(--np-muted);
   font-weight: 400;
 }
 body.np-skin-terminal .np-crumb:hover {
   background: color-mix(in srgb, currentColor 18%, transparent);
+  color: var(--np-fg);
+}
+body.np-skin-terminal .np-pane-active .np-nav .np-crumb:hover {
   color: inherit;
 }
 body.np-skin-terminal .np-crumb-last,
@@ -15382,7 +15438,7 @@ body.np-skin-terminal .np-crumb-last:hover {
 body.np-skin-terminal .np-crumb-tail {
   padding: 0;
   color: inherit;
-  opacity: 0.45;
+  opacity: 0.6;
 }
 body.np-skin-terminal .np-crumb-tail:hover {
   background: none;
@@ -15993,7 +16049,9 @@ body.np-skin-repo.dark {
   --np-repo-coral: #f78166;
   --np-repo-acc-solid: #1f6feb;
   --np-repo-green: #238636;
-  --np-repo-green-h: #2ea043;
+  /* 主按钮悬停：Primer 官方深色 #2ea043 上白字仅 3.37:1，收到 #268f3b（4.1:1，
+     仍比静置态亮一档）——2026-12-31 皮肤审查（tools/skin-audit.mjs --all 抓到） */
+  --np-repo-green-h: #268f3b;
   --np-repo-btn-line: rgba(240, 246, 252, 0.1);
   --np-repo-knob-shadow: rgba(1, 4, 9, 0.5);
   --np-repo-pop-shadow: 0 8px 24px rgba(1, 4, 9, 0.85);

@@ -55,6 +55,7 @@
 - `lib/layoutTree.ts` 改动必须带 vitest 用例；`lib/path.ts` 行为由 `path.test.ts` 锁定，改行为先改用例
 - 全局快捷键（`lib/keyboard.ts`）新增/改动必须同步 `lib/shortcuts.ts` 清单，且 `keyboard.test.ts` 覆盖对齐用例保持全绿
 - Rust `fs`/`jobs` 纯逻辑（排序/路径/冲突/分页）必须带 cargo test；图标映射（`lib/fileIcons.ts`）扩展时补映射断言
+- 皮肤（`lib/skin.ts` 名单）新增 = 名单登记一处，`skin.test.ts` 登记完整性守卫自动覆盖（方案名单 / EN 词条 / 预览卡 / 真圆 token / 深色块成对覆写 / 反色导航行子元素随行）；改皮肤 token 后跑 `node tools/skin-audit.mjs --all`（ui-standards §4.13）
 - 六条规范审计测试（新代码违反即 CI 失败）：
   - `iconRule.test.ts` = lucide 图标只许经 `AppIcon`/`ic()` 渲染（除 AppIcon.tsx 本体）
   - `apiBinding.test.ts` = `lib/ipc.ts` 的 api 方法必须有 UI 调用点（防死绑定滞留）

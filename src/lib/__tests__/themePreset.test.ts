@@ -4,11 +4,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { glassEffective } from "../skin";
+import { glassEffective, SKIN_CLASS } from "../skin";
 import { THEME_PRESETS, presetDef, presetPatch, resolveThemePreset } from "../themePreset";
 
 const css = readFileSync(join(__dirname, "..", "..", "index.css"), "utf8");
 const panel = readFileSync(join(__dirname, "..", "..", "components", "SettingsPanel.tsx"), "utf8");
+
+/** 非默认皮肤（名单顺序）——方案名单与各处断言由 lib/skin.ts 派生，加皮肤不必改本文件 */
+const SKINS = Object.keys(SKIN_CLASS);
 
 /** 取「锚点串之后的首个声明块」内某 token 的值 */
 function blockVar(after: string, open: string, token: string): string {
@@ -25,18 +28,9 @@ const BASE = { skin: "default", windowGlass: "off", glassBg: "aurora" } as const
 const TOKEN_HEAD = "主题方案画布配方 + 预览色板（2026-12-26 主题方案统一管理）";
 
 describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
-  it("九案顺序固定：素笺 / 极光 / 鼠尾草 / 蓝图 / 终端 / 仓库 / 暖纸 / 草莓贴纸 / 自定义图片；key 唯一、名称非空", () => {
-    expect(THEME_PRESETS.map((p) => p.key)).toEqual([
-      "plain",
-      "aurora",
-      "sage",
-      "blueprint",
-      "terminal",
-      "repo",
-      "paper",
-      "sticker",
-      "custom",
-    ]);
+  it("九案顺序固定：素笺 / 极光 / 鼠尾草 / 各皮肤（名单顺序）/ 自定义图片；key 唯一、名称非空", () => {
+    // 皮肤方案在磨砂三案与自定义图片之间按 lib/skin 名单顺序排布（新增皮肤自动落位）
+    expect(THEME_PRESETS.map((p) => p.key)).toEqual(["plain", "aurora", "sage", ...SKINS, "custom"]);
     expect(new Set(THEME_PRESETS.map((p) => p.label)).size).toBe(THEME_PRESETS.length);
     for (const p of THEME_PRESETS) {
       expect(p.label.length).toBeGreaterThan(0);
@@ -45,7 +39,7 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
   });
 
   it("派生：皮肤优先（磨砂开关值不作数）→ 磨砂关 = 素笺 → 磨砂开按图案", () => {
-    for (const skin of ["blueprint", "terminal", "repo", "paper", "sticker"] as const) {
+    for (const skin of SKINS) {
       expect(resolveThemePreset({ ...BASE, skin, windowGlass: "on" })).toBe(skin);
       expect(resolveThemePreset({ ...BASE, skin, windowGlass: "off" })).toBe(skin);
     }
@@ -69,11 +63,7 @@ describe("主题方案名单（lib/themePreset，2026-12-26）", () => {
 
   it("素笺只关磨砂不动图案、皮肤方案只换皮肤不动磨砂开关值（切回即恢复）", () => {
     expect(presetPatch("plain")).toEqual({ skin: "default", windowGlass: "off" });
-    expect(presetPatch("blueprint")).toEqual({ skin: "blueprint" });
-    expect(presetPatch("terminal")).toEqual({ skin: "terminal" });
-    expect(presetPatch("repo")).toEqual({ skin: "repo" });
-    expect(presetPatch("paper")).toEqual({ skin: "paper" });
-    expect(presetPatch("sticker")).toEqual({ skin: "sticker" });
+    for (const skin of SKINS) expect(presetPatch(skin)).toEqual({ skin });
     expect(presetPatch("aurora")).toEqual({ skin: "default", windowGlass: "on", glassBg: "aurora" });
     expect(presetPatch("sage")).toEqual({ skin: "default", windowGlass: "on", glassBg: "sage" });
     expect(presetPatch("custom")).toEqual({ skin: "default", windowGlass: "on", glassBg: "custom" });
@@ -168,8 +158,8 @@ describe("预览色板 / 画布配方单源（index.css）", () => {
         blockVar("", skinD, tok),
       );
     }
-    // 四案预览卡各自成块（data-preset 与方案 key 同名）
-    for (const skin of ["terminal", "repo", "paper", "sticker"]) {
+    // 各皮肤预览卡各自成块（data-preset 与方案 key 同名；登记完整性另见 skin.test）
+    for (const skin of SKINS) {
       expect(css).toContain(`.np-theme-card[data-preset="${skin}"] {`);
     }
   });
