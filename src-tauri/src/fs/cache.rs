@@ -15,12 +15,13 @@ use std::collections::{HashMap, VecDeque};
 
 use super::entry::FileEntry;
 use super::path::norm_key;
-use super::sort::{SortDir, SortKey, SortSpec};
+use super::sort::{DirView, SortDir, SortKey, SortSpec};
 
 /// 单目录视图记忆化条数上限（排序/过滤/置顶的常见组合远用不满；LRU 淘汰）
 const VIEWS_PER_DIR: usize = 6;
 
-/// 视图键 = 影响过滤 + 排序结果的全部参数（2026-12-16）。ext/name 归一小写
+/// 视图键 = 影响过滤 + 排序结果的全部参数（2026-12-16；2027-01-01 增日期
+/// 分组位——分组改变视图序，同参不同分组必须是两个视图）。ext/name 归一小写
 /// 并集（大小写不同的同词同视图）；pinned 全量拷贝——条目少（用户置顶清单），
 /// 拷贝成本远小于排序，语义优先于指针技巧
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -31,6 +32,7 @@ pub struct ViewKey {
     ext: Option<String>,
     name: Option<String>,
     pinned: Vec<String>,
+    date_group: bool,
 }
 
 impl ViewKey {
@@ -40,6 +42,7 @@ impl ViewKey {
         ext_filter: Option<&[String]>,
         name_filter: Option<&str>,
         pinned: &[String],
+        date_group: bool,
     ) -> Self {
         let ext = ext_filter.map(|exts| {
             let mut lower: Vec<String> = exts.iter().map(|x| x.to_lowercase()).collect();
@@ -57,15 +60,16 @@ impl ViewKey {
             ext,
             name,
             pinned: pinned.to_vec(),
+            date_group,
         }
     }
 }
 
 struct DirState {
     entries: Vec<FileEntry>,
-    /// 已构建视图（过滤 + 置顶 + 排序后的快照下标位次）。随快照 insert/
-    /// invalidate 一体失效——索引恒对应当前条目集，无需长度校验
-    views: HashMap<ViewKey, std::sync::Arc<[u32]>>,
+    /// 已构建视图（过滤 + 置顶 + [日期分组] + 排序后的位次表）。随快照
+    /// insert/invalidate 一体失效——索引恒对应当前条目集，无需长度校验
+    views: HashMap<ViewKey, std::sync::Arc<DirView>>,
     view_order: VecDeque<ViewKey>,
 }
 
@@ -144,7 +148,7 @@ impl SnapshotCache {
         &mut self,
         dir: &str,
         key: ViewKey,
-        f: impl FnOnce(&[FileEntry], Option<&[u32]>) -> (Vec<u32>, T),
+        f: impl FnOnce(&[FileEntry], Option<&DirView>) -> (DirView, T),
     ) -> T {
         self.touch(dir);
         let key_norm = norm_key(dir);
@@ -153,10 +157,10 @@ impl SnapshotCache {
             let (_view, r) = f(&[], None);
             return r;
         };
-        let cached: Option<std::sync::Arc<[u32]>> = st.views.get(&key).cloned();
+        let cached: Option<std::sync::Arc<DirView>> = st.views.get(&key).cloned();
         let (view, r) = f(st.entries.as_slice(), cached.as_deref());
         if cached.is_none() {
-            st.views.insert(key.clone(), std::sync::Arc::from(view));
+            st.views.insert(key.clone(), std::sync::Arc::new(view));
             st.view_order.push_back(key);
             // 重复命中置尾（LRU）；超限淘汰最旧
             st.view_order.retain(|k| st.views.contains_key(k));
@@ -254,7 +258,7 @@ mod tests {
     }
 
     fn view_key(sort: &SortSpec) -> ViewKey {
-        ViewKey::new(sort, true, None, None, &[])
+        ViewKey::new(sort, true, None, None, &[], false)
     }
 
     #[test]
@@ -275,7 +279,16 @@ mod tests {
                 if v.is_none() {
                     builds += 1;
                 }
-                let view = super::super::sort::build_view(es, &name_asc(), &[], None, None, true);
+                let view = super::super::sort::build_view(
+                    es,
+                    &name_asc(),
+                    &[],
+                    None,
+                    None,
+                    true,
+                    false,
+                    super::super::sort::test_now(),
+                );
                 let page = super::super::sort::page_from_view(es, &view, offset, 2);
                 (view, page)
             });
@@ -292,14 +305,32 @@ mod tests {
         c.insert("C:\\d", fake("C:\\d"));
         let mut builds = 0;
         c.with_page("C:\\d", view_key(&name_asc()), |es, _v| {
-            let view = super::super::sort::build_view(es, &name_asc(), &[], None, None, true);
+            let view = super::super::sort::build_view(
+                es,
+                &name_asc(),
+                &[],
+                None,
+                None,
+                true,
+                false,
+                super::super::sort::test_now(),
+            );
             builds += 1;
             (view, ())
         });
         c.insert("C:\\d", fake("C:\\d")); // 重扫 = insert
         c.with_page("C:\\d", view_key(&name_asc()), |es, v| {
             assert!(v.is_none()); // 旧视图不得复活
-            let view = super::super::sort::build_view(es, &name_asc(), &[], None, None, true);
+            let view = super::super::sort::build_view(
+                es,
+                &name_asc(),
+                &[],
+                None,
+                None,
+                true,
+                false,
+                super::super::sort::test_now(),
+            );
             builds += 1;
             (view, ())
         });
@@ -314,6 +345,7 @@ mod tests {
             Some(&["PDF".to_string()]),
             Some(" 报告 "),
             &[],
+            false,
         );
         let b = ViewKey::new(
             &name_asc(),
@@ -321,9 +353,13 @@ mod tests {
             Some(&["pdf".to_string()]),
             Some("报告"),
             &[],
+            false,
         );
         assert_eq!(a, b);
-        let c = ViewKey::new(&name_asc(), false, None, None, &[]);
+        let c = ViewKey::new(&name_asc(), false, None, None, &[], false);
+        // 日期分组位参与键（同参不同分组 = 不同视图，2027-01-01）
+        let g = ViewKey::new(&name_asc(), true, None, None, &[], true);
+        assert_ne!(c, g);
         assert_ne!(a, c);
     }
 
@@ -339,7 +375,16 @@ mod tests {
                     dir: key_dir,
                 };
                 c.with_page("C:\\d", view_key(&spec), |es, _v| {
-                    let view = super::super::sort::build_view(es, &spec, &[], None, None, true);
+                    let view = super::super::sort::build_view(
+                        es,
+                        &spec,
+                        &[],
+                        None,
+                        None,
+                        true,
+                        false,
+                        super::super::sort::test_now(),
+                    );
                     (view, ())
                 });
             }

@@ -9,6 +9,7 @@ import {
   THIS_PC,
   type CmdError,
   type CloudRootInfo,
+  type DateGroupKey,
   type DriveInfo,
   type FileEntry,
   type QuickAccessInfo,
@@ -18,6 +19,14 @@ import {
   type SortKey,
   type TagColor,
 } from "../lib/ipc";
+import {
+  bandIndexOf,
+  buildBands,
+  buildDispRows,
+  groupLabel,
+  isDownloadsPath,
+  type DispBand,
+} from "../lib/dateGroups";
 import { applyBatch, EMPTY_STREAM, nextPaneSearchReq } from "../lib/searchStream";
 import { recordRecentFile } from "../lib/recentFiles";
 import { formatBytes, formatElapsed, formatTime } from "../lib/format";
@@ -110,6 +119,8 @@ import {
 import { AppIcon, StatusCircleCheckIcon, StatusCloudIcon, StatusLockIcon, StatusPinCheckIcon } from "./AppIcon";
 import { useDragCtrl } from "./DropBadge";
 import {
+  ChevronDown,
+  ChevronRight,
   Cloud,
   Copy,
   CornerLeftUp,
@@ -567,6 +578,36 @@ export function FileList({
   // 空查询 = 搜索框开着但列表照常展示目录内容，键入非空才切搜索视图
   const searchActive = searching && !!search?.trim();
   const [pages, setPages] = useState(new Map<number, FileEntry[]>());
+  // 日期分组桶号分页（2027-01-01）：与 pages 同页号、同到达时刻成对写入，
+  // groups 数组按页号升序拼装后与 entryAt 位次逐条对齐（baseEntries 同口径）
+  const [gpages, setGpages] = useState(new Map<number, DateGroupKey[]>());
+  // ── 日期分组（2027-01-01 用户需求「下载文件夹要按照默认资源管理那样按照
+  // 日期分组展示」）：分桶/重排在 Rust 端（list_dir group_dates，视图按日期
+  // 桶为主键），前端只做组头合成行与折叠。显式偏好（ui.groupDates，标签级随
+  // 工作区树持久）优先；未表态 = 下载文件夹默认开（Explorer 口径，
+  // get_known_folder("downloads") 归一键比对，OneDrive 重定向也正确）；伪页
+  // （此电脑/回收站）与搜索结果恒不分组
+  const groupDatesPref = ui?.groupDates;
+  const downloadsKey = usePanes((s) => s.downloadsKey);
+  const groupOn =
+    !isThisPc &&
+    !isRecycleBin &&
+    !searchActive &&
+    (groupDatesPref ?? isDownloadsPath(path, downloadsKey));
+  // 每目录会话级折叠桶集合（组头点击切换；跨标签共享同一目录，不落盘）
+  const grpCollapsedArr = usePanes((s) => s.grpCollapsed[normKey(path)]);
+  const collapsedSet = useMemo(
+    () => new Set<DateGroupKey>(grpCollapsedArr ?? []),
+    [grpCollapsedArr],
+  );
+  // 与 entryAt 位次对齐的桶号序列（按页号升序拼装；分组关 = undefined →
+  // 纯行序列无组头，乐观新建合成行超出段同径）
+  const groups = useMemo(() => {
+    if (!groupOn || gpages.size === 0) return undefined;
+    const out: DateGroupKey[] = [];
+    for (const pi of [...gpages.keys()].sort((a, b) => a - b)) out.push(...gpages.get(pi)!);
+    return out;
+  }, [gpages, groupOn]);
   const [drives, setDrives] = useState<DriveInfo[] | null>(null);
   const [clouds, setClouds] = useState<CloudRootInfo[] | null>(null);
   // 快速访问（2026-12-18 此电脑页映射）：并行拉取，失败 = 空清单不拖 loaded 门闸
@@ -895,7 +936,7 @@ export function FileList({
   const loadGenRef = useRef(0);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    const ctx = [path, sort.key, sort.dir, showHidden, searchActive, filterActive, filter].join("\u0000");
+    const ctx = [path, sort.key, sort.dir, showHidden, searchActive, filterActive, filter, groupOn].join("\u0000");
     const soft = loadCtxRef.current === ctx;
     loadCtxRef.current = ctx;
     const gen = ++loadGenRef.current;
@@ -924,6 +965,7 @@ export function FileList({
         pendingRevealRef.current = null;
       }
       setPages(new Map());
+      setGpages(new Map());
       setTotal(0);
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
       // 目录硬切换进场动效（2026-12-10 动效整体优化 P0）：换目录/排序/过滤时
@@ -1014,6 +1056,7 @@ export function FileList({
         limit: PAGE_SIZE,
         force,
         nameFilter: filterActive ? filter.trim() : undefined,
+        groupDates: groupOn,
       })
         .then((r) => {
           if (loadGenRef.current !== gen) {
@@ -1031,6 +1074,7 @@ export function FileList({
           // 入口清过——可视窗落在旧页时补页 effect 立即重拉换新。丢弃旧页
           // （new Map([[0,...]])）会让深滚动处的可见行整屏闪空一个 IPC 往返
           setPages((prev) => new Map(prev).set(0, r.entries));
+          setGpages((prev) => new Map(prev).set(0, r.groups ?? []));
           prefetchIcons(r.entries);
         // 文件夹体积（2026-11-17 定案）：开关开启时按父目录整批异步拉取，
         // 到位后 store 订阅驱动行内补齐；刷新（refreshTick）同 effect 重跑即重算
@@ -1048,7 +1092,7 @@ export function FileList({
         );
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, sort, showHidden, refreshTick, searchActive, filter]);
+  }, [path, sort, showHidden, refreshTick, searchActive, filter, groupOn]);
 
   // V2 递归搜索：防抖 250ms；reqId 竞态守卫 + search-batch 流式累积（边扫边出），
   // 输入变化/退出搜索显式取消在途扫描
@@ -1220,7 +1264,23 @@ export function FileList({
   const cellW = viewMode === "grid" ? DENSITY.cellWGrid : DENSITY.cellWList;
   const rowH = viewMode === "grid" ? DENSITY.rowHGrid : DENSITY.rowH;
   const perRow = viewMode === "details" ? 1 : Math.max(1, Math.floor((width - 8) / cellW));
-  const rowCount = Math.ceil(count / perRow);
+
+  // ── 显示行模型（2027-01-01 日期分组）：条目位次 → 显示行（组头 + 条目 +
+  // 占位）→ 行带（虚拟器计数单位）。分组关 = 纯行序列、一带一行格，与旧
+  // 「row.index*perRow+col 算术行模型」逐位等价；选择/键盘/框选等全部条目
+  // 位次语义零改动（组头不占条目索引）。entryAt 走 ref——闭包每次渲染重建，
+  // 直接进 memo 依赖会让显示序列每次渲染 O(count) 重算（10 万条目录不可接受）
+  const entryAtRef = useRef(entryAt);
+  entryAtRef.current = entryAt;
+  const disp = useMemo(
+    () => buildDispRows(count, groups, (i) => entryAtRef.current(i), collapsedSet),
+    [count, groups, collapsedSet, entries],
+  );
+  const bands = useMemo(() => buildBands(disp, perRow), [disp, perRow]);
+  const bandsRef = useRef(bands);
+  bandsRef.current = bands;
+  const bandH = (b: DispBand | undefined) =>
+    b?.kind === "hdr" ? DENSITY.rowH : rowH;
 
   // 详情视图自然宽（lib/columns 纯函数）：各列定宽互不影响，超出容器即横向滚动。
   // 内容层与表头共用该 minWidth；仅当真正放不下时 .np-rows 才开横向滚动。
@@ -1274,9 +1334,11 @@ export function FileList({
   const innerMinW = viewMode === "details" ? Math.max(width, contentW) : undefined;
 
   const virtualizer = useVirtualizer({
-    count: rowCount,
+    count: bands.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => rowH,
+    // 行带高 = 组头 28 / 条目带随视图（details·list 28 / grid 104）；同档恒定，
+    // 无需动态测量（estimateSize 即真实高度）
+    estimateSize: (i) => bandH(bands[i]),
     overscan: DENSITY.overscan,
   });
 
@@ -1303,23 +1365,45 @@ export function FileList({
   const [revealTick, setRevealTick] = useState(0);
   const locateBusyRef = useRef(false);
   const prevEditingRef = useRef<string | null>(null);
+  // 条目位次 → 行带定位（2027-01-01 日期分组适配）：组头合成行不占条目索引，
+  // 旧 floor(idx/perRow) 算术在分组开启时必然错位。目标所在组被折叠时先展开
+  // 并返回 null（行带随后整体变化，调用方 effect 依赖 collapsedSet 重跑补滚）
+  const revealBandOf = (idx: number): number | null => {
+    const b = bandsRef.current;
+    const bi = bandIndexOf(b, idx);
+    const band = b[bi];
+    const hit =
+      band?.kind === "row" && band.rows.some((r) => r.idx === idx) ? bi : null;
+    if (hit === null && groups?.[idx] !== undefined && collapsedSet.has(groups[idx])) {
+      usePanes.getState().toggleGroupCollapsed(path, groups[idx]);
+      return null;
+    }
+    return hit;
+  };
+
   useEffect(() => {
     if (!editing || prevEditingRef.current === editing) return;
-    prevEditingRef.current = editing;
     const idx = entries.findIndex((e) => e.path === editing);
     if (idx < 0) {
+      prevEditingRef.current = editing;
       pendingRevealRef.current = { path: editing, select: false, index: null };
       return;
     }
+    // 目标组刚被展开：本轮行带不含目标（revealBandOf 返回 null），等 collapsed
+    // 依赖触发重跑；prevEditing 不置位，重跑按新编辑目标语义继续
+    const bi = revealBandOf(idx);
+    if (bi === null) return;
+    prevEditingRef.current = editing;
     pendingRevealRef.current = null;
     const sc = scrollRef.current;
-    const top = idx * rowH;
+    const off = virtualizer.getOffsetForIndex(bi);
+    const top = off ? off[0] : idx * rowH;
     const viewTop = sc?.scrollTop ?? 0;
     const viewBot = viewTop + (sc?.clientHeight ?? 0);
     if (top < viewTop || top + rowH > viewBot) {
-      virtualizer.scrollToIndex(Math.floor(idx / perRow), { align: "center" });
+      virtualizer.scrollToIndex(bi, { align: "center" });
     }
-  }, [editing, entries, virtualizer, perRow, rowH]);
+  }, [editing, entries, virtualizer, perRow, rowH, collapsedSet, groups]);
 
   // 挂起的行到达 → 定位入口同时置选（新标签的界面状态在面板挂载时才建、首次
   // 导航会清掉预置选中，置选必须落在条目到达之后）→ 居中定位
@@ -1328,6 +1412,8 @@ export function FileList({
     if (!p) return;
     const idx = entries.findIndex((e) => e.path === p.path);
     if (idx < 0) return;
+    const bi = revealBandOf(idx);
+    if (bi === null) return; // 目标组刚展开，bands 更新后本 effect 重跑补滚
     pendingRevealRef.current = null;
     if (
       p.select &&
@@ -1335,8 +1421,8 @@ export function FileList({
     ) {
       usePanes.getState().setSelected(tabId, p.selectPaths ?? [p.path], p.path);
     }
-    virtualizer.scrollToIndex(Math.floor(idx / perRow), { align: "center" });
-  }, [entries, virtualizer, perRow, tabId, revealTick]);
+    virtualizer.scrollToIndex(bi, { align: "center" });
+  }, [entries, virtualizer, perRow, tabId, revealTick, collapsedSet, groups]);
 
   // 挂起的行不在已加载页 → 查它在当前排序视图里的分页序号并滚过去（序号已知
   // 则只滚；目标不在视图 = 已删 / 被过滤 → 放弃，保留调用方已置的选中态）。
@@ -1347,7 +1433,9 @@ export function FileList({
     if (!p || !p.select || locateBusyRef.current) return;
     if (isThisPc || isRecycleBin || searchActive || error) return;
     if (p.index != null) {
-      virtualizer.scrollToIndex(Math.floor(p.index / perRow), { align: "center" });
+      // 序号已知只滚（挂起保留：条目到达后由上一 effect 补置选 + 居中）
+      const bi = revealBandOf(p.index);
+      if (bi !== null) virtualizer.scrollToIndex(bi, { align: "center" });
       return;
     }
     locateBusyRef.current = true;
@@ -1359,6 +1447,7 @@ export function FileList({
         sort,
         showHidden,
         nameFilter: filterActive ? filter.trim() : undefined,
+        groupDates: groupOn,
       })
       .then((hit) => {
         if (loadGenRef.current !== gen || pendingRevealRef.current?.path !== p.path) return;
@@ -1371,7 +1460,8 @@ export function FileList({
         // 本 effect 随 total 变化的下一跑（序号已知只滚）；行数已对则立即滚——
         // 可视窗落到的页由补页 effect 拉取
         if (hit.total === total) {
-          virtualizer.scrollToIndex(Math.floor(hit.index / perRow), { align: "center" });
+          const bi = revealBandOf(hit.index);
+          if (bi !== null) virtualizer.scrollToIndex(bi, { align: "center" });
         } else {
           setTotal(hit.total);
         }
@@ -1383,7 +1473,7 @@ export function FileList({
         locateBusyRef.current = false;
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, sort, showHidden, total, error, isThisPc, isRecycleBin, searchActive, filterActive, revealTick]);
+  }, [path, sort, showHidden, total, error, isThisPc, isRecycleBin, searchActive, filterActive, revealTick, collapsedSet, groups]);
 
   // 未决单击改名的生命周期清理：换目录/卸载丢弃计时器（路径已变编辑目标
   // 失效）；编辑态被其他入口（F2/右键/新建文件夹行内改名）接管时同样撤销
@@ -1398,11 +1488,28 @@ export function FileList({
   }, [editing]);
 
   // 滚动分页：按需补齐可见页（铁律 1/3）。依赖含 pages：软刷新会先丢弃
-  // 第 0 页以外的旧页，可视窗落在被丢弃页时靠本 effect 重新拉取
-  const firstIdx = rows.length ? rows[0].index * perRow : 0;
-  const lastIdx = rows.length
-    ? (rows[rows.length - 1].index + 1) * perRow - 1
-    : 0;
+  // 第 0 页以外的旧页，可视窗落在被丢弃页时靠本 effect 重新拉取。
+  // 可视条目窗口从行带取（组头不占条目位次、折叠带无行——旧 row.index×perRow
+  // 算术在分组行模型下失效）；空窗（纯组头）回落 (0,0) 语义与旧代码一致
+  const firstIdx = (() => {
+    let lo = Infinity;
+    for (const r of rows) {
+      const b = bands[r.index];
+      if (!b || b.kind !== "row") continue;
+      if (b.first < lo) lo = b.first;
+    }
+    return Number.isFinite(lo) ? lo : 0;
+  })();
+  const lastIdx = (() => {
+    let hi = -1;
+    for (const r of rows) {
+      const b = bands[r.index];
+      if (!b || b.kind !== "row") continue;
+      const last = b.rows[b.rows.length - 1].idx;
+      if (last > hi) hi = last;
+    }
+    return hi >= 0 ? hi : 0;
+  })();
   useEffect(() => {
     if (isThisPc || searchActive || isRecycleBin) return;
     const gen = loadGenRef.current; // 补页归属当前加载代；换目录后的旧响应直接丢弃
@@ -1420,11 +1527,13 @@ export function FileList({
           offset: p * PAGE_SIZE,
           limit: PAGE_SIZE,
           nameFilter: filterActive ? filter.trim() : undefined,
+          groupDates: groupOn,
         })
         .then((r) => {
           if (loadGenRef.current !== gen) return;
           setTotal(r.total);
           setPages((prev) => new Map(prev).set(p, r.entries));
+          setGpages((prev) => new Map(prev).set(p, r.groups ?? []));
           usePanes.getState().setError(tabId, null);
           // 云目录翻页恒记 Info（补全 / 占用探测逐页在跑，「分块卡顿」主要在此，
           // 与 Rust list_dir 云目录翻页同级）；普通目录翻页 Debug
@@ -1706,6 +1815,8 @@ export function FileList({
     if (isThisPc || isRecycleBin || searchActive) return { ok: true, pages };
     const gen = loadGenRef.current;
     const next = new Map(pages);
+    // 分组桶号与条目页成对补齐（两组表不同步会让组头按错误桶界合成）
+    const nextG = new Map(gpages);
     let pulled = false;
     for (let pi = Math.floor(lo / PAGE_SIZE); pi * PAGE_SIZE <= hi; pi++) {
       if (next.has(pi)) continue;
@@ -1719,9 +1830,11 @@ export function FileList({
           // 过滤态补页必须带同一过滤词：缺了会写入未过滤页，过滤视图
           // 第 500 行以后混入非命中条目、范围选随之失真（2026-11-28 二轮）
           nameFilter: filterActive ? filter.trim() : undefined,
+          groupDates: groupOn,
         });
         if (loadGenRef.current !== gen) return { ok: false, reason: "superseded" };
         next.set(pi, r.entries);
+        nextG.set(pi, r.groups ?? []);
         pulled = true;
       } catch {
         return { ok: false, reason: "failed" };
@@ -1730,6 +1843,7 @@ export function FileList({
     if (pulled) {
       for (const pi of next.keys()) fetched.current.add(pi);
       setPages(next);
+      setGpages(nextG);
     }
     return { ok: true, pages: next };
   };
@@ -2718,6 +2832,18 @@ export function FileList({
             });
           },
         };
+      case "groupByDate": {
+        // 按日期分组（2027-01-01）：显式切换标签级偏好（随工作区树持久）；
+        // 伪页（此电脑/回收站）与搜索结果不支持，整条隐藏
+        if (isThisPc || isRecycleBin || searchActive) return null;
+        const on = groupOn;
+        return {
+          label: on ? t("取消按日期分组") : t("按日期分组"),
+          action: () => {
+            usePanes.getState().setGroupDates(tabId, !on);
+          },
+        };
+      }
       case "toggleHidden": {
         const on = useSettings.getState().showHidden;
         return {
@@ -3495,15 +3621,45 @@ export function FileList({
             {/* 框选矩形：常驻节点指令式驱动（display 切换），不走 React 状态
                 ——拖选路径零重渲染（np-marquee 语义标记类，cssClasses 白名单） */}
             <div ref={bandElRef} className="np-marquee" style={{ display: "none" }} />
-            {rows.map((row) => (
+            {rows.map((vrow) => {
+              const band = bands[vrow.index];
+              if (!band) return null;
+              // 组头行带（2027-01-01 日期分组）：全宽行，点击 = 折叠/展开本组
+              // （会话级、按目录记忆）；stopPropagation 免被列表空白区框选
+              // 起手与双击上行劫持。组头不占条目索引，无 data-idx
+              if (band.kind === "hdr") {
+                const isCollapsed = collapsedSet.has(band.g);
+                return (
+                  <div
+                    key={vrow.key}
+                    className="absolute inset-x-0"
+                    style={{ height: vrow.size, transform: `translateY(${vrow.start}px)` }}
+                  >
+                    <button
+                      type="button"
+                      className="np-ghdr"
+                      aria-expanded={!isCollapsed}
+                      aria-label={`${groupLabel(band.g)}${isCollapsed ? t("（已折叠，点击展开）") : t("（点击折叠）")}`}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      onContextMenu={(e) => e.stopPropagation()}
+                      onClick={() => usePanes.getState().toggleGroupCollapsed(path, band.g)}
+                    >
+                      <AppIcon icon={isCollapsed ? ChevronRight : ChevronDown} size={DENSITY.iconSm} />
+                      <span className="np-ghdr-t">{groupLabel(band.g)}</span>
+                    </button>
+                  </div>
+                );
+              }
+              return (
               <div
-                key={row.key}
+                key={vrow.key}
                 className="absolute inset-x-0 flex"
-                style={{ height: row.size, transform: `translateY(${row.start}px)` }}
+                style={{ height: vrow.size, transform: `translateY(${vrow.start}px)` }}
               >
-                {Array.from({ length: perRow }, (_, col) => {
-                  const idx = row.index * perRow + col;
-                  const entry = entryAt(idx);
+                {band.rows.map((r, col) => {
+                  const idx = r.idx;
+                  const entry = r.entry;
                   if (!entry) return <div key={col} className="flex-1" />;
                   const sel = selectedSet.has(entry.path);
                   const cut = !!cutPaths?.has(entry.path);
@@ -3820,7 +3976,8 @@ export function FileList({
                   );
                 })}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

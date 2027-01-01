@@ -19,6 +19,7 @@ import {
 
 import { api, THIS_PC,
   RECYCLE_BIN, type FileEntry, type MenuEntry, type SyncRootStatus, type ViewMode } from "../lib/ipc";
+import { isDownloadsPath } from "../lib/dateGroups";
 import { clampPvDockW } from "../lib/columns";
 import { builtinByKey, entryVisible, type BuiltinFn } from "../lib/menuCommands";
 import { getList } from "../lib/listRegistry";
@@ -39,6 +40,7 @@ import { closePaneConfirmed, type MenuItem as UiMenuItem, useUi } from "../store
 import {
   ArrowLeftRight,
   SquareSplitHorizontal,
+  CalendarRange,
   ChevronRight,
   Computer,
   Filter,
@@ -226,6 +228,13 @@ export function Pane({ pane }: { pane: PaneNode }) {
   }, [path]);
   const ui = usePanes((s) => s.tabs[tab?.id ?? ""]);
   const viewMode: ViewMode = ui?.viewMode ?? "details";
+  // 「按日期分组」默认态（2027-01-01）：显式偏好优先，未表态 = 下载文件夹
+  // 默认开（Explorer 口径）；下载路径归一键由启动解析（panes.resolveDownloads）
+  const downloadsKey = usePanes((s) => s.downloadsKey);
+  const groupOn =
+    path !== THIS_PC &&
+    path !== RECYCLE_BIN &&
+    (ui?.groupDates ?? isDownloadsPath(path, downloadsKey));
   const [addr, setAddr] = useState(path);
   const [sugg, setSugg] = useState<string[]>([]);
   const [suggIdx, setSuggIdx] = useState(-1);
@@ -1148,7 +1157,8 @@ export function Pane({ pane }: { pane: PaneNode }) {
         </div>
       );
     }
-    // 视图类型下拉（Ctrl+Shift+1/2/3 键盘直选）；PopoverNext 不透传 className，档位类挂 wrapper
+    // 视图类型下拉（Ctrl+Shift+1/2/3 键盘直选）；PopoverNext 不透传 className，档位类挂 wrapper。
+    // 尾附「按日期分组」开关（2027-01-01，默认态见组件体 groupOn）
     if (key === "view") {
       return (
         <div key={en.id} className={tierCls(key)}>
@@ -1166,6 +1176,14 @@ export function Pane({ pane }: { pane: PaneNode }) {
                     onClick={() => usePanes.getState().setView(tabId, m)}
                   />
                 ))}
+                <MenuDivider />
+                <MenuItem
+                  icon={ic(CalendarRange)}
+                  text={t("按日期分组")}
+                  active={groupOn}
+                  disabled={path === THIS_PC || path === RECYCLE_BIN}
+                  onClick={() => usePanes.getState().setGroupDates(tabId, !groupOn)}
+                />
               </Menu>
             }
           >

@@ -34,6 +34,20 @@ pub struct SortSpec {
 pub struct DirPage {
     pub total: usize,
     pub entries: Vec<FileEntry>,
+    /// 日期分组桶（与 entries 逐条对齐；未启用分组 = 缺席，前端照旧渲染）
+    /// （2027-01-01 日期分组，前端镜像见 src/lib/ipc.ts DirPage）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<u8>>,
+}
+
+/// 日期分组视图（排序记忆化的产物）：order = 快照下标位次（原 Vec<u32> 视图），
+/// groups = 与 order 对齐的日期分组桶（启用日期分组时 Some，翻页切片随之下发）。
+/// 桶在视图构建时按「当时」的本地日历一次算定并随快照缓存——跨午夜/跨周后
+/// 桶界陈旧属已知边界，下一次扫描/强制刷新自愈（资源管理器同款）
+#[derive(Clone)]
+pub struct DirView {
+    pub order: Vec<u32>,
+    pub groups: Option<Vec<u8>>,
 }
 
 pub fn ext_of(name: &str) -> &str {
@@ -41,6 +55,100 @@ pub fn ext_of(name: &str) -> &str {
         Some(i) if i + 1 < name.len() => &name[i + 1..],
         _ => "",
     }
+}
+
+/* ── 日期分组桶（2027-01-01 用户需求「下载文件夹要按照默认资源管理那样按照
+日期分组展示」）────────────────────────────────────────────
+Windows 11 资源管理器同款七桶，桶序 = 显示序（新 → 旧，组内沿用既有排序）：
+  0 今天 [本地今天 00:00, ∞)
+  1 昨天 [昨天 00:00, 今天 00:00)
+  2 本周早些时候 [本周一 00:00, 昨天 00:00)
+  3 上周 [上周一 00:00, 本周一 00:00)
+  4 本月早些时候 [本月 1 日 00:00, 上周一 00:00)（月初几天为空桶，无头不渲染）
+  5 上月 [上月 1 日 00:00, 本月 1 日 00:00)
+  6 很早以前 (−∞, 上月 1 日 00:00)
+相邻桶按时间轴首尾相接（上周一晚于本月 1 日时第 4 桶自然为空），任何时刻
+全列表按桶序仍严格时间单调；周 = 周一起始（zh-CN 口径，前端组头词条同语义）。
+mtime_ms == 0（文件系统未提供时间）= DG_NONE 恒沉底，前端不给它渲染组头。
+分桶在 Rust 端（排序 = 铁律 3：扫描/排序/过滤全在 Rust 端分页下发）；前端只
+把桶号映射成本地化组头文案，不做第二份日期算术（与 TYPE_GROUPS 的跨语言
+镜像不同——算法镜像会漂移，标签映射不会）。 */
+
+/// mtime_ms == 0 = 无时间（恒沉底、无组头）
+pub const DG_NONE: u8 = u8::MAX;
+
+/// 纯函数（now 注入便于测试）：mtime_ms → 桶序（见上表；now = 任意本地时区
+/// 的当前时刻，桶界全部取其所在本地日历日）。
+fn midnight_ms(d: time::Date, off: time::UtcOffset) -> u64 {
+    (d.midnight().assume_offset(off).unix_timestamp() * 1000) as u64
+}
+
+fn month_start_ms(year: i32, month: time::Month, off: time::UtcOffset) -> u64 {
+    // 1 日恒合法；年份越界只在系统时钟被改到 ±万年时发生，回落 MIN 防御
+    midnight_ms(
+        time::Date::from_calendar_date(year, month, 1).unwrap_or(time::Date::MIN),
+        off,
+    )
+}
+
+pub fn date_group_of(mtime_ms: u64, now: time::OffsetDateTime) -> u8 {
+    if mtime_ms == 0 {
+        return DG_NONE;
+    }
+    let off = now.offset();
+    let today = now.date();
+    let today_ms = midnight_ms(today, off);
+    let yesterday_ms = midnight_ms(today - time::Duration::days(1), off);
+    let week_ms = midnight_ms(
+        today - time::Duration::days(i64::from(today.weekday().number_days_from_monday())),
+        off,
+    );
+    let last_week_ms = midnight_ms(
+        today - time::Duration::days(i64::from(today.weekday().number_days_from_monday()) + 7),
+        off,
+    );
+    let month_ms = month_start_ms(today.year(), today.month(), off);
+    let (ly, lm) = if today.month() == time::Month::January {
+        (today.year() - 1, time::Month::December)
+    } else {
+        (today.year(), today.month().previous())
+    };
+    let last_month_ms = month_start_ms(ly, lm, off);
+    let t = mtime_ms;
+    if t >= today_ms {
+        0
+    } else if t >= yesterday_ms {
+        1
+    } else if t >= week_ms {
+        2
+    } else if t >= last_week_ms {
+        3
+    } else if t >= month_ms {
+        4
+    } else if t >= last_month_ms {
+        5
+    } else {
+        6
+    }
+}
+
+/// 桶序 → 排序主键：默认新桶在前；修改时间升序时整组倒序（很早以前置顶，
+/// Explorer 口径）；无时间桶恒沉底
+fn group_rank(b: u8, flip: bool) -> u8 {
+    if b == DG_NONE {
+        u8::MAX
+    } else if flip {
+        6 - b
+    } else {
+        b
+    }
+}
+
+/// 测试专用固定时刻（2027-01-01 周五 +08:00）：视图缓存测试对分组位不敏感，
+/// 固定值即可；桶界语义测试在 fs/sort.rs 自带全套
+#[cfg(test)]
+pub fn test_now() -> time::OffsetDateTime {
+    time::macros::datetime!(2027-01-01 10:00 +08:00)
 }
 
 /* ── 类型排序键（2026-12-28 第三批，用户定案与全盘搜索统一）──────────
@@ -514,16 +622,18 @@ pub fn entry_matches_terms(e: &FileEntry, terms: &[String]) -> bool {
     })
 }
 
-/// 构建视图索引（过滤 + 置顶优先 + 排序先行，输出 = 快照下标的位次，§4.3）：
+/// 构建视图（过滤 + 置顶优先 + [日期分组] + 排序，输出 = DirView，§4.3）：
 /// 大目录分页记忆化的基座（2026-12-16）——10 万条目录深滚翻 200 页的旧路径
 /// 每页全量重排（≈78 万次 StrCmpLogicalW/页 ×200），视图索引按
-/// (排序, 过滤, 置顶, 隐藏位) 键记忆化后排序只做一次，翻页退化为下标切片。
-/// `pinned` = 全局置顶路径（小写归一，调用方从 AppState 缓存取）：命中条目
-/// 恒排最前，组内按 `pinned` 数组序排列（2026-12-12 用户需求「置顶后能自己
-/// 随意调整置顶文件间的顺序」——前端拖拽重排写入 settings.pinnedFiles 数组，
-/// 顺序即用户指定序），未命中条目组内沿用既有比较器；纯应用内虚拟排序不改
-/// 磁盘——排序在 Rust 端完成，分页切片视图才与置顶序一致（前端分页协议无需
-/// 感知）
+/// (排序, 过滤, 置顶, 隐藏位, 日期分组) 键记忆化后排序只做一次，翻页退化为
+/// 下标切片。`pinned` = 全局置顶路径（小写归一，调用方从 AppState 缓存取）：
+/// 命中条目恒排最前，组内按 `pinned` 数组序排列（2026-12-12 用户需求「置顶后
+/// 能自己随意调整置顶文件间的顺序」——前端拖拽重排写入 settings.pinnedFiles
+/// 数组，顺序即用户指定序），未命中条目组内沿用既有比较器；纯应用内虚拟排序
+/// 不改磁盘——排序在 Rust 端完成，分页切片视图才与置顶序一致（前端分页协议
+/// 无需感知）。`date_group` = 日期分组桶为主排序键（2027-01-01，置顶仍最前、
+/// 组内沿用既有比较器；桶序见 date_group_of，修改时间升序时桶序倒转 =
+/// Explorer 口径）；分组桶随视图返回（与 order 对齐），翻页切片随 DirPage 下发
 #[allow(clippy::too_many_arguments)] // 参数表 = 分页切片视图契约，与调用方逐字对齐
 pub fn build_view(
     entries: &[FileEntry],
@@ -532,7 +642,9 @@ pub fn build_view(
     ext_filter: Option<&[String]>,
     name_filter: Option<&str>,
     show_hidden: bool,
-) -> Vec<u32> {
+    date_group: bool,
+    now: time::OffsetDateTime,
+) -> DirView {
     // 置顶位次预计算（数组下标 = 用户指定序）：pinned 已由调用方小写归一，
     // 此处键 = 条目完整路径小写；usize::MAX = 未置顶（恒排置顶组之后）。
     // 位次/过滤词表全部构建期算一次——比较器热路径零分配（10 万条一次排序
@@ -544,7 +656,19 @@ pub fn build_view(
         .collect();
     let terms = name_filter.map(name_filter_terms).unwrap_or_default();
     let has_terms = !terms.is_empty();
-    let mut view: Vec<(usize, u32)> = Vec::with_capacity(entries.len());
+    // 日期分桶一次算定（桶界只依赖调用方注入的 now，不依赖比较次序）；
+    // 关闭分组时桶恒 0 不参与比较、也不随视图下发
+    let flip = sort.key == SortKey::Mtime && sort.dir == SortDir::Asc;
+    let buckets: Vec<u8> = if date_group {
+        entries
+            .iter()
+            .map(|e| date_group_of(e.mtime_ms, now))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let bucket_at = |i: u32| -> u8 { if date_group { buckets[i as usize] } else { 0 } };
+    let mut view: Vec<(usize, u8, u32)> = Vec::with_capacity(entries.len());
     for (i, e) in entries.iter().enumerate() {
         if !show_hidden && (e.attrs.hidden || e.attrs.system) {
             continue;
@@ -562,36 +686,53 @@ pub fn build_view(
             .get(e.path.to_lowercase().as_str())
             .copied()
             .unwrap_or(usize::MAX);
-        view.push((rank, i as u32));
+        view.push((rank, group_rank(bucket_at(i as u32), flip), i as u32));
     }
-    // 置顶位次升序（usize::MAX = 未置顶恒在后），未置顶组内沿用既有比较器
+    // 置顶位次升序（usize::MAX = 未置顶恒在后）→ 桶序升序（新桶在前 / 升序
+    // 时间倒转、无时间沉底）→ 组内沿用既有比较器
     view.sort_unstable_by(|a, b| {
         a.0.cmp(&b.0)
-            .then_with(|| cmp_entries(&entries[a.1 as usize], &entries[b.1 as usize], sort))
+            .then_with(|| a.1.cmp(&b.1))
+            .then_with(|| cmp_entries(&entries[a.2 as usize], &entries[b.2 as usize], sort))
     });
-    view.into_iter().map(|(_, i)| i).collect()
+    let groups = if date_group {
+        Some(view.iter().map(|&(_, _, i)| buckets[i as usize]).collect())
+    } else {
+        None
+    };
+    DirView {
+        order: view.into_iter().map(|(_, _, i)| i).collect(),
+        groups,
+    }
 }
 
-/// 从视图索引切片一页（翻页热路径：无过滤重跑、无排序，只有条目克隆）。
-/// `view` 必须构建于同一 `entries`（快照缓存层保证：视图随快照一体失效）
-pub fn page_from_view(entries: &[FileEntry], view: &[u32], offset: usize, limit: usize) -> DirPage {
-    let total = view.len();
+/// 从视图切片一页（翻页热路径：无过滤重跑、无排序，只有条目克隆）。
+/// `view` 必须构建于同一 `entries`（快照缓存层保证：视图随快照一体失效）。
+/// 启用日期分组时 groups 与 entries 逐条对齐下发（前端只做桶号 → 组头文案映射）
+pub fn page_from_view(
+    entries: &[FileEntry],
+    view: &DirView,
+    offset: usize,
+    limit: usize,
+) -> DirPage {
+    let total = view.order.len();
     let start = offset.min(total);
     let end = offset.saturating_add(limit).min(total);
+    let slice = &view.order[start..end];
     DirPage {
         total,
-        entries: view[start..end]
-            .iter()
-            .map(|&i| entries[i as usize].clone())
-            .collect(),
+        entries: slice.iter().map(|&i| entries[i as usize].clone()).collect(),
+        // groups 与 order 同按视图位次对齐，切片同区间即可
+        groups: view.groups.as_ref().map(|g| g[start..end].to_vec()),
     }
 }
 
 /// 目标条目在视图中的序号（= 分页序号；前端据此把未加载页的目标滚进可视窗，
 /// 2026-12-27「大目录定位靠后条目丢选中」修复）。名称大小写折叠匹配（§6.11，
 /// `same_name_ci`）；不在视图（不存在 / 被过滤或隐藏位挡住）= None
-pub fn view_index_of(entries: &[FileEntry], view: &[u32], target_name: &str) -> Option<usize> {
-    view.iter()
+pub fn view_index_of(entries: &[FileEntry], view: &DirView, target_name: &str) -> Option<usize> {
+    view.order
+        .iter()
         .position(|&i| super::path::same_name_ci(&entries[i as usize].name, target_name))
 }
 
@@ -631,7 +772,7 @@ mod tests {
             dir: SortDir::Asc,
         };
         let t1 = std::time::Instant::now();
-        let view = build_view(&entries, &sort, &[], None, None, true);
+        let view = build_view(&entries, &sort, &[], None, None, true, false, now());
         let t_view = t1.elapsed();
 
         let t2 = std::time::Instant::now();
@@ -663,7 +804,16 @@ mod tests {
         offset: usize,
         limit: usize,
     ) -> DirPage {
-        let view = build_view(entries, sort, pinned, ext_filter, name_filter, show_hidden);
+        let view = build_view(
+            entries,
+            sort,
+            pinned,
+            ext_filter,
+            name_filter,
+            show_hidden,
+            false,
+            now(),
+        );
         page_from_view(entries, &view, offset, limit)
     }
 
@@ -698,7 +848,7 @@ mod tests {
         entries.push(e("hidden.txt", false, 1));
         entries.last_mut().unwrap().attrs.hidden = true;
         let sort = asc(SortKey::Name);
-        let view = build_view(&entries, &sort, &[], None, None, false);
+        let view = build_view(&entries, &sort, &[], None, None, false, false, now());
         let idx = view_index_of(&entries, &view, "f17.txt").unwrap();
         assert_eq!(idx, 17);
         // 同序号翻页：第 idx 页偏移处正是目标
@@ -716,7 +866,7 @@ mod tests {
         );
         assert_eq!(view_index_of(&entries, &view, "nope.txt"), None);
         // 过滤视图里的序号随过滤结果走（不是全量序号）
-        let view = build_view(&entries, &sort, &[], None, Some("f1"), false);
+        let view = build_view(&entries, &sort, &[], None, Some("f1"), false, false, now());
         assert_eq!(view_index_of(&entries, &view, "f17.txt"), Some(7));
         assert_eq!(
             view_index_of(&entries, &view, "f25.txt"),
@@ -1042,5 +1192,211 @@ mod tests {
         );
         let names: Vec<&str> = page.entries.iter().map(|x| x.name.as_str()).collect();
         assert_eq!(names, vec!["zzz.txt", "Beta.txt", "alpha.txt", "aaa"]);
+    }
+
+    /* ── 日期分组（2027-01-01）────────────────────────────────── */
+
+    use time::macros::{date, offset};
+
+    /// 固定「今天」= 2027-01-01（周五，本地 +08:00）——与需求截图同一现场：
+    /// 周一 = 2026-12-28、上周一 = 2026-12-21、本月 1 日 = 2027-01-01、上月 1 日 = 2026-12-01
+    fn now() -> time::OffsetDateTime {
+        date!(2027 - 01 - 01)
+            .with_hms(10, 0, 0)
+            .unwrap()
+            .assume_offset(offset!(+8))
+    }
+
+    fn e_at(name: &str, mtime_ms: u64) -> FileEntry {
+        let mut x = e(name, false, 1);
+        x.mtime_ms = mtime_ms;
+        x
+    }
+
+    fn ms(d: time::Date, h: u8) -> u64 {
+        (d.with_hms(h, 0, 0)
+            .unwrap()
+            .assume_offset(offset!(+8))
+            .unix_timestamp()
+            * 1000) as u64
+    }
+
+    /// 七桶边界（资源管理器同款，桶序 = 显示序）：今天/昨天/本周早些时候/
+    /// 上周/本月早些时候/上月/很早以前；mtime_ms = 0 = 无时间沉底
+    #[test]
+    fn date_group_matches_explorer_buckets() {
+        let n = now();
+        assert_eq!(date_group_of(u64::MAX, n), 0, "未来时间也归今天");
+        assert_eq!(date_group_of(ms(date!(2027 - 01 - 01), 9), n), 0, "今天");
+        assert_eq!(date_group_of(ms(date!(2026 - 12 - 31), 23), n), 1, "昨天");
+        assert_eq!(
+            date_group_of(ms(date!(2026 - 12 - 28), 12), n),
+            2,
+            "本周一 = 本周早些时候"
+        );
+        assert_eq!(
+            date_group_of(ms(date!(2026 - 12 - 30), 12), n),
+            2,
+            "本周早些时候"
+        );
+        assert_eq!(date_group_of(ms(date!(2026 - 12 - 27), 23), n), 3, "上周日");
+        assert_eq!(date_group_of(ms(date!(2026 - 12 - 21), 0), n), 3, "上周一");
+        assert_eq!(
+            date_group_of(ms(date!(2026 - 12 - 20), 23), n),
+            5,
+            "本月早些时候桶在 1 日当天为空 → 12 月中下旬直接落上月（需求截图同现场）"
+        );
+        // 周日是一周最后一天（周一起始）：本周一之前的周日恒落上周
+        let n2 = date!(2027 - 01 - 06) // 周三
+            .with_hms(10, 0, 0)
+            .unwrap()
+            .assume_offset(offset!(+8));
+        assert_eq!(
+            date_group_of(ms(date!(2027 - 01 - 03), 12), n2),
+            3,
+            "上周日（本周一 1/4 之前）"
+        );
+        assert_eq!(
+            date_group_of(ms(date!(2027 - 01 - 04), 0), n2),
+            2,
+            "本周一 = 本周早些时候"
+        );
+        assert_eq!(
+            date_group_of(ms(date!(2027 - 01 - 02), 23), n2),
+            3,
+            "上周六"
+        );
+        // 中旬现场（1 月 15 日）：本月早些时候 / 上月（自然月）/ 很早以前 全部就位
+        let n3 = date!(2027 - 01 - 15)
+            .with_hms(10, 0, 0)
+            .unwrap()
+            .assume_offset(offset!(+8));
+        assert_eq!(
+            date_group_of(ms(date!(2027 - 01 - 03), 12), n3),
+            4,
+            "本月早些时候"
+        );
+        assert_eq!(
+            date_group_of(ms(date!(2026 - 12 - 31), 12), n3),
+            5,
+            "上月（自然月）"
+        );
+        assert_eq!(
+            date_group_of(ms(date!(2026 - 12 - 01), 0), n3),
+            5,
+            "上月 1 日"
+        );
+        assert_eq!(
+            date_group_of(ms(date!(2026 - 11 - 30), 23), n3),
+            6,
+            "很早以前"
+        );
+        // 跨年：1 月的上月 = 去年 12 月
+        assert_eq!(
+            date_group_of(ms(date!(2026 - 12 - 15), 12), n),
+            5,
+            "上月（跨年 12 月）"
+        );
+        assert_eq!(date_group_of(0, n), DG_NONE, "无时间恒沉底");
+    }
+
+    /// 分组视图：桶为主键（新桶在前）、组内沿用名称序；修改时间升序时桶序
+    /// 倒转（很早以前置顶）；置顶仍最前；分组桶随分页切片逐条对齐下发
+    #[test]
+    fn grouped_view_orders_by_bucket_then_sort() {
+        let n = now();
+        let entries = vec![
+            e_at("old.txt", ms(date!(2026 - 12 - 10), 12)), // 上月
+            e_at("monday.txt", ms(date!(2026 - 12 - 28), 12)), // 本周早些时候
+            e_at("today.txt", ms(date!(2027 - 01 - 01), 9)), // 今天
+            e_at("sunday.txt", ms(date!(2026 - 12 - 27), 12)), // 上周
+            e_at("yesterday.txt", ms(date!(2026 - 12 - 31), 12)), // 昨天
+            e_at("no_time.txt", 0),                         // 无时间沉底
+            e_at("Monday2.txt", ms(date!(2026 - 12 - 28), 13)), // 本周早些时候（组内名称序 Monday < Monday2）
+        ];
+        let sort = asc(SortKey::Name);
+        let view = build_view(&entries, &sort, &[], None, None, true, true, now());
+        let names: Vec<&str> = view
+            .order
+            .iter()
+            .map(|&i| entries[i as usize].name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "today.txt",     // 今天
+                "yesterday.txt", // 昨天
+                "monday.txt",
+                "Monday2.txt", // 本周早些时候（组内名称自然序）
+                "sunday.txt",  // 上周
+                "old.txt",     // 上月
+                "no_time.txt", // 无时间沉底
+            ]
+        );
+        // groups 与 order 对齐
+        let groups = view.groups.clone().unwrap();
+        let want: Vec<u8> = view
+            .order
+            .iter()
+            .map(|&i| date_group_of(entries[i as usize].mtime_ms, n))
+            .collect();
+        assert_eq!(groups, want);
+        // 修改时间升序 = 桶序倒转（很早以前组在前、今天组在末），无时间仍沉底
+        let view_asc = build_view(
+            &entries,
+            &SortSpec {
+                key: SortKey::Mtime,
+                dir: SortDir::Asc,
+            },
+            &[],
+            None,
+            None,
+            true,
+            true,
+            now(),
+        );
+        let names_asc: Vec<&str> = view_asc
+            .order
+            .iter()
+            .map(|&i| entries[i as usize].name.as_str())
+            .collect();
+        assert_eq!(
+            names_asc,
+            vec![
+                "old.txt",
+                "sunday.txt",
+                "monday.txt",
+                "Monday2.txt",
+                "yesterday.txt",
+                "today.txt",
+                "no_time.txt"
+            ]
+        );
+        // 组内按修改时间升序（monday 12 点 < Monday2 13 点）
+        // 置顶仍最前（分组主键之上）
+        let pinned = vec!["c:\\t\\old.txt".to_string()];
+        let view_pin = build_view(&entries, &sort, &pinned, None, None, true, true, now());
+        assert_eq!(entries[view_pin.order[0] as usize].name, "old.txt");
+        // 关闭分组：原名称序、无 groups
+        let view_off = build_view(&entries, &sort, &[], None, None, true, false, now());
+        assert!(view_off.groups.is_none());
+        let page = page_from_view(&entries, &view_off, 0, 100);
+        assert!(page.groups.is_none(), "未启用分组时 DirPage 不带 groups");
+        // 分页切片：groups 与该页 entries 逐条对齐
+        let page = page_from_view(&entries, &view, 1, 2);
+        assert_eq!(page.entries.len(), 2);
+        assert_eq!(page.groups.as_ref().unwrap().len(), 2);
+        assert_eq!(page.entries[0].name, "yesterday.txt");
+        assert_eq!(page.groups.as_ref().unwrap()[0], 1);
+        // 名称排序下不翻转桶序（分组轴独立于排序字段）
+        let sort_desc = SortSpec {
+            key: SortKey::Name,
+            dir: SortDir::Desc,
+        };
+        let view_nd = build_view(&entries, &sort_desc, &[], None, None, true, true, now());
+        assert_eq!(
+            entries[view_nd.order[0] as usize].name, "today.txt",
+            "名称降序仍今天桶在前"
+        );
     }
 }

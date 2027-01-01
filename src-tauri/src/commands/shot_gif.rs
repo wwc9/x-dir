@@ -2373,13 +2373,7 @@ mod tests {
         // 3 宽 → 2 宽（分区法）：目标列 0 覆盖源列 {0}，目标列 1 覆盖源列
         // {1,2}，行高 1:1
         let mut w3 = vec![0u8; 3 * 2 * 4];
-        for (i, px) in w3
-            .as_mut_slice()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .enumerate()
-        {
+        for (i, px) in w3.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let v = (i % 3) as u8 * 30; // 行 0/1 同值 → 行均值不干扰列断言
             px.copy_from_slice(&[v, v, v, 255]);
         }
@@ -2399,13 +2393,7 @@ mod tests {
         let out = nearest_downscale_rgba(&src, 2, 2, 1, 1);
         assert_eq!(&out[..4], &[1, 2, 3, 255]);
         let mut big = vec![0u8; 4 * 4 * 4];
-        for (i, px) in big
-            .as_mut_slice()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .enumerate()
-        {
+        for (i, px) in big.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let v = i as u8;
             px.copy_from_slice(&[v, 0, 0, 255]);
         }
@@ -2439,10 +2427,10 @@ mod tests {
         let mut d = DeltaEncoder::new(enc, 4, 4);
         d.tolerance = 256;
         let mut f1 = vec![0u8; 4 * 4 * 4];
-        for px in f1.as_mut_slice().as_chunks_mut::<4>().0 {
+        for px in f1.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&[200, 210, 220, 255]);
         }
-        for px in f1.as_mut_slice().as_chunks_mut::<4>().0.iter_mut().take(8) {
+        for px in f1.as_chunks_mut::<4>().0.iter_mut().take(8) {
             px.copy_from_slice(&[10, 20, 30, 255]);
         }
         assert_eq!(d.push(&mut f1, 8).unwrap(), FrameKind::Full);
@@ -2455,7 +2443,7 @@ mod tests {
         );
         assert!(d.same_as_last(&f2), "跳过帧基线应已刷新为本次捕获");
         let mut f3 = f2.clone();
-        for px in f3.as_mut_slice().as_chunks_mut::<4>().0.iter_mut().take(4) {
+        for px in f3.as_chunks_mut::<4>().0.iter_mut().take(4) {
             // 距基线平方距 80672（远超容差 = 真变化），距旧调色板亮色
             // (200,210,220) 平方距 1200（≤ 陈旧阈 1728 = 子帧可承载）
             px.copy_from_slice(&[180, 190, 200, 255]);
@@ -2477,7 +2465,7 @@ mod tests {
         d.colors = 64;
         let mut noise = vec![0u8; 32 * 32 * 4];
         let mut seed = 987654321u64;
-        for px in noise.as_mut_slice().as_chunks_mut::<4>().0 {
+        for px in noise.as_chunks_mut::<4>().0 {
             seed = seed
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695040888963407);
@@ -2498,13 +2486,7 @@ mod tests {
         let mut d2 = DeltaEncoder::new(enc2, 8, 8);
         d2.colors = 64;
         let mut two = vec![0u8; 8 * 8 * 4];
-        for (i, px) in two
-            .as_mut_slice()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .enumerate()
-        {
+        for (i, px) in two.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             px.copy_from_slice(if i < 32 {
                 &[255, 0, 0, 255]
             } else {
@@ -2565,10 +2547,10 @@ mod tests {
         let mut d = DeltaEncoder::new(enc, 4, 4);
         let mut f1 = vec![0u8; 4 * 4 * 4];
         // 像素 0..8 暗色（含像素 0）/8..16 亮色：f2 对像素 0 做近色改动
-        for px in f1.as_mut_slice().as_chunks_mut::<4>().0 {
+        for px in f1.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&[200, 210, 220, 255]);
         }
-        for px in f1.as_mut_slice().as_chunks_mut::<4>().0.iter_mut().take(8) {
+        for px in f1.as_chunks_mut::<4>().0.iter_mut().take(8) {
             px.copy_from_slice(&[10, 20, 30, 255]);
         }
         assert_eq!(d.push(&mut f1, 8).unwrap(), FrameKind::Full);
@@ -2630,7 +2612,7 @@ mod tests {
         // >256 色随机帧 → NeuQuant 路径
         let mut px = vec![0u8; 64 * 64 * 4];
         let mut seed = 123456789u64;
-        for chunk in px.as_mut_slice().as_chunks_mut::<4>().0 {
+        for chunk in px.as_chunks_mut::<4>().0 {
             seed = seed
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695040888963407);
@@ -2670,7 +2652,7 @@ mod tests {
         let enc = gif::Encoder::new(&mut buf, 4, 4, &[]).unwrap();
         let mut d = DeltaEncoder::new(enc, 4, 4);
         let mut f = vec![0u8; 4 * 4 * 4];
-        for px in f.as_mut_slice().as_chunks_mut::<4>().0 {
+        for px in f.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&[10, 20, 30, 255]);
         }
         let cs = |v: u16| gif_delay_cs(u64::from(v) * 10);
@@ -2678,7 +2660,7 @@ mod tests {
         for delay in [100u16, 100, 100] {
             d.push_keepalive(cs(delay)).unwrap();
         }
-        for px in f.as_mut_slice().as_chunks_mut::<4>().0.iter_mut().take(4) {
+        for px in f.as_chunks_mut::<4>().0.iter_mut().take(4) {
             px.copy_from_slice(&[240, 240, 10, 255]);
         }
         d.push(&mut f, cs(5)).unwrap();
@@ -2711,7 +2693,7 @@ mod tests {
         let enc2 = gif::Encoder::new(&mut buf2, 4, 4, &[]).unwrap();
         let mut d2 = DeltaEncoder::new(enc2, 4, 4);
         let mut g = vec![0u8; 4 * 4 * 4];
-        for px in g.as_mut_slice().as_chunks_mut::<4>().0 {
+        for px in g.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&[10, 20, 30, 255]);
         }
         d2.push(&mut g, cs(8)).unwrap();
@@ -2719,7 +2701,7 @@ mod tests {
         d2.push_keepalive(cs(100)).unwrap();
         d2.push_keepalive(cs(100)).unwrap();
         // 末次捕获真实变化（否则 ViewerIdentical 判定不写帧）
-        for px in g.as_mut_slice().as_chunks_mut::<4>().0.iter_mut().take(4) {
+        for px in g.as_chunks_mut::<4>().0.iter_mut().take(4) {
             px.copy_from_slice(&[240, 240, 10, 255]);
         }
         d2.push(&mut g, cs(5)).unwrap();
@@ -2739,7 +2721,7 @@ mod tests {
         let enc = gif::Encoder::new(&mut buf, 8, 8, &[]).unwrap();
         let mut d = DeltaEncoder::new(enc, 8, 8);
         let mut f1 = vec![0u8; 8 * 8 * 4];
-        for px in f1.as_mut_slice().as_chunks_mut::<4>().0 {
+        for px in f1.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&[10, 20, 30, 255]);
         }
         assert_eq!(d.push_hint(&mut f1, 8, None).unwrap(), FrameKind::Full);
@@ -2779,12 +2761,12 @@ mod tests {
         let enc = gif::Encoder::new(&mut buf, 4, 4, &[]).unwrap();
         let mut d = DeltaEncoder::new(enc, 4, 4);
         let mut f1 = vec![0u8; 4 * 4 * 4];
-        for px in f1.as_mut_slice().as_chunks_mut::<4>().0 {
+        for px in f1.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&[10, 20, 30, 255]);
         }
         assert_eq!(d.push(&mut f1, 8).unwrap(), FrameKind::Full);
         let mut f2 = f1.clone();
-        for px in f2.as_mut_slice().as_chunks_mut::<4>().0.iter_mut().take(4) {
+        for px in f2.as_chunks_mut::<4>().0.iter_mut().take(4) {
             px.copy_from_slice(&[240, 240, 10, 255]);
         }
         assert_eq!(
@@ -2982,13 +2964,7 @@ mod tests {
             let mut enc = gif::Encoder::new(&mut buf, 4, 2, &[]).unwrap();
             enc.set_repeat(gif::Repeat::Infinite).unwrap();
             let mut f1 = vec![0u8; 4 * 2 * 4];
-            for (i, px) in f1
-                .as_mut_slice()
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .enumerate()
-            {
+            for (i, px) in f1.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 px.copy_from_slice(if i < 2 {
                     &[255, 0, 0, 255]
                 } else {
@@ -3096,7 +3072,7 @@ mod tests {
                 if i % every == 0 {
                     let mut f = if renoise {
                         let mut f = vec![0u8; w as usize * h as usize * 4];
-                        for px in f.as_mut_slice().as_chunks_mut::<4>().0 {
+                        for px in f.as_chunks_mut::<4>().0 {
                             px[0] = next_px();
                             px[1] = next_px();
                             px[2] = next_px();
@@ -3260,7 +3236,7 @@ mod tests {
             .iter()
             .map(|f| {
                 let mut g = f.clone();
-                for px in g.as_mut_slice().as_chunks_mut::<4>().0 {
+                for px in g.as_chunks_mut::<4>().0 {
                     let j = i16::from(next_px() % 5) - 2; // ±2 抖动
                     px[0] = (i16::from(px[0]) + j).clamp(0, 255) as u8;
                     px[1] = (i16::from(px[1]) + j).clamp(0, 255) as u8;

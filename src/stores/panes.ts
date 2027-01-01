@@ -1,7 +1,15 @@
 import { create } from "zustand";
-import { THIS_PC, type FileEntry, type Sort, type ViewMode } from "../lib/ipc";
+import {
+  api,
+  THIS_PC,
+  type DateGroupKey,
+  type FileEntry,
+  type Sort,
+  type ViewMode,
+} from "../lib/ipc";
 import { dfsPanes } from "../lib/layoutTree";
 import { normKey, parentPath, toBackSlash } from "../lib/path";
+import { knownDirKey } from "../lib/dateGroups";
 import { diagLog } from "../lib/diag";
 import { useHistory } from "./history";
 import { useDrives } from "./drives";
@@ -60,6 +68,11 @@ export interface TabUi {
   /** 按路径记忆的选中集（导航离开时快照，回到该目录恢复；上限 SEL_MEMORY_MAX）。
    *  anchor 一并保存：Shift 范围选在恢复后延续离开前的基准 */
   selMemory: Record<string, { paths: string[]; anchor: string | null }>;
+  /** 「按日期分组」显式偏好（2027-01-01）：undefined = 未表态，按当前路径
+   *  自动（下载文件夹默认开，Explorer 口径）；true/false = 用户在「查看」
+   *  菜单的显式选择，随标签（layoutTree.Tab.groupDates）持久化——同一选择
+   *  跨目录跟随本标签，直至用户再切或标签关闭 */
+  groupDates?: boolean;
 }
 
 /** 选择记忆条目上限（单标签）：防长会话无界增长，超出丢最旧 */
@@ -123,6 +136,19 @@ interface PanesStore {
   up(tabId: string): void;
   setView(tabId: string, viewMode: ViewMode): void;
   setSort(tabId: string, sort: Sort): void;
+  /** 「按日期分组」显式切换（2027-01-01）：写标签级偏好并随树持久化。
+   *  会话级折叠态（每目录）在 grpCollapsed，与本开关互不影响 */
+  setGroupDates(tabId: string, groupDates: boolean): void;
+  /** 日期分组折叠态（每目录会话级，键 = normKey(path)，值 = 已折叠桶号）：
+   *  切换返回新集合（引用变更驱动重渲染）；跨标签共享同一目录的折叠态
+   *  （Explorer 口径：折叠是目录的视图状态，不重启即保留） */
+  grpCollapsed: Record<string, DateGroupKey[]>;
+  toggleGroupCollapsed(path: string, g: DateGroupKey): void;
+  /** 下载文件夹归一键解析（启动一次，App init 调用；归一算法见
+   *  lib/dateGroups.knownDirKey）。放在 store 里是为了让订阅者（FileList
+   *  组头默认开 / Pane 查看菜单默认态）在解析到达时随 zustand 通知重渲染 */
+  downloadsKey: string | null;
+  resolveDownloads(): void;
   setSelected(tabId: string, selected: string[], anchor: string | null): void;
   /** 重命名后修剪选中：from 路径（含锚点）原地替换为 to，其余不动（2026-11-27
    *  幽灵选中修复：不替换则状态条继续显示旧路径、Delete 落空） */
@@ -191,6 +217,9 @@ function flushAffected(dirs: Set<string>, reason: string) {
 
 export const usePanes = create<PanesStore>()((set, get) => ({
   tabs: {},
+  // 日期分组折叠态（会话级；键 = normKey(path)，见 toggleGroupCollapsed）
+  grpCollapsed: {},
+  downloadsKey: null,
 
   ensure(tabId, defaults) {
     if (!tabId || get().tabs[tabId]) return;
@@ -310,6 +339,26 @@ export const usePanes = create<PanesStore>()((set, get) => ({
   setSort(tabId, sort) {
     set((s) => ({ tabs: patch(s.tabs, tabId, { sort }) }));
     useLayout.getState().setTabSort(tabId, sort);
+  },
+
+  setGroupDates(tabId, groupDates) {
+    set((s) => ({ tabs: patch(s.tabs, tabId, { groupDates }) }));
+    useLayout.getState().setTabGroupDates(tabId, groupDates);
+  },
+
+  toggleGroupCollapsed(path, g) {
+    const key = normKey(path);
+    const cur = get().grpCollapsed[key] ?? [];
+    const next = cur.includes(g) ? cur.filter((x) => x !== g) : [...cur, g];
+    set((s) => ({ grpCollapsed: { ...s.grpCollapsed, [key]: next } }));
+  },
+
+  resolveDownloads() {
+    if (get().downloadsKey !== null) return;
+    api
+      .getKnownFolder("downloads")
+      .then((p) => set({ downloadsKey: p ? knownDirKey(p) : "" }))
+      .catch(() => set({ downloadsKey: "" }));
   },
 
   setSelected(tabId, selected, anchor) {

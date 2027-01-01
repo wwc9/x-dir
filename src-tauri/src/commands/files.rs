@@ -56,6 +56,10 @@ pub async fn list_dir(
     offset: usize,
     limit: usize,
     force: Option<bool>,
+    /// 日期分组（2027-01-01）：true = 视图按日期桶为主键重排，分页附带与
+    /// 条目对齐的 groups 桶号（前端只做桶号 → 本地化组头文案映射）。
+    /// 缺省 false = 关闭（旧调用方零改动）
+    group_dates: Option<bool>,
 ) -> Result<DirPage, AppError> {
     let sort = sort.unwrap_or(SortSpec {
         key: SortKey::Name,
@@ -63,6 +67,7 @@ pub async fn list_dir(
     });
     let exts = ext_filter.filter(|v| !v.is_empty());
     let query = name_filter.filter(|s| !s.trim().is_empty());
+    let group_dates = group_dates.unwrap_or(false);
     // 诊断日志（2026-12-29）：首页请求（offset 0）恒记 Info——缓存命中 /
     // 重扫耗时 / 云提供商判定耗时 / 属性存储补全直方图与失败数，是「分块
     // 卡顿」「刷新后云状态消失」两类反馈的判定依据；翻页请求记 Debug
@@ -96,14 +101,20 @@ pub async fn list_dir(
         let exts_ref = exts.as_deref();
         let query_ref = query.as_deref();
         // 视图记忆化（2026-12-16 大目录分页优化）：同 (排序, 过滤, 置顶, 隐藏
-        // 位) 的翻页请求复用已排序索引，不再每页全量重排（10 万条目录深滚
-        // 旧路径每页 ≈78 万次比较器调用 × 200 页）
-        let vkey =
-            crate::fs::cache::ViewKey::new(sort_ref, show_hidden, exts_ref, query_ref, pinned_ref);
+        // 位, 日期分组) 的翻页请求复用已排序索引，不再每页全量重排（10 万条
+        // 目录深滚旧路径每页 ≈78 万次比较器调用 × 200 页）
+        let vkey = crate::fs::cache::ViewKey::new(
+            sort_ref,
+            show_hidden,
+            exts_ref,
+            query_ref,
+            pinned_ref,
+            group_dates,
+        );
         let mut page = cache.with_page(&path, vkey, |entries, view| match view {
             // 命中：切片即得（锁内回调保持纯函数铁律）
             Some(v) => (
-                Vec::new(),
+                v.clone(),
                 crate::fs::sort::page_from_view(entries, v, offset, limit),
             ),
             None => {
@@ -114,6 +125,8 @@ pub async fn list_dir(
                     exts_ref,
                     query_ref,
                     show_hidden,
+                    group_dates,
+                    time_now(),
                 );
                 let page = crate::fs::sort::page_from_view(entries, &v, offset, limit);
                 (v, page)
@@ -264,6 +277,12 @@ pub async fn list_dir(
         );
         AppError::new("E_IO", format!("列目录线程失败：{e}"))
     })?
+}
+
+/// 日期分组的「现在」（2027-01-01）：本地时区优先，偏移不可得的罕见环境
+/// 回落 UTC（桶界随本地日历日，此时退化为 UTC 日历日——可接受）
+fn time_now() -> time::OffsetDateTime {
+    time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc())
 }
 
 /// 分页条目云占位状态计数（诊断行内联）：`co:仅联机 lo:本地可用 pi:始终保留
@@ -418,6 +437,9 @@ pub async fn locate_in_dir(
     name_filter: Option<String>,
     show_hidden: bool,
     force: Option<bool>,
+    /// 与 list_dir 的 group_dates 同值（同 ViewKey 才能命中同一视图，序号才
+    /// 与前端展示一致，2027-01-01 日期分组）
+    group_dates: Option<bool>,
 ) -> Result<Option<LocateHit>, AppError> {
     let sort = sort.unwrap_or(SortSpec {
         key: SortKey::Name,
@@ -425,6 +447,7 @@ pub async fn locate_in_dir(
     });
     let exts = ext_filter.filter(|v| !v.is_empty());
     let query = name_filter.filter(|s| !s.trim().is_empty());
+    let group_dates = group_dates.unwrap_or(false);
     let name = file_name_of(&target).to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -440,16 +463,17 @@ pub async fn locate_in_dir(
             exts.as_deref(),
             query.as_deref(),
             &pinned,
+            group_dates,
         );
         let mut cache = state.cache.lock().unwrap_or_else(|p| p.into_inner());
-        let locate = |entries: &[FileEntry], v: &[u32]| {
+        let locate = |entries: &[FileEntry], v: &crate::fs::sort::DirView| {
             crate::fs::sort::view_index_of(entries, v, &name).map(|index| LocateHit {
                 index,
-                total: v.len(),
+                total: v.order.len(),
             })
         };
         Ok(cache.with_page(&path, vkey, |entries, view| match view {
-            Some(v) => (Vec::new(), locate(entries, v)),
+            Some(v) => (v.clone(), locate(entries, v)),
             None => {
                 let v = crate::fs::sort::build_view(
                     entries,
@@ -458,6 +482,8 @@ pub async fn locate_in_dir(
                     exts.as_deref(),
                     query.as_deref(),
                     show_hidden,
+                    group_dates,
+                    time_now(),
                 );
                 let hit = locate(entries, &v);
                 (v, hit)

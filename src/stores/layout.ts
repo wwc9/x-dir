@@ -73,6 +73,9 @@ interface LayoutStore {
     sort: { key: "name" | "mtime" | "size" | "type"; dir: "asc" | "desc" },
   ): void;
   setTabViewMode(tabId: string, viewMode: "details" | "list" | "grid"): void;
+  /** 标签级「按日期分组」显式偏好（2027-01-01，随工作区树持久化）：
+   *  undefined = 未表态（按当前路径自动——下载文件夹默认开） */
+  setTabGroupDates(tabId: string, groupDates?: boolean): void;
   setSizes(splitId: string, sizes: number[]): void;
   /** 窗格级列宽（每窗格独立，随工作区树持久化；拖拽中只写内存树，
    *  「上次会话」1s 防抖自动保存兜底落盘） */
@@ -347,6 +350,12 @@ export const useLayout = create<LayoutStore>()((set, get) => ({
     const { tree } = get();
     if (!tree) return;
     set({ tree: updateTab(tree, tabId, (t) => ({ ...t, viewMode })) });
+  },
+
+  setTabGroupDates(tabId, groupDates) {
+    const { tree } = get();
+    if (!tree) return;
+    set({ tree: updateTab(tree, tabId, (t) => ({ ...t, groupDates })) });
   },
 
   setSizes(splitId, sizes) {

@@ -78,7 +78,7 @@ const cond = {
   exts: "",
 };
 
-describe("菜单补种迁移（menuSeedV 版本化：v2=PDF 功能族 / v3=功能库入口 / v4=更多系统选项）", () => {
+describe("菜单补种迁移（menuSeedV 版本化：v2=PDF 功能族 / v3=功能库入口 / v4=更多系统选项 / v5=按日期分组）", () => {
   beforeEach(() => {
     getSettings.mockReset();
     getSettings.mockImplementation(() => Promise.resolve(null));
@@ -91,6 +91,8 @@ describe("菜单补种迁移（menuSeedV 版本化：v2=PDF 功能族 / v3=功�
     for (const key of PDF_MENU_KEYS) expect(ids).not.toContain(`builtin:${key}`);
     expect(ids[ids.length - 1]).toBe("builtin:sysMenu");
     expect(ids[ids.length - 2]).toBe("builtin:palette");
+    // v5：出厂默认自带 groupByDate（新建之后），补种幂等跳过不改变尾段
+    expect(ids).toContain("builtin:groupByDate");
     expect(useSettings.getState().menuSeedV).toBe(MENU_SEED_VERSION);
   });
 
@@ -106,12 +108,13 @@ describe("菜单补种迁移（menuSeedV 版本化：v2=PDF 功能族 / v3=功�
     // 原布局两条原序原位（pdfSplit 已存在 → 不补）；缺失的 11 键补在中段，
     // 功能库入口（sep + palette）与其后更多系统选项（sep + sysMenu）补在最末
     expect(ids.slice(0, 2)).toEqual(legacy.map((e) => e.id));
-    expect(ids.slice(-15, -4)).toEqual(
+    // 尾段 = [sep, palette, sep, sysMenu, sep, groupByDate]（v5），PDF 缺键补在中段
+    expect(ids.slice(-17, -6)).toEqual(
       PDF_MENU_KEYS.filter((k) => k !== "pdfSplit").map((k) => `builtin:${k}`),
     );
-    expect(ids[ids.length - 1]).toBe("builtin:sysMenu");
+    expect(ids[ids.length - 1]).toBe("builtin:groupByDate");
     expect(useSettings.getState().menuEntries[ids.length - 2]?.kind).toBe("sep");
-    expect(ids[ids.length - 3]).toBe("builtin:palette");
+    expect(ids[ids.length - 3]).toBe("builtin:sysMenu");
     expect(ids.filter((id) => id === "builtin:pdfSplit").length).toBe(1);
     expect(useSettings.getState().menuSeedV).toBe(MENU_SEED_VERSION);
   });
@@ -141,8 +144,8 @@ describe("菜单补种迁移（menuSeedV 版本化：v2=PDF 功能族 / v3=功�
       expect(ids).toContain(`builtin:${k}`);
     }
     expect(ids).not.toContain("builtin:imgToPdf");
-    expect(ids[ids.length - 1]).toBe("builtin:sysMenu");
-    expect(ids[ids.length - 3]).toBe("builtin:palette");
+    expect(ids[ids.length - 1]).toBe("builtin:groupByDate");
+    expect(ids[ids.length - 5]).toBe("builtin:palette");
     expect(useSettings.getState().menuSeedV).toBe(MENU_SEED_VERSION);
   });
 
@@ -167,11 +170,13 @@ describe("菜单补种迁移（menuSeedV 版本化：v2=PDF 功能族 / v3=功�
       "builtin:palette",
       expect.any(String), // sep
       "builtin:sysMenu",
+      expect.any(String), // sep（v5 按日期分组尾段）
+      "builtin:groupByDate",
     ]);
     expect(useSettings.getState().menuSeedV).toBe(MENU_SEED_VERSION);
   });
 
-  it("存量档 v3（当前-1）：仅补更多系统选项（sep + sysMenu 尾段），其余不动", async () => {
+  it("存量档 v4（当前-1）：补更多系统选项与按日期分组（各自 sep 尾段），其余不动", async () => {
     const legacy: MenuEntry[] = [en("builtin:open", { ...cond, maxCount: 1 })];
     getSettings.mockImplementation(() =>
       Promise.resolve({ menuEntries: legacy, menuSeedV: MENU_SEED_VERSION - 1 }),
@@ -179,12 +184,13 @@ describe("菜单补种迁移（menuSeedV 版本化：v2=PDF 功能族 / v3=功�
     await useSettings.getState().load();
     const ids = useSettings.getState().menuEntries.map((e) => e.id);
     expect(ids[0]).toBe("builtin:open");
-    expect(ids[ids.length - 1]).toBe("builtin:sysMenu");
+    expect(ids[ids.length - 1]).toBe("builtin:groupByDate");
     expect(useSettings.getState().menuEntries[ids.length - 2]?.kind).toBe("sep");
+    expect(ids[ids.length - 3]).toBe("builtin:sysMenu");
     expect(useSettings.getState().menuSeedV).toBe(MENU_SEED_VERSION);
   });
 
-  it("存量档已到当前版本（v4）：编辑器删减后的布局重启完全不回填", async () => {
+  it("存量档已到当前版本（v5）：编辑器删减后的布局重启完全不回填", async () => {
     getSettings.mockImplementation(() =>
       Promise.resolve({ menuEntries: [], menuSeedV: MENU_SEED_VERSION }),
     );

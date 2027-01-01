@@ -5530,6 +5530,38 @@ html.nofx-anim .np-row {
     transition: none;
   }
 }
+/* 日期分组组头行（2027-01-01，Explorer Downloads 同款桶名标题行）：高 =
+   --np-row-h（虚拟器同档一带一行）、全宽按钮命中；正文 13px 辅助灰 + 加粗，
+   悬停提亮为正文色示意可折叠（非行选中语义，不挂 .np-row 免被框选/右键/
+   选中底色捕获）。行内重命名/框选/点选全部不涉及（FileList 对组头
+   stopPropagation）。非浮层元素，不入强霜浮层家族；颜色全走 token，
+   深色/皮肤自动跟随（不涉反色导航行，无需皮肤成对覆写） */
+.np-ghdr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: var(--np-row-h);
+  margin: 0 2px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--np-radius);
+  background: none;
+  color: var(--np-muted);
+  font-size: var(--np-font-ui);
+  font-weight: 600;
+  text-align: left;
+  cursor: default;
+  user-select: none;
+}
+.np-ghdr:hover {
+  color: var(--np-fg);
+}
+.np-ghdr-t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .np-name {
   flex: 0 1 auto;
   width: var(--np-colw-name, 240px);

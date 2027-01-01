@@ -32,6 +32,7 @@ import { transfer } from "./lib/operations";
 import { initCursorTracking } from "./lib/cursor";
 import { installPvActionHandler, installPvFollowForwarder } from "./lib/pvBus";
 import { useLayout } from "./stores/layout";
+import { usePanes } from "./stores/panes";
 import { usePreview } from "./stores/preview";
 import { useUi } from "./stores/ui";
 import { useIsland } from "./stores/island";
@@ -260,6 +261,9 @@ export default function App() {
         }
         // 全局鼠标位置追踪（2026-12-16）：Ctrl+K 功能库面板「跟随鼠标」锚位
         initCursorTracking();
+        // 下载文件夹归一键解析（2027-01-01 日期分组默认开）：启动一次，解析
+        // 到达即经 panes store 通知订阅者（FileList 默认态 / Pane 查看菜单）
+        usePanes.getState().resolveDownloads();
         unsubJobs = await useJobs.getState().init();
         // 盘符插拔感知（2026-11-27）：drive_watch(WM_DEVICECHANGE) → 重拉
         // 盘符清单，导航树/收藏/面包屑卷标共享同一份 useDrives

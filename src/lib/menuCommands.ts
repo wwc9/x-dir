@@ -24,6 +24,7 @@ import {
   Eraser,
   ExternalLink,
   Eye,
+  CalendarRange,
   EyeOff,
   Files,
   FileCheck,
@@ -157,6 +158,9 @@ export const BUILTIN_FNS: BuiltinFn[] = [
   { key: "preview", label: "预览", desc: "快速预览（浮层或窗格右侧停靠栏，Space 同效）", group: "新建与视图", icon: Eye, area: "sel", supportsSel: true, supportsBlank: false, cond: C({}) },
   { key: "refresh", label: "刷新", desc: "重新读取当前目录", group: "新建与视图", icon: RefreshCw, area: "blank", supportsSel: true, supportsBlank: true, cond: C({}) },
   { key: "toggleHidden", label: "切换隐藏文件", desc: "显示或隐藏隐藏文件", group: "新建与视图", icon: EyeOff, area: "blank", supportsSel: false, supportsBlank: true, cond: C({}) },
+  // 按日期分组（2027-01-01 用户需求「下载文件夹要按照默认资源管理那样按照日期分组展示」）：
+  // Explorer 同款默认只作用下载文件夹；显式切换为标签级偏好（Tab.groupDates 随工作区树持久）
+  { key: "groupByDate", label: "按日期分组", desc: "按修改日期分桶展示，组头可折叠（下载文件夹默认开）", group: "新建与视图", icon: CalendarRange, area: "blank", supportsSel: false, supportsBlank: true, cond: C({}) },
   // 视图类型归「新建与视图」组（2026-11-25 用户定稿：视图是浏览形态不是窗格操作——
   // 原在「窗格」组与地址框/分裂等窗格工具混排）；窗格工具仅工具栏能力位不变
   { key: "view", label: "视图类型", desc: "切换详细信息/列表/缩略图视图", group: "新建与视图", icon: List, area: "blank", supportsSel: false, supportsBlank: false, cond: C({}) },
@@ -265,7 +269,8 @@ export const PDF_MENU_SEED_VERSION = 2;
 /** 菜单补种总版本：v3 = 功能库入口（builtin:palette）入库默认菜单，存量档
  *  一次性补种到末尾（2026-11-12）；v4 = 更多系统选项（builtin:sysMenu）入库
  *  默认菜单尾段，存量档幂等补种（2026-11-25）。此后菜单级新功能入库 = 版本 +1 */
-export const MENU_SEED_VERSION = 4;
+// v5 = 按日期分组（builtin:groupByDate）尾段补种（2027-01-01 日期分组）
+export const MENU_SEED_VERSION = 5;
 
 /** 功能库分组（2026-10-15 A+B 改版）：展示顺序 = 注册表首现顺序（同组连续，
  *  vitest 固定断言）；目录跳转与胶囊墙按此渲染 */
@@ -550,6 +555,7 @@ export function defaultMenuEntries(): MenuEntry[] {
     e("delete", "sel"),
     e("rename", "sel"),
     e("new", "blank"),
+    e("groupByDate", "blank"),
     e("properties", "sel"),
     sep("both"),
     e("palette", "both"),
@@ -579,6 +585,25 @@ export function seedPaletteEntry(entries: MenuEntry[]): MenuEntry[] {
  *  分割线先补一条（分隔「功能库…」与系统选项）；已有该条目（含手动拖入过、
  *  或补种后在编辑器删除）幂等跳过/不回填。由 settings.load 的 MENU_SEED_VERSION
  *  v4 门闸保证只跑一次 */
+
+/** 按日期分组补种（2027-01-01 用户需求「下载文件夹要按照默认资源管理那样
+ *  按照日期分组展示」）：builtin:groupByDate 入库默认菜单（新建之后）后，
+ *  已保存布局一次性在末尾追加（注册表默认区域/条件——仅空白语境，伪页
+ *  （此电脑/回收站）执行器整条隐藏；可在编辑器拖动/移除）。与
+ *  seedSysMenuEntry 同口径：缺尾分割线先补一条；已有该条目（含手动拖入过、
+ *  或补种后在编辑器删除）幂等跳过/不回填。由 settings.load 的
+ *  MENU_SEED_VERSION v5 门闸保证只跑一次 */
+export function seedGroupDateEntry(entries: MenuEntry[]): MenuEntry[] {
+  if (entries.some((en) => en.id === "builtin:groupByDate")) return entries;
+  const fn = builtinByKey("groupByDate");
+  if (!fn) return entries;
+  const needSep = entries.length > 0 && entries[entries.length - 1].kind !== "sep";
+  return [
+    ...entries,
+    ...(needSep ? [{ id: newMenuId("sep"), kind: "sep" as const, area: "both" as const, cond: C({}) }] : []),
+    { id: "builtin:groupByDate", kind: "builtin", area: fn.area, cond: { ...fn.cond } },
+  ];
+}
 export function seedSysMenuEntry(entries: MenuEntry[]): MenuEntry[] {
   if (entries.some((en) => en.id === "builtin:sysMenu")) return entries;
   const fn = builtinByKey("sysMenu");

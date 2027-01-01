@@ -45,6 +45,7 @@ import { shelfAdd, shelfRemove, shelfRemoveMany } from "../lib/shelf";
 import {
   builtinToolbarEntry,
   defaultMenuEntries,
+  seedGroupDateEntry,
   defaultToolbarEntries,
   ensureFixedEntries,
   ensureToolbarAddr,
@@ -811,6 +812,7 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
     // v3 = 功能库入口（builtin:palette）尾段补种（2026-11-12）。
     // v4 = 更多系统选项（builtin:sysMenu）尾段补种（2026-11-25，2026-11-12
     // 出厂默认二次收编——现用方案含 sysMenu）。
+    // v5 = 按日期分组（builtin:groupByDate）尾段补种（2027-01-01）。
     // 补种过后编辑器里删减的条目重启不回填（尊重自定义，区别于固定项）。
     // 旧档仅存上午的布尔标记 pdfMenuSeeded=true 时视为 v1（九件已送达）
     const legacySeeded = (saved as { pdfMenuSeeded?: unknown } | null)?.pdfMenuSeeded === true;
@@ -826,6 +828,7 @@ export const useSettings = create<SettingsStore>()((set, get) => ({
       }
       merged.menuEntries = seedPaletteEntry(merged.menuEntries ?? []);
       merged.menuEntries = seedSysMenuEntry(merged.menuEntries ?? []);
+      merged.menuEntries = seedGroupDateEntry(merged.menuEntries ?? []);
       merged.menuSeedV = MENU_SEED_VERSION;
     }
     // 窗格工具栏迁移（2026-10-15）：旧 paneTools（key 表）→ toolbarEntries（MenuEntry）；

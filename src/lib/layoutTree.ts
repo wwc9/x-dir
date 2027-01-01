@@ -14,6 +14,10 @@ export interface Tab {
    *  可选字段：缺省 = 用全局默认（defaultSort/defaultView），旧档零迁移 */
   sort?: { key: "name" | "mtime" | "size" | "type"; dir: "asc" | "desc" };
   viewMode?: "details" | "list" | "grid";
+  /** 标签级「按日期分组」显式偏好（2027-01-01）：undefined = 未表态（按当前
+   *  路径自动——下载文件夹默认开，Explorer 口径）；true/false = 用户显式
+   *  选择，随工作区树持久化（排序/视图随标签持久同款口径） */
+  groupDates?: boolean;
 }
 
 export interface PaneNode {

@@ -118,9 +118,17 @@ export interface OverlayBadge {
   states: OverlayStateBadge[];
 }
 
+/** 日期分组桶号（Rust fs/sort.rs date_group_of 镜像，2027-01-01）：桶序 =
+ *  显示序（新 → 旧），组头文案映射见 lib/dateGroups.ts；255 = 无时间沉底 */
+export type DateGroupKey = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 255;
+export const DG_NONE: DateGroupKey = 255;
+
 export interface DirPage {
   total: number;
   entries: FileEntry[];
+  /** 日期分组桶（与 entries 逐条对齐；未启用分组 = 缺席，照旧渲染）
+   *  （Rust fs/sort.rs DirPage.groups 镜像） */
+  groups?: DateGroupKey[];
 }
 
 /** 配置备份条目（config_backup.rs::BackupMeta 镜像，2026-12-09 设置页备份清单） */
@@ -1462,6 +1470,10 @@ export const api = {
     nameFilter?: string;
     /** 后端已支持（ext_filter），前端暂未接线；传 undefined 即不过滤 */
     extFilter?: string[];
+    /** 日期分组（2027-01-01）：true = 视图按日期桶重排并附带 groups；
+     *  同一目录的全部分页请求（首页/补页/全量补齐/定位）必须同值，
+     *  否则各页分属不同视图序，展示与选中错位 */
+    groupDates?: boolean;
   }) =>
     cmd<DirPage>("list_dir", {
       path: o.path,
@@ -1474,6 +1486,7 @@ export const api = {
       // 接线 ext_filter（2026-11-01：类型里声明却不下发，调用方传了会被
       // 静默丢弃——后端自始支持，Rust 端空表 = 不过滤）
       extFilter: o.extFilter,
+      groupDates: o.groupDates ?? false,
     }),
   listDirs: (path: string, showHidden = false) =>
     cmd<string[]>("list_dirs", { path, showHidden }),
@@ -1485,6 +1498,9 @@ export const api = {
     sort: Sort;
     showHidden: boolean;
     nameFilter?: string;
+    /** 与 listDir 的 groupDates 同值：同 ViewKey 才命中同一视图，序号才与
+     *  前端展示一致（2027-01-01 日期分组） */
+    groupDates?: boolean;
   }) =>
     cmd<{ index: number; total: number } | null>("locate_in_dir", {
       path: o.path,
@@ -1493,6 +1509,7 @@ export const api = {
       showHidden: o.showHidden,
       force: false,
       nameFilter: o.nameFilter,
+      groupDates: o.groupDates ?? false,
     }),
   /** 批量重命名「添加文件」：原生多选对话框回传的任意路径批量补全元数据
    *  （逐路径读取，失败路径后端跳过；时间类规则依赖真实 mtime） */
