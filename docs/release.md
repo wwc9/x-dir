@@ -149,6 +149,7 @@ powershell -ExecutionPolicy Bypass -Command "$env:GITHUB_TOKEN=[Environment]::Ge
 |---|---|
 | Gitee API v5 被 WAF 拦 | 弃用 API，走浏览器同源会话（本文 §4） |
 | IAB 单块 evaluate 载荷过大 | 512KB/块安全；≥2.6MB base64 报 "broker response id mismatch" |
+| 分块注入 atob 报 "not correctly encoded"（2027-01-02 v0.11.0 实战） | **切块必须切在 base64 串上**，不能切原始字节——512KB 字节块 mod 3 = 2，每块尾带 `=` 填充，拼接后流中段出现非法填充（单块小文件不暴露，多块必炸）；Node 侧 `buf.toString("base64")` 后按 512KB 切串、页面内 `chunks.join("")` 一次 atob 即可。注入后逐块可先比长度+首尾指纹，重组失败先查这个 |
 | Dropzone 卡 queued | `autoProcessQueue=false`，注入后手动 `dz.processQueue()` |
 | PS5.1 `Get-Content -Raw` 污染 JSON | 返回值带 PSPath 等注解属性被 `ConvertTo-Json` 序列化 → GitHub 422；必须 `[IO.File]::ReadAllText` |
 | PS5.1 读中文文件 | 一律 `-Encoding UTF8`；写 curl 直读的临时文件用无 BOM UTF-8（BOM 令 updater JSON 解析失败） |
