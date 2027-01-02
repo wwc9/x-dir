@@ -1,11 +1,11 @@
 {
-    "version":  "0.10.0",
+    "version":  "0.11.0",
     "notes":  "见 Release 说明",
-    "pub_date":  "2026-12-27T13:56:43Z",
+    "pub_date":  "2027-01-02T00:57:53Z",
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRa0NJNWIrWTdXWXNVeVllVEpSb2hjZmIyM1FMa2MvcDh1bFBRaWhZTko0NmV0bDdSakFXTnAzLzJGRU1ibm5DWTRRVzdPRHNhNXN5VVU1M1BkMXFRSnVNUmFwUE04M0FvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc5ODAyCWZpbGU6WC1EaXJfMC4xMC4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjEwLjAKVDhmUzRQUzdTYzl2bUZTcnpXcDNlSHIxTGJndloxSGF4ZTdDSUVkcjR6V2F0RUZQVFp0akI3eHdrY2w5aU9pTHhrdDUyTEcrdHlsSVZKdDU0UEJ5QlE9PQo=",
-                                             "url":  "https://gitee.com/wwc9/x-dir/releases/download/v0.10.0/X-Dir_0.10.0_x64-setup.exe"
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRa0NJNWIrWTdXWWlHKzNnRFR0NDFqOFdZOHhGVjJnRkpZRFBrU09PRXB3czlDcElpL2RXVHZxVTQvMjJNNU1QNEV0NEQ2bVFubTVKK09GTXJsTUw1UjYwVVhFRDYzN0FBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODUxNDcyCWZpbGU6WC1EaXJfMC4xMS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjExLjAKS0pMbFhjVC9TYnpmR0l2ekUzZXFtL1FrSzVVTytWbUF4UlRSUHowejViVFJ3Ri93dXVuKzJwblpYY1ByZUl4bFhYZzFPSFl6VmVHTCsxUk1wdlhIRGc9PQo=",
+                                             "url":  "https://gitee.com/wwc9/x-dir/releases/download/v0.11.0/X-Dir_0.11.0_x64-setup.exe"
                                          }
                   }
 }
